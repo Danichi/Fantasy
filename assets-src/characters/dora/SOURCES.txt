@@ -1,0 +1,22 @@
+Only data assets are used from MakeHuman, not its GPL application code.
+
+base.obj
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+caucasian-female-young.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-female-young.target
+caucasian-female-old.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-female-old.target
+All three explicitly state the September 2020 CC0 release in their headers.
+Full asset license: LICENSE.CC0.txt
+https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md
+
+skin.png
+Original filename: middleage_eurasian_female_diffuse.png
+Author: OnlyTheGhosts
+Asset: onlytheghosts_middle_aged_eurasian_female
+License: CC0, listed in the publisher's skins01 table:
+https://static.makehumancommunity.org/assets/assetpacks/skins01.html
+Pack: https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip
+
+The builder regenerates textures/ locally. Those maps and all clothing, hair,
+eye surfaces and accessories are authored by tools/characters/build-dora.py.

@@ -1,0 +1,175 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Dora • Character study</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #222a2c;
+        color: #eee8db;
+        font-family: Georgia, serif;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: 100%;
+      }
+      header {
+        position: absolute;
+        top: 28px;
+        left: 32px;
+        pointer-events: none;
+      }
+      header p {
+        font-size: 11px;
+        letter-spacing: 0.22em;
+        text-transform: uppercase;
+        color: #c1b59b;
+        margin: 0 0 8px;
+      }
+      h1 {
+        font-weight: 400;
+        font-size: 42px;
+        margin: 0;
+      }
+      header small {
+        display: block;
+        margin-top: 10px;
+        color: #b8bdb9;
+        font-size: 14px;
+        line-height: 1.5;
+        max-width: 280px;
+      }
+      .controls {
+        position: absolute;
+        bottom: 26px;
+        left: 50%;
+        transform: translateX(-50%);
+        background: #1a2123ed;
+        border: 1px solid #6e6a57;
+        border-radius: 5px;
+        padding: 12px 18px;
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        flex-wrap: wrap;
+        justify-content: center;
+        max-width: 95%;
+        width: max-content;
+      }
+      button,
+      a {
+        font:
+          14px Georgia,
+          serif;
+        color: #e4dccb;
+        background: #333b3a;
+        border: 1px solid #636858;
+        border-radius: 3px;
+        padding: 8px 13px;
+        cursor: pointer;
+        text-decoration: none;
+      }
+      button:hover,
+      button[aria-pressed='true'] {
+        background: #696448;
+        color: #fff;
+      }
+      select {
+        font:
+          13px Georgia,
+          serif;
+        color: #e4dccb;
+        background: #333b3a;
+        padding: 7px;
+        border: 1px solid #636858;
+        border-radius: 3px;
+      }
+      #status {
+        position: absolute;
+        right: 28px;
+        top: 28px;
+        color: #b3bdb7;
+        font:
+          12px/1.8 Georgia,
+          serif;
+        text-align: right;
+        max-width: 240px;
+        white-space: pre-line;
+      }
+      #loading {
+        position: absolute;
+        top: 48%;
+        width: 100%;
+        text-align: center;
+        color: #d5cba5;
+      }
+      footer {
+        position: absolute;
+        bottom: 92px;
+        left: 0;
+        width: 100%;
+        text-align: center;
+        font-size: 12px;
+        color: #9ea9a6;
+        pointer-events: none;
+      }
+      @media (max-width: 650px) {
+        header {
+          top: 18px;
+          left: 18px;
+        }
+        h1 {
+          font-size: 30px;
+        }
+        header small {
+          max-width: 170px;
+          font-size: 12px;
+        }
+        #status {
+          right: 18px;
+          font-size: 10px;
+        }
+        .controls {
+          bottom: 14px;
+          padding: 8px;
+        }
+        button,
+        a {
+          font-size: 12px;
+          padding: 8px;
+        }
+        footer {
+          bottom: 112px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <p>Elder Glen · Character study 01</p>
+      <h1>Dora</h1>
+      <small>Grain keeper.<br />A single-villager art benchmark.</small>
+    </header>
+    <div id="status"></div>
+    <div id="loading">Loading the character study…</div>
+    <footer>Drag to orbit · Scroll to inspect · Right-drag to pan</footer>
+    <div class="controls" aria-label="Character review controls">
+      <button data-view="full" aria-pressed="true">Full figure</button><button data-view="portrait">Face</button><button data-view="front">Front</button
+      ><button data-view="side">Side</button><button data-view="back">Back</button
+      ><select id="lighting" aria-label="Lighting">
+        <option value="neutral">Neutral studio</option>
+        <option value="game">Game daylight</option></select
+      ><button id="wire" aria-pressed="false">Topology</button><a href="/assets/characters/benchmark/dora.glb" download="dora.glb">Download GLB</a>
+    </div>
+    <script type="module" src="/src/dev/villagerReview.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+Dora — single-villager character art approval model
+
+Anatomical base and adult shape targets:
+MakeHuman community, hm08 mesh.
+https://github.com/makehumancommunity/makehuman
+CC0 1.0 Universal (public domain).
+The source base.obj and .target files explicitly carry the CC0 release notice.
+
+Complexion texture:
+OnlyTheGhosts, middle-aged Eurasian female skin.
+https://static.makehumancommunity.org/assets/assetpacks/skins01.html
+Source pack: skins01_cc0.zip, CC0 1.0 Universal.
+https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip
+Source file: skins/onlytheghosts_middle_aged_eurasian_female/middleage_eurasian_female_diffuse.png
+
+Costume, hair strands, braid, eyes, props, material maps and character assembly:
+Authored for Fantasy in tools/characters/build-dora.py.
+No external clothing, hair or animation assets are included.
+
+This is a static high-detail art approval prototype. It is not a production
+crowd asset, is not rigged, and is not installed as a live villager replacement.
