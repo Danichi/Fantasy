@@ -1,0 +1,7 @@
+Poly Haven materials — CC0 1.0 Universal
+https://polyhaven.com/license
+https://creativecommons.org/publicdomain/zero/1.0/
+
+See manifest.json for exact assets, authors, download URLs and checksums.
+Original downloaded files are preserved. Fantasy modifies colors, adds wear,
+and encodes derived normal/roughness maps for the character.

@@ -13,6 +13,14 @@
   },
   "wireToggle": "true",
   "errors": [],
-  "assetSha256": "62021a7f282e1856fdec91a5105abedd7fd4d9eedcd54fcf97f8cc2a63967faa",
-  "assetBytes": 29348804
+  "assetSha256": "231af1be14475b0f50741146fe65a242c2ecf3420c5813545835b13260174642",
+  "assetBytes": 79765056,
+  "views": [
+    "portrait",
+    "fabric",
+    "full",
+    "front",
+    "side",
+    "back"
+  ]
 }

@@ -150,7 +150,7 @@ scale = 1.70 / (7.8391 + 8.1921)
 V = np.stack([V[:, 0] * scale, -V[:, 2] * scale, (V[:, 1] + 8.1921) * scale], axis=1)
 V = arm_pose(V, groups)
 bodyfaces = groups["body"]
-skin.node_tree.nodes["Complexion"].image = paint_skin(SRC, TEX, V, bodyfaces, uvs)
+paint_skin(SRC, TEX, V, bodyfaces, uvs, skin)
 visible_skin = [
     (f, t)
     for f, t in bodyfaces
@@ -466,7 +466,7 @@ for screen in bpy.data.screens:
             region.view_rotation = cam.rotation_euler.to_quaternion()
             area.spaces.active.shading.type = "MATERIAL"
 bpy.ops.file.pack_all()
-bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "dora-source.blend"))
+bpy.ops.wm.save_as_mainfile(filepath=str(OUT / "dora-source.blend"), compress=True)
 views = [
     ("portrait", (-0.72, -2.5, 1.62), (0, -0.005, 1.565), 0.47, 1200, 1400),
     ("full", (-0.9, -3.2, 1.6), (0, 0, 0.88), 1.96, 1000, 1400),

@@ -56,6 +56,7 @@ scene.add(floor);
 const poses: Record<string, { eye: number[]; target: number[] }> = {
   full: { eye: [-0.85, 1.22, 3.7], target: [0, 0.88, 0] },
   portrait: { eye: [-0.26, 1.62, 0.86], target: [0, 1.57, 0] },
+  fabric: { eye: [-0.18, 1.27, 0.78], target: [-0.02, 1.19, 0] },
   front: { eye: [0, 1.02, 3.8], target: [0, 0.88, 0] },
   side: { eye: [3.8, 1.05, 0], target: [0, 0.88, 0] },
   back: { eye: [0.5, 1.05, -3.8], target: [0, 0.88, 0] }
@@ -93,7 +94,13 @@ try {
     meshes++;
     triangles += (o.geometry.index?.count ?? o.geometry.attributes.position.count) / 3;
     o.castShadow = o.receiveShadow = true;
-    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) if (mat instanceof THREE.MeshStandardMaterial) materials.add(mat);
+    for (const mat of Array.isArray(o.material) ? o.material : [o.material]) {
+      if (!(mat instanceof THREE.MeshStandardMaterial)) continue;
+      materials.add(mat);
+      for (const map of [mat.map, mat.normalMap, mat.roughnessMap, mat.metalnessMap]) {
+        if (map) map.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy());
+      }
+    }
   });
   scene.add(gltf.scene);
   document.querySelector('#loading')!.remove();

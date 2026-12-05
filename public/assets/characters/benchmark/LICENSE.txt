@@ -26,9 +26,25 @@ Modified for Fantasy: anatomy fitting, fringe, shoulder braid path, chestnut rec
 The original proxy header is preserved; the publisher's current CC0 pack
 manifest is retained in assets-src/characters/dora/hair/PUBLISHER-MANIFEST.md.
 
-Costume, eyes, props, added skin details, cloth/leather maps and assembly:
+Cloth and leather PBR source scans:
+Poly Haven, CC0 1.0 Universal. https://polyhaven.com/license
+rough_linen, poly_wool_herringbone:
+Photography by colormass, processing by Rico Cilliers.
+https://polyhaven.com/a/rough_linen
+https://polyhaven.com/a/poly_wool_herringbone
+brown_leather, by Rob Tuytel:
+https://polyhaven.com/a/brown_leather
+Original downloads, exact URLs, author credits and hashes are retained in
+assets-src/characters/dora/materials/manifest.json.
+Modified for Fantasy: garment colors, flour/hem/edge wear, map encoding and UV scale.
+
+Costume, eyes, props, added skin details, material adaptations and assembly:
 Authored for Fantasy in tools/characters/build-dora.py and dora_*.py.
 No external clothing or animation assets are included.
+The 4K skin maps adapt the CC0 complexion with authored pore/crease relief and
+regional roughness. The original photo is not a native 4K skin scan.
+Hunyuan3D-2.1 was studied as a PBR workflow reference; its code, weights and
+neural generation are not included or used in producing this asset.
 
 This is a static high-detail art approval prototype. It is not a production
 crowd asset, is not rigged, and is not installed as a live villager replacement.
