@@ -1,2 +1,5 @@
 # Preserve the upstream CC0 target data and its original comment headers verbatim.
 assets-src/characters/dora/*.target whitespace=-blank-at-eol
+assets-src/characters/dora/morphs/*.target whitespace=-blank-at-eol
+# Keep the publisher's proxy byte-for-byte for source checksum verification.
+assets-src/characters/dora/hair/*.mhclo whitespace=-blank-at-eof

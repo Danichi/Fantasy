@@ -13,9 +13,22 @@ Source pack: skins01_cc0.zip, CC0 1.0 Universal.
 https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip
 Source file: skins/onlytheghosts_middle_aged_eurasian_female/middleage_eurasian_female_diffuse.png
 
-Costume, hair strands, braid, eyes, props, material maps and character assembly:
-Authored for Fantasy in tools/characters/build-dora.py.
-No external clothing, hair or animation assets are included.
+Additional anatomy and expression targets:
+MakeHuman community, CC0 1.0 Universal.
+assets-src/characters/dora/morphs/recipe.json records source paths and weights.
+
+Hair mesh and original strand texture:
+Elvaerwyn, elvs_unkempt_french_braid / unkempt_mhbraidfr.
+Published as CC0 in the MakeHuman community hair01 asset pack:
+https://static.makehumancommunity.org/assets/assetpacks/hair01.html
+https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip
+Modified for Fantasy: anatomy fitting, fringe, shoulder braid path, chestnut recolor.
+The original proxy header is preserved; the publisher's current CC0 pack
+manifest is retained in assets-src/characters/dora/hair/PUBLISHER-MANIFEST.md.
+
+Costume, eyes, props, added skin details, cloth/leather maps and assembly:
+Authored for Fantasy in tools/characters/build-dora.py and dora_*.py.
+No external clothing or animation assets are included.
 
 This is a static high-detail art approval prototype. It is not a production
 crowd asset, is not rigged, and is not installed as a live villager replacement.

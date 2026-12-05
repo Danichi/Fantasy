@@ -1,9 +1,9 @@
 {
   "purpose": "Static single-villager art approval; not a live NPC replacement",
   "rigged": false,
-  "triangles": 1246792,
-  "materials": 17,
-  "textures": 9,
-  "bytes": 18690612,
-  "sha256": "c79d95a3a0811a9a440577d1f4b702133e79c2e4877ae93834f59264c3346f53"
+  "triangles": 1479408,
+  "materials": 21,
+  "textures": 18,
+  "bytes": 29348804,
+  "sha256": "62021a7f282e1856fdec91a5105abedd7fd4d9eedcd54fcf97f8cc2a63967faa"
 }

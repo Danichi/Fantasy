@@ -30,20 +30,20 @@ const pmrem = new THREE.PMREMGenerator(renderer);
 const environment = new RoomEnvironment();
 const env = pmrem.fromScene(environment, 0.04);
 scene.environment = env.texture;
-scene.environmentIntensity = gameLight ? 0.32 : 0.45;
+scene.environmentIntensity = gameLight ? 0.32 : 0.25;
 environment.dispose();
 pmrem.dispose();
-scene.add(new THREE.HemisphereLight(gameLight ? 0xa9c7ee : 0xc9daeb, gameLight ? 0x6d6a4a : 0x61564b, gameLight ? 1.05 : 0.7));
-const sun = new THREE.DirectionalLight(gameLight ? 0xfff1d6 : 0xffead4, gameLight ? 2.3 : 2.8);
+scene.add(new THREE.HemisphereLight(gameLight ? 0xa9c7ee : 0xc9daeb, gameLight ? 0x6d6a4a : 0x61564b, gameLight ? 1.05 : 0.35));
+const sun = new THREE.DirectionalLight(gameLight ? 0xfff1d6 : 0xffead4, gameLight ? 2.3 : 2.2);
 sun.position.set(-2, 3, 3);
 sun.castShadow = true;
 sun.shadow.mapSize.set(2048, 2048);
 Object.assign(sun.shadow.camera, { left: -1.2, right: 1.2, top: 2.2, bottom: -0.4, near: 0.1, far: 10 });
 sun.shadow.bias = -0.0001;
-sun.shadow.normalBias = 0.001;
+sun.shadow.normalBias = 0.003;
 sun.target.position.set(0, 0.9, 0);
 scene.add(sun, sun.target);
-const rim = new THREE.DirectionalLight(0xdde8ff, 1.2);
+const rim = new THREE.DirectionalLight(0xdde8ff, 0.7);
 rim.position.set(2, 2, -2);
 scene.add(rim);
 const floor = new THREE.Mesh(
@@ -54,8 +54,8 @@ floor.receiveShadow = true;
 floor.position.y = -0.002;
 scene.add(floor);
 const poses: Record<string, { eye: number[]; target: number[] }> = {
-  full: { eye: [0.85, 1.22, 3.7], target: [0, 0.88, 0] },
-  portrait: { eye: [0.24, 1.62, 0.86], target: [0, 1.57, 0] },
+  full: { eye: [-0.85, 1.22, 3.7], target: [0, 0.88, 0] },
+  portrait: { eye: [-0.26, 1.62, 0.86], target: [0, 1.57, 0] },
   front: { eye: [0, 1.02, 3.8], target: [0, 0.88, 0] },
   side: { eye: [3.8, 1.05, 0], target: [0, 0.88, 0] },
   back: { eye: [0.5, 1.05, -3.8], target: [0, 0.88, 0] }
@@ -100,7 +100,19 @@ try {
   document.querySelector('#status')!.textContent =
     `${Math.round(triangles).toLocaleString()} triangles · ${meshes} meshes\nStatic art approval model\n${gameLight ? 'Shared game shader · daylight' : 'Neutral PBR studio'}`;
   const bounds = new THREE.Box3().setFromObject(gltf.scene).getSize(new THREE.Vector3()).toArray();
-  (window as any).__villager = { scene, model: gltf.scene, camera, controls, renderer, view, triangles, meshes, bounds, gameLight, render: () => renderer.render(scene, camera) };
+  (window as any).__villager = {
+    scene,
+    model: gltf.scene,
+    camera,
+    controls,
+    renderer,
+    view,
+    triangles,
+    meshes,
+    bounds,
+    gameLight,
+    render: () => renderer.render(scene, camera)
+  };
 } catch (error) {
   document.querySelector('#loading')!.textContent = `Could not load character: ${String(error)}`;
   throw error;

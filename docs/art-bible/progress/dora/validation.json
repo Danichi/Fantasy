@@ -1,0 +1,18 @@
+{
+  "info": {
+    "triangles": 1479408,
+    "meshes": 21,
+    "bounds": [
+      0.6847266118861963,
+      1.719915538514249,
+      0.5884107195831605
+    ],
+    "modelLoaded": true,
+    "texturedMeshes": 12,
+    "invalidCoordinates": 0
+  },
+  "wireToggle": "true",
+  "errors": [],
+  "assetSha256": "62021a7f282e1856fdec91a5105abedd7fd4d9eedcd54fcf97f8cc2a63967faa",
+  "assetBytes": 29348804
+}

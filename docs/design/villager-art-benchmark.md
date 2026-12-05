@@ -5,12 +5,21 @@ before changing the rest of the cast. This study intentionally revisits the
 simplified character proportions in the existing art guide. It changes no live
 NPC, player model, save, animation, or world lighting.
 
-Dora is the Elder Glen grain keeper: an adult human with natural proportions,
-modelled eyelids, ears and hands, textured skin, curved hazel irises, fine brows,
-and swept chestnut hair gathered into a woven bun. Her outfit consists of an oat
-linen blouse, a moss wool waistcoat and pleated skirt, a flax apron with a sewn
-pocket, a leather belt and pouch, and worn turned boots. Colour, material and
-workwear establish her role rather than combat equipment.
+Study 02 rebuilds Dora toward the approved grain-keeper concept: a warm, freckled
+face with a small smile, hazel eyes, chestnut side braid and brass wheat pin.
+The outfit has a laced petrol-teal bodice, rolled ivory sleeves, gathered olive
+skirt over a russet underskirt, flour-marked asymmetric flax apron with a sewn
+repair, brown/olive shoulder mantle, terracotta scarf, walnut belt and satchel,
+iron granary keys, laced leather boots and a tally book. A relaxed arm pose and
+small head tilt replace the first study's symmetrical stance. Garment folds,
+seams, lacing and thickness are authored geometry; weave, grain, wear and skin
+details are embedded texture maps.
+
+This is a reference-led reconstruction using Blender and free CC0 source
+assets, with no fal or paid image-to-3D service. The face, hidden surfaces and
+materials are interpreted in 3D; they are not an exact identity match or
+pixel-for-pixel extraction from the concept image. Review the actual exported
+mesh below before approving the character style.
 
 This is a **static, high-detail art approval model**, not a rigged crowd asset.
 The dense geometry is retained for close inspection. After visual approval,
@@ -35,7 +44,8 @@ Captured views of the actual exported mesh: [review sheet](../art-bible/progress
 The distributable is `public/assets/characters/benchmark/dora.glb`, including
 materials and texture maps. It uses `EXT_meshopt_compression`, decoded by the
 review page with Three's MeshoptDecoder. There is no geometry simplification in
-the packing step; position and UV buffers use 16-bit quantization.
+the packing step; positions use 16-bit and normals 12-bit quantization. UVs in
+the unit square use 16-bit quantization; tiled garment UVs retain their range.
 
 ## Rebuild and provenance
 
@@ -47,24 +57,32 @@ blender -b -t 4 --python tools/characters/build-dora.py -- --out /tmp/dora-revie
 node tools/characters/pack-dora.mjs
 ```
 
-Omit `--draft` for larger offline renders and all five camera angles. The source
-builder retains an editable `.blend` with packed textures in the output folder,
+Omit `--draft` for larger offline renders and all five camera angles. Use
+`--skip-renders` to export and save the source without offline camera captures.
+The builder retains an editable `.blend` with packed textures in the output folder,
 and creates the GLB in the public benchmark folder. Generated texture sources
 live beside the anatomical source data in `assets-src/characters/dora/textures`.
-The checked-in anatomical cage, shape targets and skin image are sufficient to
-rebuild without downloading anything.
+The checked-in anatomical cage, shape targets, skin image and selected braid
+source files are sufficient to rebuild without downloading anything. Copy the
+unpacked GLB to the output folder before running the packing step if needed
+for applications without Meshopt support. The `.blend` is generated locally,
+not checked into Git.
 
-The MakeHuman hm08 anatomical cage and two adult shape targets are explicitly
-CC0, as is OnlyTheGhosts' middle-aged Eurasian female complexion. Their source
-notices and full CC0 license accompany the source data. Costume, eyes, hair,
-props, surface maps and assembly are authored in the builder. See
+The MakeHuman hm08 cage, adult/anatomy/expression targets, OnlyTheGhosts'
+middle-aged Eurasian female complexion and Elvaerwyn's unkempt French braid
+are published as CC0. Source notices, publisher manifest, full CC0 license and
+checksums accompany the source data. The hair proxy preserves its original
+older generated license header alongside the current publisher's CC0 manifest.
+The builder fits and recolors that hair, adds skin details, and authors the
+costume, eyes, props, cloth/leather maps and assembly. See
 [asset credits](../../public/assets/characters/benchmark/LICENSE.txt).
 
 ## Recorded verification
 
 - Production build and TypeScript check passed.
-- Export loaded in Three.js with 1,246,792 triangles, 17 material batches,
-  embedded colour/normal maps, finite coordinates, and an approximately 1.70 m height.
+- Export contains 1,479,408 triangles, 21 materials and 18 embedded textures;
+  its compressed GLB is 29,348,804 bytes. Detailed metadata and hash are in
+  `public/assets/characters/benchmark/dora.json`.
 - All five view buttons, topology toggle and game-light reload were exercised;
   the final run reported no page errors or missing resources.
 - The saved Blender source reopened with a full-figure camera and all file
