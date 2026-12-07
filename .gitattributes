@@ -3,3 +3,7 @@ assets-src/characters/dora/*.target whitespace=-blank-at-eol
 assets-src/characters/dora/morphs/*.target whitespace=-blank-at-eol
 # Keep the publisher's proxy byte-for-byte for source checksum verification.
 assets-src/characters/dora/hair/*.mhclo whitespace=-blank-at-eof
+# Preserve vendored skill snapshots and their original formatting.
+.agents/skills/** -whitespace
+# Blank context lines in unified diffs carry a required leading space.
+.agents/patches/*.patch whitespace=-blank-at-eol
