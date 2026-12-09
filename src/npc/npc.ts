@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { physics } from '../physics/physics';
 import { heightAt } from '../world/terrain';
-import { rotateWorld, LayeredTurn } from '../player/ik';
+import { rotateWorld } from '../player/ik';
 import { damp } from '../core/math';
+import { HumanoidMotion } from '../anim/humanoidMotion';
+import { traversalSupport } from '../player/traversal';
 import { buildCharacter, type Look } from './charBuilder';
 
 // ---------------------------------------------------------------------------
@@ -47,10 +49,10 @@ export class NPC {
   private uniforms = { uBreath: { value: 0 } };
   private t = Math.random() * 10;
   private headYaw = 0;
-  private headTurn = new LayeredTurn();
   private idleAction: THREE.AnimationAction | null = null;
   private talkAction: THREE.AnimationAction | null = null;
   private talking = false;
+  private motion?: HumanoidMotion;
   /** seconds left in the talking animation (refreshed by each dialogue line) */
   talkT = 0;
   loaded: Promise<void>;
@@ -75,6 +77,8 @@ export class NPC {
       this.talkAction = acts.find((a) => a.getClip().name === 'talk') ?? null;
       // Offset each NPC's idle so the town doesn't breathe in unison.
       if (this.idleAction) this.idleAction.play().time = Math.random() * 3;
+      c.mixer.update(0);
+      this.motion = new HumanoidMotion(c);
       this.bones = { head: c.bones.get('Head') };
       return;
     }
@@ -155,7 +159,9 @@ export class NPC {
         to.reset().play();
         from.crossFadeTo(to, 0.4, false);
       }
-      this.mixer?.update(dt);
+      this.motion?.animate(dt);
+      if (this.pos.distanceTo(player) < 28) this.motion?.grounding.plantFeet((x, z) => traversalSupport(x, z, this.pos.y)?.height ?? null, 1, 0, 0.85, dt);
+      else this.motion?.grounding.releaseFeet();
       // Turn the head toward the player when close (on top of the clip).
       const to = player.clone().sub(this.pos);
       const yawTo = Math.atan2(to.x, to.z) - this.root.rotation.y;
@@ -163,9 +169,8 @@ export class NPC {
       this.headYaw = damp(this.headYaw, wantYaw, 4, dt);
       if (this.bones.head) {
         // (On top of the clip's own pose, never on top of last frame's turn.)
-        this.headTurn.begin(this.bones.head);
+        this.bones.head.updateWorldMatrix(true, true);
         rotateWorld(this.bones.head, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), this.headYaw * 0.75));
-        this.headTurn.end(this.bones.head);
       }
       return;
     }

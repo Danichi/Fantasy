@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fantasy · Motion workshop</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#151e25;color:#e7e3d8;font:15px Georgia,serif}canvas{display:block;width:100vw;height:100vh}aside{position:absolute;top:24px;left:24px;width:270px;padding:22px;background:#1b272ded;border:1px solid #7e92836b;border-radius:12px;box-shadow:0 12px 40px #0005}h1{font-size:25px;font-weight:normal;margin:0 0 6px}p{color:#bbc8c4;line-height:1.5;font-size:13px}label{display:block;margin:16px 0 6px}select,button{font:inherit;background:#2c4147;color:#fff;border:1px solid #71867c;border-radius:6px;padding:9px;cursor:pointer}select{width:100%}button{margin:6px 5px 0 0}input{accent-color:#d3b979}footer{position:absolute;bottom:20px;left:24px;color:#c3cec8;font-size:13px}#status{color:#d3b979}label.check{display:flex;align-items:center;gap:8px;font-size:14px}
+</style></head><body>
+<aside><h1>Motion workshop</h1><p>The game’s live rigs and animation layers. Drag to orbit; scroll to inspect joints and grips.</p>
+<label for="mode">Practice</label><select id="mode"><option value="idle">Relaxed stance</option><option value="walk">Walk · stop · reverse</option><option value="run">Run · decelerate</option><option value="strafe">Lateral footwork</option><option value="guard">Walk while guarding</option><option value="attack">Moving attack</option><option value="turn">Turn in place</option><option value="reach">Arm reach & knee limits</option></select>
+<label for="actor">Character</label><select id="actor"><option value="all">Compare all three</option><option value="hero">Player · UE skeleton</option><option value="orc">Orc · Mixamo skeleton</option><option value="town">Villager · UE skeleton</option></select>
+<label for="speed">Playback</label><select id="speed"><option value="1">Normal</option><option value="0.25">Quarter speed</option><option value="0.1">One tenth speed</option></select>
+<label class="check"><input id="slope" type="checkbox">Sloped ground</label><label class="check"><input id="skeleton" type="checkbox">Show skeletons</label><label class="check"><input id="contacts" type="checkbox" checked>Ground contact & foot planting</label>
+<button id="pause">Pause</button><button id="step">Step 1 frame</button><p id="status">Loading three character rigs…</p></aside>
+<footer>Player &nbsp; / &nbsp; Orc &nbsp; / &nbsp; Villager · A development scene; no save data is loaded.</footer>
+<script type="module" src="/src/dev/motionReview.ts"></script></body></html>

@@ -1,6 +1,7 @@
 import { LEAN_TEST } from '../core/settings';
 import * as THREE from 'three';
-import { LayeredTurn } from '../player/ik';
+import { rotateWorld } from '../player/ik';
+import { HumanoidMotion } from '../anim/humanoidMotion';
 import { buildCharacter, type Look, type BuiltCharacter } from './charBuilder';
 import { walkHeightAt as heightAt } from '../world/landscape/surfaces';
 import type { WorldTime } from '../world/worldTime';
@@ -132,8 +133,7 @@ interface Actor {
   current: string;
   headBone?: THREE.Bone;
   headYaw: number;
-  /** keeps the head turn from piling up on a still pose */
-  headTurn: LayeredTurn;
+  motion: HumanoidMotion;
   /** casting shadows (only close to the camera: the shadow pass re-skins every mesh) */
   shadow?: boolean;
 }
@@ -573,10 +573,10 @@ export class NpcManager {
       const acts = (built.mixer as unknown as { _actions: THREE.AnimationAction[] })._actions;
       const actions: Actor['actions'] = {};
       for (const a of acts) actions[a.getClip().name] = a;
-      const actor: Actor = { key, built, actions, current: '', headBone: built.bones.get('Head'), headYaw: 0, headTurn: new LayeredTurn() };
       // Out of the scene until someone uses it: parked actors (dozens, one per
       // look baked for its sprite) otherwise cost a matrix update per bone every frame.
       this.bakeSprite(key, built);
+      const actor: Actor = { key, built, actions, current: '', headBone: built.bones.get('Head'), headYaw: 0, motion: new HumanoidMotion(built) };
       // Townsfolk behind the camera (or outside the sun's shadow box) were still
       // skinned and drawn in both passes: frustum culling was off for want of a
       // bounding sphere. They have a bind-pose one now (charBuilder), so cull.
@@ -613,14 +613,17 @@ export class NpcManager {
     st.actor.built.root.visible = false;
     st.actor.built.root.removeFromParent();
     st.actor.current = '';
+    st.actor.headYaw = 0;
+    st.actor.motion.reset();
     for (const a of Object.values(st.actor.actions)) a?.stop();
     st.actor = null;
     this.active--;
   }
 
   private play(actor: Actor, name: string) {
+    name = actor.actions[name] ? name : 'idle';
     if (actor.current === name) return;
-    const next = actor.actions[name] ?? actor.actions.idle;
+    const next = actor.actions[name];
     const prev = actor.current ? actor.actions[actor.current] : undefined;
     if (!next) return;
     next.reset().play();
@@ -784,16 +787,21 @@ export class NpcManager {
       const walkAct = a.actions.walk;
       if (walkAct) walkAct.timeScale = (this.speedOf(st) / ((st.rec.look.height ?? 1.75) / 1.8)) / WALK_CLIP_SPEED;
       // Far actors animate at a lower rate.
-      a.built.mixer.update(dist > 45 ? (slow ? 0.25 : 0) : dt);
+      a.motion.animate(dist > 45 ? (slow ? 0.25 : 0) : dt);
+      // Ground contact is reserved for nearby upright actors; chairs/dances keep their authored pose.
+      if (dist < 28 && ['idle', 'idle_tired', 'walk', 'talk', 'arms', 'drink', 'fix', 'farm', 'water', 'chop'].includes(a.current)) {
+        a.motion.grounding.plantFeet((x, z) => heightAt(x, z) + (st.rec.elevation ?? 0), 1, 0, st.moving ? 0 : 0.85, dt);
+      } else a.motion.grounding.releaseFeet();
       // Turn the head toward the player when close and idle.
       const toP = Math.atan2(player.x - st.pos.x, player.z - st.pos.z) - st.yaw;
       const want = !st.moving && dist < 6 ? Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(toP), Math.cos(toP)))) : 0;
       a.headYaw = damp(a.headYaw, want, 4, dt);
       if (a.headBone) {
         // (On top of the clip's own pose, never on top of last frame's turn.)
-        a.headTurn.begin(a.headBone);
-        if (Math.abs(a.headYaw) > 0.01) a.headBone.rotateOnWorldAxis(HEAD_UP, a.headYaw * 0.7);
-        a.headTurn.end(a.headBone);
+        if (Math.abs(a.headYaw) > 0.01) {
+          a.headBone.updateWorldMatrix(true, true);
+          rotateWorld(a.headBone, new THREE.Quaternion().setFromAxisAngle(HEAD_UP, a.headYaw * 0.7));
+        }
       }
     }
     this.finishSprites(nSprites);
@@ -1111,7 +1119,8 @@ export class NpcManager {
     if (st.actor) {
       st.actor.built.root.position.copy(st.pos);
       st.actor.built.root.rotation.y = st.yaw;
-      st.actor.built.mixer.update(dt);
+      st.actor.motion.animate(dt);
+      st.actor.motion.grounding.releaseFeet();
     }
     return true;
   }

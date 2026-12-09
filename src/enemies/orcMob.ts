@@ -7,6 +7,8 @@ import { clamp } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { Character } from '../player/character';
+import { HumanoidGrounding } from '../anim/grounding';
+import { traversalSupport } from '../player/traversal';
 import { Animator } from '../player/animator';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
@@ -90,6 +92,8 @@ export class OrcMob implements Target {
   private kcc: RAPIER.KinematicCharacterController;
   private char: Character | null = null;
   private anim: Animator | null = null;
+  private grounding?: HumanoidGrounding;
+  private groundingNear = false;
 
   constructor(at: THREE.Vector3, private scene: THREE.Scene, private fx: FX) {
     this.position.copy(at);
@@ -128,6 +132,8 @@ export class OrcMob implements Target {
       if (!this.alive && this.state !== 'dying') return;
       c.root.updateMatrixWorld(true);
       this.anim = new Animator(c);
+      this.anim.update(0, { local: { x: 0, z: 0 }, grounded: true });
+      this.grounding = new HumanoidGrounding(c);
       this.char = c;
       this.group.remove(fallback);
       this.group.add(c.root);
@@ -183,6 +189,7 @@ export class OrcMob implements Target {
   }
 
   update(dt: number, player: Player) {
+    this.groundingNear = this.position.distanceToSquared(player.pos) < 28 * 28;
     this.st += dt;
     this.daze = Math.max(0, this.daze - dt);
 
@@ -245,6 +252,9 @@ export class OrcMob implements Target {
     const c = Math.cos(-this.yaw), sn = Math.sin(-this.yaw);
     const local = s === 'chase' || s === 'idle' ? { x: this.vel.x * c + this.vel.z * sn, z: -this.vel.x * sn + this.vel.z * c } : { x: 0, z: 0 };
     anim.update(dt, { local, grounded: this.grounded });
+    if (this.groundingNear && this.grounded && s !== 'dying' && this.brain.hop < 0.01) {
+      this.grounding?.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, this.brain.clip ? 0.6 : 0, dt);
+    } else this.grounding?.releaseFeet();
   }
 
   private syncVisual() {

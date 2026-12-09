@@ -4,6 +4,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RIG_PROFILES, detectRigFamily, type RigFamily, type RigProfile } from './rigProfile';
 import { buildCharacter, type Look } from '../npc/charBuilder';
 import { dressHero } from './heroBody';
+import { resolveHumanoidBone } from '../anim/humanoid';
 import { captureRest, retargetClip, MIXAMO_TO_UE } from '../anim/retarget';
 
 // ---------------------------------------------------------------------------
@@ -231,7 +232,7 @@ export class Character {
 
   saveCleanPose() {
     if (!this.clean.length) {
-      for (const b of this.bones.values()) this.clean.push({ b, p: new THREE.Vector3(), q: new THREE.Quaternion() });
+      for (const b of new Set(this.bones.values())) this.clean.push({ b, p: new THREE.Vector3(), q: new THREE.Quaternion() });
     }
     for (const c of this.clean) {
       c.p.copy(c.b.position);
@@ -282,12 +283,12 @@ export class Character {
       const short = this.bones.get(shortBoneName(candidate));
       if (short) return short;
     }
-    return undefined;
+    return resolveHumanoidBone(this.bones, name);
   }
 
   /** Create an attachment point on a bone that ignores the rig's unit scale. */
   socket(boneName: string, id: string) {
-    const bone = this.bones.get(boneName);
+    const bone = this.bone(boneName);
     if (!bone) throw new Error('missing bone ' + boneName);
     const existing = bone.children.find((c) => c.name === 'socket:' + id);
     if (existing) return existing as THREE.Group;
@@ -308,7 +309,7 @@ export class Character {
 
   /** Length of a bone in metres (distance to its first bone child). */
   boneLength(name: string) {
-    const b = this.bones.get(name);
+    const b = this.bone(name);
     const child = b?.children.find((c) => (c as THREE.Bone).isBone);
     if (!b || !child) return 0.25;
     this.model.updateMatrixWorld(true);

@@ -5,6 +5,7 @@ import { Character } from '../player/character';
 import { Animator } from '../player/animator';
 import { RigLayer, type ProcPose } from '../player/rigLayer';
 import { physics, groups, G_ENEMY, STATIC_ONLY } from '../physics/physics';
+import { traversalSupport } from '../player/traversal';
 import { heightAt } from '../world/terrain';
 import { clamp, damp, segmentSegmentDistance, segmentPointDistance, smoothstep, wrapAngle } from '../core/math';
 import { events } from '../core/events';
@@ -802,6 +803,9 @@ export class OrcWarlord implements Target {
       };
     }
     this.rig.apply(pose);
+    if (s !== 'dying' && s !== 'emerging' && (!player || player.pos.distanceToSquared(this.position) < 40 * 40)) {
+      this.rig.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, s === 'attack' ? 0.7 : 0, dt);
+    } else this.rig.releaseFeet();
     // String follows the drawing hand.
     const str = this.bowHand.userData.string as THREE.Line;
     if (str && this.bowHand.visible) {
