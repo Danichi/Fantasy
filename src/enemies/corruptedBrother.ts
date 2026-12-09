@@ -1,3 +1,4 @@
+import { turnBeforeStrike } from '../combat/enemyMotion';
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import { dampAngle } from '../core/math';
@@ -252,7 +253,7 @@ export class CorruptedBrother implements Target {
         // Three cuts, each lunging in.
         const T = 0.75 / fast;
         if (this.st === dt || (this.st < dt * 1.5)) this.play(this.combo % 2 ? 'sword_combo' : 'sword_attack', true, 1.3 * fast);
-        this.yaw = dampAngle(this.yaw, want, this.st < T * 0.4 ? 10 : 2, dt);
+        this.yaw = turnBeforeStrike(this.yaw, want, this.st, T * 0.35, dt, 6, Math.min(0.18, T * 0.24));
         if (this.st > T * 0.35 && this.st < T * 0.6) {
           this.position.addScaledVector(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)), 6 * dt);
           this.melee(player, 2.9, this.phase2 ? 34 : 26, 45);

@@ -1,3 +1,4 @@
+import { turnBeforeStrike, strikeSpeed } from '../combat/enemyMotion';
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -299,14 +300,14 @@ export class LivingArmour implements Target {
         else if (dist > REACH * 0.8) move = SPEED;
         break;
       case 'windup':
-        this.yaw = dampAngle(this.yaw, wantYaw, 7, dt);
+        this.yaw = turnBeforeStrike(this.yaw, wantYaw, this.st, 0.7, dt);
         if (this.st > 0.7) {
           this.hitDone = false;
           this.setState('strike');
         }
         break;
       case 'strike':
-        move = this.st < 0.2 ? 3.5 : 0;
+        move = strikeSpeed(this.st, 0, 0.25, 3.5);
         if (!this.hitDone && this.st > 0.1 && this.st < 0.3) this.tryHit(player, dist, toP);
         if (this.st > 0.4) this.setState('recover');
         break;

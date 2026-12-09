@@ -1,4 +1,5 @@
-import { combat, type AttackKind } from '../combat/core';
+import { enemyBodyPose, strikeSpeed, describeEnemyAttack } from '../combat/enemyMotion';
+import { combat, peekCombat } from '../combat/core';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Character } from '../player/character';
@@ -145,6 +146,10 @@ export class OrcWarlord implements Target {
   private st = 0;
   private move: Move | null = null;
   private moveName = '';
+  private windRate = 1;
+  private drawReleased = false;
+  private drawDuration = 1.1;
+  private arrowAim = new THREE.Vector3();
   private mt = 0; // time inside the current move (clip seconds)
   private hitDone = new Set<number>();
   private bladePrev: [THREE.Vector3, THREE.Vector3] | null = null;
@@ -155,6 +160,7 @@ export class OrcWarlord implements Target {
   private leapTo = new THREE.Vector3();
   private landed = false;
   private arrowsLeft = 0;
+  private volleySize = 1;
   private cooldown = 0;
   private lastMove = '';
   private poiseAcc = 0;
@@ -425,9 +431,7 @@ export class OrcWarlord implements Target {
   }
 
   private setState(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
-    const tell = ({ attack: ['normal', 0.5, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
-    if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
+    if (s !== 'attack') combat.cancel(this);
     this.state = s;
     this.st = 0;
   }
@@ -518,6 +522,11 @@ export class OrcWarlord implements Target {
     this.moveName = name;
     this.lastMove = name;
     this.mt = 0;
+    const first = this.move.leap ? 1.14 : this.move.hits[0]?.from ?? 1.1;
+    const tell = this.move.leap || name === 'sweep' ? 0.95 : name === 'cleave' ? 0.85 : 0.65;
+    this.windRate = Math.min(this.move.speed * (this.enraged ? 1.15 : 1) * this.phaseSpeed, first / tell);
+    this.drawDuration = this.enraged ? 0.9 : 1.1;
+    combat.windup(this, this.move.bow ? this.drawDuration : first / this.windRate, this.move.leap || name === 'sweep' ? 'unblockable' : 'normal', 0, { managed: true });
     this.hitDone.clear();
     this.bladePrev = null;
     this.landed = false;
@@ -529,7 +538,10 @@ export class OrcWarlord implements Target {
     }
     if (this.move.bow) {
       this.sheathe(true);
-      this.arrowsLeft = this.enraged ? 3 : 1;
+      this.drawReleased = false;
+      this.drawT = 0;
+      this.arrowAim.copy(player.center);
+      this.arrowsLeft = this.volleySize = this.enraged ? 3 : 1;
     }
     this.setState('attack');
   }
@@ -590,20 +602,31 @@ export class OrcWarlord implements Target {
         break;
       case 'attack': {
         const m = this.move!;
-        turn = this.mt < m.track;
-        if (m.bow) this.updateBow(dt * speedMul, player, dist);
+        const first = m.leap ? 1.14 : m.hits[0]?.from ?? 1.1;
+        const commitAt = Math.max(0, first - 0.26 * this.windRate);
+        turn = m.bow ? this.mt < this.drawDuration - 0.24 : this.mt < Math.min(m.track, commitAt);
+        if (m.bow) this.updateBow(dt, player, dist);
         else {
-          this.mt += dt * m.speed * speedMul;
+          const rate = this.mt < first ? this.windRate : m.speed * speedMul;
+          this.mt += dt * rate;
           const dur = this.anim.duration(m.clip);
+          const hit = m.hits.find((h) => this.mt <= h.to) ?? m.hits[m.hits.length - 1];
+          const lastTo = m.leap ? 1.25 : m.hits[m.hits.length - 1]?.to ?? first + 0.2;
+          const phase = this.mt >= lastTo ? 'recovery' : this.mt >= (hit?.from ?? first) ? 'active' : this.mt >= (hit?.from ?? first) - 0.26 * rate ? 'commit' : 'windup';
+          const end = phase === 'recovery' ? dur : phase === 'active' ? hit?.to ?? 1.25 : hit?.from ?? first;
+          combat.describe(this, { name: this.moveName, kind: m.leap || this.moveName === 'sweep' ? 'unblockable' : 'normal', phase, left: Math.max(0, (end - this.mt) / rate), total: phase === 'windup' ? first / this.windRate : phase === 'commit' ? 0.26 : phase === 'active' ? Math.max(0.1, ((hit?.to ?? 1.25) - (hit?.from ?? first)) / rate) : Math.max(0.2, (dur - lastTo) / rate), yaw: this.yaw, range: m.leap ? 4.6 : 3.4, arc: this.moveName === 'sweep' ? -1 : 0.2, shape: this.moveName === 'sweep' ? 'circle' : 'cone', managed: true, blow: Math.max(1, m.hits.indexOf(hit) + 1), blows: Math.max(1, m.hits.length) });
           if (m.leap) this.updateLeap(player);
-          else if (m.travel) moveSpeed = this.mt < dur * 0.6 && dist > 2.2 ? (m.travel / (dur * 0.6)) : 0;
+          else if (m.travel) {
+            const share = m.travel / Math.max(1, m.hits.length);
+            moveSpeed = Math.max(0, ...m.hits.map((h) => strikeSpeed(this.mt, h.from - 0.18 * rate, h.to, Math.min(4.5, share * rate / Math.max(0.12, h.to - h.from) * 1.5))));
+          }
           if (this.mt >= dur) this.endMove();
         }
         break;
       }
       case 'recover':
         turn = this.st > 0.3;
-        if (this.st > (this.enraged ? 0.45 : 0.8)) this.setState('chase');
+        if (this.st > (this.enraged ? 0.65 : 0.9)) this.setState('chase');
         break;
       case 'stagger':
         turn = false;
@@ -674,14 +697,18 @@ export class OrcWarlord implements Target {
   private updateBow(dt: number, player: Player, dist: number) {
     this.mt += dt;
     this.drawT = this.mt;
-    const DRAW = this.enraged ? 0.75 : 1.0;
-    this.arrowNocked.visible = this.drawT > 0.15 && this.drawT < DRAW;
-    if (this.drawT >= DRAW) {
+    const DRAW = this.drawDuration;
+    if (this.mt < DRAW - 0.24) this.arrowAim.copy(player.center).addScaledVector(new THREE.Vector3(player.vel.x, 0, player.vel.z), dist / 32);
+    describeEnemyAttack(this, this.mt, { windup: DRAW, active: 0.12, recovery: 0.28 }, { name: 'War bow', range: 32, shape: 'line' });
+    this.arrowNocked.visible = !this.drawReleased && this.drawT > 0.15 && this.drawT < DRAW;
+    if (this.drawT >= DRAW && !this.drawReleased) {
+      this.drawReleased = true;
       this.loose(player, dist);
       this.arrowsLeft--;
-      if (this.arrowsLeft > 0) this.mt = 0.3; // re-nock quickly for the volley
-      else if (this.drawT > DRAW + 0.35) this.endMove();
-      else this.mt = DRAW + 0.001 + (this.drawT - DRAW);
+    }
+    if (this.drawReleased && this.drawT >= DRAW + 0.4) {
+      if (this.arrowsLeft > 0) { this.mt = 0; this.drawT = 0; this.drawReleased = false; }
+      else this.endMove();
     }
   }
 
@@ -691,8 +718,8 @@ export class OrcWarlord implements Target {
     const from = new THREE.Vector3();
     this.bowHand.getWorldPosition(from);
     // Lead the target a little.
-    const lead = player.center.clone().addScaledVector(new THREE.Vector3(player.vel.x, 0, player.vel.z), dist / 32);
-    const spread = this.arrowsLeft !== (this.enraged ? 3 : 1) ? (Math.random() - 0.5) * 0.25 : 0;
+    const lead = this.arrowAim.clone();
+    const spread = this.volleySize === 1 ? 0 : [0, -0.08, 0.08][this.volleySize - this.arrowsLeft] ?? 0;
     const dir = lead.sub(from).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
     const mesh = buildArrow(1.25);
     mesh.position.copy(from);
@@ -792,17 +819,17 @@ export class OrcWarlord implements Target {
     // Procedural bow draw on top of the idle stance.
     let pose: ProcPose | null = null;
     if (s === 'attack' && this.move?.bow) {
-      const DRAW = this.enraged ? 0.75 : 1.0;
+      const DRAW = this.drawDuration;
       const t = this.drawT;
       const pull = smoothstep(0.15, DRAW, t % 10) * (t > DRAW ? 1 - smoothstep(DRAW, DRAW + 0.15, t) : 1);
-      const raise = smoothstep(0, 0.3, t);
+      const raise = smoothstep(0, 0.3, t) * (1 - smoothstep(DRAW + 0.12, DRAW + 0.4, t));
       pose = {
         spineYaw: -0.55 * raise,
         left: { grip: [0.02, 1.42, 0.66], dir: [0, 1, 0.05], normal: [0, 0, 1], w: raise, pole: [0.6, 1.2, -0.2] },
         right: { grip: [0.02 - 0.12 * pull, 1.5, 0.62 - 0.52 * pull], dir: [0, 0.2, 1], normal: [-1, 0, 0], w: raise, pole: [-0.6, 1.4, -0.5] },
       };
     }
-    this.rig.apply(pose);
+    this.rig.apply(pose ?? (s === 'dying' ? null : enemyBodyPose(peekCombat(this)?.read)));
     if (s !== 'dying' && s !== 'emerging' && (!player || player.pos.distanceToSquared(this.position) < 40 * 40)) {
       this.rig.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, s === 'attack' ? 0.7 : 0, dt);
     } else this.rig.releaseFeet();

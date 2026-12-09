@@ -91,7 +91,8 @@ test('parrying the tusks knocks a boar senseless, open to a riposte', async ({ g
     b.yaw = Math.PI;
     b.angry = true;
     b.setMode('gore', 0.95);
-    for (let i = 0; i < 60 && b.modeT < 0.31; i++) {
+    const { peekCombat } = await import('/src/combat/core.ts');
+    for (let i = 0; i < 60 && (peekCombat(b)?.read?.left ?? 0) > 0.06; i++) {
       pl.yaw = Math.atan2(b.position.x - pl.pos.x, b.position.z - pl.pos.z); // face it
       g.stepSim(1);
     }
@@ -202,6 +203,7 @@ test('a Giant Forest Spider rears up, webs your feet, bites with venom, and a pa
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, pl = g.player, T = g.THREE;
     (await import('/src/creatures/geometryStore.ts')).prepareCreatureNow('spider');
+    const { peekCombat } = await import('/src/combat/core.ts');
     const spawn = (dz: number) => {
       const p = pl.pos;
       const grp = g.population.spawnGroup(g.population.species.get('spider'), new T.Vector3(p.x, p.y, p.z + dz), 3);
@@ -229,17 +231,19 @@ test('a Giant Forest Spider rears up, webs your feet, bites with venom, and a pa
     b.angry = true;
     b.setMode('bite', 0.75);
     const hp0 = pl.hp;
-    for (let i = 0; i < 40 && pl.poison.left <= 0; i++) g.stepSim(1);
+    for (let i = 0; i < 120 && pl.poison.left <= 0 && b.mode === 'bite'; i++) g.stepSim(1);
     const poisoned = pl.poison.left > 0 && pl.hp < hp0;
     pl.poison.left = 0;
     pl.hp = pl.maxHp;
     // Parry the next bite: it flips over, stunned.
     b.dispose();
+    pl.act = null;
+    pl.vel.set(0, 0, 0);
     const c = spawn(1.5);
     c.angry = true;
     pl.yaw = 0;
     c.setMode('bite', 0.75);
-    for (let i = 0; i < 60 && c.modeT < 0.35; i++) g.stepSim(1);
+    for (let i = 0; i < 90 && (peekCombat(c)?.read?.left ?? 0) > 0.06; i++) g.stepSim(1);
     pl.startAction('parryShield');
     pl.act.t = pl.act.def.parry[0] + 0.01;
     let flipped = false;
@@ -285,7 +289,8 @@ test('Cave Bats come out at night, circle and dive to bite; a parry knocks one o
     // Parry a dive.
     const b = bats[0];
     pl.hp = pl.maxHp;
-    b.setMode('dive', 1.4);
+    b.yaw = Math.atan2(pl.pos.x - b.position.x, pl.pos.z - b.position.z);
+    b.setMode('brace', 0.85);
     b.bit = false;
     let grounded = false;
     for (let i = 0; i < 200 && !grounded; i++) {
@@ -298,8 +303,9 @@ test('Cave Bats come out at night, circle and dive to bite; a parry knocks one o
       // A well-timed parry: only the first frames of the window knock it down (a late one deflects).
       if (d < 2.2 && pl.act?.def.id === 'parryShield') pl.act.t = pl.act.def.parry[0] + 0.01;
       if (b.mode === 'grounded') grounded = true;
-      if (b.mode !== 'dive' && !grounded) {
-        b.setMode('dive', 1.4);
+      if (b.mode !== 'dive' && b.mode !== 'brace' && !grounded) {
+        b.yaw = Math.atan2(pl.pos.x - b.position.x, pl.pos.z - b.position.z);
+        b.setMode('brace', 0.85);
         b.bit = false;
       }
     }

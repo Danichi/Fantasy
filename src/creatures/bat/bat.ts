@@ -1,7 +1,9 @@
+import { combat } from '../../combat/core';
+import { turnBeforeStrike, strikeSpeed } from '../../combat/enemyMotion';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creature';
 import { BatVisual, type BatPose } from './visual';
-import { dampAngle } from '../../core/math';
+import { dampAngle, wrapAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
 import { sfx } from '../../audio/sfx';
 import type { HitInfo } from '../../combat/targets';
@@ -19,7 +21,7 @@ import { noise3 } from '../kit/noise';
 const BASE: CreatureBase = { name: 'Cave Bat', hp: 20, damage: 7, radius: 0.24, halfHeight: 0.02 };
 const SIZE = 2.4; // the model is a real bat; these are giants
 
-type Mode = 'roost' | 'flutter' | 'harass' | 'dive' | 'climb' | 'grounded' | 'hurt';
+type Mode = 'roost' | 'flutter' | 'harass' | 'brace' | 'dive' | 'climb' | 'grounded' | 'hurt';
 
 const flock = new Set<Bat>();
 
@@ -31,6 +33,8 @@ export class Bat extends Creature {
   private angry = false;
   private diveCd = 2 + Math.random() * 3;
   private bit = false;
+  private diveAim = new THREE.Vector3();
+  private diveDirection = new THREE.Vector3();
   private orbit = Math.random() * Math.PI * 2;
   private orbitDir = Math.random() < 0.5 ? 1 : -1;
   private seed = Math.random() * 100;
@@ -54,9 +58,13 @@ export class Bat extends Creature {
   }
 
   private setMode(m: Mode, len = 1) {
+    if (!["brace", "dive"].includes(m)) combat.cancel(this);
     this.mode = m;
     this.modeT = 0;
-    this.modeLen = len;    if (m === 'dive') this.tell(0.55);
+    const face = Math.atan2(this.diveAim.x - this.center.x, this.diveAim.z - this.center.z);
+    const turnTime = Math.abs(wrapAngle(face - this.yaw)) / 2.8;
+    this.modeLen = m === 'brace' ? Math.max(0.85, len, turnTime + 0.48) : len;
+    if (m === 'brace') this.tell(this.modeLen);
   }
   private volume(player: Player) {
     return Math.max(0, 0.35 * (1 - player.pos.distanceTo(this.position) / 30));
@@ -74,6 +82,7 @@ export class Bat extends Creature {
 
   protected think(dt: number, player: Player) {
     this.modeT += dt;
+    this.wish.set(0, 0, 0);
     this.diveCd -= dt;
     this.stunned = this.mode === 'grounded';
     this.flying = this.mode !== 'grounded';
@@ -130,20 +139,34 @@ export class Bat extends Creature {
         const target = player.center.clone().add(new THREE.Vector3(Math.cos(this.orbit) * r, 2.2 + Math.sin(t * 1.3 + this.seed) * 0.8, Math.sin(this.orbit) * r));
         target.y = Math.max(target.y, g + 2);
         fly(target, 7);
-        const diving = [...flock].some((b) => b !== this && b.mode === 'dive' && b.position.distanceTo(this.position) < 20);
+        const diving = [...flock].some((b) => b !== this && (b.mode === 'dive' || b.mode === 'brace') && b.position.distanceTo(this.position) < 20);
         if (this.diveCd <= 0 && !diving && dist < 9) {
           this.bit = false;
-          this.setMode('dive', 1.4);
+          this.diveAim.copy(player.center).setY(player.center.y + 0.35);
+          this.setMode('brace', 0.65);
           sfx.chitter(this.volume(player) + 0.05);
         }
         break;
       }
+      case 'brace': {
+        // Hover, fold into the dive, and show the committed lane before launching.
+        if (this.modeT < this.modeLen - 0.24) this.diveAim.copy(player.center).setY(player.center.y + 0.35);
+        const to = this.diveAim.clone().sub(this.center);
+        this.yaw = turnBeforeStrike(this.yaw, Math.atan2(to.x, to.z), this.modeT, this.modeLen, dt);
+        this.accel = 18;
+        if (this.modeT >= this.modeLen) {
+          this.diveDirection.copy(this.diveAim).sub(this.center).normalize();
+          const flat = Math.hypot(this.diveDirection.x, this.diveDirection.z);
+          this.diveDirection.x = Math.sin(this.yaw) * flat; this.diveDirection.z = Math.cos(this.yaw) * flat;
+          this.setMode('dive', 1.2);
+        }
+        break;
+      }
       case 'dive': {
-        // Straight at your head.
         const target = player.center.clone().setY(player.center.y + 0.35);
-        fly(target, 9.5);
-        this.accel = 7;
-        if (!this.bit && this.center.distanceTo(target) < 0.85) {
+        this.wish.copy(this.diveDirection).multiplyScalar(strikeSpeed(this.modeT, 0, this.modeLen, 9.5));
+        this.accel = 18;
+        if (this.modeT > 0.1 && !this.bit && this.center.distanceTo(target) < 0.85) {
           this.bit = true;
           player.receiveAttack({
             damage: this.damage, from: this.center.clone(), parryable: true, poise: 12,
@@ -209,11 +232,11 @@ export class Bat extends Creature {
       ? 'dead'
       : this.mode === 'roost' ? 'hang'
       : this.mode === 'grounded' ? 'grounded'
-      : this.mode === 'dive' ? 'dive'
+      : this.mode === 'dive' || this.mode === 'brace' ? 'dive'
       : this.vel.y < -1.5 && this.mode === 'flutter' ? 'glide'
       : 'fly';
     L.setPose(pose);
-    L.flapRate = this.mode === 'climb' ? 7 : this.mode === 'harass' ? 6 : 5;
+    L.flapRate = this.mode === 'brace' ? 2.2 : this.mode === 'climb' ? 7 : this.mode === 'harass' ? 6 : 5;
     L.jaw = this.mode === 'dive' ? 1 : Math.max(0, L.jaw - dt * 3);
     const cam = creatureView.camera;
     L.lod(cam ? cam.distanceTo(this.center) : 10, creatureView.fur);

@@ -7,6 +7,8 @@ import { clamp, smoothstep } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { Character } from '../player/character';
+import { enemyBodyPose } from '../combat/enemyMotion';
+import { peekCombat } from '../combat/core';
 import { HumanoidGrounding } from '../anim/grounding';
 import { traversalSupport } from '../player/traversal';
 import { Animator } from '../player/animator';
@@ -544,7 +546,7 @@ export class Undead implements Target {
       this.char.bone('Spine1')?.rotateX(0.22);
       this.char.bone('Neck')?.rotateZ(0.18 * Math.sin(this.st * 1.3 + this.pace * 9));
     }
-    this.rig?.apply(null);
+    this.rig?.apply(s === 'dying' ? null : enemyBodyPose(peekCombat(this)?.read));
     if (this.groundingNear && this.grounded && s !== 'dying' && s !== 'rising' && this.brain.hop < 0.01) {
       this.grounding?.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, this.brain.clip ? 0.6 : 0, dt);
     } else this.grounding?.releaseFeet();

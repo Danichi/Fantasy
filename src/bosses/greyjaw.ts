@@ -1,3 +1,4 @@
+import { turnBeforeStrike, strikeSpeed, enemyAttackFrame } from '../combat/enemyMotion';
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creatures/creature';
@@ -98,8 +99,9 @@ export class Greyjaw extends Creature implements BossBody {
   }
 
   private setMode(m: Mode, len = 1) {
+    len = m === 'snarl' ? Math.max(0.65, len) : m === 'gather' ? Math.max(0.95, len) : len;
     // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
-    const tell = ({ snarl: ['normal', 0.2, 0], gather: ['unblockable', 0.25, 1.0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
+    const tell = ({ snarl: ['normal', 0.08, 0], gather: ['unblockable', 0.25, 1.0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;
     this.modeT = 0;
@@ -229,7 +231,7 @@ export class Greyjaw extends Creature implements BossBody {
         break;
       }
       case 'snarl':
-        this.yaw = dampAngle(this.yaw, face, 10, dt);
+        this.yaw = turnBeforeStrike(this.yaw, face, this.modeT, this.modeLen, dt, 6, 0.26);
         if (this.modeT > this.modeLen) {
           // Long enough to reach you, no longer.
           this.setMode('lunge', THREE.MathUtils.clamp(dist / (run * 1.1) + 0.25, 0.4, 1.1));
@@ -239,9 +241,8 @@ export class Greyjaw extends Creature implements BossBody {
         break;
       case 'lunge': {
         this.accel = 14;
-        if (this.modeT < 0.22) this.yaw = dampAngle(this.yaw, face, 7, dt);
-        this.wish.copy(this.forward).multiplyScalar(run * 1.1);
-        if (foe && !this.bit && dist < 1.25 * SIZE + 0.4 && to.clone().normalize().dot(this.forward) > 0.2) {
+        this.wish.copy(this.forward).multiplyScalar(strikeSpeed(this.modeT, 0, this.modeLen, run * 1.1));
+        if (foe && !this.bit && this.modeT >= 0.08 && this.modeT < this.modeLen - 0.08 && dist < 1.25 * SIZE + 0.4 && to.clone().normalize().dot(this.forward) > 0.2) {
           this.bit = true;
           this.stats.bites++;
           foe.strike({
@@ -252,14 +253,11 @@ export class Greyjaw extends Creature implements BossBody {
               sfx.yelp(this.volume());
             },
           });
-          if (this.mode === 'lunge') {
-            // Worn down, he bites twice.
-            if (this.phase >= 2 && this.combo === 0) {
-              this.combo = 1;
-              this.setMode('snarl', 0.22);
-            } else this.setMode('recoil', 0.7);
-          }
-        } else if (this.modeT > this.modeLen) this.setMode('recoil', 0.5);
+        }
+        if (this.mode === 'lunge' && this.modeT > this.modeLen) {
+          if (this.bit && this.phase >= 2 && this.combo === 0) { this.combo = 1; this.setMode('snarl', 0.65); }
+          else this.setMode('recoil', 0.75);
+        }
         break;
       }
       case 'recoil':
@@ -274,18 +272,17 @@ export class Greyjaw extends Creature implements BossBody {
         break;
       case 'gather':
         // Haunches down, growling: the pounce is coming. He tracks you as he gathers.
-        if (foe) {
-          this.yaw = dampAngle(this.yaw, face, 6, dt);
+        if (foe && this.modeT < this.modeLen - 0.28) {
+          this.yaw = turnBeforeStrike(this.yaw, face, this.modeT, this.modeLen, dt, 6, 0.28);
           this.leapAt.lerp(foe.pos, Math.min(1, dt * 4));
         }
         if (this.modeT > this.modeLen) {
           const d = this.leapAt.clone().sub(this.position).setY(0);
           const D = THREE.MathUtils.clamp(d.length(), 3, 14);
           const T = 0.66;
-          d.normalize().multiplyScalar(D / T);
+          d.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(D / T);
           this.vel.set(d.x, 20 * T * 0.5, d.z);
           this.wish.set(d.x, 0, d.z);
-          this.yaw = Math.atan2(d.x, d.z);
           this.setGroundSnap(false);
           this.setMode('leap', 1.6);
           this.bit = false;
@@ -382,9 +379,12 @@ export class Greyjaw extends Creature implements BossBody {
       : m === 'lunge' ? 'lunge'
       : m === 'gather' || m === 'leap' ? 'pounce'
       : m === 'reel' ? 'hurt'
-      : m === 'circle' ? (Math.hypot(this.vel.x, this.vel.z) < 2.5 ? 'snarl' : 'idle')
+      : m === 'circle' ? (Math.hypot(this.vel.x, this.vel.z) < 2.5 ? 'alert' : 'stalk')
       : 'idle';
     L.setPose(pose);
+    L.attack = m === 'snarl' || m === 'gather' ? enemyAttackFrame(this.modeT, { windup: this.modeLen, active: 0.4, recovery: 0.5 })
+      : m === 'lunge' ? enemyAttackFrame(0.65 + this.modeT, { windup: 0.65, active: this.modeLen, recovery: 0.5 })
+      : m === 'recoil' ? enemyAttackFrame(1 + this.modeT, { windup: 0.6, active: 0.4, recovery: this.modeLen }) : null;
     L.airborne = this.alive && m === 'leap' && !this.grounded;
     L.lookAt = this.alive && this.foe && (m === 'circle' || m === 'notice') ? this.foe.center : null;
     const cam = creatureView.camera;

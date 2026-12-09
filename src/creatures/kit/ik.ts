@@ -14,7 +14,8 @@ const _z = new THREE.Vector3();
 function basis(dir: THREE.Vector3, up: THREE.Vector3, out: THREE.Matrix4) {
   _z.copy(dir).normalize();
   _x.crossVectors(up, _z);
-  if (_x.lengthSq() < 1e-8) _x.set(1, 0, 0).cross(_z);
+  if (_z.lengthSq() < 1e-10) _z.set(0, 0, 1);
+  if (_x.lengthSq() < 1e-8) _x.set(Math.abs(_z.x) < 0.8 ? 1 : 0, Math.abs(_z.x) < 0.8 ? 0 : 1, 0).cross(_z);
   _x.normalize();
   _y.crossVectors(_z, _x);
   return out.makeBasis(_x, _y, _z);
@@ -62,14 +63,21 @@ export function solveTwoBone(k: TwoBone, target: THREE.Vector3, bend: THREE.Vect
   k.a.getWorldPosition(_pa);
   _d.subVectors(target, _pa);
   const want = _d.length();
-  const dist = THREE.MathUtils.clamp(want, Math.abs(k.l1 - k.l2) + 1e-3, (k.l1 + k.l2) * 0.9995);
-  _d.normalize();
-  const cosA = THREE.MathUtils.clamp((k.l1 * k.l1 + dist * dist - k.l2 * k.l2) / (2 * k.l1 * dist), -1, 1);
+  const scale = k.a.getWorldScale(new THREE.Vector3());
+  const l1 = k.l1 * Math.abs(scale.y), l2 = k.l2 * Math.abs(scale.y);
+  if (l1 < 1e-6 || l2 < 1e-6) return want;
+  const eps = (l1 + l2) * 1e-5;
+  const dist = THREE.MathUtils.clamp(want, Math.abs(l1 - l2) + eps, l1 + l2 - eps);
+  if (want < 1e-8) _d.set(0, -1, 0); else _d.divideScalar(want);
+  const cosA = THREE.MathUtils.clamp((l1 * l1 + dist * dist - l2 * l2) / (2 * l1 * dist), -1, 1);
   const sinA = Math.sqrt(1 - cosA * cosA);
   _pp.copy(bend).addScaledVector(_d, -bend.dot(_d));
-  if (_pp.lengthSq() < 1e-8) _pp.set(0, 0, 1).addScaledVector(_d, -_d.z);
+  if (_pp.lengthSq() < 1e-8) {
+    _pp.set(Math.abs(_d.z) < 0.8 ? 0 : 1, 0, Math.abs(_d.z) < 0.8 ? 1 : 0);
+    _pp.addScaledVector(_d, -_pp.dot(_d));
+  }
   _pp.normalize();
-  _pb.copy(_pa).addScaledVector(_d, cosA * k.l1).addScaledVector(_pp, sinA * k.l1);
+  _pb.copy(_pa).addScaledVector(_d, cosA * l1).addScaledVector(_pp, sinA * l1);
   _t.subVectors(_pb, _pa);
   aim(k.a, k.restAB, k.restBend, _t, _pp);
   _t.copy(_pa).addScaledVector(_d, dist).sub(_pb);

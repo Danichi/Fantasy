@@ -280,8 +280,8 @@ export class TideWarden implements Target {
         break;
       case 'slam': {
         // Tell: both fists rise and the core flares (0.9 s), then down.
-        turn = this.st < 0.6 ? 2.5 : 0;
         const T = 0.9 / sp;
+        turn = this.st < T - 0.26 ? 2.5 : 0;
         if (this.st > T && !this.hitDone) {
           this.hitDone = true;
           const at = this.position.clone().add(V(Math.sin(this.yaw) * 1.8, 0, Math.cos(this.yaw) * 1.8));
@@ -295,8 +295,8 @@ export class TideWarden implements Target {
         break;
       }
       case 'sweep': {
-        turn = this.st < 0.5 ? 3 : 0;
         const T = 0.7 / sp;
+        turn = this.st < T - 0.24 ? 3 : 0;
         if (this.st > T && this.st < T + 0.35 && !this.hitDone) {
           const f = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
           if (dist < 4.3 && to.clone().normalize().dot(f) > -0.2) {

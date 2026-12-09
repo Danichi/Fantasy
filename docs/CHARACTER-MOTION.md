@@ -30,10 +30,26 @@ Keep the delivery skeleton and semantic joints compatible. In Blender, keep anim
 
 Review arms overhead, wide reach, a two-handed grip, torso twist, deep crouch, a long stride and death with clothing and attached weapons visible. Add twist/garment bones when the mesh needs them and author their weights; runtime IK cannot repair poor shoulder topology or fabric weighting. New nonhumanoid families need their own limb/contact definitions.
 
-This pass improves the runtime movement foundation and leaves the existing meshes, skin weights, textures and authored clip timing intact. Bespoke animation polish and deformation reweighting can follow without replacing that foundation.
+This pass improves the runtime movement foundation and preserves the existing meshes, skin weights and textures. Enemy attacks stage existing clips to match their gameplay phases. Bespoke animation polish and deformation reweighting can follow without replacing that foundation.
 
 ## Verification
 
 `tests/character-motion.spec.ts` exercises both skeleton naming schemes, mobile/guarded legs, upper-layer weight budgets, missing directional clips, straight/unreachable IK at multiple scales, cross-slope grounding and repeated held-pose evaluation. It also runs the real three-character workshop through its practice modes.
 
 Run the existing combat-feel, poseframes and sandbox tests when changing this pipeline. They cover render-rate-independent melee contacts, weapon ranges, pose interpolation and sandbox save isolation.
+
+## Enemy motion and counterplay
+
+`src/combat/enemyMotion.ts` supplies shared preparation, commitment, strike and recovery samples, bounded early tracking, smooth strike advances and an imported-clip clock. Facing locks before contact; a sidestep changes whether an attack hits rather than redirecting an attack already under way. Roaming, circling and pursuit remain adaptive. Persistent beam sweeps and radial attacks retain their authored behavior.
+
+The shared humanoid brain uses that commitment rule for its fighters, cadets, undead, bandits and orc warriors. Its advances are tied to individual swings, and a procedural body layer loads the torso and knees over the authored weapon animation. Orc warlords use a minimum preparation interval, committed combo headings, short advances, and recovery. War bows lock their aim before release and fire once per draw; enraged volleys use three deliberate shots.
+
+Wolves have a distinct alert/circling stance, compressed bite preparation, a fixed strike lane, follow-through, and a visible recovery before retreat. An attack slot remains occupied through recovery and is released on interruption, death or disposal. Old Greyjaw uses the same body poses and commitment rules while retaining his phases, pack calls and pounces.
+
+The common creature gait now solves limb reach and ankle offsets in world units. Gait transitions unwrap phase offsets consistently, paw swings complete on their own clock, held poses do not advance contact history, and teleports reset contacts. This reaches the wolves, boars, spiders, stags, rats, crabs and delvers that use `Gait`. Scaled wildlife capsules match their feet origin, and contact probes include physical decks and bridges.
+
+Boars, spiders, bats, slimes, living armour, the corrupted brother, tide wardens, sand golems and desert attackers also use committed directions or saved targets for their discrete strikes. Bats brace before diving; ordinary slime travel hops do not announce an attack. Legacy imported beasts use the preparation/strike/recovery clock for both their clips and contact window. Contact hazards such as jellyfish tentacles remain continuous hazards.
+
+Visit `/tools/enemy-motion.html` on the dev server to practice against actual enemy controllers and rigs. Choose a wolf, alpha, orc warrior/warlord, boar, spider, bat or imported beast; observe, sidestep on commitment, or parry. WASD moves the target. Pause, step, slow motion, skeleton display, a committed-heading marker and actual-contact counters make preparation and misses inspectable without loading or changing adventure saves.
+
+`tests/enemy-motion.spec.ts` covers update-rate-independent commitment, clip phase continuity, scaled quadruped contact, held poses, teleports, bridge support, wolf counterplay/pack-slot cancellation, the orc capsule origin, exact bow-volley counts and the real practice roster. The creature and Old Greyjaw integration tests cover the wider fight behavior, parries, population and rewards.

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { WOLF_RIG, wolfGeometry, type WolfGeometry } from './model';
 import { eyeMaterial, hardMaterial, skinMaterial } from '../kit/materials';
+import type { EnemyAttackFrame } from '../../combat/enemyMotion';
 import { Gait } from '../kit/gait';
 import { tuftMaterial } from '../kit/tufts';
 
@@ -13,7 +14,7 @@ import { tuftMaterial } from '../kit/tufts';
 // a wolf come through from the Dark: near-black, its fur tips smouldering
 // violet and its eyes lit.
 
-export type WolfPose = 'idle' | 'stalk' | 'alert' | 'snarl' | 'lunge' | 'howl' | 'hurt' | 'pounce' | 'dead';
+export type WolfPose = 'idle' | 'stalk' | 'alert' | 'snarl' | 'lunge' | 'howl' | 'hurt' | 'pounce' | 'recover' | 'dead';
 export type WolfLook = 'grey' | 'leader' | 'gloam' | 'greyjaw';
 
 interface Mats {
@@ -82,6 +83,8 @@ export class WolfVisual {
   private coat: THREE.SkinnedMesh;
   private details: THREE.SkinnedMesh[] = [];
   pose: WolfPose = 'idle';
+  attack: EnemyAttackFrame | null = null;
+  private foreRest: THREE.Vector3[];
   poseT = 0;
   lookAt: THREE.Vector3 | null = null;
   private t = Math.random() * 100;
@@ -105,6 +108,7 @@ export class WolfVisual {
     pupil ??= eyeMaterial(0x050404);
     const rig = WOLF_RIG.make();
     this.bones = rig.bones;
+    this.foreRest = [rig.bones.fLs.position.clone(), rig.bones.fRs.position.clone()];
     this.skeleton = rig.skeleton;
     this.root.add(rig.root);
     const mk = (geo: THREE.BufferGeometry, mat: THREE.Material) => {
@@ -162,6 +166,7 @@ export class WolfVisual {
     const sc = this.root.scale.x;
     for (const n of RESET) b[n].quaternion.identity();
     b.pelvis.position.set(0, 0.76, -0.42);
+    b.fLs.position.copy(this.foreRest[0]); b.fRs.position.copy(this.foreRest[1]);
     if (this.pose === 'dead') {
       this.deadPose(dt);
       return;
@@ -176,12 +181,14 @@ export class WolfVisual {
     const groundMid = (front + hind) / 2 - this.root.position.y;
     const pitch = Math.atan2(front - hind, 0.8 * sc);
     const phase = g.phase * Math.PI * 2;
-    const run = THREE.MathUtils.smoothstep(speed, 3, 6);
+    const localSpeed = speed / Math.max(0.001, sc);
+    const run = THREE.MathUtils.smoothstep(localSpeed, 3, 6);
     const crouch = this.pose === 'stalk' ? 1 : this.pose === 'snarl' ? 0.55 : this.pose === 'lunge' ? 0.2 : this.pose === 'pounce' && !this.airborne ? 1.3 : 0;
     this.crouch += (crouch - this.crouch) * k(6);
     const bob = speed > 0.1 ? Math.abs(Math.sin(phase * (run > 0.5 ? 1 : 2))) * (0.01 + run * 0.03) : 0;
     const breathe = Math.sin(t * (speed > 3 || this.pose === 'snarl' ? 7 : 2.2));
-    b.pelvis.position.y += groundMid / sc + bob - this.crouch * 0.13;
+    const stanceDrop = THREE.MathUtils.smoothstep(localSpeed, 0.15, 1.5) * 0.055 + run * 0.035;
+    b.pelvis.position.y += groundMid / sc + bob - this.crouch * 0.13 - stanceDrop;
     b.pelvis.rotation.x = -pitch + (run > 0 ? Math.sin(phase) * 0.09 * run : 0) + this.crouch * 0.05;
     // The gallop: the spine flexes and extends with each bound.
     b.spine.rotation.x = run > 0 ? Math.sin(phase + 1.3) * 0.08 * run : 0;
@@ -207,6 +214,9 @@ export class WolfVisual {
         jaw = 0.55 * open * (1 - shut);
         break;
       }
+      case 'recover':
+        hp = 0.2; ears = -0.3; tail = -0.15;
+        break;
       case 'pounce':
         // Gathering: haunches down, head low and still. In the air: stretched long, jaws wide.
         if (this.airborne) {
@@ -236,6 +246,19 @@ export class WolfVisual {
         hy = Math.sin(t * 0.21) * 0.25 * (speed > 0.1 ? 0.25 : 1);
         jaw = speed > 3 ? 0.12 + Math.sin(phase * 2) * 0.03 : 0; // panting at a run
         tail = speed > 4 ? 0.35 : 0;
+    }
+    if (this.attack) {
+      const a = this.attack, load = a.anticipation, release = a.strike, catchWeight = a.recovery;
+      // Compress over planted paws, draw the shoulder girdle back, then
+      // extend through the bite and visibly catch the body's weight.
+      b.pelvis.position.y -= load * 0.1 + catchWeight * 0.055;
+      b.pelvis.position.z += release * 0.07 - load * 0.055;
+      b.spine.rotation.x += load * 0.12 - release * 0.1;
+      b.chest.rotation.x += load * 0.13 + catchWeight * 0.09;
+      b.fLs.position.z -= load * 0.035; b.fRs.position.z -= load * 0.035;
+      hp = 0.25 * load - 0.12 * release + 0.14 * catchWeight;
+      hy = 0; ears = -1; tail = -0.15 * load + release * 0.3;
+      jaw = a.phase === 'active' ? 0.6 * (1 - THREE.MathUtils.smoothstep(a.progress, 0.55, 1)) : 0.12 * load;
     }
     if (this.lookAt && this.pose !== 'howl' && this.pose !== 'lunge') {
       const local = this.root.worldToLocal(this.lookAt.clone());
