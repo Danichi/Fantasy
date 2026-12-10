@@ -1,0 +1,53 @@
+--- a/scripts/render.py
++++ b/scripts/render.py
+@@ -59,6 +59,7 @@
+     ap.add_argument("--resolution-preset", metavar="NAME",
+                     help="named frame size: " + ", ".join(f"{k} {w}x{h}" for k, (w, h) in _render_output.RESOLUTION_PRESETS.items()))
+     ap.add_argument("--cycles", action="store_true", help="render with Cycles instead of the Eevee default")
++    ap.add_argument("--no-denoise", action="store_true", help="disable Cycles denoising for Blender builds without a denoiser")
+     ap.add_argument("--light", choices=["studio", "outdoor"], default="outdoor")
+     ap.add_argument("--samples", type=int, help="override the sample count (default 64, or 16 with --fast)")
+     ap.add_argument("--transparent", action="store_true",
+@@ -74,6 +75,8 @@
+ 
+     if args.turntable and args.sheet:
+         ap.error("give at most one of --turntable, --sheet (default is a single thumbnail)")
++    if args.no_denoise and not args.cycles:
++        ap.error("--no-denoise requires --cycles")
+     mode = "turntable" if args.turntable else ("sheet" if args.sheet else "thumbnail")
+ 
+     try:
+@@ -92,7 +95,7 @@
+             "path": str(path.resolve()), "format": fmt, "output": output,
+             "mode": mode, "frames": args.frames, "fps": args.fps,
+             "resolution": [resolution["width"], resolution["height"]],
+-            "engine": engine, "light": args.light,
++            "engine": engine, "light": args.light, "denoise": not args.no_denoise,
+             "samples": args.samples, "fast": args.fast, "output_settings": settings,
+         }
+         if args.dry_run:
+--- a/scripts/bpy/render.py
++++ b/scripts/bpy/render.py
+@@ -63,11 +63,12 @@
+         raise ValueError(f"lighting preset {preset!r} is not implemented (studio, outdoor are)")
+ 
+ 
+-def _setup_scene(engine: str, resolution, samples):
++def _setup_scene(engine: str, resolution, samples, denoise=True):
+     scene = bpy.context.scene
+     scene.render.engine = "CYCLES" if engine == "cycles" else _compat.eevee_engine_id()
+     if engine == "cycles":
+         scene.cycles.samples = samples
++        scene.cycles.use_denoising = denoise
+     else:
+         scene.eevee.taa_render_samples = samples
+     scene.render.resolution_x, scene.render.resolution_y = resolution
+@@ -248,7 +249,7 @@
+     _compat.import_file(args["path"], args["format"])
+     resolution = tuple(args.get("resolution") or (512, 512))
+     samples = args.get("samples") or (16 if args.get("fast") else 64)
+-    scene = _setup_scene(args.get("engine", "eevee"), resolution, samples)
++    scene = _setup_scene(args.get("engine", "eevee"), resolution, samples, args.get("denoise", True))
+     mode = args["mode"]
+     if mode not in _MODES:
+         raise ValueError(f"unknown render mode {mode!r}")

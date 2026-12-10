@@ -1,0 +1,110 @@
+{
+  "purpose": "Verify installed 3D skills against the existing static Dora study; no art revision or production readiness certification",
+  "blender": "4.3.2",
+  "installed_skills": [
+    {
+      "name": "huggingface-spaces",
+      "repository": "https://github.com/huggingface/skills",
+      "commit": "b76dfd959d2b2efdd4ccd385df702a962b659cf2",
+      "verified_files": 16,
+      "patched_files": []
+    },
+    {
+      "name": "huggingface-zerogpu",
+      "repository": "https://github.com/huggingface/skills",
+      "commit": "b76dfd959d2b2efdd4ccd385df702a962b659cf2",
+      "verified_files": 6,
+      "patched_files": []
+    },
+    {
+      "name": "huggingface-gradio",
+      "repository": "https://github.com/huggingface/skills",
+      "commit": "b76dfd959d2b2efdd4ccd385df702a962b659cf2",
+      "verified_files": 5,
+      "patched_files": []
+    },
+    {
+      "name": "blender-image-to-3d",
+      "repository": "https://github.com/majidmanzarpour/blender-game-skills",
+      "commit": "f5a1a73aad4a75911185df76dcafd60b1a506c6d",
+      "verified_files": 16,
+      "patched_files": []
+    },
+    {
+      "name": "blender-modeler",
+      "repository": "https://github.com/calebrisc/blender-modeler",
+      "commit": "c8f245982108e2627972768d4311cbe172b58137",
+      "verified_files": 27,
+      "patched_files": []
+    },
+    {
+      "name": "blender-skill",
+      "repository": "https://github.com/kajisho5/blender-skill",
+      "commit": "66499f34952003fe5ab794c0886d300caebf76fa",
+      "verified_files": 149,
+      "patched_files": [
+        "scripts/render.py",
+        "scripts/bpy/render.py"
+      ]
+    }
+  ],
+  "game_skill_source_audit": {
+    "input": "dora-source.blend",
+    "objects": 425,
+    "triangles": {
+      "0": 1479408
+    },
+    "hard_failures": [],
+    "warnings": 504,
+    "warning_categories": {
+      "close_vertices": 41,
+      "naming": 374,
+      "transforms": 80,
+      "zero_area_faces": 4,
+      "ngons": 2,
+      "untextured_mesh_without_uv": 2,
+      "other": 1
+    },
+    "warning_examples": [
+      "Dora \u2022 anatomical skin: 103 doubled vertices within 0.0001",
+      "Teal bodice \u2022 fitted separate panels: 36 doubled vertices within 0.0001",
+      "Blouse \u2022 heavy rolled linen cuff: 10 doubled vertices within 0.0001",
+      "Rolled cuff binding: 4 doubled vertices within 0.0001",
+      "Rolled cuff binding.001: numeric suffix in object or mesh name",
+      "Rolled cuff binding.001: 4 doubled vertices within 0.0001"
+    ],
+    "triangle_budget_enforced": false,
+    "uv_required_on_every_mesh": false
+  },
+  "headless_portable_glb_audit": {
+    "input": "portable, uncompressed dora.glb (before meshopt join)",
+    "meshes": 425,
+    "triangles": 1479408,
+    "materials": 21,
+    "textures": 20,
+    "warnings": 863,
+    "uv_overlap_scan": "skipped (quadratic); all other inspector checks ran"
+  },
+  "modeler_tests": {
+    "basics": "18 passed, 0 failed",
+    "setup": "passed"
+  },
+  "cpu_render": {
+    "skill": "blender-skill",
+    "engine": "Cycles CPU",
+    "denoising": false,
+    "samples": 24,
+    "resolution": [
+      640,
+      800
+    ],
+    "output": "skill-preview.png",
+    "result": "passed"
+  },
+  "huggingface": {
+    "cli_version": "2.6.0",
+    "authentication": "not logged in",
+    "remote_generation_run": false
+  },
+  "shipped_model_unchanged_sha256": "231af1be14475b0f50741146fe65a242c2ecf3420c5813545835b13260174642"
+}

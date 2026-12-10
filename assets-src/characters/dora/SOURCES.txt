@@ -1,0 +1,54 @@
+Only data assets are used from MakeHuman, not its GPL application code.
+
+base.obj
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj
+caucasian-female-young.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-female-young.target
+caucasian-female-old.target
+https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/targets/macrodetails/caucasian-female-old.target
+All three explicitly state the September 2020 CC0 release in their headers.
+Full asset license: LICENSE.CC0.txt
+https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.ASSETS.md
+
+skin.png
+Original filename: middleage_eurasian_female_diffuse.png
+Author: OnlyTheGhosts
+Asset: onlytheghosts_middle_aged_eurasian_female
+License: CC0, listed in the publisher's skins01 table:
+https://static.makehumancommunity.org/assets/assetpacks/skins01.html
+Pack: https://files.makehumancommunity.org/asset_packs/skins01/skins01_cc0.zip
+
+The builder regenerates textures/ locally. Costume, eye surfaces, accessories,
+material adaptations and additional skin details are authored in build-dora.py
+and dora_*.py. The original skin texture is modified, not authored from scratch.
+
+Reference-led revision: morphs/recipe.json records the source path and weight
+for each additional CC0 head, facial expression, and body target. Paths are
+relative to makehuman/data/targets/ in the same MakeHuman repository.
+No paid generation service is used.
+
+hair/unkempt_mhbraidfr.obj, elvs_unkempt_french_braid.mhclo,
+unkempt_mhbraidfr.mhmat and braid01_diffuse_brightginger.png:
+Author: Elvaerwyn
+Asset: elvs_unkempt_french_braid
+License: CC0, listed in the publisher's current hair01 pack manifest:
+https://static.makehumancommunity.org/assets/assetpacks/hair01.html
+https://raw.githubusercontent.com/makehumancommunity/makehuman-static-website/master/content/Assets/AssetPacks/hair01.md
+Pack: https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip
+Asset entry: http://www.makehumancommunity.org/node/1334
+The publisher manifest is copied verbatim to hair/PUBLISHER-MANIFEST.md.
+Original files retain their upstream headers, including the older generated
+Unknown/AGPL3 proxy header. The current publisher pack explicitly releases this
+asset as CC0. Fantasy changes fitting, fringe, braid drape and diffuse color.
+
+materials/: Poly Haven, CC0 https://polyhaven.com/license
+rough_linen and poly_wool_herringbone, photography by colormass,
+processing by Rico Cilliers; brown_leather by Rob Tuytel.
+manifest.json records original asset URLs, authors, MD5 and SHA256 hashes.
+The nine original albedo, OpenGL normal and roughness files are unmodified.
+Derived 2K maps recolor the materials and add garment wear. Original 16-bit
+roughness is decoded linearly; generated maps use glTF-compatible encodings.
+
+Research reference: Tencent-Hunyuan/Hunyuan3D-2.1
+Revision 82920d643c0dc2f7bfd7255f45f62d386edfe60c.
+No Hunyuan code or model weights are copied or used to generate these maps.

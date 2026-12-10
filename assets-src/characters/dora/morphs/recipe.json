@@ -1,0 +1,92 @@
+[
+  {
+    "file": "head-scale-vert-decr.target",
+    "weight": 0.14,
+    "source": "head/head-scale-vert-decr.target"
+  },
+  {
+    "file": "head-round.target",
+    "weight": 0.07,
+    "source": "head/head-round.target"
+  },
+  {
+    "file": "head-fat-incr.target",
+    "weight": 0.08,
+    "source": "head/head-fat-incr.target"
+  },
+  {
+    "file": "nose-width2-incr.target",
+    "weight": 0.25,
+    "source": "nose/nose-width2-incr.target"
+  },
+  {
+    "file": "nose-width1-incr.target",
+    "weight": 0.18,
+    "source": "nose/nose-width1-incr.target"
+  },
+  {
+    "file": "nose-hump-incr.target",
+    "weight": 0.14,
+    "source": "nose/nose-hump-incr.target"
+  },
+  {
+    "file": "chin-width-incr.target",
+    "weight": 0.22,
+    "source": "chin/chin-width-incr.target"
+  },
+  {
+    "file": "l-cheek-volume-incr.target",
+    "weight": 0.14,
+    "source": "cheek/l-cheek-volume-incr.target"
+  },
+  {
+    "file": "r-cheek-volume-incr.target",
+    "weight": 0.14,
+    "source": "cheek/r-cheek-volume-incr.target"
+  },
+  {
+    "file": "l-cheek-bones-incr.target",
+    "weight": 0.2,
+    "source": "cheek/l-cheek-bones-incr.target"
+  },
+  {
+    "file": "r-cheek-bones-incr.target",
+    "weight": 0.2,
+    "source": "cheek/r-cheek-bones-incr.target"
+  },
+  {
+    "file": "mouth-angles-up.target",
+    "weight": 0.42,
+    "source": "mouth/mouth-angles-up.target"
+  },
+  {
+    "file": "mouth-upperlip-volume-incr.target",
+    "weight": 0.12,
+    "source": "mouth/mouth-upperlip-volume-incr.target"
+  },
+  {
+    "file": "mouth-corner-puller.target",
+    "weight": 0.18,
+    "source": "expression/units/caucasian/mouth-corner-puller.target"
+  },
+  {
+    "file": "eye-left-slit.target",
+    "weight": 0.07,
+    "source": "expression/units/caucasian/eye-left-slit.target"
+  },
+  {
+    "file": "eye-right-slit.target",
+    "weight": 0.07,
+    "source": "expression/units/caucasian/eye-right-slit.target"
+  },
+  {
+    "file": "universal-female-young-averagemuscle-maxweight.target",
+    "weight": 0.12,
+    "source": "macrodetails/universal-female-young-averagemuscle-maxweight.target"
+  },
+  {
+    "file": "head-age-incr.target",
+    "weight": 0.25,
+    "source": "head/head-age-incr.target"
+  }
+]
