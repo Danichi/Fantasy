@@ -1,3 +1,6 @@
+import { enemyBodyPose } from '../combat/enemyMotion';
+import { peekCombat } from '../combat/core';
+import { RigLayer } from '../player/rigLayer';
 import { reactOf } from '../combat/core';
 import * as THREE from 'three';
 import { ignoresPlayer } from '../origins/stealth';
@@ -7,6 +10,8 @@ import { clamp } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { Character } from '../player/character';
+import { HumanoidGrounding } from '../anim/grounding';
+import { traversalSupport } from '../player/traversal';
 import { Animator } from '../player/animator';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
@@ -88,8 +93,12 @@ export class OrcMob implements Target {
   private rb: RAPIER.RigidBody;
   private col: RAPIER.Collider;
   private kcc: RAPIER.KinematicCharacterController;
+  readonly ready: Promise<void>;
   private char: Character | null = null;
   private anim: Animator | null = null;
+  private grounding?: HumanoidGrounding;
+  private rig?: RigLayer;
+  private groundingNear = false;
 
   constructor(at: THREE.Vector3, private scene: THREE.Scene, private fx: FX) {
     this.position.copy(at);
@@ -112,7 +121,7 @@ export class OrcMob implements Target {
     scene.add(this.group);
 
     this.rb = physics.world.createRigidBody(
-      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y + 0.35, at.z),
+      RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(at.x, at.y + 0.78, at.z),
     );
     this.col = physics.world.createCollider(
       RAPIER.ColliderDesc.capsule(0.48, 0.3).setCollisionGroups(groups(G_ENEMY, 0)),
@@ -124,10 +133,14 @@ export class OrcMob implements Target {
     this.syncVisual();
 
     const c = new Character();
-    c.load('/assets/character/', { model: MODEL_URL, height: HEIGHT, clips: CLIPS }).then(() => {
+    this.ready = c.load('/assets/character/', { model: MODEL_URL, height: HEIGHT, clips: CLIPS }).then(() => {
       if (!this.alive && this.state !== 'dying') return;
       c.root.updateMatrixWorld(true);
       this.anim = new Animator(c);
+      this.anim.update(0, { local: { x: 0, z: 0 }, grounded: true });
+      this.grounding = new HumanoidGrounding(c);
+      this.rig = new RigLayer(c); this.rig.setup();
+      this.rig.setCurl('Right', 0.65);
       this.char = c;
       this.group.remove(fallback);
       this.group.add(c.root);
@@ -183,6 +196,7 @@ export class OrcMob implements Target {
   }
 
   update(dt: number, player: Player) {
+    this.groundingNear = this.position.distanceToSquared(player.pos) < 28 * 28;
     this.st += dt;
     this.daze = Math.max(0, this.daze - dt);
 
@@ -226,7 +240,7 @@ export class OrcMob implements Target {
     const next = { x: cur.x + m.x, y: cur.y + m.y, z: cur.z + m.z };
     this.rb.setNextKinematicTranslation(next);
     this.col.setTranslation(next);
-    this.position.set(next.x, next.y - 0.48, next.z);
+    this.position.set(next.x, next.y - 0.78, next.z);
     this.grounded = this.kcc.computedGrounded();
     this.syncVisual();
     this.animate(dt);
@@ -245,6 +259,10 @@ export class OrcMob implements Target {
     const c = Math.cos(-this.yaw), sn = Math.sin(-this.yaw);
     const local = s === 'chase' || s === 'idle' ? { x: this.vel.x * c + this.vel.z * sn, z: -this.vel.x * sn + this.vel.z * c } : { x: 0, z: 0 };
     anim.update(dt, { local, grounded: this.grounded });
+    this.rig?.apply(s === 'dying' ? null : enemyBodyPose(peekCombat(this)?.read));
+    if (this.groundingNear && this.grounded && s !== 'dying' && this.brain.hop < 0.01) {
+      this.grounding?.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, this.brain.clip ? 0.6 : 0, dt);
+    } else this.grounding?.releaseFeet();
   }
 
   private syncVisual() {

@@ -1,3 +1,5 @@
+import { combat } from '../../combat/core';
+import { turnBeforeStrike, strikeSpeed } from '../../combat/enemyMotion';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creature';
 import { BoarVisual, type BoarPose } from './visual';
@@ -41,7 +43,7 @@ export class Boar extends Creature {
   constructor(at: THREE.Vector3, level: number, scene: THREE.Scene, fx: FX, opts: { size?: number } = {}) {
     super('boar', BASE, level, at, scene, fx);
     this.size = opts.size ?? 1.0 + Math.min(0.3, level * 0.03) + Math.random() * 0.08;
-    this.radius = BASE.radius * this.size;
+    this.resizeBody(BASE.radius * this.size, BASE.halfHeight * this.size);
     this.look = new BoarVisual({ scale: this.size });
     this.look.root.position.copy(at);
     this.look.root.rotation.y = this.yaw;
@@ -52,11 +54,12 @@ export class Boar extends Creature {
   }
 
   private setMode(m: Mode, len = 1) {
+    if (!["paw", "charge", "gore"].includes(m)) combat.cancel(this);
     this.mode = m;
     this.modeT = 0;
-    this.modeLen = len;    // The pawing is the tell for the rush (heavy: block it and it costs you), the head-dip for the hook.
+    this.modeLen = m === 'gore' ? Math.max(1.25, len) : len;    // The pawing is the tell for the rush (heavy: block it and it costs you), the head-dip for the hook.
     if (m === 'paw') this.tell(len + 0.35, 'heavy');
-    else if (m === 'gore') this.tell(0.3);
+    else if (m === 'gore') this.tell(0.65);
   }
 
   private get forward() {
@@ -147,7 +150,7 @@ export class Boar extends Creature {
       }
       case 'paw': {
         // Lowered head, scraping a forefoot: the tell before the rush.
-        this.yaw = dampAngle(this.yaw, faceP, 7, dt);
+        this.yaw = turnBeforeStrike(this.yaw, faceP, this.modeT, this.modeLen, dt, 6, 0.28);
         this.dustT -= dt;
         if (this.dustT <= 0) {
           this.dustT = 0.18;
@@ -158,7 +161,7 @@ export class Boar extends Creature {
           else {
             this.setMode('charge', 2.3);
             this.chargeHit = false;
-            this.committed = false;
+            this.committed = true;
             this.passedT = -1;
             sfx.squeal(this.volume(player));
           }
@@ -227,9 +230,9 @@ export class Boar extends Creature {
       }
       case 'gore': {
         const t = this.modeT;
-        if (t < 0.28) this.yaw = dampAngle(this.yaw, faceP, 8, dt);
-        if (t > 0.24 && t < 0.42) this.wish.copy(this.forward).multiplyScalar(3.2);
-        if (t > 0.34 && !this.goreHit) {
+        this.yaw = turnBeforeStrike(this.yaw, faceP, t, 0.65, dt);
+        this.wish.copy(this.forward).multiplyScalar(strikeSpeed(t, 0.48, 0.85, 3.2));
+        if (t > 0.65 && !this.goreHit) {
           this.goreHit = true;
           const inFront = toP.clone().normalize().dot(this.forward) > 0.25;
           if (dist < 2.4 * this.size && inFront)
@@ -304,6 +307,7 @@ export class Boar extends Creature {
       : this.mode === 'hurt' || this.mode === 'daze' ? 'hurt'
       : 'idle';
     L.setPose(pose);
+    L.actionTime = this.mode === 'gore' ? (this.modeT <= 0.65 ? this.modeT * (0.34 / 0.65) : 0.34 + (this.modeT - 0.65) * (0.61 / (this.modeLen - 0.65))) : undefined;
     L.lookAt = this.alive && (this.mode === 'alert' || this.mode === 'circle' || this.mode === 'paw') ? player.center : null;
     const cam = creatureView.camera;
     L.lod(cam ? cam.distanceTo(this.position) : 10, creatureView.fur);

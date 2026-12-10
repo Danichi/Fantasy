@@ -1903,7 +1903,7 @@ export class Player {
     if (this.footW > 0.01) {
       const reachDrop = (anim.stride - 1) * 0.12 + 0.1 * pivot;
       this.rig.plantFeet((x, z) => this.probeGround(x, z), this.footW, reachDrop, this.footLock, dt);
-    }
+    } else this.rig.releaseFeet();
     if ((this.mounted && this.mountStats) || (this.vehicle && !this.vehicle.stand) || this.dismountFrom) this.ridePose(this.vehicle ? 1 : rideW);
 
   }

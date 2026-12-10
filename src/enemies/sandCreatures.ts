@@ -1,3 +1,4 @@
+import { turnBeforeStrike, strikeSpeed } from '../combat/enemyMotion';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { events } from '../core/events';
@@ -558,18 +559,18 @@ export class SandRay implements Target {
       case 'sting': {
         // A dart at the player, tail first-ish.
         const want = Math.atan2(player.pos.x - this.position.x, player.pos.z - this.position.z);
-        this.yaw = dampAngle(this.yaw, want, 10, dt);
-        const sp = this.st < 0.35 ? -1.5 : 11;
+        this.yaw = turnBeforeStrike(this.yaw, want, this.st, 0.65, dt);
+        const sp = this.st < 0.65 ? -1.2 : strikeSpeed(this.st, 0.65, 1.05, 11);
         this.position.x += Math.sin(this.yaw) * sp * dt;
         this.position.z += Math.cos(this.yaw) * sp * dt;
         y = g + 1.1 - Math.min(0.6, this.st);
         pitch = 0.3;
         this.body.stroke(dt, 12, 0.35);
-        if (!this.hitDone && this.st > 0.35 && this.center.distanceTo(player.center) < 1.5) {
+        if (!this.hitDone && this.st > 0.65 && this.st < 1.05 && this.center.distanceTo(player.center) < 1.5) {
           this.hitDone = true;
           player.receiveAttack({ damage: 14, from: this.position.clone(), at: this.center.clone(), parryable: true, poise: 18, burn: 0 });
         }
-        if (this.st > 0.9) (this.state = this.st > 0 && Math.random() < 0.25 ? 'bury' : 'glide'), (this.st = 0);
+        if (this.st > 1.45) (this.state = this.st > 0 && Math.random() < 0.25 ? 'bury' : 'glide'), (this.st = 0);
         break;
       }
       case 'bury':

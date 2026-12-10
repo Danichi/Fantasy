@@ -46,6 +46,7 @@ export class BoarVisual {
   pose: BoarPose = 'idle';
   /** Seconds into the current pose. */
   poseT = 0;
+  actionTime?: number;
   /** World point the head turns toward (optional). */
   lookAt: THREE.Vector3 | null = null;
   private t = Math.random() * 100;
@@ -153,7 +154,7 @@ export class BoarVisual {
 
     // Head: by pose, then turned toward what it is looking at.
     let hp = 0, hy = 0, jaw = 0, ears = 0, snout = 0;
-    const pt = this.poseT;
+    const pt = this.actionTime ?? this.poseT;
     switch (this.pose) {
       case 'root': {
         // Nose to the ground, shoving and snuffling.

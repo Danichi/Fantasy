@@ -1,3 +1,4 @@
+import { turnBeforeStrike } from '../combat/enemyMotion';
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -67,6 +68,7 @@ export class SandGolem implements Target {
   private state: State = 'dormant';
   private st = 0;
   yaw = 0;
+  private throwAim = new THREE.Vector3();
   private cooldown = 2;
   private hitDone = false;
   private poiseDmg = 0;
@@ -277,7 +279,7 @@ export class SandGolem implements Target {
         // Rear back, then crash forward: the ground cracks in front of it.
         const wind = 1.3, hit = 1.6;
         if (this.st < wind) {
-          this.yaw = dampAngle(this.yaw, want, 2.5, dt);
+          this.yaw = turnBeforeStrike(this.yaw, want, this.st, hit, dt, 2.5, 0.3);
           lean = -0.32 * (this.st / wind);
           lift = 0.4 * (this.st / wind);
         } else {
@@ -315,12 +317,13 @@ export class SandGolem implements Target {
       }
       case 'throw': {
         // Scoop sand, pack it, hurl it.
-        this.yaw = dampAngle(this.yaw, want, 3, dt);
+        this.yaw = turnBeforeStrike(this.yaw, want, this.st, 1.2, dt, 3);
+        if (this.st < 0.96) this.throwAim.copy(player.center);
         lean = this.st < 1 ? 0.35 * this.st : this.st < 1.4 ? 0.35 - (this.st - 1) * 1.6 : -0.3 + (this.st - 1.4) * 0.3;
         if (this.st > 1.2 && !this.hitDone) {
           this.hitDone = true;
           const from = this.position.clone().setY(g + 5.2 * Z);
-          const target = player.center.clone();
+          const target = this.throwAim.clone();
           const T = Math.max(0.7, from.distanceTo(target) / 22);
           const vel = target.sub(from).divideScalar(T).add(new THREE.Vector3(0, 0.5 * 14 * T, 0));
           const mesh = new THREE.Mesh(this.boulderGeo, this.boulderMat);

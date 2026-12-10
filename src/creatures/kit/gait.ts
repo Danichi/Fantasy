@@ -45,6 +45,8 @@ interface Foot {
   pos: THREE.Vector3;
   swinging: boolean;
   lastP: number;
+  swingT: number;
+  swingDuration: number;
   /** 0..1 how high it is in its swing (for dust and sound). */
   air: number;
   /** Just landed this frame. */
@@ -71,6 +73,8 @@ export class Gait {
   /** Blend weights of the three gaits. */
   private mix = { walk: 1, trot: 0, run: 0 };
   speed = 0;
+  private initialised = false;
+  private lastRoot = new THREE.Vector3();
   /** Set false to let the legs hang (falling, dying). */
   grounded = true;
   /** Per-foot world targets that take a leg off the walk (raised in threat, curled in death). */
@@ -93,26 +97,32 @@ export class Gait {
         spec: s, ik, ankle: a, toe: t,
         restCannon: t.position.clone().negate(),
         home, planted: new THREE.Vector3(), from: new THREE.Vector3(), pos: new THREE.Vector3(),
-        swinging: false, lastP: 0, air: 0, landed: false, ow: 0, ovAt: new THREE.Vector3(), toeAt: new THREE.Vector3(),
+        swinging: false, lastP: 0, swingT: 0, swingDuration: 0.2, air: 0, landed: false, ow: 0, ovAt: new THREE.Vector3(), toeAt: new THREE.Vector3(),
       });
     }
   }
 
   /** Put every foot straight under its home (spawn, teleport). */
   reset(root: THREE.Object3D, groundAt: (x: number, z: number) => number) {
-    root.updateMatrixWorld(true);
+    root.updateWorldMatrix(true, true);
+    this.initialised = true; root.getWorldPosition(this.lastRoot);
     for (const f of this.feet) {
       _w.copy(f.home).applyMatrix4(root.matrixWorld);
       _w.y = groundAt(_w.x, _w.z);
       f.planted.copy(_w);
       f.pos.copy(_w);
       f.swinging = false;
+      f.lastP = 0; f.swingT = 0; f.ow = 0; f.air = 0; f.landed = false;
+      f.toeAt.copy(_w); f.ovAt.copy(_w);
     }
   }
 
   private offset(f: Foot) {
     const s = f.spec;
-    return s.walk * this.mix.walk + (s.trot ?? s.walk) * this.mix.trot + (s.run ?? s.trot ?? s.walk) * this.mix.run;
+    // Unwrap each phase around the walk phase. Antipodal legs must not
+    // flip when walk/trot have equal weight (a circular-vector blend is zero).
+    const delta = (p: number) => ((p - s.walk + 1.5) % 1) - 0.5;
+    return (s.walk + delta(s.trot ?? s.walk) * this.mix.trot + delta(s.run ?? s.trot ?? s.walk) * this.mix.run + 1) % 1;
   }
 
   /**
@@ -122,6 +132,11 @@ export class Gait {
    */
   update(dt: number, root: THREE.Object3D, vel: THREE.Vector3, groundAt: (x: number, z: number) => number) {
     const o = this.o;
+    root.updateWorldMatrix(true, true);
+    const worldScale = root.getWorldScale(new THREE.Vector3());
+    const rootAt = root.getWorldPosition(new THREE.Vector3());
+    if (!this.initialised || dt > 0 && rootAt.distanceTo(this.lastRoot) > Math.max(2, o.stride * 4)) this.reset(root, groundAt);
+    if (dt > 0) this.lastRoot.copy(rootAt);
     const speed = Math.hypot(vel.x, vel.z);
     this.speed = speed;
     const trotAt = o.trotAt ?? 2.2, runAt = o.runAt ?? 4.5;
@@ -133,7 +148,7 @@ export class Gait {
     this.mix.run += (rw - this.mix.run) * k;
     const duty = THREE.MathUtils.lerp(o.dutyWalk ?? 0.62, o.dutyRun ?? 0.38, Math.min(1, tw * 0.5 + rw));
     const stride = o.stride * (1 + Math.min(1.6, speed / 2.5) * 0.9);
-    root.updateMatrixWorld(true);
+    root.updateWorldMatrix(true, true);
 
     // Standing still: keep stepping only while some foot is out of place.
     let worst = 0;
@@ -147,18 +162,22 @@ export class Gait {
 
     root.getWorldQuaternion(_q);
     for (const f of this.feet) {
-      f.landed = false;
+      if (dt > 0) f.landed = false;
       const p = (this.phase + this.offset(f)) % 1;
-      const swing = this.grounded && freq > 0 && p >= duty;
+      const startSwing = dt > 0 && this.grounded && freq > 0 && p >= duty && f.lastP < duty;
+      const swing = this.grounded && (f.swinging || startSwing);
       _w.copy(f.home).applyMatrix4(root.matrixWorld);
       if (swing) {
         if (!f.swinging) {
           f.swinging = true;
-          f.from.copy(f.planted);
+          f.from.copy(f.pos);
+          f.swingT = 0;
+          f.swingDuration = THREE.MathUtils.clamp((1 - duty) * cycle, 0.11, 0.36);
         }
-        const s = (p - duty) / (1 - duty);
+        if (dt > 0) f.swingT = Math.min(1, f.swingT + dt / f.swingDuration);
+        const s = f.swingT;
         // Aim for where the hip will be halfway through the next stance.
-        const lead = (1 - s) * (1 - duty) * cycle + duty * cycle * 0.5;
+        const lead = Math.min(0.28, (1 - s) * f.swingDuration + duty * cycle * 0.5);
         _to.copy(_w).addScaledVector(vel, lead);
         _to.y = groundAt(_to.x, _to.z);
         const e = s * s * (3 - 2 * s);
@@ -166,7 +185,7 @@ export class Gait {
         const arc = Math.sin(Math.PI * s);
         f.pos.y += arc * o.lift * (0.7 + Math.min(1, speed / 3) * 0.6);
         f.air = arc;
-        f.planted.copy(_to);
+        if (s >= 1) { f.planted.copy(f.pos); f.swinging = false; f.landed = dt > 0; }
       } else {
         if (f.swinging) {
           f.swinging = false;
@@ -179,7 +198,7 @@ export class Gait {
         f.pos.copy(f.planted);
         f.air = 0;
       }
-      f.lastP = p;
+      if (dt > 0) f.lastP = p;
 
       // Overrides (raised legs, curled legs) blend over the walk.
       const ov = this.override[this.feet.indexOf(f)] ?? null;
@@ -189,7 +208,7 @@ export class Gait {
       if (f.ow > 0.002) f.toeAt.lerp(f.ovAt, f.ow);
 
       // Pose: ankle sits above the toe along the rest cannon, curled back while in the air.
-      _ankle.copy(f.restCannon).applyQuaternion(_q);
+      _ankle.copy(f.restCannon).multiply(worldScale).applyQuaternion(_q);
       if (f.air > 0) {
         _up.set(1, 0, 0).applyQuaternion(_q);
         _ankle.applyAxisAngle(_up, -(o.flick ?? 0.5) * f.air);

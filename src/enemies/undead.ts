@@ -7,6 +7,10 @@ import { clamp, smoothstep } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { Character } from '../player/character';
+import { enemyBodyPose } from '../combat/enemyMotion';
+import { peekCombat } from '../combat/core';
+import { HumanoidGrounding } from '../anim/grounding';
+import { traversalSupport } from '../player/traversal';
 import { Animator } from '../player/animator';
 import { RigLayer } from '../player/rigLayer';
 import { armorPieces } from '../items/armorModels';
@@ -276,6 +280,8 @@ export class Undead implements Target {
   private kcc: RAPIER.KinematicCharacterController;
   private char = new Character();
   private anim: Animator | null = null;
+  private grounding?: HumanoidGrounding;
+  private groundingNear = false;
   private rig: RigLayer | null = null;
   private rise = 0; // 0 buried .. 1 out
   private pace: number;
@@ -341,6 +347,8 @@ export class Undead implements Target {
     }
     c.root.updateMatrixWorld(true);
     this.anim = new Animator(c);
+    this.anim.update(0, { local: { x: 0, z: 0 }, grounded: true });
+    this.grounding = new HumanoidGrounding(c);
     if (this.kind === 'skeleton') {
       this.rig = new RigLayer(c);
       this.rig.setup();
@@ -448,6 +456,7 @@ export class Undead implements Target {
   }
 
   update(dt: number, player: Player, crowd: Undead[]) {
+    this.groundingNear = this.position.distanceToSquared(player.pos) < 28 * 28;
     this.st += dt;
     this.daze = Math.max(0, this.daze - dt);
     this.flash = Math.max(0, this.flash - dt * 5);
@@ -537,7 +546,10 @@ export class Undead implements Target {
       this.char.bone('Spine1')?.rotateX(0.22);
       this.char.bone('Neck')?.rotateZ(0.18 * Math.sin(this.st * 1.3 + this.pace * 9));
     }
-    this.rig?.apply(null);
+    this.rig?.apply(s === 'dying' ? null : enemyBodyPose(peekCombat(this)?.read));
+    if (this.groundingNear && this.grounded && s !== 'dying' && s !== 'rising' && this.brain.hop < 0.01) {
+      this.grounding?.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, this.brain.clip ? 0.6 : 0, dt);
+    } else this.grounding?.releaseFeet();
     for (const m of this.mats) m.emissive?.setRGB(0.4 * this.flash, 0.08 * this.flash, 0.05 * this.flash);
   }
 

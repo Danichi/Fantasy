@@ -46,6 +46,7 @@ export class SpiderVisual {
   private eyes: THREE.SkinnedMesh;
   pose: SpiderPose = 'idle';
   poseT = 0;
+  actionTime?: number;
   lookAt: THREE.Vector3 | null = null;
   private t = Math.random() * 100;
   private pitch = 0;
@@ -123,7 +124,7 @@ export class SpiderVisual {
   update(dt: number, vel: THREE.Vector3, groundAt: (x: number, z: number) => number) {
     this.t += dt;
     this.poseT += dt;
-    const b = this.bones, t = this.t, pt = this.poseT;
+    const b = this.bones, t = this.t, pt = this.actionTime ?? this.poseT;
     for (const n of ['body', 'abdomen', 'spin', 'chelL', 'chelR', 'fangL', 'fangR', 'palpL0', 'palpL1', 'palpL2', 'palpR0', 'palpR1', 'palpR2']) b[n].quaternion.identity();
     b.body.position.set(0, 0.48, 0.14);
     const k = (rate: number) => 1 - Math.exp(-dt * rate);

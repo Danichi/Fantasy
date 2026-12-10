@@ -1,3 +1,5 @@
+import { combat } from '../combat/core';
+import { describeEnemyAttack, turnBeforeStrike, strikeSpeed } from '../combat/enemyMotion';
 import * as THREE from 'three';
 import { heightAt } from '../world/terrainHeight';
 import { events } from '../core/events';
@@ -63,6 +65,8 @@ export class Rat implements Target {
   yaw = Math.random() * 6.28;
   private cooldown = 1 + Math.random();
   private hurtT = 0;
+  private biteT = -1;
+  private bit = false;
   private deathT = 0;
   private wander = new THREE.Vector3();
   private t = Math.random() * 10;
@@ -111,21 +115,25 @@ export class Rat implements Target {
     const d = to.length();
     let speed = 0;
     let want = this.yaw;
-    if (this.hurtT > 0) speed = 0;
+    if (this.hurtT > 0) { speed = 0; this.biteT = -1; combat.cancel(this); }
+    else if (this.biteT >= 0) {
+      this.biteT += dt;
+      const frame = describeEnemyAttack(this, this.biteT, { windup: 0.55, active: 0.23, recovery: 0.42 }, { name: 'Rat nip', range: 1.3 });
+      this.yaw = turnBeforeStrike(this.yaw, Math.atan2(to.x, to.z), this.biteT, 0.55, dt);
+      want = this.yaw; speed = strikeSpeed(this.biteT, 0.5, 0.78, 2.5);
+      if (!this.bit && frame.phase === 'active') {
+        this.bit = true;
+        if (d < 1.3 && to.clone().normalize().dot(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))) > 0.25) player.receiveAttack({ damage: this.hitDamage, from: this.position.clone(), parryable: true, poise: 4, onParried: () => { this.hurtT = 0.8; this.stunned = true; } });
+      }
+      if (frame.finished) { this.biteT = -1; this.cooldown = 1.1 + Math.random() * 0.6; combat.cancel(this); }
+    }
     else if (d < 12 && !player.dead && this.position.distanceTo(this.home) < 22) {
       // Scurry at the player in little zig-zags and nip at the ankles.
       want = Math.atan2(to.x, to.z) + Math.sin(this.t * 7) * 0.5;
       speed = d > 0.9 ? 4.2 : 0;
       if (d < 1.1 && this.cooldown <= 0) {
-        this.cooldown = 1.1 + Math.random() * 0.6;
-        const dir = to.normalize();
-        player.receiveAttack({
-          damage: this.hitDamage,
-          from: this.position.clone(),
-          parryable: true,
-          poise: 4,
-          onParried: () => this.position.addScaledVector(dir, -1.2),
-        });
+        this.biteT = 0; this.bit = false;
+        combat.windup(this, 0.55);
       }
     } else {
       // Nose about near home.
@@ -142,6 +150,7 @@ export class Rat implements Target {
     this.position.z += Math.cos(this.yaw) * speed * dt;
     this.position.y = heightAt(this.position.x, this.position.z);
     this.sync();
+    this.root.rotation.x = this.biteT >= 0 && this.biteT < 0.55 ? -0.16 * Math.min(1, this.biteT / 0.3) : 0;
     // A little scamper bob.
     this.root.position.y += Math.abs(Math.sin(this.t * 22)) * 0.03 * Math.min(1, speed);
   }

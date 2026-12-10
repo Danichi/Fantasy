@@ -1,5 +1,6 @@
+import { turnBeforeStrike, describeEnemyAttack, stageEnemyClip, type EnemyAttackTiming } from '../combat/enemyMotion';
 import { roadTier } from '../combat/tiers';
-import { combat, type AttackKind } from '../combat/core';
+import { combat } from '../combat/core';
 import * as THREE from 'three';
 import { ignoresPlayer } from '../origins/stealth';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -79,7 +80,9 @@ export class Beast implements Target {
   private state: State = 'idle';
   private t = 0;
   private cooldown = 0;
+  readonly ready: Promise<void>;
   private attackDone = false;
+  private attackTiming: EnemyAttackTiming = { windup: 0.65, active: 0.22, recovery: 0.5 };
   private deadT = 0;
   private mixer: THREE.AnimationMixer | null = null;
   private actions = new Map<string, THREE.AnimationAction>();
@@ -129,7 +132,7 @@ export class Beast implements Target {
     this.group.position.copy(at);
     scene.add(this.group);
     targets.add(this);
-    void this.loadModel();
+    this.ready = this.loadModel();
   }
 
   private async loadModel() {
@@ -214,9 +217,9 @@ export class Beast implements Target {
   }
 
   private setState(next: State) {
-    const tell = ({ attack: ['normal', 0.35, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[next];
-    if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     if (next === this.state) return;
+    if (next === 'attack' && this.alive) combat.windup(this, this.attackTiming.windup);
+    else combat.cancel(this);
     this.state = next;
     this.t = 0;
     this.attackDone = false;
@@ -267,7 +270,9 @@ export class Beast implements Target {
     const to = player.pos.clone().sub(this.position).setY(0);
     const d = to.length();
     if (d > BEAST_VARIANTS[this.variantKind].attackRange + 0.25) return;
+    if (Math.abs(player.pos.y - this.position.y) > this.modelHeight * 0.7 + 0.6) return;
     const dir = d > 0.001 ? to.normalize() : new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
+    if (dir.dot(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))) < 0.25) return;
     const res = player.receiveAttack({
       damage: BEAST_VARIANTS[this.variantKind].damage*this.damageScale,
       from: this.position.clone(),
@@ -305,7 +310,6 @@ export class Beast implements Target {
     const toPlayer = player.pos.clone().sub(this.position);
     const distance = Math.hypot(toPlayer.x, toPlayer.z);
 
-    const attackDur = this.actions.get('attack')?.getClip().duration ?? 0.9;
     let speed = 0; // desired ground speed this step
     if (this.state === 'hurt') {
       if (this.t > 0.55 && this.daze <= 0) {
@@ -314,13 +318,14 @@ export class Beast implements Target {
       }
     } else if (this.state === 'attack') {
       this.playAction('attack', 0.07);
-      // Track the target through the wind-up; the bite lands a third of the way in.
-      if (this.t < attackDur * 0.3) this.yaw = dampAngle(this.yaw, Math.atan2(toPlayer.x, toPlayer.z), 8, dt);
-      if (this.t > attackDur * 0.35 && !this.attackDone) {
+      const f = describeEnemyAttack(this, this.t, this.attackTiming, { name: v.file === 'orc.glb' ? 'Orc strike' : 'Beast strike', range: v.attackRange + 0.25 });
+      this.yaw = turnBeforeStrike(this.yaw, Math.atan2(toPlayer.x, toPlayer.z), this.t, this.attackTiming.windup, dt);
+      stageEnemyClip(this.actions.get('attack'), f); this.mixer?.update(0);
+      if (f.phase === 'active' && !this.attackDone) {
         this.attackDone = true;
         this.attack(player);
       }
-      if (this.t > Math.min(attackDur, 1.2)) {
+      if (f.finished) {
         this.cooldown = v.attackCooldown;
         this.setState('chase');
       }

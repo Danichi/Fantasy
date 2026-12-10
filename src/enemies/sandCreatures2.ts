@@ -1,3 +1,4 @@
+import { combat } from '../combat/core';
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { dampAngle } from '../core/math';
@@ -148,13 +149,14 @@ export class SandEel extends Beastie {
         if (!player.dead && d < 5.5 && !sheltered(player.pos)) {
           this.mode = 'strike';
           this.st = 0;
+          combat.windup(this, 0.78);
           this.bit = false;
           this.aim.copy(player.center);
           sandSpray(this.fx, this.position.clone(), 20, 0.9);
         }
         break;
       case 'strike':
-        this.out = Math.min(1, this.out + dt * 4.5);
+        this.out = this.st < 0.65 ? Math.min(0.2, this.st / 0.65 * 0.2) : Math.min(1, 0.2 + (this.st - 0.65) * 5);
         if (!this.bit && this.out > 0.85 && this.head.getWorldPosition(new THREE.Vector3()).distanceTo(player.center) < 1.3) {
           this.bit = true;
           player.receiveAttack({ damage: 20, from: this.position.clone(), at: player.center.clone(), parryable: true, poise: 30, onParried: () => (this.stunned = true, this.mode = 'hold', this.st = -1.2) });
@@ -304,14 +306,14 @@ export class SandCrab extends Beastie {
           this.position.z += dir.z * 4 * dt;
           walk = 1;
         }
-        if (d < 2.4 && this.cool <= 0) (this.mode = 'pinch'), (this.st = 0), (this.hitDone = false);
+        if (d < 2.4 && this.cool <= 0) { this.mode = 'pinch'; this.st = 0; this.hitDone = false; combat.windup(this, 0.5); }
         if (d > 24 || player.dead) this.mode = 'back';
         break;
       }
       case 'pinch': {
         const t = this.st;
         for (const c of this.claws) c.rotation.x = t < 0.45 ? -0.9 * (t / 0.45) : Math.min(0.4, -0.9 + (t - 0.45) * 8);
-        if (!this.hitDone && t > 0.5 && d < 2.6) {
+        if (!this.hitDone && t > 0.5 && t < 0.75 && d < 2.6 && to.clone().normalize().dot(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw))) > 0.1) {
           this.hitDone = true;
           player.receiveAttack({ damage: 19, from: this.position.clone(), at: player.center.clone(), parryable: true, poise: 34, onParried: () => (this.stunned = true, this.st = -0.6) });
         }
@@ -426,6 +428,7 @@ export class RaySkimmer extends Beastie {
   private mixer: THREE.AnimationMixer | null = null;
   yaw = Math.random() * 6.28;
   private orbit = Math.random() * 6.28;
+  private swoopAim = new THREE.Vector3();
   private throwT = 2;
   private mode: 'roam' | 'circle' | 'swoop' = 'roam';
   private hitDone = false;
@@ -508,7 +511,8 @@ export class RaySkimmer extends Beastie {
       target = this.wander;
       speed = 6;
     } else if (this.mode === 'swoop') {
-      target = player.pos;
+      if (this.st <= dt * 1.5) this.swoopAim.copy(player.pos);
+      target = this.swoopAim;
       speed = 16;
       height = 1.1;
       if (!this.hitDone && this.center.distanceTo(player.center) < 2.4) {

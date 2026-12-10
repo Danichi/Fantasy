@@ -5,6 +5,7 @@ import { physics, groups, G_ENEMY, STATIC_ONLY } from '../physics/physics';
 import { damp } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
+import { traversalSupport } from '../player/traversal';
 import { heightAt } from '../world/terrainHeight';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
@@ -107,6 +108,14 @@ export abstract class Creature implements Target {
     this.vel.set(0, 0, 0);
   }
 
+  /** Keep visual size, capsule size and the feet origin in the same units. */
+  protected resizeBody(radius: number, halfHeight: number) {
+    this.radius = radius; this.halfHeight = halfHeight;
+    this.col.setRadius(radius); this.col.setHalfHeight(halfHeight);
+    const p = { x: this.position.x, y: this.position.y + radius + halfHeight, z: this.position.z };
+    this.rb.setTranslation(p, true); this.rb.setNextKinematicTranslation(p); this.col.setTranslation(p);
+  }
+
   /** Fliers don't stick to the ground. */
   protected setGroundSnap(on: boolean) {
     if (on) this.kcc.enableSnapToGround(0.4);
@@ -130,6 +139,7 @@ export abstract class Creature implements Target {
   /** Posture broken: reel, open to a finisher. Creatures show it with their own hurt. */
   onBreak(sec: number) {
     if (!this.alive) return;
+    combat.cancel(this);
     this.brokenT = sec;
     this.wish.set(0, 0, 0);
     this.onBroken(sec);
@@ -157,6 +167,7 @@ export abstract class Creature implements Target {
   protected die() {
     if (!this.alive) return;
     this.alive = false;
+    combat.cancel(this);
     this.stunned = false;
     this.lockable = false;
     this.onDeath();
@@ -164,8 +175,8 @@ export abstract class Creature implements Target {
     this.fx.drops.burst(this.center, new THREE.Color(0xffd58a), 14, 0.75, 4);
   }
 
-  /** Ground height under a point (terrain). */
-  groundAt = (x: number, z: number) => heightAt(x, z);
+  /** The same physical support the capsule stands on, including decks and bridges. */
+  groundAt = (x: number, z: number) => traversalSupport(x, z, this.position.y)?.height ?? heightAt(x, z);
 
   update(dt: number, player: Player) {
     if (this.disposed) return;
@@ -221,6 +232,7 @@ export abstract class Creature implements Target {
   dispose() {
     if (this.disposed) return;
     this.disposed = true;
+    combat.cancel(this);
     this.alive = false;
     targets.delete(this);
     physics.world.removeCollider(this.col, false);

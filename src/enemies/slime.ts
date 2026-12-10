@@ -1,3 +1,4 @@
+import { turnBeforeStrike } from '../combat/enemyMotion';
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import { ignoresPlayer } from '../origins/stealth';
@@ -329,7 +330,7 @@ export class Slime implements Target {
 
   private setState(s: State) {
     // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
-    const tell = ({ crouch: ['normal', 0.5, 0], windup: ['normal', 0.4, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
+    const tell = ({ windup: ['normal', this.v.windup, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;
     this.st = 0;
@@ -410,9 +411,9 @@ export class Slime implements Target {
       case 'windup': {
         // Telegraph: deep squash, tremble, turn to face.
         this.syTarget = 0.56;
-        this.yaw = dampAngle(this.yaw, wantYaw, 12, dt);
-        this.lean.x += (Math.random() - 0.5) * 0.04;
-        this.lean.z += (Math.random() - 0.5) * 0.04;
+        this.yaw = turnBeforeStrike(this.yaw, wantYaw, this.st, v.windup, dt);
+        this.lean.x = Math.sin(this.st * 26) * 0.025;
+        this.lean.z = Math.sin(this.st * 22) * 0.025;
         if (this.st > v.windup) this.leap(player);
         break;
       }
@@ -496,7 +497,7 @@ export class Slime implements Target {
     const lead = player.pos.clone().addScaledVector(new THREE.Vector3(player.vel.x, 0, player.vel.z), 0.22);
     const to = lead.sub(this.position).setY(0);
     const d = Math.min(this.v.leapDist, Math.max(1.0, to.length() + 0.4));
-    to.normalize();
+    to.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
     const T = this.v.leapTime;
     this.vel.set(to.x * (d / T), (GRAV * T) / 2 + 0.6, to.z * (d / T));
     this.grounded = false;

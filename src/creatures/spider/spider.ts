@@ -1,3 +1,5 @@
+import { combat } from '../../combat/core';
+import { turnBeforeStrike, strikeSpeed } from '../../combat/enemyMotion';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creature';
 import { SpiderVisual, type SpiderPose } from './visual';
@@ -46,6 +48,7 @@ export class Spider extends Creature {
   private circleDir = Math.random() < 0.5 ? 1 : -1;
   private bitten = false;
   private spat = false;
+  private spitAim = new THREE.Vector3();
   private globs: Glob[] = [];
   private size: number;
   private chitterT = 3;
@@ -54,7 +57,7 @@ export class Spider extends Creature {
   constructor(at: THREE.Vector3, level: number, scene: THREE.Scene, fx: FX, opts: { size?: number } = {}) {
     super('spider', BASE, level, at, scene, fx);
     this.size = opts.size ?? 0.9 + Math.min(0.25, level * 0.02) + Math.random() * 0.12;
-    this.radius = BASE.radius * this.size;
+    this.resizeBody(BASE.radius * this.size, BASE.halfHeight * this.size);
     this.look = new SpiderVisual({ scale: this.size });
     this.look.root.position.copy(at);
     this.look.root.rotation.y = this.yaw;
@@ -64,10 +67,12 @@ export class Spider extends Creature {
   }
 
   private setMode(m: Mode, len = 1) {
+    if (!["crouch", "leap", "bite", "spit"].includes(m)) combat.cancel(this);
     this.mode = m;
     this.modeT = 0;
-    this.modeLen = len;    if (m === 'crouch') this.tell(len + 0.15);
-    else if (m === 'spit') this.tell(len * 0.45);
+    this.modeLen = m === 'crouch' ? Math.max(0.72, len) : m === 'bite' ? Math.max(1.1, len) : len;    if (m === 'crouch') this.tell(this.modeLen + 0.1);
+    else if (m === 'spit') this.tell(0.65);
+    else if (m === 'bite') this.tell(0.64);
   }
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
@@ -154,8 +159,9 @@ export class Spider extends Creature {
       }
       case 'spit': {
         // Turn tail-on? No: tips the abdomen up over its back and flings.
-        this.yaw = dampAngle(this.yaw, faceP, 8, dt);
-        if (this.modeT > 0.45 && !this.spat) {
+        this.yaw = turnBeforeStrike(this.yaw, faceP, this.modeT, 0.65, dt);
+        if (this.modeT < 0.41) this.spitAim.copy(player.pos).addScaledVector(player.vel.clone().setY(0), 0.35).setY(player.pos.y + 0.6);
+        if (this.modeT > 0.65 && !this.spat) {
           this.spat = true;
           this.fling(player);
         }
@@ -168,11 +174,11 @@ export class Spider extends Creature {
       }
       case 'crouch':
         // The tell: it sinks low and goes still for a beat.
-        this.yaw = dampAngle(this.yaw, faceP, 10, dt);
+        this.yaw = turnBeforeStrike(this.yaw, faceP, this.modeT, this.mode === 'crouch' ? this.modeLen : 0.64, dt);
         if (this.modeT > this.modeLen) {
           this.setMode('leap', 0.42);
           this.bitten = false;
-          this.vel.copy(toP.clone().normalize()).multiplyScalar(Math.min(dash * 1.5, dist / 0.42 + 1));
+          this.vel.copy(this.forward).multiplyScalar(Math.min(dash * 1.5, dist / 0.42 + 1));
           this.vel.y = 3.2;
           sfx.hiss(this.volume(player) * 0.6);
         }
@@ -180,16 +186,16 @@ export class Spider extends Creature {
       case 'leap':
         this.accel = 0.5; // ballistic
         this.wish.copy(this.vel).setY(0);
-        if (!this.bitten && dist < 1.5 * s + 0.4) this.bite(player);
+        if (!this.bitten && this.modeT >= 0.1 && dist < 1.5 * s + 0.4 && toP.clone().normalize().dot(this.forward) > 0.15) this.bite(player);
         if (this.modeT > this.modeLen) {
           this.leapCd = 2.5 + Math.random() * 1.5;
           this.setMode(this.bitten ? 'retreat' : 'stalk', 0.8);
         }
         break;
       case 'bite':
-        this.yaw = dampAngle(this.yaw, faceP, 10, dt);
-        if (this.modeT > 0.3 && this.modeT < 0.45) this.wish.copy(this.forward).multiplyScalar(2.5);
-        if (this.modeT > 0.38 && !this.bitten) {
+        this.yaw = turnBeforeStrike(this.yaw, faceP, this.modeT, 0.64, dt);
+        this.wish.copy(this.forward).multiplyScalar(strikeSpeed(this.modeT, 0.48, 0.82, 2.5));
+        if (this.modeT > 0.64 && !this.bitten) {
           if (dist < 2.1 * s && toP.clone().normalize().dot(this.forward) > 0.3) this.bite(player);
           this.bitten = true;
         }
@@ -235,7 +241,7 @@ export class Spider extends Creature {
     globGeo ??= new THREE.IcosahedronGeometry(0.16, 1);
     globMat ??= new THREE.MeshStandardMaterial({ color: 0xf4f1e8, roughness: 0.55, transparent: true, opacity: 0.92 });
     const from = this.position.clone().addScaledVector(this.forward, -0.4 * this.size).setY(this.position.y + 1.1 * this.size);
-    const lead = player.pos.clone().addScaledVector(player.vel.clone().setY(0), 0.35).setY(player.pos.y + 0.6);
+    const lead = this.spitAim.clone();
     const flight = Math.max(0.35, from.distanceTo(lead) / 16);
     const vel = lead.clone().sub(from).divideScalar(flight);
     vel.y += 0.5 * 14 * flight; // gravity 14
@@ -290,6 +296,7 @@ export class Spider extends Creature {
       : this.mode === 'crouch' ? 'crouch'
       : 'idle';
     L.setPose(pose);
+    L.actionTime = this.mode === 'bite' ? (this.modeT <= 0.64 ? this.modeT * (0.3 / 0.64) : 0.3 + (this.modeT - 0.64) * (0.3 / (this.modeLen - 0.64))) : this.mode === 'spit' ? this.modeT * (0.45 / 0.65) : undefined;
     const cam = creatureView.camera;
     L.lod(cam ? cam.distanceTo(this.position) : 10, creatureView.fur);
     L.update(dt, this.vel, this.groundAt);

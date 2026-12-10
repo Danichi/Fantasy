@@ -1,3 +1,5 @@
+import { HUMANOID_ALIASES } from '../anim/humanoid';
+
 export type RigFamily = 'humanoid' | 'quadruped' | 'dragon' | 'giant' | 'generic';
 
 export interface RigProfile {
@@ -14,26 +16,7 @@ export interface RigProfile {
 export const RIG_PROFILES: Record<RigFamily, RigProfile> = {
   humanoid: {
     family: 'humanoid',
-    aliases: {
-      Hips: ['Hips','Pelvis','Root'],
-      Spine: ['Spine','Spine01','Spine_01','Chest'],
-      Spine1: ['Spine1','Spine02','Spine_02','Chest2'],
-      Spine2: ['Spine2','Spine03','Spine_03','UpperChest','Chest3'],
-      Head: ['Head','head'],
-      Neck: ['Neck','neck'],
-      RightArm: ['RightArm','Arm.R','UpperArm.R','upperarm_r'],
-      LeftArm: ['LeftArm','Arm.L','UpperArm.L','upperarm_l'],
-      RightForeArm: ['RightForeArm','ForeArm.R','LowerArm.R','forearm_r'],
-      LeftForeArm: ['LeftForeArm','ForeArm.L','LowerArm.L','forearm_l'],
-      RightHand: ['RightHand','Hand.R','hand_r'],
-      LeftHand: ['LeftHand','Hand.L','hand_l'],
-      RightUpLeg: ['RightUpLeg','Thigh.R','UpperLeg.R','thigh_r'],
-      LeftUpLeg: ['LeftUpLeg','Thigh.L','UpperLeg.L','thigh_l'],
-      RightLeg: ['RightLeg','Shin.R','LowerLeg.R','calf_r'],
-      LeftLeg: ['LeftLeg','Shin.L','LowerLeg.L','calf_l'],
-      RightFoot: ['RightFoot','Foot.R','foot_r'],
-      LeftFoot: ['LeftFoot','Foot.L','foot_l'],
-    },
+    aliases: HUMANOID_ALIASES,
     required: ['Hips','Spine','Head','RightArm','LeftArm','RightHand','LeftHand','RightUpLeg','LeftUpLeg','RightLeg','LeftLeg','RightFoot','LeftFoot'],
   },
   dragon: {

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creature';
 import { WolfVisual, type WolfLook, type WolfPose } from './visual';
+import { combat } from '../../combat/core';
+import { WOLF_BITE, WOLF_ALPHA_BITE, enemyAttackFrame, describeEnemyAttack, turnBeforeStrike, strikeSpeed } from '../../combat/enemyMotion';
 import { dampAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
 import { sfx } from '../../audio/sfx';
@@ -22,7 +24,7 @@ import { extraFoes, playerFoe, type Foe } from '../foes';
 
 const BASE: CreatureBase = { name: 'Grey Wolf', hp: 52, damage: 12, radius: 0.34, halfHeight: 0.2 };
 
-type Mode = 'roam' | 'howl' | 'stalk' | 'circle' | 'snarl' | 'lunge' | 'retreat' | 'hurt' | 'flee' | 'raid';
+type Mode = 'roam' | 'howl' | 'stalk' | 'circle' | 'snarl' | 'lunge' | 'recover' | 'retreat' | 'hurt' | 'flee' | 'raid';
 
 export class Pack {
   readonly members: Wolf[] = [];
@@ -64,6 +66,9 @@ export class Wolf extends Creature {
   private growlT = 2;
   private size: number;
   private biting = false;
+  private attackClock = 0;
+  private lungeSpeed = 0;
+  private get biteTiming() { return this.isLeader ? WOLF_ALPHA_BITE : WOLF_BITE; }
 
   constructor(at: THREE.Vector3, level: number, scene: THREE.Scene, fx: FX, opts: { pack?: Pack; leader?: boolean; look?: WolfLook; size?: number } = {}) {
     const look = opts.look ?? 'grey';
@@ -71,7 +76,7 @@ export class Wolf extends Creature {
     super(look === 'gloam' ? 'gloamWolf' : 'wolf', { ...BASE, name: NAMES[look][leader ? 1 : 0], hp: BASE.hp * (leader ? 1.9 : 1) * (look === 'gloam' ? 1.15 : 1), damage: BASE.damage * (leader ? 1.4 : 1) }, level, at, scene, fx);
     this.isLeader = leader;
     this.size = opts.size ?? (leader ? 1.25 : 0.95 + Math.random() * 0.1);
-    this.radius = BASE.radius * this.size;
+    this.resizeBody(BASE.radius * this.size, BASE.halfHeight * this.size);
     this.look = new WolfVisual({ scale: this.size, look: leader && look === 'grey' ? 'leader' : look });
     this.look.root.position.copy(at);
     scene.add(this.look.root);
@@ -106,13 +111,19 @@ export class Wolf extends Creature {
 
   private setMode(m: Mode, len = 1) {
     // A turn at biting runs from the snarl through the lunge.
-    if (this.biting && !(m === 'lunge' && this.mode === 'snarl')) {
+    if (this.biting && !['snarl', 'lunge', 'recover'].includes(m)) {
       this.biting = false;
       this.pack.biting = Math.max(0, this.pack.biting - 1);
     }
     this.mode = m;
     this.modeT = 0;
-    this.modeLen = len;    if (m === 'snarl') this.tell(len + 0.2);
+    this.modeLen = len;
+    if (m === 'snarl') {
+      this.attackClock = 0;
+      const dist = this.foe?.pos.distanceTo(this.position) ?? 2;
+      this.lungeSpeed = THREE.MathUtils.clamp((dist - this.size) / 0.25, 2.5 * this.size, 8.2 * this.size);
+      this.tell(this.biteTiming.windup);
+    } else if (!['lunge', 'recover'].includes(m)) combat.cancel(this);
   }
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
@@ -159,6 +170,7 @@ export class Wolf extends Creature {
   protected think(dt: number, player: Player) {
     this.modeT += dt;
     this.biteCd -= dt;
+    if (['snarl', 'lunge', 'recover'].includes(this.mode)) this.attackClock += dt;
     this.stunned = this.mode === 'hurt' && this.modeLen > 1;
     this.wish.set(0, 0, 0);
     this.accel = 9;
@@ -175,7 +187,7 @@ export class Wolf extends Creature {
     if (!foe && this.mode !== 'roam' && this.mode !== 'raid' && this.mode !== 'flee' && this.mode !== 'hurt') this.setMode(this.raider ? 'raid' : 'roam', 2);
 
     // Raiders clear fences and hedges at a bound when something blocks the way.
-    if (this.raider && this.bumped && this.grounded && this.vel.y <= 0.1 && this.mode !== 'hurt') {
+    if (this.raider && this.bumped && this.grounded && this.vel.y <= 0.1 && this.mode !== 'hurt' && !this.biting) {
       this.vel.y = 7.2;
       this.vel.addScaledVector(this.forward, 2);
     }
@@ -244,27 +256,33 @@ export class Wolf extends Creature {
         }
         // My turn? Never more than two biting at once.
         const limit = foe.kind === 'player' ? this.pack.maxBiting : 1;
-        if (this.biteCd <= 0 && this.pack.biting < limit && dist < 8 && this.modeT > 0.6) {
-          this.setMode('snarl', this.isLeader ? 0.5 : 0.38);
-          this.pack.biting++;
-          this.biting = true;
+        if (this.biteCd <= 0 && this.pack.biting < limit && dist < 8 * s && this.modeT > 0.6) {
+          // A fixed bite lane needs a reachable launch point. Close in first
+          // instead of beginning a tell from the much wider circling ring.
+          this.wish.copy(to).normalize().multiplyScalar(Math.min(trot, Math.max(0, dist - 2.8 * s) * 2.5));
+          if (dist < 3.1 * s) {
+            this.setMode('snarl', this.biteTiming.windup);
+            this.pack.biting++;
+            this.biting = true;
+          }
         }
         break;
       }
       case 'snarl':
         // The tell: head low, lips back, a beat of stillness.
-        this.yaw = dampAngle(this.yaw, face, 10, dt);
-        if (this.modeT > this.modeLen) {
-          this.setMode('lunge', 0.6);
+        this.accel = 18;
+        this.yaw = turnBeforeStrike(this.yaw, face, this.attackClock, this.biteTiming.windup, dt);
+        if (this.attackClock >= this.biteTiming.windup) {
+          this.setMode('lunge', this.biteTiming.active);
           this.bit = false;
           sfx.snarl(this.volume() * 0.9);
         }
         break;
       case 'lunge': {
-        this.accel = 14;
-        if (this.modeT < 0.25) this.yaw = dampAngle(this.yaw, face, 6, dt);
-        this.wish.copy(this.forward).multiplyScalar(run);
-        if (foe && !this.bit && dist < 1.25 * s + 0.3 && to.clone().normalize().dot(this.forward) > 0.2) {
+        this.accel = 24;
+        const strikeT = this.attackClock - this.biteTiming.windup;
+        this.wish.copy(this.forward).multiplyScalar(strikeSpeed(strikeT, 0, this.biteTiming.active, this.lungeSpeed));
+        if (foe && !this.bit && strikeT >= 0.08 && strikeT <= this.biteTiming.active - 0.07 && dist < 1.25 * s + 0.3 && to.clone().normalize().dot(this.forward) > 0.2) {
           this.bit = true;
           const leader = this.isLeader;
           foe.strike({
@@ -276,10 +294,14 @@ export class Wolf extends Creature {
               sfx.yelp(0.4);
             },
           });
-          if (this.mode === 'lunge') this.setMode('retreat', 0.7);
-        } else if (this.modeT > this.modeLen) this.setMode('retreat', 0.5);
+        }
+        if (this.mode === 'lunge' && this.attackClock >= this.biteTiming.windup + this.biteTiming.active) this.setMode('recover', this.biteTiming.recovery);
         break;
       }
+      case 'recover':
+        this.accel = 22;
+        if (enemyAttackFrame(this.attackClock, this.biteTiming).finished) this.setMode('retreat', 0.65);
+        break;
       case 'retreat':
         if (foe) {
           this.yaw = dampAngle(this.yaw, face, 5, dt);
@@ -305,6 +327,7 @@ export class Wolf extends Creature {
         break;
       }
     }
+    if (['snarl', 'lunge', 'recover'].includes(this.mode)) describeEnemyAttack(this, this.attackClock, this.biteTiming, { name: this.isLeader ? 'Alpha bite' : 'Wolf bite', range: 1.25 * s + 0.3 });
   }
 
   protected onHurt(h: HitInfo) {
@@ -319,8 +342,9 @@ export class Wolf extends Creature {
   }
 
   protected onDeath() {
+    combat.cancel(this);
     sfx.yelp(this.volume() + 0.1);
-    if (this.biting) this.pack.biting = Math.max(0, this.pack.biting - 1);
+    if (this.biting) { this.pack.biting = Math.max(0, this.pack.biting - 1); this.biting = false; }
     if (this.pack.leader === this) {
       // The leader is down: the pack loses its nerve.
       this.pack.broken = true;
@@ -338,10 +362,12 @@ export class Wolf extends Creature {
       : this.mode === 'stalk' ? 'stalk'
       : this.mode === 'snarl' ? 'snarl'
       : this.mode === 'lunge' ? 'lunge'
+      : this.mode === 'recover' ? 'recover'
       : this.mode === 'hurt' ? 'hurt'
-      : this.mode === 'circle' ? (Math.hypot(this.vel.x, this.vel.z) < 2 ? 'snarl' : 'idle')
+      : this.mode === 'circle' ? (Math.hypot(this.vel.x, this.vel.z) < 2 ? 'alert' : 'stalk')
       : 'idle';
     L.setPose(pose);
+    L.attack = this.alive && ['snarl', 'lunge', 'recover'].includes(this.mode) ? enemyAttackFrame(this.attackClock, this.biteTiming) : null;
     L.lookAt = this.alive && this.foe && (this.mode === 'circle' || this.mode === 'stalk') ? this.foe.center : null;
     const cam = creatureView.camera;
     L.lod(cam ? cam.distanceTo(this.position) : 10, creatureView.fur);
@@ -355,7 +381,7 @@ export class Wolf extends Creature {
   }
 
   protected disposeLook() {
-    if (this.biting) this.pack.biting = Math.max(0, this.pack.biting - 1);
+    if (this.biting) { this.pack.biting = Math.max(0, this.pack.biting - 1); this.biting = false; }
     this.look.dispose();
   }
 }

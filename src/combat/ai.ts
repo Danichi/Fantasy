@@ -1,3 +1,4 @@
+import { turnBeforeStrike, strikeSpeed } from './enemyMotion';
 import { physics } from '../physics/physics';
 import * as THREE from 'three';
 import { dampAngle, segmentPointDistance } from '../core/math';
@@ -320,7 +321,7 @@ export class HumanoidBrain {
     this.mt = 0;
     this.held = m.hold ?? 0;
     this.committed = false;
-    const minTell = m.tell ?? (m.kind === 'unblockable' ? 0.8 : m.kind === 'grab' ? 0.75 : m.kind === 'heavy' ? 0.7 : 0.48);
+    const minTell = m.tell ?? (m.kind === 'unblockable' ? 0.95 : m.kind === 'grab' ? 0.85 : m.kind === 'heavy' ? 0.85 : 0.6);
     this.rate = Math.min(m.speed, m.blows[0][0] / Math.max(0.08, minTell - this.held));
     this.blowDone = m.blows.map(() => false);
     this.mode = 'attack';
@@ -360,17 +361,17 @@ export class HumanoidBrain {
       const first = m.blows[0][0];
       if (this.held > 0 && this.mt >= (m.holdAt ?? first * 0.6)) {
         this.held -= dt; // frozen in the wind-up: the delayed swing
-        if (!this.committed) b.yaw = dampAngle(b.yaw, wantYaw, m.track ?? 6, dt);
+        if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, this.mt, first, dt, m.track ?? 6, (m.commit ?? 0.24) * this.rate);
       } else this.mt += dt * this.rate;
       const t = this.mt;
-      const commitAt = Math.max(0, first - (m.commit ?? (m.kind === 'heavy' ? 0.22 : 0.16)) * this.rate);
+      const commitAt = Math.max(0, first - (m.commit ?? (m.kind === 'heavy' ? 0.28 : 0.24)) * this.rate);
       if (this.held <= 0 && t >= commitAt) this.committed = true;
-      if (!this.committed) b.yaw = dampAngle(b.yaw, wantYaw, m.track ?? 8, dt);
+      if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, t, first, dt, m.track ?? 8, (m.commit ?? 0.24) * this.rate);
       const blow = m.blows.findIndex(([, end]) => t <= end);
       const i = blow < 0 ? m.blows.length - 1 : blow;
       const [hitFrom, hitTo] = m.blows[i];
       const previousEnd = i ? m.blows[i - 1][1] : 0;
-      const phase = t > m.blows[m.blows.length - 1][1] ? 'recovery' : t >= hitFrom ? 'active' : this.committed ? 'commit' : 'windup';
+      const phase = t > m.blows[m.blows.length - 1][1] ? 'recovery' : t >= hitFrom ? 'active' : t >= hitFrom - (m.commit ?? 0.24) * this.rate && this.held <= 0 ? 'commit' : 'windup';
       const from = phase === 'recovery' ? hitTo : phase === 'active' ? hitFrom : previousEnd;
       const to = phase === 'recovery' ? this.endOf(m) : phase === 'active' ? hitTo : hitFrom;
       combat.describe(b, {
@@ -389,10 +390,9 @@ export class HumanoidBrain {
       });
       // Lunge through the blow.
       const last = m.blows[m.blows.length - 1];
-      const lead = m.lungeLead ?? 0.22;
-      const lunging = m.lunge && t > first - lead && t < last[1] && dist > 1.1;
-      const k = Math.exp(-14 * dt);
-      const sp = lunging ? m.lunge! : 0;
+      const lead = Math.min(m.lungeLead ?? 0.18, 0.24 * this.rate);
+      const k = Math.exp(-18 * dt);
+      const sp = this.committed && m.lunge ? Math.max(...m.blows.map(([a, z]) => strikeSpeed(t, a - lead, z, m.lunge!))) : 0;
       b.vel.x = b.vel.x * k + Math.sin(b.yaw) * sp * (1 - k);
       b.vel.z = b.vel.z * k + Math.cos(b.yaw) * sp * (1 - k);
       if (m.leap) this.hop = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (t - first * 0.4) / (first * 0.75))))) * m.leap;

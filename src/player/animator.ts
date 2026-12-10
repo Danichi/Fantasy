@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { Character, shortBoneName } from './character';
+import { Character } from './character';
+import { lowerBodyMask } from '../anim/humanoid';
 import { smoothstep } from '../core/math';
 
 // ---------------------------------------------------------------------------
@@ -14,8 +15,6 @@ import { smoothstep } from '../core/math';
 //   upper       upper-body override (holding block) or one-shot (block impact)
 //   full        full-body one-shots (attacks, casts, reactions) cross-fading
 // ---------------------------------------------------------------------------
-
-const LOWER_BONES = /^(Hips|(Left|Right)(UpLeg|Leg|Foot|ToeBase|Toe_End))$/;
 
 interface Split {
   lower: THREE.AnimationAction;
@@ -77,15 +76,19 @@ function powQuat(q: THREE.Quaternion, k: number) {
   return q.set(q.x * f, q.y * f, q.z * f, Math.cos(half * k));
 }
 
-function filterClip(clip: THREE.AnimationClip, lower: boolean) {
+function filterClip(clip: THREE.AnimationClip, lower: boolean, isLower: (track: string) => boolean) {
   const c = clip.clone();
-  c.tracks = c.tracks.filter((t) => LOWER_BONES.test(shortBoneName(t.name.split('.')[0])) === lower);
+  c.tracks = c.tracks.filter((t) => isLower(t.name) === lower);
   c.name = `${clip.name}:${lower ? 'lower' : 'upper'}`;
   return c;
 }
 
 export class Animator {
   private mixer: THREE.AnimationMixer;
+  private isLower: (track: string) => boolean;
+  private hips?: THREE.Bone;
+  private hipCenterX = 0;
+  private hipSwayLimit = 0.022;
   private idle: Split | null = null;
   private loco: LocoClip[] = [];
   private phase = 0;
@@ -95,7 +98,7 @@ export class Animator {
   private dirX = 0;
   private dirZ = 1;
   /** standing pose of the stride bones (the idle clip), the zero the sprint stride scales from */
-  private strideRef: { b: THREE.Bone; q: THREE.Quaternion; k: number }[] | null = null;
+  private strideRef: { b: THREE.Bone; q: THREE.Quaternion; k: number; upper: boolean }[] | null = null;
   /** how much longer than the clip's own stride the legs are reaching (1 = as authored) */
   stride = 1;
   private full = new Map<string, OneShot>();
@@ -106,6 +109,7 @@ export class Animator {
 
   constructor(private char: Character) {
     this.mixer = char.mixer;
+    this.isLower = lowerBodyMask(char.bones);
     const split = (key: string): Split | null => {
       const clip = char.clips.get(key);
       if (!clip) return null;
@@ -116,7 +120,7 @@ export class Animator {
         a.setEffectiveWeight(0);
         return a;
       };
-      return { lower: mk(filterClip(clip, true)), upper: mk(filterClip(clip, false)), dur: clip.duration };
+      return { lower: mk(filterClip(clip, true, this.isLower)), upper: mk(filterClip(clip, false, this.isLower)), dur: clip.duration };
     };
     this.idle = split('idle');
     const specs: [string, 'walk' | 'run', [number, number], number][] = [
@@ -125,7 +129,14 @@ export class Animator {
       ['strafe_l', 'walk', [1, 0], 1.1], ['strafe_r', 'walk', [-1, 0], 1.2],
       ['strafe_run_l', 'run', [1, 0], 3.4], ['strafe_run_r', 'run', [-1, 0], 3.4],
     ];
-    const hipsH = char.bone('Hips')?.getWorldPosition(new THREE.Vector3()).y ?? 1;
+    const hip = char.bone('Hips');
+    const hipsH = hip ? Math.max(0.1, hip.getWorldPosition(new THREE.Vector3()).y - char.root.getWorldPosition(new THREE.Vector3()).y) : 1;
+    this.hips = hip;
+    if (hip) {
+      const standing = char.visual.worldToLocal(hip.getWorldPosition(new THREE.Vector3()));
+      this.hipCenterX = standing.x;
+      this.hipSwayLimit = Math.max(0.005, Math.abs(standing.y) * 0.022);
+    }
     for (const [key, tier, dir, fallbackSpeed] of specs) {
       const s = split(key);
       if (!s) continue;
@@ -142,7 +153,7 @@ export class Animator {
     if (!a) {
       const clip = this.char.clips.get(key);
       if (!clip) return null;
-      a = this.mixer.clipAction(upperOnly || lowerOnly ? filterClip(clip, lowerOnly) : clip);
+      a = this.mixer.clipAction(upperOnly || lowerOnly ? filterClip(clip, lowerOnly, this.isLower) : clip);
       a.play();
       a.timeScale = 0;
       a.setEffectiveWeight(0);
@@ -233,9 +244,9 @@ export class Animator {
       } else if (s.target <= 0 && s.rate) s.time += s.rate * dt;
     }
     const fullW = this.fullWeight;
-    let upperW = 0;
-    for (const s of this.upper.values()) upperW += ease(s.w);
-    upperW = Math.min(1, upperW);
+    let sumUpper = 0;
+    for (const s of this.upper.values()) sumUpper += ease(s.w);
+    const upperW = Math.min(1, sumUpper);
 
     // Full-body one-shots: split the available weight in proportion.
     let sumFull = 0;
@@ -250,7 +261,7 @@ export class Animator {
       const d = s.action.getClip().duration;
       const loops = this.char.clipInfo.get(s.key)?.loop;
       s.action.time = loops ? s.time % d : Math.min(s.time, d - 1e-4);
-      s.action.setEffectiveWeight(ease(s.w) * (1 - fullW) / Math.max(1, upperW));
+      s.action.setEffectiveWeight(ease(s.w) * (1 - fullW) / Math.max(1, sumUpper));
     }
 
     // Locomotion.
@@ -260,7 +271,7 @@ export class Animator {
     // (eased, so a quick stop lets the legs settle rather than snapping to idle)
     const moveWant = loco.grounded ? smoothstep(0.05, 0.9, speed) : 0.3;
     this.moveW += (moveWant - this.moveW) * (1 - Math.exp(-(moveWant > this.moveW ? 18 : 9) * dt));
-    const moveW = dt > 0 ? this.moveW : (this.moveW = moveWant);
+    const moveW = this.moveW; // dt=0 samples the held blend without changing its history
     const idleW = 1 - moveW;
     if (this.idle) {
       this.idleTime = (this.idleTime + dt) % this.idle.dur;
@@ -298,6 +309,16 @@ export class Animator {
         weights.push(w);
         sum += w;
       }
+      if (sum < 1e-6) {
+        // A forward-only rig must still animate when asked to sidestep/backpedal.
+        const forward = this.loco.filter((l) => l.dir[1] > 0.5);
+        const walk = forward.find((l) => l.tier === 'walk');
+        const run = forward.find((l) => l.tier === 'run');
+        const t = walk && run ? smoothstep(walk.speed, run.speed, speed) : run ? 1 : 0;
+        this.loco.forEach((l, i) => { weights[i] = l === run ? t : l === walk ? 1 - t : 0; });
+        sum = weights.reduce((a, b) => a + b, 0);
+        if (!sum) { weights[0] = 1; sum = 1; }
+      }
       // Shared phase so feet stay in step when clips blend. Past a clip's own
       // pace the legs quicken only partly; the rest is a longer stride (a sprint
       // reaches out rather than pedalling the jog twice as fast).
@@ -322,16 +343,29 @@ export class Animator {
       });
     }
     this.char.animate(0);
+    // In-place travel belongs to the capsule. Keep a small, smooth weight
+    // shift in the pelvis instead of letting an imported gait weave the
+    // whole torso from side to side. Full planted attacks keep their stance.
+    // This is a procedural edit AFTER the clean mixer pose was saved, so
+    // a held channel is limited once rather than shrinking on every sample.
+    const travelWeight = legW; // idle is part of the same grounded locomotion layer
+    if (this.hips && travelWeight > 0.001) {
+      const p = this.char.visual.worldToLocal(this.hips.getWorldPosition(new THREE.Vector3()));
+      const shift = p.x - this.hipCenterX;
+      const bounded = Math.tanh(shift / this.hipSwayLimit) * this.hipSwayLimit;
+      p.x += (bounded - shift) * travelWeight;
+      this.hips.position.copy(this.hips.parent!.worldToLocal(this.char.visual.localToWorld(p)));
+      this.hips.updateMatrixWorld(true);
+    }
     // The standing pose, taken once from a frame of pure idle.
     if (!this.strideRef && this.idle && moveW < 0.01 && fullW < 0.01 && upperW < 0.01) {
-      this.strideRef = STRIDE_BONES.map(([n, k]) => ({ b: this.char.bone(n)!, k })).filter((r) => r.b).map((r) => ({ ...r, q: r.b.quaternion.clone() }));
+      this.strideRef = STRIDE_BONES.map(([n, k]) => ({ b: this.char.bone(n)!, k, upper: n.includes('Arm') })).filter((r) => r.b).map((r) => ({ ...r, q: r.b.quaternion.clone() }));
     }
     // Longer stride: scale each limb's swing away from standing.
     const reach = (this.stride - 1) * moveW * baseW;
     if (this.strideRef && reach > 0.002) {
       for (const r of this.strideRef) {
-        if (r.k < 0.6 && upperW > 0.01) continue; // (forearms hold a raised shield)
-        const kk = 1 + reach * r.k;
+        const kk = 1 + reach * r.k * (r.upper ? 1 - upperW : 1);
         _qa.copy(r.q).invert().multiply(r.b.quaternion); // swing from standing
         if (_qa.w < 0) _qa.set(-_qa.x, -_qa.y, -_qa.z, -_qa.w);
         r.b.quaternion.copy(_qb.copy(r.q).multiply(powQuat(_qa, kk)));

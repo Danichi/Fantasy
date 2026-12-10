@@ -3,10 +3,8 @@ import * as THREE from 'three';
 // World-space bone manipulation helpers applied on top of the animation mixer.
 // All functions keep descendants' world matrices up to date.
 
-const _q = new THREE.Quaternion();
 const _q2 = new THREE.Quaternion();
 const _pq = new THREE.Quaternion();
-const _a = new THREE.Vector3();
 const _b = new THREE.Vector3();
 const _c = new THREE.Vector3();
 const _v1 = new THREE.Vector3();
@@ -70,13 +68,10 @@ export function setWorldQuat(bone: THREE.Object3D, q: THREE.Quaternion, weight =
   bone.updateMatrixWorld(true);
 }
 
-function clamp1(x: number) {
-  return x < -1 ? -1 : x > 1 ? 1 : x;
-}
-
 /**
- * Analytic two-bone IK (upper arm, forearm, hand). Places the end effector at
- * `target` with the middle joint bending toward `pole`. Weighted by `w`.
+ * Analytic two-bone solve in world metres. Clamp both reach limits and choose
+ * a stable bend plane even when the chain or pole is perfectly straight.
+ * The end bone's orientation is deliberately left to the grip/foot layer.
  */
 export function twoBoneIK(
   upper: THREE.Object3D,
@@ -86,63 +81,54 @@ export function twoBoneIK(
   pole: THREE.Vector3,
   w = 1,
 ) {
-  if (w <= 0.001) return;
-  const upperStart = upper.quaternion.clone();
-  const lowerStart = lower.quaternion.clone();
-
-  worldPos(upper, _a);
-  worldPos(lower, _b);
-  worldPos(end, _c);
-  const lab = _a.distanceTo(_b);
-  const lcb = _b.distanceTo(_c);
-  const lat = THREE.MathUtils.clamp(_a.distanceTo(target), 0.01, (lab + lcb) * 0.999);
-
-  // 1. Set the elbow angle via the law of cosines.
-  const ba_bc_0 = Math.acos(clamp1(_v1.subVectors(_a, _b).normalize().dot(_v2.subVectors(_c, _b).normalize())));
-  const ba_bc_1 = Math.acos(clamp1((lat * lat - lab * lab - lcb * lcb) / (-2 * lab * lcb)));
-  _axis.crossVectors(_v1.subVectors(_c, _a), _v2.subVectors(_b, _a));
-  if (_axis.lengthSq() < 1e-8) _axis.crossVectors(_v1.subVectors(_c, _a), _v2.subVectors(pole, _a));
-  _axis.normalize();
-  _q.setFromAxisAngle(_axis, ba_bc_1 - ba_bc_0);
-  rotateWorld(lower, _q);
-
-  // 2. Swing the whole chain so the hand points at the target.
-  worldPos(end, _c);
-  _v1.subVectors(_c, _a).normalize();
-  _v2.subVectors(target, _a).normalize();
-  _q.setFromUnitVectors(_v1, _v2);
-  rotateWorld(upper, _q);
-
-  // 3. Twist around the shoulder->target axis so the elbow faces the pole.
-  worldPos(lower, _b);
-  const n = _v2; // already normalised shoulder->target
-  const e = _v1.subVectors(_b, _a);
-  e.addScaledVector(n, -e.dot(n));
-  const p = new THREE.Vector3().subVectors(pole, _a);
-  p.addScaledVector(n, -p.dot(n));
-  if (e.lengthSq() > 1e-8 && p.lengthSq() > 1e-8) {
-    e.normalize();
-    p.normalize();
-    let ang = Math.acos(clamp1(e.dot(p)));
-    if (_axis.crossVectors(e, p).dot(n) < 0) ang = -ang;
-    _q.setFromAxisAngle(n, ang);
-    rotateWorld(upper, _q);
+  if (!Number.isFinite(w) || w <= 0.001 || ![target.x, target.y, target.z, pole.x, pole.y, pole.z].every(Number.isFinite)) return;
+  w = Math.min(1, w);
+  const upperStart = upper.quaternion.clone(), lowerStart = lower.quaternion.clone();
+  const a = worldPos(upper), b = worldPos(lower), c = worldPos(end);
+  const ab = a.distanceTo(b), bc = b.distanceTo(c);
+  if (ab < 1e-6 || bc < 1e-6) return;
+  const direction = target.clone().sub(a);
+  if (direction.lengthSq() < 1e-12) direction.copy(c).sub(a);
+  if (direction.lengthSq() < 1e-12) direction.set(0, -1, 0);
+  direction.normalize();
+  const epsilon = (ab + bc) * 1e-5;
+  const reach = THREE.MathUtils.clamp(a.distanceTo(target), Math.abs(ab - bc) + epsilon, ab + bc - epsilon);
+  const bend = pole.clone().sub(a);
+  bend.addScaledVector(direction, -bend.dot(direction));
+  if (bend.lengthSq() < 1e-10) {
+    bend.copy(b).sub(a).addScaledVector(direction, -_v1.subVectors(b, a).dot(direction));
   }
-
+  if (bend.lengthSq() < 1e-10) {
+    bend.set(Math.abs(direction.x) < 0.8 ? 1 : 0, Math.abs(direction.x) < 0.8 ? 0 : 1, 0);
+    bend.addScaledVector(direction, -bend.dot(direction));
+  }
+  bend.normalize();
+  const along = (ab * ab + reach * reach - bc * bc) / (2 * reach);
+  const across = Math.sqrt(Math.max(0, ab * ab - along * along));
+  const joint = a.clone().addScaledVector(direction, along).addScaledVector(bend, across);
+  const goal = a.clone().addScaledVector(direction, reach);
+  const swing = new THREE.Quaternion().setFromUnitVectors(b.clone().sub(a).normalize(), joint.sub(a).normalize());
+  rotateWorld(upper, swing);
+  worldPos(lower, _b); worldPos(end, _c);
+  swing.setFromUnitVectors(_v1.subVectors(_c, _b).normalize(), _v2.subVectors(goal, _b).normalize());
+  rotateWorld(lower, swing);
   if (w < 1) {
-    const ikUpper = upper.quaternion.clone();
-    const ikLower = lower.quaternion.clone();
-    upper.quaternion.copy(upperStart).slerp(ikUpper, w);
-    lower.quaternion.copy(lowerStart).slerp(ikLower, w);
+    upper.quaternion.slerpQuaternions(upperStart, upper.quaternion.clone(), w);
+    lower.quaternion.slerpQuaternions(lowerStart, lower.quaternion.clone(), w);
     upper.updateMatrixWorld(true);
   }
 }
 
 /** Build a world rotation whose +Y axis points along `dir` and +Z along `normal`. */
 export function basisQuat(dir: THREE.Vector3, normal: THREE.Vector3, out = new THREE.Quaternion()) {
-  const y = _v1.copy(dir).normalize();
+  const y = _v1.copy(dir);
+  if (y.lengthSq() < 1e-10) y.set(0, 1, 0);
+  y.normalize();
   const z = _v2.copy(normal).addScaledVector(y, -normal.dot(y));
-  if (z.lengthSq() < 1e-6) z.set(0, 0, 1).addScaledVector(y, -y.z);
+  if (z.lengthSq() < 1e-6) {
+    z.set(Math.abs(y.z) < 0.8 ? 0 : 1, 0, Math.abs(y.z) < 0.8 ? 1 : 0);
+    z.addScaledVector(y, -z.dot(y));
+  }
   z.normalize();
   const x = _axis.crossVectors(y, z).normalize();
   const m = new THREE.Matrix4().makeBasis(x, y, z);

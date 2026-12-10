@@ -1,3 +1,4 @@
+import { turnBeforeStrike, describeEnemyAttack, stageEnemyClip } from '../../combat/enemyMotion';
 import { combat, type AttackKind } from '../../combat/core';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -116,6 +117,9 @@ export class WildBeast implements Target {
   protected flash = 0;
   /** windup glow 0..1 (the "it's about to" tell) */
   protected tell = 0;
+  protected preparedWindup = 0.65;
+  protected preparedAim = new THREE.Vector3();
+  protected slamAt = new THREE.Vector3();
   protected poiseAcc = 0;
   protected walkSpeed = 1.2;
   protected runSpeed = 3.5;
@@ -351,6 +355,7 @@ export class WildBeast implements Target {
   protected setState(s: State) {
     const tell = ({ windup: ['normal', 0.5, 0], charge: ['heavy', 0.4, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
+    else if (s !== 'attack' && s !== 'leap') combat.cancel(this);
     this.state = s;
     this.st = 0;
     this.hitDone = false;
@@ -406,9 +411,8 @@ export class WildBeast implements Target {
   }
 
   protected windupTime(m: MoveId) {
-    const fast = this.enraged > 0 ? 0.8 : 1;
-    const base: Partial<Record<MoveId, number>> = { bite: 0.32, gore: 0.42, kick: 0.3, pounce: 0.62, charge: 0.95, howl: 0.2, sling: 0.7, quills: 0.75, smash: 0.85, blink: 0.35 };
-    return (base[m] ?? 0.8) * fast;
+    const base: Partial<Record<MoveId, number>> = { bite: 0.65, gore: 0.75, kick: 0.6, pounce: 0.9, charge: 1.05, howl: 0.2, sling: 0.7, quills: 0.75, smash: 0.85, blink: 0.7 };
+    return base[m] ?? 0.9;
   }
 
   /** Begin a move: the windup, and its warning on the ground. */
@@ -417,7 +421,8 @@ export class WildBeast implements Target {
     this.setState('windup');
     const p = this.position;
     const fwd = Math.atan2(player.pos.x - p.x, player.pos.z - p.z);
-    const w = this.windupTime(m);
+    const w = this.preparedWindup = this.windupTime(m);
+    this.preparedAim.copy(player.center);
     const red = this.elites.length ? this.glowColor.getHex() : 0xff5a2a;
     if (m === 'pounce') {
       // Where you are now (a step ahead if you're running): that's where it lands.
@@ -429,14 +434,14 @@ export class WildBeast implements Target {
       this.leapTo.y = heightAt(this.leapTo.x, this.leapTo.z);
       this.mark = this.ctx.tele.circle(this.leapTo.x, this.leapTo.z, 1.5 + this.radius, w + 0.55, red);
     } else if (m === 'charge') {
-      this.yaw = fwd;
-      this.chargeDir.set(Math.sin(fwd), 0, Math.cos(fwd));
+      this.chargeDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       this.chargeLen = clamp(Math.hypot(player.pos.x - p.x, player.pos.z - p.z) + 5, 8, 20);
-      this.mark = this.ctx.tele.line(p.x, p.z, fwd, this.chargeLen, this.radius * 2 + 1.4, w, red);
+      this.mark = this.ctx.tele.line(p.x, p.z, this.yaw, this.chargeLen, this.radius * 2 + 1.4, w, red);
       wildsSfx.charge(Math.hypot(player.pos.x - p.x, player.pos.z - p.z));
     } else if (m === 'smash') {
       const r = this.reachNow() * 0.9;
       const c = p.clone().add(new THREE.Vector3(Math.sin(fwd), 0, Math.cos(fwd)).multiplyScalar(r));
+      this.slamAt.copy(c);
       this.mark = this.ctx.tele.circle(c.x, c.z, 1.8 * this.scale, w, red);
     } else if (m === 'howl') {
       this.howlT = 24;
@@ -534,12 +539,14 @@ export class WildBeast implements Target {
         break;
       case 'attack': {
         const name = this.move === 'gore' ? 'gore' : this.move === 'kick' ? 'kick' : 'attack';
-        const len = Math.min(this.clipLen(name), 1.3);
-        if (!this.hitDone && this.st > len * 0.32) {
+        const timing = { windup: 0, active: 0.24, recovery: 0.5 };
+        const frame = describeEnemyAttack(this, this.st, timing, { name: this.move ?? 'Strike', range: this.reachNow() });
+        stageEnemyClip(this.actions.get(name), frame); this.mixer?.update(0);
+        if (!this.hitDone && frame.phase === 'active') {
           this.hitDone = true;
           this.meleeHit(player);
         }
-        if (this.st > len) {
+        if (frame.finished) {
           this.cooldown = this.spec.cooldown * (this.enraged > 0 ? 0.7 : 1) * (0.8 + Math.random() * 0.5);
           this.move = null;
           this.setState('chase');
@@ -627,9 +634,14 @@ export class WildBeast implements Target {
 
   protected updateWindup(dt: number, player: Player, dist: number) {
     const m = this.move!;
-    const w = this.windupTime(m);
+    const w = this.preparedWindup;
     this.tell = Math.min(1, this.st / w);
-    if (m !== 'charge') this.faceToward(m === 'pounce' ? this.leapTo : player.pos, m === 'smash' ? 3 : 10, dt);
+    if (this.st < w - 0.24) this.preparedAim.copy(player.center).addScaledVector(new THREE.Vector3(player.vel.x, 0, player.vel.z), dist / 22);
+    const aim = m === 'pounce' ? this.leapTo : m === 'smash' ? this.slamAt : this.preparedAim;
+    if (m !== 'charge') this.yaw = turnBeforeStrike(this.yaw, Math.atan2(aim.x - this.position.x, aim.z - this.position.z), this.st, w, dt);
+    const frame = describeEnemyAttack(this, this.st, { windup: w, active: 0.24, recovery: 0.5 }, { name: m, range: this.reachNow(), kind: ['charge', 'smash', 'pounce'].includes(m) ? 'heavy' : 'normal' });
+    const clipName = m === 'gore' ? 'gore' : m === 'kick' ? 'kick' : 'attack';
+    this.play(clipName, 0.15); stageEnemyClip(this.actions.get(clipName), frame); this.mixer?.update(0);
     if (m === 'charge' && Math.random() < dt * 12) this.fx.dust(this.position.clone().addScaledVector(this.chargeDir, -0.6 * this.scale), 0.25 * this.scale);
     if (m === 'blink' && this.st < dt * 1.5) {
       this.smoke(this.position);
@@ -655,7 +667,7 @@ export class WildBeast implements Target {
       case 'sling':
       case 'quills': {
         const from = this.center.clone().setY(this.center.y + 0.3 * this.scale);
-        const lead = player.center.clone().addScaledVector(new THREE.Vector3(player.vel.x, 0, player.vel.z), dist / 22);
+        const lead = this.preparedAim.clone();
         if (m === 'sling') this.ctx.missiles.lob('stone', from, lead, Math.max(0.6, dist / 20), Math.round(this.damage * 0.9));
         else for (let k = -1; k <= 1; k++) {
           const dir = lead.clone().sub(from).normalize().applyAxisAngle(new THREE.Vector3(0, 1, 0), k * 0.16);
@@ -668,8 +680,7 @@ export class WildBeast implements Target {
       }
       case 'smash': {
         this.play('attack', 0.08, 1.2);
-        const r = this.reachNow() * 0.9;
-        const c = this.position.clone().add(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(r));
+        const c = this.slamAt.clone();
         events.emit('bossSlam', { at: c.clone() });
         this.fx.dust(c, 1.1 * this.scale);
         if (Math.hypot(player.pos.x - c.x, player.pos.z - c.z) < 1.8 * this.scale + 0.3) this.strike(player, this.damage * 1.4, false, 110, 6);
