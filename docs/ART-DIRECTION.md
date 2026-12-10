@@ -70,6 +70,10 @@ Other regions (crypt, frontier, harbour) get their own small palettes, written d
 
 ## 7. Characters
 
+The [Dora character study](design/villager-art-benchmark.md) explores the user’s
+requested move toward more human proportions and richer character detail. It is
+an isolated approval model; the cast retains the existing style until approval.
+
 - **Style:** stylised, storybook proportions (slightly large heads, hands and feet), clean shapes, soft painted materials, no photoreal skin or scanned fabric.
 - **Clothing reads by colour block:** each named character has one signature colour so they are identifiable from 30 m away.
 - **Rig:** every character uses the shared humanoid skeleton (`hips`, `spine`, `chest`, `leftUpperArm`…). Animations are retargeted onto it, so any character can play any clip.

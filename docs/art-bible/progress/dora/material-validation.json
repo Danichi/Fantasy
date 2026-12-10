@@ -1,0 +1,245 @@
+{
+  "sha256": "231af1be14475b0f50741146fe65a242c2ecf3420c5813545835b13260174642",
+  "materials": [
+    {
+      "name": "Dora • sun-weathered complexion",
+      "dimensions": [
+        [
+          4096,
+          4096
+        ],
+        [
+          4096,
+          4096
+        ],
+        [
+          4096,
+          4096
+        ]
+      ],
+      "uvScale": 1,
+      "normalStrength": 0.6499999761581421,
+      "normalVariance": [
+        5.457648070493249,
+        5.464626158702111
+      ],
+      "roughnessVariance": 3.455900726661223
+    },
+    {
+      "name": "Deep petrol teal • bodice",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 1.6,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        16.317658389886336,
+        18.78391794841446
+      ],
+      "roughnessVariance": 5.624096791430902
+    },
+    {
+      "name": "Ivory gathered linen • blouse",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 3.5,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        14.224654945100578,
+        16.357898446863217
+      ],
+      "roughnessVariance": 11.709832076448814
+    },
+    {
+      "name": "Worn walnut hide • leather",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 1.2,
+      "normalStrength": 0.5,
+      "normalVariance": [
+        23.023307406909584,
+        11.012918496147538
+      ],
+      "roughnessVariance": 21.71205998254151
+    },
+    {
+      "name": "Russet wool • underskirt",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 2.4,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        16.317658389886336,
+        18.78391794841446
+      ],
+      "roughnessVariance": 5.624096791430902
+    },
+    {
+      "name": "Olive gathered wool • skirt",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 2.6,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        16.317658389886336,
+        18.78391794841446
+      ],
+      "roughnessVariance": 5.624096791430902
+    },
+    {
+      "name": "Terracotta wool • scarf",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 1.6,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        16.317658389886336,
+        18.78391794841446
+      ],
+      "roughnessVariance": 5.624096791430902
+    },
+    {
+      "name": "Flour marked flax • apron",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 1,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        14.224654945100578,
+        16.357898446863217
+      ],
+      "roughnessVariance": 11.709832076448814
+    },
+    {
+      "name": "Old russet patch • apron repair",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 0.7,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        14.224654945100578,
+        16.357898446863217
+      ],
+      "roughnessVariance": 11.709832076448814
+    },
+    {
+      "name": "Brown olive wool • mantle",
+      "dimensions": [
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "uvScale": 1.5,
+      "normalStrength": 0.800000011920929,
+      "normalVariance": [
+        16.317658389886336,
+        18.78391794841446
+      ],
+      "roughnessVariance": 5.624096791430902
+    }
+  ]
+}

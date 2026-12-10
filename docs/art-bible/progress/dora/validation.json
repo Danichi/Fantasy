@@ -1,0 +1,26 @@
+{
+  "info": {
+    "triangles": 1479408,
+    "meshes": 21,
+    "bounds": [
+      0.6847266118861963,
+      1.719915538514249,
+      0.5884107195831605
+    ],
+    "modelLoaded": true,
+    "texturedMeshes": 12,
+    "invalidCoordinates": 0
+  },
+  "wireToggle": "true",
+  "errors": [],
+  "assetSha256": "231af1be14475b0f50741146fe65a242c2ecf3420c5813545835b13260174642",
+  "assetBytes": 79765056,
+  "views": [
+    "portrait",
+    "fabric",
+    "full",
+    "front",
+    "side",
+    "back"
+  ]
+}
