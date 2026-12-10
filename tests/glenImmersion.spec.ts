@@ -208,9 +208,20 @@ test('Glen work is visible and repeatable, conversations hold workers, and landm
     g.cam.snapTo(dora.pos);
     g.cam.update(0.016, dora.pos, false);
     g.r.render(0.016);
-    return !!dora.actor.carried?.visible && dora.actor.carryPose?.getClip().tracks.length > 0;
+    const actor = dora.actor;
+    const sample = () => [...actor.built.bones.values()].flatMap((bone: any) => [...bone.position, ...bone.quaternion]);
+    const before = sample();
+    for (let i = 0; i < 20; i++) n.update(0, g.player.pos, g.r.camera.position, 0);
+    const after = sample();
+    return {
+      visible: !!actor.carried?.visible && actor.carryPose?.getClip().tracks.length > 0,
+      finite: after.every(Number.isFinite),
+      heldDrift: Math.max(...after.map((value: number, i: number) => Math.abs(value - before[i])))
+    };
   });
-  expect(carried).toBe(true);
+  expect(carried.visible).toBe(true);
+  expect(carried.finite).toBe(true);
+  expect(carried.heldDrift).toBeLessThan(1e-8);
   await page.screenshot({ path: info.outputPath('granary-work.png') });
   const visibility = await page.evaluate(async () => {
     const g = (window as any).__game;
