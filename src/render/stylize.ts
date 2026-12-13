@@ -18,6 +18,10 @@ import * as THREE from 'three';
 export const STYLE = {
   /** 0 = full texture detail, 1 = painterly flattening. */
   textureSoftness: { value: 0.08 },
+  /** 0 = the soft two-tone cel light, 1 = true light falloff (scanned materials shade properly). */
+  realism: { value: 0.72 },
+  /** 0 dry .. 1 soaked: surfaces darken and turn glossy in the rain (the weather sets it). */
+  wet: { value: 0 },
   rimColor: { value: new THREE.Color(0.78, 0.9, 1.0) },
   rimStrength: { value: 0.18 },
 };
@@ -47,13 +51,16 @@ patch(
 	// and a little of the true falloff kept so big curved forms still turn.
 	// (A little light always reaches the shade side: it stays readable, never a hole.)
 	float ramp = 0.1 + smoothstep( 0.36, 0.5, wrapped ) * 0.78 + wrapped * 0.12;
+	// Realism: blend toward the true falloff, with a little wrap kept so the
+	// terminator stays soft (sub-surface on plaster and cloth, skin, leaves).
+	ramp = mix( ramp, saturate( ( ndlRaw + 0.08 ) / 1.08 ), uStyleRealism );
 	vec3 irradiance = ramp * directLight.color;`,
 );
 // Broad, quiet specular.
 patch(
   'lights_physical_pars_fragment',
   `reflectedLight.directSpecular += irradiance * specularBRDF * material.multiScatteringCompensation;`,
-  `reflectedLight.directSpecular += irradiance * dotNL * specularBRDF * material.multiScatteringCompensation * mix( 0.35, 1.0, material.metalness );`,
+  `reflectedLight.directSpecular += irradiance * dotNL * specularBRDF * material.multiScatteringCompensation * mix( mix( 0.35, 1.0, material.metalness ), 1.0, uStyleRealism );`,
 );
 
 // Texture sampling: full detail, with only a whisper of the broad colour mixed in.
@@ -97,6 +104,10 @@ patch(
 // the plaster and stone, moss and lichen on what faces the sky. All from
 // world position, so it is free of extra textures and survives batching.
 (S as Record<string, string>).common += `
+#if defined( STANDARD ) || defined( PHYSICAL )
+uniform float uStyleRealism;
+uniform float uStyleWet;
+#endif
 #ifdef STYLE_WEATHER
 varying vec3 vStyleWorld;
 varying float vStyleUp;
@@ -133,15 +144,34 @@ patch(
 		float wall = 1.0 - smoothstep( 0.35, 0.7, abs( vStyleUp ) );
 		float streak = styleNoise( vec2( ( w.x + w.z ) * 2.3, w.y * 0.35 ) ) * styleNoise( vec2( ( w.x - w.z ) * 0.9, w.y * 0.12 + 5.0 ) );
 		diffuseColor.rgb *= 1.0 - wall * smoothstep( 0.25, 0.6, streak ) * 0.16;
+		// Large-scale grime and staining, so a scanned tile never shows its repeat.
+		float grime = styleNoise( w.xz * 0.21 + w.y * 0.13 ) * 0.6 + styleNoise( vec2( w.x * 0.7 - w.z * 0.5, w.y * 0.45 ) ) * 0.4;
+		diffuseColor.rgb *= mix( 1.04, 0.8, smoothstep( 0.45, 0.85, grime ) );
+		float up = smoothstep( 0.3, 0.7, vStyleUp );
+		float moss = smoothstep( 0.55, 0.8, styleNoise( w.xz * 0.35 + 9.0 ) * 0.7 + styleNoise( w.xz * 1.7 ) * 0.3 );
 		#ifdef STYLE_ROOF
 			// Moss and lichen on the sky-facing slopes.
-			float up = smoothstep( 0.3, 0.7, vStyleUp );
-			float moss = smoothstep( 0.55, 0.8, styleNoise( w.xz * 0.35 + 9.0 ) * 0.7 + styleNoise( w.xz * 1.7 ) * 0.3 );
 			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.72, 0.9, 0.55 ), up * moss * 0.55 );
+		#else
+			// A little moss on ledges and sills that face the sky.
+			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.7, 0.86, 0.55 ), up * moss * 0.4 );
 		#endif
+		// Rain: wet surfaces darken (and turn glossy, below).
+		diffuseColor.rgb *= 1.0 - uStyleWet * mix( 0.22, 0.32, up );
 	}
 #endif
 #if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )`,
+);
+
+// Rain makes weathered surfaces glossy (sky-facing ones most), so they catch
+// the sky and the sun's highlight like wet stone.
+patch(
+  'roughnessmap_fragment',
+  `#ifdef USE_ROUGHNESSMAP`,
+  `#ifdef STYLE_WEATHER
+	roughnessFactor *= 1.0 - uStyleWet * mix( 0.45, 0.7, smoothstep( 0.3, 0.7, vStyleUp ) );
+#endif
+#ifdef USE_ROUGHNESSMAP`,
 );
 
 // The uniforms above are declared in every standard shader (map_pars_fragment
@@ -160,6 +190,8 @@ const addStyleUniforms = (sh: THREE.WebGLProgramParametersWithUniforms, mat: Sty
   sh.uniforms.uStyleRim = STYLE.rimColor;
   const rim = mat.userData.styleRim;
   sh.uniforms.uStyleRimStrength = typeof rim === 'number' ? { value: rim } : STYLE.rimStrength;
+  sh.uniforms.uStyleRealism = STYLE.realism;
+  sh.uniforms.uStyleWet = STYLE.wet;
 };
 Object.defineProperty(THREE.MeshStandardMaterial.prototype, 'onBeforeCompile', {
   configurable: true,

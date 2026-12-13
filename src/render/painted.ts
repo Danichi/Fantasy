@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../core/math';
 import SETS from './paintedSets.json';
+import SCAN_SETS from './scanSets.json';
 
 // Painted surface kit (docs/ART-DIRECTION.md §1, §3): the hand-painted
 // textures every wall, roof, beam, path and cliff in the world is made of.
@@ -227,6 +228,66 @@ interface PaintedSet {
   glow?: boolean;
 }
 const KIT = SETS as Record<string, PaintedSet | undefined>;
+
+/**
+ * The scanned kit (tools/fetch-scans.mjs): photographed CC0 surfaces with a
+ * colour, a normal and an ARM map (ambient occlusion in red, roughness in
+ * green). Where a surface has a scan it replaces the painting; the painting's
+ * average colour stays the target, so the palette (cream plaster, terracotta
+ * roofs) survives and the scan brings the detail, grain and wear.
+ */
+interface ScanSet {
+  source: string;
+  /** real size of one tile, metres (width, height) */
+  metres: number[];
+  color: string;
+  arm: boolean;
+  size: number;
+}
+const SCAN = SCAN_SETS as Record<string, ScanSet | undefined>;
+/** Building UVs (worldUV) run about two metres to the unit. */
+const UV_METRES = 2;
+const scanCache = new Map<string, THREE.Texture>();
+const scanLoaded = new Map<string, Promise<void>>();
+function scanTexture(name: string, map: 'albedo' | 'normal' | 'arm', aniso: number) {
+  const key = `${name}_${map}`;
+  let t = scanCache.get(key);
+  if (!t) {
+    const set = SCAN[name]!;
+    let done!: () => void;
+    scanLoaded.set(key, new Promise<void>((r) => (done = r)));
+    t = loader.load(`/assets/textures/scan/${key}.webp`, () => done(), undefined, () => done());
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    if (map === 'albedo') t.colorSpace = THREE.SRGBColorSpace;
+    t.repeat.set(UV_METRES / set.metres[0], UV_METRES / set.metres[1]);
+    scanCache.set(key, t);
+  }
+  t.anisotropy = Math.max(t.anisotropy, aniso);
+  return t;
+}
+/** The colour scale that brings a scan's average to a target average. */
+function scanTint(name: string, target: THREE.Color) {
+  const mean = new THREE.Color(SCAN[name]!.color);
+  const k = (a: number, b: number) => Math.min(1.9, Math.max(0.55, a / Math.max(b, 0.02)));
+  return new THREE.Color(k(target.r, mean.r), k(target.g, mean.g), k(target.b, mean.b));
+}
+/** A scanned material: colour, relief, roughness and baked occlusion. */
+function scanMaterial(name: string, aniso: number, target: THREE.Color | null, relief = 1, extra: THREE.MeshStandardMaterialParameters = {}) {
+  const set = SCAN[name]!;
+  const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0, ...extra, map: scanTexture(name, 'albedo', aniso), normalMap: scanTexture(name, 'normal', aniso) });
+  m.normalScale.setScalar(relief);
+  if (set.arm) {
+    const arm = scanTexture(name, 'arm', aniso);
+    m.roughnessMap = arm;
+    m.aoMap = arm;
+    m.aoMapIntensity = 0.85;
+  }
+  if (target) m.color.copy(scanTint(name, target));
+  m.userData.styleSoftness = 0;
+  m.userData.scanned = true;
+  return m;
+}
+export const hasScan = (name: string) => !!SCAN[name];
 const loader = new THREE.TextureLoader();
 const kitCache = new Map<string, THREE.Texture>();
 const kitLoaded = new Map<string, Promise<void>>();
@@ -273,6 +334,27 @@ function kitInstance(name: string, map: 'albedo' | 'normal', aniso: number) {
  */
 export function paintedMaterial(name: string, opts: THREE.MeshStandardMaterialParameters = {}, aniso = 4, average?: THREE.Color) {
   const set = KIT[name];
+  if (SCAN[name]) {
+    const { color, ...rest } = opts;
+    const target = average ? average.clone() : set ? new THREE.Color(set.color) : null;
+    const m = scanMaterial(name, aniso, target, 1, rest);
+    // A material of its own: its own texture objects (one upload each: they share the image), so its scale is its own.
+    const maps = { map: 'albedo', normalMap: 'normal', roughnessMap: 'arm', aoMap: 'arm' } as const;
+    for (const k of Object.keys(maps) as (keyof typeof maps)[]) {
+      const base = m[k];
+      if (!base) continue;
+      const t = new THREE.Texture();
+      t.source = base.source;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = base.colorSpace;
+      t.anisotropy = base.anisotropy;
+      t.repeat.copy(base.repeat);
+      void scanLoaded.get(`${name}_${maps[k]}`)!.then(() => (t.needsUpdate = true));
+      m[k] = t;
+    }
+    if (!average && color !== undefined) m.color.multiply(new THREE.Color(color as THREE.ColorRepresentation));
+    return m;
+  }
   if (!set) return null;
   const { color, ...rest } = opts;
   const m = new THREE.MeshStandardMaterial({ roughness: 0.92, metalness: 0, ...rest, map: kitInstance(name, 'albedo', aniso) });
@@ -332,6 +414,15 @@ const FALLBACK_SEED: Record<string, number> = { cobbles: 7, dirt: 8, grass: 9, r
  * one tile covers.
  */
 export function paintedGround(kind: 'cobbles' | 'dirt' | 'grass' | 'rock' | 'forest_floor', metres: number, aniso: number): PaintedGround {
+  const scan = SCAN[kind];
+  if (scan) {
+    const c = new THREE.Color(scan.color);
+    return {
+      map: scanTexture(kind, 'albedo', aniso),
+      scale: new THREE.Vector2(1 / scan.metres[0], 1 / scan.metres[1]),
+      mean: c.r * 0.3 + c.g * 0.55 + c.b * 0.15,
+    };
+  }
   const set = KIT[kind];
   if (set) {
     const c = new THREE.Color(set.color);
@@ -351,6 +442,7 @@ export function paintedMaterials(aniso: number): PaintedMats {
   /** `relief` scales the normal map: how deep the joints and grain read. */
   const mat = (name: string, fallback: () => HTMLCanvasElement, roughness = 0.92, relief = 1) => {
     const set = KIT[name];
+    if (SCAN[name]) return scanMaterial(name, aniso, set ? new THREE.Color(set.color) : null, relief, { roughness: Math.max(0.6, roughness) });
     const m = new THREE.MeshStandardMaterial({ map: set ? kitTexture(name, 'albedo', aniso) : toTexture(fallback(), aniso), roughness, metalness: 0 });
     if (set?.normal) {
       m.normalMap = kitTexture(name, 'normal', aniso);
@@ -375,7 +467,7 @@ export function paintedMaterials(aniso: number): PaintedMats {
     plaster: weather(mat('plaster', () => PAINT.plaster(rnd), 0.96, 0.6)),
     timber: weather(mat('timber', () => PAINT.timber(rnd))),
     slate: weather(mat('roof_slate', () => PAINT.roofTiles(rnd, '#566479', '#465266', '#687690'), 0.8, 1.2), true),
-    tile: weather(mat('roof_tile', () => PAINT.roofTiles(rnd, '#a4553c', '#874632', '#b86a4d'), 0.85, 1.2), true),
+    tile: weather(mat('roof_tile', () => PAINT.roofTiles(rnd, '#a4553c', '#874632', '#b86a4d'), 0.85, hasScan('roof_tile') ? 0.6 : 1.2), true),
     thatch: weather(mat('thatch', () => PAINT.thatch(rnd), 1, 1.2), true),
     planks: weather(mat('planks', () => PAINT.planks(rnd))),
     bark: mat('bark', () => PAINT.bark(rnd), 0.95, 1.2),

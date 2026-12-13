@@ -5,6 +5,13 @@ import * as THREE from 'three';
 export const DARK = { value: 0, floor: 0 };
 /** The explorable Dark's murk: far things sink into a red-black haze (0 or 1). */
 export const DARK_FOG = { value: 0 };
+/**
+ * The grounded look (docs/ART-DIRECTION.md): `real` blends the bright, washed
+ * "wild" grade toward a cinematic one (deeper shade, warm highlights, grain);
+ * `shafts` scales the sun's light shafts; `adapt` lets exposure follow the
+ * scene's brightness like an eye (1) or holds it (0).
+ */
+export const GRADE = { real: { value: 0.7 }, shafts: { value: 1 }, adapt: { value: 1 } };
 
 // ---------------------------------------------------------------------------
 // Lean single-chain post-processing, replacing EffectComposer on Medium/High:
@@ -41,6 +48,58 @@ const BLUR_FRAG = /* glsl */ `
     s += (texture2D(tIn, vUv + uDir * 1.385).rgb + texture2D(tIn, vUv - uDir * 1.385).rgb) * 0.316;
     s += (texture2D(tIn, vUv + uDir * 3.231).rgb + texture2D(tIn, vUv - uDir * 3.231).rgb) * 0.07;
     gl_FragColor = vec4(s, 1.0);
+  }`;
+
+// Sun shafts (after Mitchell, GPU Gems 3 ch. 13): a quarter-resolution mask
+// of the open sky near the sun, blurred radially toward the sun's place on
+// screen. Anything standing between you and the sun (trees, roofs, a window's
+// frame) cuts the light into rays.
+const SHAFT_MASK_FRAG = /* glsl */ `
+  uniform sampler2D tColor, tDepth;
+  uniform vec2 uSun; uniform float uAspect;
+  varying vec2 vUv;
+  void main() {
+    float depth = texture2D(tDepth, vUv).r;
+    vec3 c = texture2D(tColor, vUv).rgb;
+    if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+    vec2 d = (vUv - uSun) * vec2(uAspect, 1.0);
+    float near = exp(-dot(d, d) * 3.5);
+    float open = depth >= 0.99999 ? 1.0 : 0.0;
+    gl_FragColor = vec4(vec3(open * near * min(dot(c, vec3(0.3, 0.55, 0.15)), 4.0)), 1.0);
+  }`;
+const SHAFT_BLUR_FRAG = /* glsl */ `
+  uniform sampler2D tIn; uniform vec2 uSun; uniform float uStep;
+  varying vec2 vUv;
+  void main() {
+    vec2 delta = (vUv - uSun) * uStep / 40.0;
+    vec2 uv = vUv;
+    float decay = 1.0, sum = 0.0;
+    float j = fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453);
+    uv -= delta * j;
+    for (int i = 0; i < 40; i++) {
+      sum += texture2D(tIn, uv).r * decay;
+      decay *= 0.965;
+      uv -= delta;
+    }
+    gl_FragColor = vec4(vec3(sum / 40.0), 1.0);
+  }`;
+// Eye adaptation: the scene's log-average brightness from a sparse grid of
+// taps, eased over time into a 1x1 target (ping-pong) the final pass reads.
+const LUM_FRAG = /* glsl */ `
+  uniform sampler2D tColor, tPrev; uniform float uRate;
+  varying vec2 vUv;
+  void main() {
+    float sum = 0.0;
+    for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) {
+      vec2 uv = (vec2(float(x), float(y)) + 0.5) / 8.0;
+      uv = mix(vec2(0.5), uv, 0.85);
+      vec3 c = texture2D(tColor, uv).rgb;
+      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+      sum += log(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0005));
+    }
+    float lum = exp(sum / 64.0);
+    float prev = texture2D(tPrev, vec2(0.5)).r;
+    gl_FragColor = vec4(prev <= 0.0 ? lum : mix(prev, lum, uRate), 0.0, 0.0, 1.0);
   }`;
 
 // Contact shading: scalable ambient obscurance (McGuire et al.) from the
@@ -114,6 +173,9 @@ const FINAL_FRAG = /* glsl */ `
   uniform vec2 uTexel;
   uniform float uDark;
   uniform float uDarkFog;
+  uniform sampler2D tShafts, tLum;
+  uniform float uReal, uShafts, uAdapt;
+  uniform vec3 uShaftColor;
   varying vec2 vUv;
 
   vec3 aces(vec3 x) {
@@ -141,7 +203,9 @@ const FINAL_FRAG = /* glsl */ `
       float ao = texture2D(tAO, vUv).r;
       // Soft and cool, never black: occlusion tints toward a shaded blue-green.
       float k = uAO * (1.0 - smoothstep(70.0, 140.0, dist));
-      col *= mix(vec3(1.0), mix(vec3(0.42, 0.46, 0.55), vec3(1.0), ao), k);
+      // (The grounded grade keeps occlusion darker and less blue.)
+      vec3 aoTint = mix(vec3(0.42, 0.46, 0.55), vec3(0.3, 0.29, 0.29), uReal);
+      col *= mix(vec3(1.0), mix(aoTint, vec3(1.0), ao), k);
     }
 
     // Drifting cloud shadows on anything lit (ground, buildings, characters).
@@ -184,17 +248,30 @@ const FINAL_FRAG = /* glsl */ `
     }
 
     col += texture2D(tBloom, vUv).rgb * uBloom;
-    col = aces(col * uExposure);
+    // Sun shafts: light in the air, cut by whatever stands in front of the sun.
+    col += texture2D(tShafts, vUv).r * mix(uShaftColor, uSunColor, 0.6) * uShafts;
+    // Eye adaptation: bright noon and a dark hall settle toward the same middle.
+    float avgL = texture2D(tLum, vec2(0.5)).r;
+    float adapt = avgL > 0.0 ? clamp(0.2 / avgL, 0.7, 1.3) : 1.0;
+    col = aces(col * uExposure * mix(1.0, adapt, uAdapt));
 
     // The wild grade: bright and a little washed out, warm light, cool lifted shade.
+    vec3 base = col;
     float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-    col = mix(vec3(luma), col, 1.14);
-    col = mix(col, col * vec3(1.03, 1.01, 0.96), smoothstep(0.35, 1.0, luma));
+    vec3 wild = mix(vec3(luma), col, 1.14);
+    wild = mix(wild, wild * vec3(1.03, 1.01, 0.96), smoothstep(0.35, 1.0, luma));
     // Shade never sinks to black: it lifts toward a soft sky blue.
-    col += vec3(0.022, 0.034, 0.055) * (1.0 - smoothstep(0.0, 0.45, luma));
-    col = mix(col, col * vec3(0.94, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.4, luma));
+    wild += vec3(0.022, 0.034, 0.055) * (1.0 - smoothstep(0.0, 0.45, luma));
+    wild = mix(wild, wild * vec3(0.94, 0.99, 1.06), 1.0 - smoothstep(0.0, 0.4, luma));
     // A gentle S-curve that keeps the highlights soft.
-    col = col * col * (3.0 - 2.0 * col) * 0.22 + col * 0.78;
+    wild = wild * wild * (3.0 - 2.0 * wild) * 0.22 + wild * 0.78;
+    // The grounded grade: real contrast, shade that sinks toward a cool dark
+    // (never pure black), warm sunlit highlights, restrained saturation.
+    vec3 real = mix(vec3(luma), base, 1.06);
+    real = mix(real * vec3(0.9, 0.96, 1.06), real * vec3(1.06, 1.0, 0.9), smoothstep(0.15, 0.85, luma));
+    real = real * real * (3.0 - 2.0 * real) * 0.42 + real * 0.58;
+    real += vec3(0.008, 0.011, 0.016) * (1.0 - smoothstep(0.0, 0.25, luma));
+    col = mix(wild, real, uReal);
     // The Dark mirror (story): the same world, drained and bruised, a red-black sky, ash on the air.
     if (uDark > 0.001) {
       float ld = dot(col, vec3(0.2126, 0.7152, 0.0722));
@@ -212,9 +289,11 @@ const FINAL_FRAG = /* glsl */ `
       }
       col = mix(col, dk, uDark);
     }
-    // Vignette.
+    // Vignette, and a whisper of film grain in the grounded grade.
     vec2 q = vUv - 0.5;
-    col *= 1.0 - dot(q, q) * (0.2 + uDark * 1.1);
+    col *= 1.0 - dot(q, q) * (0.2 + uReal * 0.35 + uDark * 1.1);
+    float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime * 7.31) * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
+    col += grain * 0.022 * uReal * (1.0 - dot(col, vec3(0.33)) * 0.5);
     gl_FragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
   }`;
 
@@ -262,6 +341,14 @@ export class Post {
   private aoBlurMat: THREE.ShaderMaterial;
   private aoA: THREE.WebGLRenderTarget;
   private aoB: THREE.WebGLRenderTarget;
+  private shaftA: THREE.WebGLRenderTarget;
+  private shaftB: THREE.WebGLRenderTarget;
+  private shaftMaskMat: THREE.ShaderMaterial;
+  private shaftBlurMat: THREE.ShaderMaterial;
+  private lum: [THREE.WebGLRenderTarget, THREE.WebGLRenderTarget];
+  private lumMat: THREE.ShaderMaterial;
+  private lumFlip = 0;
+  private sunScreen = new THREE.Vector3();
   readonly finalMat: THREE.ShaderMaterial;
   private time = 0;
 
@@ -275,6 +362,13 @@ export class Post {
     this.blurB = lo();
     this.aoA = lo();
     this.aoB = lo();
+    this.shaftA = lo();
+    this.shaftB = lo();
+    const one = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+    this.lum = [one(), one()];
+    this.shaftMaskMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: SHAFT_MASK_FRAG, uniforms: { tColor: { value: null }, tDepth: { value: null }, uSun: { value: new THREE.Vector2() }, uAspect: { value: 1 } } });
+    this.shaftBlurMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: SHAFT_BLUR_FRAG, uniforms: { tIn: { value: null }, uSun: { value: new THREE.Vector2() }, uStep: { value: 1 } } });
+    this.lumMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: LUM_FRAG, uniforms: { tColor: { value: null }, tPrev: { value: null }, uRate: { value: 0.05 } } });
     this.aoMat = new THREE.ShaderMaterial({
       vertexShader: FS_VERT, fragmentShader: AO_FRAG,
       uniforms: { tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2(1, 1) }, uProjScale: { value: 300 } },
@@ -294,6 +388,8 @@ export class Post {
         uExposure: { value: 1.0 }, uBloom: { value: 0.3 }, uHaze: { value: 0.00072 }, uClouds: { value: 0.85 }, uMist: { value: 0 },
         tAO: { value: null }, uAO: { value: 0.75 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uDark: DARK, uDarkFog: DARK_FOG,
+        tShafts: { value: null }, tLum: { value: null }, uReal: GRADE.real, uShafts: { value: 0 }, uAdapt: GRADE.adapt,
+        uShaftColor: { value: new THREE.Color(1, 0.85, 0.62) },
       },
       depthTest: false,
       depthWrite: false,
@@ -315,6 +411,9 @@ export class Post {
     this.bright.setSize(bw, bh);
     this.blurA.setSize(bw, bh);
     this.blurB.setSize(bw, bh);
+    this.shaftA.setSize(bw, bh);
+    this.shaftB.setSize(bw, bh);
+    this.shaftMaskMat.uniforms.uAspect.value = w / Math.max(1, h);
   }
 
   private pass(mat: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | null) {
@@ -359,6 +458,37 @@ export class Post {
     }
 
     const u = this.finalMat.uniforms;
+    // Sun shafts, when the sun is in front of the camera (and above the horizon).
+    this.sunScreen.copy(camera.position).addScaledVector(sunDir, 1000).project(camera);
+    const facing = camera.getWorldDirection(new THREE.Vector3()).dot(sunDir);
+    const sunUv = new THREE.Vector2(this.sunScreen.x * 0.5 + 0.5, this.sunScreen.y * 0.5 + 0.5);
+    const onScreen = Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sunUv.x - 0.5), Math.abs(sunUv.y - 0.5)) - 0.5) * 1.6);
+    const shafts = GRADE.shafts.value * Math.max(0, facing) * onScreen * THREE.MathUtils.smoothstep(sunDir.y, -0.02, 0.08);
+    u.uShafts.value = shafts * 0.45;
+    if (shafts > 0.01) {
+      const m = this.shaftMaskMat.uniforms;
+      m.tColor.value = this.scene.texture;
+      m.tDepth.value = this.scene.depthTexture;
+      (m.uSun.value as THREE.Vector2).copy(sunUv);
+      this.pass(this.shaftMaskMat, this.shaftA);
+      const b = this.shaftBlurMat.uniforms;
+      (b.uSun.value as THREE.Vector2).copy(sunUv);
+      b.tIn.value = this.shaftA.texture;
+      b.uStep.value = 1;
+      this.pass(this.shaftBlurMat, this.shaftB);
+      b.tIn.value = this.shaftB.texture;
+      b.uStep.value = 0.35;
+      this.pass(this.shaftBlurMat, this.shaftA);
+    }
+    u.tShafts.value = this.shaftA.texture;
+    // Eye adaptation, eased over a second or so.
+    const prev = this.lum[this.lumFlip], next = this.lum[1 - this.lumFlip];
+    this.lumMat.uniforms.tColor.value = this.scene.texture;
+    this.lumMat.uniforms.tPrev.value = prev.texture;
+    this.lumMat.uniforms.uRate.value = Math.min(1, dt * 1.6);
+    this.pass(this.lumMat, next);
+    this.lumFlip = 1 - this.lumFlip;
+    u.tLum.value = next.texture;
     u.tAO.value = this.aoB.texture;
     u.tColor.value = this.scene.texture;
     u.tDepth.value = this.scene.depthTexture;

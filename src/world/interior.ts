@@ -207,6 +207,9 @@ export class Interior {
   /** metres per texture repeat on boxes (the undercity's stonework is finer) */
   private uvScale = 1.5;
   private borrowed: THREE.PointLight[] = [];
+  /** sunlight through the windows: a shadowed spot with the window's pattern, a visible shaft, dust */
+  private sunBeams: { light: THREE.SpotLight; beam: THREE.ShaderMaterial; base: number; glass: THREE.MeshBasicMaterial }[] = [];
+  private motes: { points: THREE.Points; mat: THREE.PointsMaterial; box: THREE.Box3; vel: Float32Array } | null = null;
   private windowMat: THREE.MeshBasicMaterial;
   private t = 0;
   readonly W: number;
@@ -393,16 +396,144 @@ export class Interior {
     // Windows on the side walls: warm light from outside.
     for (const sx of [-1, 1]) {
       for (const f of [-0.25, 0.2]) {
-        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.0), this.windowMat);
-        win.position.set(sx * (W / 2 - 0.01), 1.75, D * f);
-        win.rotation.y = -sx * Math.PI / 2;
-        this.group.add(win);
+        // (The sunny side's glass glows with the day instead: windowLight.)
+        if (sx > 0) {
+          const win = new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.0), this.windowMat);
+          win.position.set(sx * (W / 2 - 0.01), 1.75, D * f);
+          win.rotation.y = -sx * Math.PI / 2;
+          this.group.add(win);
+        }
         this.box(m.timber, 0.12, 1.2, 1.1, sx * (W / 2 - 0.03), 1.75, D * f);
         this.box(m.timber, 0.12, 0.1, 1.0, sx * (W / 2 - 0.05), 1.75, D * f);
       }
     }
-    // A soft fill so corners aren't black.
-    this.wants.push({ pos: this.at(0, 0, H - 0.6), color: 0xffe2b8, intensity: 2.5, distance: Math.max(W, D) * 1.6, decay: 1.6, fire: false });
+    // Sun through the windows on one side: light, shadow and a shaft you can see.
+    for (const f of [-0.25, 0.2]) this.windowLight(-(W / 2 - 0.01), 1.75, D * f, 1, 0.9, 1.0);
+    this.grime();
+    // A low fill so corners aren't black (the sun through the windows does the rest).
+    this.wants.push({ pos: this.at(0, 0, H - 0.6), color: 0xffe2b8, intensity: 1.1, distance: Math.max(W, D) * 1.6, decay: 1.6, fire: false });
+  }
+
+  /**
+   * Sunlight through a window (in the room's frame; `inward` is +1 when the
+   * room lies toward +x of the window's wall): a spot light just inside the
+   * glass, projecting the panes (its cookie) and casting real shadows from the
+   * furniture; a soft visible shaft from the glass to the floor; dust in it.
+   */
+  private windowLight(wx: number, wy: number, wz: number, inward: number, ww: number, wh: number) {
+    const light = new THREE.SpotLight(0xffd9a6, 0, 14, 0.5, 0.45, 1.1);
+    light.position.set(wx + inward * 0.32, wy + wh * 0.35, wz);
+    light.target.position.set(wx + inward * 3.4, 0, wz + 0.5);
+    light.map = windowCookie();
+    light.castShadow = true;
+    light.shadow.mapSize.set(512, 512);
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.02;
+    light.shadow.camera.near = 0.2;
+    light.shadow.camera.far = 14;
+    this.group.add(light, light.target);
+    // The shaft: from the glass down to where the light lands on the floor.
+    const src = light.position;
+    const corners = [
+      [wy + wh / 2, wz - ww / 2],
+      [wy + wh / 2, wz + ww / 2],
+      [wy - wh / 2, wz + ww / 2],
+      [wy - wh / 2, wz - ww / 2],
+    ].map(([y, z]) => new THREE.Vector3(wx + inward * 0.04, y, z));
+    // Floor points: the sun's slope from each corner of the glass (along the spot's axis).
+    const axis = light.target.position.clone().sub(src).normalize();
+    const floor = corners.map((c) => c.clone().addScaledVector(axis, (c.y - 0.02) / -axis.y));
+    const pos: number[] = [], uv: number[] = [];
+    const quad = (a: THREE.Vector3, b: THREE.Vector3, c: THREE.Vector3, d: THREE.Vector3) => {
+      for (const [p, u, v] of [[a, 0, 0], [b, 1, 0], [c, 1, 1], [a, 0, 0], [c, 1, 1], [d, 0, 1]] as [THREE.Vector3, number, number][]) {
+        pos.push(p.x, p.y, p.z);
+        uv.push(u, v);
+      }
+    };
+    for (let i = 0; i < 4; i++) quad(corners[i], corners[(i + 1) % 4], floor[(i + 1) % 4], floor[i]);
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    g.computeVertexNormals();
+    const beam = new THREE.ShaderMaterial({
+      uniforms: { uI: { value: 0 }, uT: { value: 0 } },
+      vertexShader: `varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+        void main() { vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz;
+          vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - w.xyz);
+          gl_Position = projectionMatrix * viewMatrix * w; }`,
+      fragmentShader: `uniform float uI, uT; varying vec2 vUv; varying vec3 vN; varying vec3 vV; varying vec3 vW;
+        float h(vec3 p) { return fract(sin(dot(p, vec3(12.9898, 78.233, 37.719))) * 43758.5453); }
+        void main() {
+          float edge = pow(abs(dot(normalize(vN), vV)), 1.6);
+          float along = 1.0 - smoothstep(0.15, 1.0, vUv.y);
+          float side = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+          float dust = 0.75 + 0.25 * sin(vW.y * 7.0 + uT * 0.6 + vW.z * 3.0) * sin(vW.x * 5.0 - uT * 0.4);
+          gl_FragColor = vec4(vec3(1.0, 0.86, 0.62) * edge * along * side * dust * uI * 0.3, 1.0);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide,
+    });
+    const mesh = new THREE.Mesh(g, beam);
+    mesh.renderOrder = 5;
+    this.group.add(mesh);
+    // The glass itself, bright with the day outside (it blooms), over the painted window.
+    const glass = new THREE.MeshBasicMaterial({ map: windowCookie(), color: 0xfff1d8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+    const pane = new THREE.Mesh(new THREE.PlaneGeometry(ww * 1.45, wh * 1.3), glass);
+    pane.position.set(wx + inward * 0.02, wy, wz);
+    pane.rotation.y = inward > 0 ? Math.PI / 2 : -Math.PI / 2;
+    this.group.add(pane);
+    this.sunBeams.push({ light, beam, base: 95, glass });
+    // Dust: one cloud of motes for all the room's beams, drifting in their box.
+    const box = new THREE.Box3().setFromPoints([...corners, ...floor]);
+    if (!this.motes) {
+      const n = 160;
+      const p = new Float32Array(n * 3), vel = new Float32Array(n * 3);
+      for (let i = 0; i < n; i++) {
+        p[i * 3] = box.min.x + this.rnd() * (box.max.x - box.min.x);
+        p[i * 3 + 1] = box.min.y + this.rnd() * (box.max.y - box.min.y);
+        p[i * 3 + 2] = box.min.z + this.rnd() * (box.max.z - box.min.z);
+        vel[i * 3] = (this.rnd() - 0.5) * 0.04;
+        vel[i * 3 + 1] = (this.rnd() - 0.6) * 0.03;
+        vel[i * 3 + 2] = (this.rnd() - 0.5) * 0.04;
+      }
+      const pg = new THREE.BufferGeometry();
+      pg.setAttribute('position', new THREE.BufferAttribute(p, 3));
+      const mat = new THREE.PointsMaterial({ color: 0xffe6b8, size: 0.018, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending });
+      const points = new THREE.Points(pg, mat);
+      points.frustumCulled = false;
+      this.group.add(points);
+      this.motes = { points, mat, box, vel };
+    } else this.motes.box.union(box);
+  }
+
+  /** Grime on the floor: mud tracked in from the door, a scatter of straw, old stains. */
+  private grime() {
+    const { W, D } = this;
+    const tex = grimeAtlas();
+    const decal = (cell: number, x: number, z: number, w: number, d: number, rot: number, alpha = 1) => {
+      const t = tex.clone();
+      t.repeat.set(0.5, 0.5);
+      t.offset.set((cell % 2) * 0.5, Math.floor(cell / 2) * 0.5);
+      t.needsUpdate = true;
+      const m = new THREE.MeshStandardMaterial({ map: t, transparent: true, opacity: alpha, depthWrite: false, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+      m.userData.styleSoftness = 0;
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, d).rotateX(-Math.PI / 2), m);
+      mesh.position.set(x, 0.012, z);
+      mesh.rotation.y = rot;
+      mesh.receiveShadow = true;
+      this.group.add(mesh);
+    };
+    // Mud tracked in from the door, fading into the room.
+    decal(0, 0, D / 2 - 0.9, 1.6, 1.6, 0, 0.85);
+    decal(0, 0.2, D / 2 - 2.1, 1.2, 1.2, 0.5, 0.45);
+    // Straw and old stains about the room.
+    for (let i = 0; i < 4; i++) decal(1, (this.rnd() - 0.5) * (W - 1.6), (this.rnd() - 0.5) * (D - 1.6), 1 + this.rnd(), 1 + this.rnd(), this.rnd() * 6, 0.8);
+    for (let i = 0; i < 3; i++) decal(2, (this.rnd() - 0.5) * (W - 1.4), (this.rnd() - 0.5) * (D - 1.4), 0.9 + this.rnd() * 0.8, 0.9 + this.rnd() * 0.8, this.rnd() * 6, 0.6);
+    // Dust gathered along the walls.
+    decal(3, -W / 2 + 0.35, 0, 0.7, D * 0.9, 0, 0.7);
+    decal(3, W / 2 - 0.35, 0, 0.7, D * 0.9, Math.PI, 0.7);
   }
 
   /** The capital's great rooms: a stone floor, tall marble walls with gilded pilasters, high windows. */
@@ -1821,10 +1952,33 @@ export class Interior {
   /** Lights by the hour outside: bright windows by day, a glow at dusk, dark at night. */
   setDaylight(day: number) {
     this.windowMat.color.setRGB(0.08, 0.1, 0.18).lerp(new THREE.Color(1.0, 0.94, 0.8), day);
+    const sun = Math.pow(Math.max(0, day), 1.5);
+    for (const b of this.sunBeams) {
+      b.light.intensity = b.base * sun;
+      b.light.visible = sun > 0.02;
+      b.beam.uniforms.uI.value = sun;
+      b.glass.color.setRGB(1, 0.95, 0.86).multiplyScalar(0.15 + 2.6 * sun);
+    }
+    if (this.motes) this.motes.mat.opacity = 0.75 * sun;
   }
 
   update(dt: number) {
     this.t += dt;
+    for (const b of this.sunBeams) b.beam.uniforms.uT.value = this.t;
+    // Dust drifting in the sunbeams.
+    if (this.motes && this.motes.mat.opacity > 0.01) {
+      const a = this.motes.points.geometry.getAttribute('position') as THREE.BufferAttribute;
+      const p = a.array as Float32Array, v = this.motes.vel, bx = this.motes.box;
+      for (let i = 0; i < p.length; i += 3) {
+        p[i] += (v[i] + Math.sin(this.t * 0.7 + i) * 0.01) * dt;
+        p[i + 1] += v[i + 1] * dt;
+        p[i + 2] += (v[i + 2] + Math.cos(this.t * 0.5 + i) * 0.01) * dt;
+        if (p[i + 1] < bx.min.y) p[i + 1] = bx.max.y;
+        if (p[i] < bx.min.x) p[i] = bx.max.x; else if (p[i] > bx.max.x) p[i] = bx.min.x;
+        if (p[i + 2] < bx.min.z) p[i + 2] = bx.max.z; else if (p[i + 2] > bx.max.z) p[i + 2] = bx.min.z;
+      }
+      a.needsUpdate = true;
+    }
     // Torch flames lick and sway.
     this.flames.forEach((f, i) => {
       const k = 1 + Math.sin(this.t * 11 + i * 1.7) * 0.12 + Math.sin(this.t * 23 + i) * 0.06;
@@ -1839,6 +1993,14 @@ export class Interior {
   }
 
   dispose() {
+    for (const b of this.sunBeams) {
+      b.light.shadow.dispose();
+      b.beam.dispose();
+      b.glass.dispose();
+    }
+    this.sunBeams = [];
+    this.motes?.mat.dispose();
+    this.motes = null;
     for (const l of this.borrowed) {
       l.distance = 8;
       l.decay = 2;
@@ -1977,4 +2139,74 @@ function huntMapTexture() {
   const t = new THREE.CanvasTexture(c);
   t.colorSpace = THREE.SRGBColorSpace;
   return t;
+}
+
+// ---- light and grime -----------------------------------------------------------------------
+let cookie: THREE.CanvasTexture | null = null;
+/** A window's panes as a spot light's cookie: four panes, a cross of mullions, soft edges. */
+function windowCookie() {
+  if (cookie) return cookie;
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = '#000';
+  g.fillRect(0, 0, 128, 128);
+  g.filter = 'blur(3px)';
+  g.fillStyle = '#fff';
+  const x0 = 30, y0 = 26, w = 68, h = 76, bar = 6;
+  for (const [px, py] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g.fillRect(x0 + px * (w / 2 + bar / 2), y0 + py * (h / 2 + bar / 2), w / 2 - bar / 2, h / 2 - bar / 2);
+  cookie = new THREE.CanvasTexture(c);
+  cookie.colorSpace = THREE.SRGBColorSpace;
+  return cookie;
+}
+
+let grimeTex: THREE.CanvasTexture | null = null;
+/** Four floor decals in one atlas: tracked mud, straw, a dark stain, dust along a wall. */
+function grimeAtlas() {
+  if (grimeTex) return grimeTex;
+  const S = 256, c = document.createElement('canvas');
+  c.width = c.height = S * 2;
+  const g = c.getContext('2d')!;
+  let seed = 7;
+  const r = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+  const blob = (cx: number, cy: number, rad: number, col: string, a: number) => {
+    const grd = g.createRadialGradient(cx, cy, 0, cx, cy, rad);
+    grd.addColorStop(0, col.replace('A', String(a)));
+    grd.addColorStop(1, col.replace('A', '0'));
+    g.fillStyle = grd;
+    g.fillRect(cx - rad, cy - rad, rad * 2, rad * 2);
+  };
+  // 0: mud tracked in (top-left cell): blotches and boot prints.
+  for (let i = 0; i < 40; i++) blob(40 + r() * 176, 40 + r() * 176, 10 + r() * 40, 'rgba(62,46,30,A)', 0.35);
+  for (let i = 0; i < 10; i++) {
+    g.fillStyle = 'rgba(48,34,22,0.45)';
+    g.beginPath();
+    g.ellipse(70 + (i % 2) * 40 + r() * 20, 30 + i * 20, 9, 16, 0.2, 0, Math.PI * 2);
+    g.fill();
+  }
+  // 1: straw (top-right cell).
+  g.lineCap = 'round';
+  for (let i = 0; i < 160; i++) {
+    const x = S + 30 + r() * 196, y = 30 + r() * 196, a = r() * Math.PI, l = 10 + r() * 26;
+    g.strokeStyle = `rgba(${190 + r() * 40},${160 + r() * 30},${90 + r() * 30},${0.6 + r() * 0.4})`;
+    g.lineWidth = 1 + r() * 2;
+    g.beginPath();
+    g.moveTo(x, y);
+    g.lineTo(x + Math.cos(a) * l, y + Math.sin(a) * l);
+    g.stroke();
+  }
+  // 2: an old dark stain (bottom-left).
+  for (let i = 0; i < 18; i++) blob(128 + (r() - 0.5) * 90, S + 128 + (r() - 0.5) * 90, 20 + r() * 50, 'rgba(30,24,18,A)', 0.3);
+  // 3: dust and grit gathered along a wall (bottom-right): dense at one edge.
+  for (let i = 0; i < 900; i++) {
+    const x = S + r() * S, y = S + r() * S;
+    const k = 1 - (x - S) / S;
+    if (r() > k * k) continue;
+    g.fillStyle = `rgba(${90 + r() * 40},${80 + r() * 30},${64 + r() * 20},${0.25 + r() * 0.4})`;
+    g.fillRect(x, y, 1 + r() * 3, 1 + r() * 3);
+  }
+  for (let i = 0; i < 12; i++) blob(S + 20 + r() * 40, S + 20 + r() * 216, 30 + r() * 30, 'rgba(70,60,48,A)', 0.3);
+  grimeTex = new THREE.CanvasTexture(c);
+  grimeTex.colorSpace = THREE.SRGBColorSpace;
+  return grimeTex;
 }

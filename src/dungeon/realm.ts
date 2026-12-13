@@ -458,8 +458,9 @@ export class Realm {
       if (indoors) {
         // Warm and lamplit rather than crypt-dark.
         s.background = new THREE.Color(0x140e09);
-        s.environmentIntensity = 0.28;
-        r.hemi.intensity = 0.55;
+        // (Kept low: the sun through the windows and the hearth do the lighting.)
+        s.environmentIntensity = 0.2;
+        r.hemi.intensity = 0.38;
         r.hemi.color.set(0xffe2bc);
         r.hemi.groundColor.set(0x3a2818);
         r.camera.far = 80;

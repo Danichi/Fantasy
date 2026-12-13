@@ -1,0 +1,156 @@
+{
+  "plaster": {
+    "source": "polyhaven:white_plaster_02",
+    "license": "CC0",
+    "metres": [
+      2,
+      2
+    ],
+    "color": "#8e877a",
+    "arm": true,
+    "size": 2048
+  },
+  "stone": {
+    "source": "polyhaven:rustic_stone_wall_02",
+    "license": "CC0",
+    "metres": [
+      1.5,
+      1.5
+    ],
+    "color": "#88745b",
+    "arm": true,
+    "size": 2048
+  },
+  "timber": {
+    "source": "polyhaven:rough_wood",
+    "license": "CC0",
+    "metres": [
+      0.5,
+      0.5
+    ],
+    "color": "#6a6257",
+    "arm": true,
+    "size": 1024
+  },
+  "planks": {
+    "source": "polyhaven:old_planks_02",
+    "license": "CC0",
+    "metres": [
+      2,
+      2
+    ],
+    "color": "#625547",
+    "arm": true,
+    "size": 2048
+  },
+  "roof_tile": {
+    "source": "polyhaven:clay_roof_tiles_02",
+    "license": "CC0",
+    "metres": [
+      3.6,
+      3.6
+    ],
+    "color": "#91502b",
+    "arm": true,
+    "size": 2048
+  },
+  "roof_slate": {
+    "source": "polyhaven:roof_slates_03",
+    "license": "CC0",
+    "metres": [
+      3,
+      3
+    ],
+    "color": "#716e68",
+    "arm": true,
+    "size": 1024
+  },
+  "thatch": {
+    "source": "polyhaven:reed_roof_04",
+    "license": "CC0",
+    "metres": [
+      2.5,
+      2.5
+    ],
+    "color": "#9c8667",
+    "arm": true,
+    "size": 1024
+  },
+  "cobbles": {
+    "source": "polyhaven:cobblestone_floor_08",
+    "license": "CC0",
+    "metres": [
+      2,
+      2
+    ],
+    "color": "#928b80",
+    "arm": true,
+    "size": 2048
+  },
+  "dirt": {
+    "source": "polyhaven:rocky_trail",
+    "license": "CC0",
+    "metres": [
+      2,
+      2
+    ],
+    "color": "#93806b",
+    "arm": true,
+    "size": 2048
+  },
+  "rock": {
+    "source": "polyhaven:rock_face_03",
+    "license": "CC0",
+    "metres": [
+      2.7,
+      2.7
+    ],
+    "color": "#836950",
+    "arm": true,
+    "size": 2048
+  },
+  "bark": {
+    "source": "polyhaven:bark_brown_02",
+    "license": "CC0",
+    "metres": [
+      1,
+      1
+    ],
+    "color": "#5f5640",
+    "arm": true,
+    "size": 1024
+  },
+  "forest_floor": {
+    "source": "polyhaven:forest_leaves_02",
+    "license": "CC0",
+    "metres": [
+      3,
+      3
+    ],
+    "color": "#8e703a",
+    "arm": true,
+    "size": 1024
+  },
+  "flagstones": {
+    "source": "polyhaven:monastery_stone_floor",
+    "license": "CC0",
+    "metres": [
+      1.8,
+      1.8
+    ],
+    "color": "#665547",
+    "arm": true,
+    "size": 1024
+  },
+  "dungeon_wall": {
+    "source": "polyhaven:medieval_blocks_03",
+    "license": "CC0",
+    "metres": [
+      2,
+      2
+    ],
+    "color": "#776a58",
+    "arm": true,
+    "size": 1024
+  }
+}

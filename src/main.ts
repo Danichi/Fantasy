@@ -28,7 +28,7 @@ import { Mastery, wireMastery } from './paths/mastery';
 import { CombatTelegraphs } from './combat/telegraphs';
 import { CombatDebug } from './combat/debugOverlay';
 import { WeaponTrail } from './fx/weaponTrail';
-import './render/stylize';
+import { STYLE } from './render/stylize';
 import { initCompressedGltf } from './core/gltf';
 import './ui/fantasyTheme.css';
 import { loadGameFonts } from './ui/typography';
@@ -3340,6 +3340,7 @@ async function boot() {
       ocean.setConditions(wp.wind, ts.zenith, ts.horizon, wp.cloud, ts.night);
       grass.setWind(0.45 + wp.wind * 1.35);
       terrain.setWet(wp.wet);
+      STYLE.wet.value = wp.wet; // wet walls, roofs and stone turn dark and glossy (render/stylize.ts)
       ambient.setNight(ts.night);
       // Shutters barred during a raid: the windows go dark.
       shutters += ((raids.villageIndoors ? 0.1 : 1) - shutters) * Math.min(1, dt * 1.5);
