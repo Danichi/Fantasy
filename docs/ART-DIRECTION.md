@@ -1,6 +1,14 @@
 # Art Direction: "Wild Frontier"
 
-The target is Breath of the Wild (chosen 2026-10-29): a bright open world with soft cel light, detailed textures, clean models and a huge, airy blue distance. Wide, windy, alive, readable at a glance, and beautiful from anywhere you stand. Every asset, shader and layout decision follows this page. When something looks wrong, check it against these rules before adding detail.
+**Update 2026-12-13: the grounded look.** The game is moving from the stylised
+Breath of the Wild target toward a grounded, photographic one (photo-scanned
+materials, true light falloff, sun shafts, a cinematic grade, sunlit
+interiors). See [graphics.md](design/graphics.md). Where this page and that
+one disagree, graphics.md wins: `STYLE.realism` and `GRADE.real` set how far
+along the way the game is, and setting both to 0 restores the look described
+below.
+
+The original target was Breath of the Wild (chosen 2026-10-29): a bright open world with soft cel light, detailed textures, clean models and a huge, airy blue distance. Wide, windy, alive, readable at a glance, and beautiful from anywhere you stand. Every asset, shader and layout decision follows this page. When something looks wrong, check it against these rules before adding detail.
 
 The interface follows [the Dawn Codex identity](design/ui-identity.md): locally
 bundled book typography, engraved names, parchment notes and substantial leather
