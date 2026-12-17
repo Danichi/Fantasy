@@ -10,7 +10,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 2;
+export const TERRAIN_REVISION = 3;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -99,12 +99,17 @@ export const WATERCOURSES: Watercourse[] = [
     id: 'northspring',
     name: 'Northspring Beck',
     knots: [
-      [245, -670, 34],
-      [260, -520, 25],
+      [245, -670, 70],
+      [260, -533, 61],
+      [271, -471, 54],
+      [267, -460, 34],
+      [256, -447, 30],
+      [254, -439, 17],
       [245, -370, 14],
-      [220, -240, 5],
-      [175, -110, -0.6],
-      [143, -110, -0.6],
+      [220, -265, 5],
+      [202, -211, 2],
+      [171, -190, 0],
+      [91, -190, 0],
     ],
     width: 5,
     depth: 1.8,

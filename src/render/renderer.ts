@@ -122,7 +122,9 @@ export class Renderer {
     } else if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(s.haze);
       this.scene.fog.near = 140 * (1 - w.fog * 0.85);
-      this.scene.fog.far = 850 * (1 - w.fog * 0.7);
+      const distance = Math.max(Math.abs(this.camera.position.z), Math.abs(this.camera.position.x - 900) - 900);
+      const valley = 1 - THREE.MathUtils.smoothstep(distance, 520, 960);
+      this.scene.fog.far = (850 + 620 * valley) * (1 - w.fog * 0.7);
     }
     this.renderer.toneMappingExposure = 1.06 * s.exposure;
     // Refresh the image-based ambient light now and then as the sky changes.

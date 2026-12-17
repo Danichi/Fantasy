@@ -1,3 +1,4 @@
+import { apronGL, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
 import { markClimbable } from '../player/traversalSurfaces';
 import * as THREE from 'three';
 import { MEADOW_FIELD_GLSL } from '../render/palette';
@@ -72,7 +73,7 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
   const cobble = paintedGround('cobbles', 2.4, aniso), dirt = paintedGround('dirt', 3.2, aniso);
   const turf = paintedGround('grass', 2.6, aniso), cliff = paintedGround('rock', 5, aniso), litter = paintedGround('forest_floor', 3.4, aniso);
   const uniforms = {
-    tSplat: { value: splat },
+    tSplat: { value: splat }, tCountry: fieldMap, countryNight: fieldNight, countryTime: fieldTime,
     uSize: { value: WORLD_SIZE },
     tNoise: { value: worldNoise() },
     tCobble: { value: cobble.map },
@@ -118,6 +119,8 @@ vWN = normal;`);
         `#include <common>
         varying vec3 vWPos;
         varying vec3 vWN;
+        uniform float countryTime, countryNight;
+        ${apronGL}
         uniform sampler2D tSplat, tNoise, tCobble, tDirt, tMacro, tMap, tRoads, tRoadsW, tCliff, tTurf, tLitter;
         uniform vec2 uCobbleS, uDirtS, uTurfS, uCliffS, uLitterS;
         uniform float uTurfMean, uCliffMean, uLitterMean;
@@ -295,6 +298,7 @@ vWN = normal;`);
           col = mix(col, fc, step(pick, fDens * 0.22) * dotShape * 0.8 * mid * flatGround);
           col = mix(col, mix(col, fc, 0.4), fDens * 0.1 * smoothstep(45.0, 70.0, dist));
         }
+        ${countryGL}
         // Steep ground: rock strata (snowy ledges up high), moss on gentle ledges.
         vec3 wn = normalize(vWN);
         float tRock = smoothstep(0.3, 0.46, 1.0 - wn.y);
@@ -312,6 +316,14 @@ vWN = normal;`);
           float moss = smoothstep(0.62, 0.75, wn.y + (fineN.r - 0.5) * 0.3) * (1.0 - snowW);
           cR = mix(cR, gNear * 1.1, moss);
           cR = mix(cR, vec3(0.86, 0.9, 0.96), snowW * smoothstep(0.55, 0.8, wn.y + fineN.g * 0.2));
+          if(all(greaterThan(regional,vec2(0.))) && all(lessThan(regional,vec2(1.)))){
+            vec2 fault=vec2(vWPos.x+vWPos.z,vWPos.y+.16*vWPos.x+.07*vWPos.z);
+            float veins=pastureNoise(fault*vec2(.22,.58));
+            float grit=pastureNoise(fault*.78);
+            float strataN=sin(fault.y*1.5+3.2*veins);
+            cR*=.31+.66*veins+.34*grit+.11*strataN;
+            cR=mix(cR,cR*vec3(.36,.57,.32),smoothstep(.49,.78,veins+.28*wn.y));
+          }
           col = mix(col, cR, tRock);
         }
         // Below the waterline (only where the map has sea): pale sand shelving to darker seabed.
@@ -327,6 +339,13 @@ vWN = normal;`);
         col *= 1.0 - uWet * mix(0.14, 0.32, max(tRock, 1.0 - smoothstep(0.1, 0.4, dot(col, vec3(0.3, 0.55, 0.15)) - 0.2)));
         diffuseColor.rgb *= col;`,
       )
+      .replace('#include <fog_fragment>', `#include <fog_fragment>
+        float edge = apron(vWPos.xz);
+        if(edge<88.){
+          vec3 bank = pasture(vWPos,countryNight,countryTime) * (1.-.25*uWet);
+          float weight = (1.-smoothstep(3.,88.,edge))*(1.-smoothstep(3.,38.,edge)*(1.-smoothstep(.5,.8,vWN.y)));
+          gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(sRGBTransferEOTF(vec4(bank,1.))).rgb,weight);
+        }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += terrainGlow;');
   };
   return { mat, uniforms };

@@ -61,6 +61,9 @@ test('landscape physics: rotated decks retain walking speed, old elevated saves 
     let workerError = 0;
     for (const [i, j] of [
       [-2, -1],
+      [1, -2], // Northspring Falls
+      [3, 1], // Lantern Mere
+      [8, 0], // Gull Ridge
       [-10, -3],
       [15, -18],
       [24, 14],

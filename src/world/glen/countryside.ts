@@ -1,0 +1,379 @@
+import * as T from 'three';
+import { physics } from '../../physics/physics';
+import { mulberry32 } from '../../core/math';
+import { surveyHeightAt } from '../terrainHeight';
+import { inValley } from './layout.js';
+import { landscapeWaterAt, WATERCOURSES } from '../landscape/layout';
+import { channel, bankWidth, roadZ, inCountry } from './country';
+import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
+import { treeModel, shrubModel, cragModel, wildMaterial } from './botany';
+const { sin, cos, abs, hypot, floor, max, min } = Math;
+const V = T.Vector3;
+type Instance = { matrix: T.Matrix4; colour: T.Color };
+type Solid = { pos: T.Vector3; half: T.Vector3; angle: number; collider?: ReturnType<typeof physics.addBox> };
+type Cell = {
+  x: number;
+  z: number;
+  items: Map<number, Instance[]>;
+  meshes: [T.InstancedMesh, number][];
+  solids: Solid[];
+  active: boolean;
+};
+const unitY = new V(0, 1, 0);
+const reserves = [
+  [0, -318, 48],
+  [-180, -262, 42],
+  [-340, 330, 97],
+  [330, -21, 36],
+  [668, 184, 30],
+  [1072, 46, 27],
+  [1952, -182, 40],
+  [2234, 108, 23],
+  [1556, 124, 25],
+  [820, 113, 39],
+  [246, -378, 29],
+  [2548, 168, 12],
+  [1376, 89, 44],
+  [637, 78, 97],
+];
+export function countryside(parent: T.Group, clearings: number[][], fast: boolean) {
+  const root = new T.Group();
+  root.name = 'Elder Glen to Port Aurelle';
+  parent.add(root);
+  const { shade, finish } = prepareFields();
+  const r = mulberry32(623092),
+    sun = new V(),
+    night = { value: 0 },
+    rain = { value: 0 };
+  const stone = wildMaterial(true, sun, night, rain),
+    leaves = wildMaterial(false, sun, night, rain);
+  const models = Array.from({ length: 7 }, (_, kind) =>
+    [0, 1, 2].map((l) => (kind < 3 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0))),
+  );
+  const cells = new Map<number, Cell>();
+  const span = 112;
+  const get = (x: number, z: number) => {
+    const a = floor(x / span),
+      b = floor(z / span),
+      id = a * 1000 + b;
+    if (!cells.has(id))
+      cells.set(id, { x: (a + 0.5) * span, z: (b + 0.5) * span, items: new Map(), meshes: [], solids: [], active: false });
+    return cells.get(id)!;
+  };
+  function add(kind: number, x: number, y: number, z: number, w: number, h: number, d: number, angle: number, hex: number) {
+    const group = get(x, z);
+    if (!group.items.has(kind)) group.items.set(kind, []);
+    const colour = new T.Color(hex).convertLinearToSRGB().multiplyScalar(0.85 + 0.29 * r());
+    const matrix = new T.Matrix4().compose(new V(x, y, z), new T.Quaternion().setFromAxisAngle(unitY, angle), new V(w, h, d));
+    group.items.get(kind)!.push({ matrix, colour });
+    return group;
+  }
+  const clear = [...reserves, ...clearings];
+  function allowed(x: number, z: number, pad: number) {
+    if (
+      inValley(x, z) ||
+      !inCountry(x, z) ||
+      x > 2550 ||
+      roadMask(fieldIndex(x, z)) > 0.08 ||
+      (x > 160 && abs(z - roadZ(x)) < 5.4 + pad)
+    )
+      return false;
+    for (const [a, b, w] of clear)
+      if (abs(x - a) < w + pad && abs(z - b) < w + pad && hypot(x - a, z - b) < w + pad) return false;
+    if (abs(x - 1575) < 90 && z > -450 && z < 187 && Math.abs(x - (1556 + 0.15 * (124 - z))) < 24) return false;
+    const stream = landscapeWaterAt(x, z);
+    return !stream || stream.distance > stream.half + pad;
+  }
+  const shades = [0x517332, 0x69843b, 0x79913c, 0x546f35, 0x365e39, 0x768443, 0x60813e, 0x8b963c];
+  const occupied = new Set<number>();
+  function plant(x: number, z: number, h: number, type: number, hedge = false) {
+    const key = floor(x / 3.8) * 5000 + floor(z / 3.8);
+    if ((!hedge && occupied.has(key)) || !allowed(x, z, hedge ? 0.25 : 1)) return;
+    const y = surveyHeightAt(x, z);
+    if (y < 0.69) return;
+    if (!hedge) occupied.add(key);
+    const w = h * (0.83 + 0.34 * r());
+    const cell = add(type, x, y - 0.08, z, w, h, w * (0.91 + 0.15 * r()), r() * 6.28, shades[floor(r() * shades.length)]);
+    if (!hedge) cell.solids.push({ pos: new V(x, y + h * 0.19, z), half: new V(0.027 * w, h * 0.26, 0.027 * w), angle: 0 });
+    shade(x, z, hedge ? 1.8 : w * 0.57, 0.78);
+    if (!hedge) shade(x + h * 0.16, z + h * 0.19, w * 0.5, 0.56);
+  }
+  // Discontinuous woodland on shaded shoulders with open sight lines along the carriageway.
+  for (let k = 0; k < 54800; k++) {
+    const x = r() * 3275 - 739,
+      z = r() * 1358 - 747;
+    if (inValley(x, z) || grainAt(fieldIndex(x, z))) continue;
+    const riparian = abs(x - channel(z)) - bankWidth(z);
+    const edge = x < 196 && riparian > 1 && riparian < 14;
+    const belt = abs(z - roadZ(x));
+    const mass =
+      0.42 * sin(x * 0.016 + z * 0.025 + 1.7 * sin(0.033 * z)) +
+      0.24 * cos(z * 0.041 - x * 0.028) +
+      0.21 * sin(x * 0.059 + z * 0.018) +
+      0.15 * sin(x * 0.113 - z * 0.112);
+    if (!edge && mass < (belt > 202 ? 0.15 : 0.38) + r() * 0.3) continue;
+    if (x > 2150 && z > 60 && z < 180 && mass < 0.76) continue;
+    plant(x, z, (edge ? 6 : 8) + r() * 8, edge ? 2 : r() < 0.19 ? 2 : r() < 0.58 ? 0 : 1);
+  }
+  function outcrop(x: number, z: number, w: number, h: number, d: number, yaw: number, wall = false) {
+    if (!allowed(x, z, Math.max(w, d) * 0.58)) return;
+    const y = surveyHeightAt(x, z);
+    if (y < -0.35) return;
+    const cell = add(4 + floor(r() * 3), x, y + h * (wall ? 0.28 : 0.058), z, w, h, d, yaw, wall ? 0xaea18a : 0xd0c3ab);
+    shade(x, z, max(w, d) * 0.79, 0.74);
+    if (h > 0.65)
+      cell.solids.push({ pos: new V(x, y, z), half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385), angle: yaw });
+  }
+  // Field boundaries have openings for carts. Wall stones and trees have matching static bodies nearby.
+  for (const plot of plots) {
+    const { edge } = plot;
+    for (let side = 0; side < 2; side++) {
+      const start = side ? Math.min(9, edge.length - 2) : 0,
+        end = side ? Math.min(10, edge.length - 1) : Math.min(9, edge.length - 2),
+        wall = r() < 0.31;
+      let dist = 0;
+      for (let i = start; i < end; i++) {
+        const [a, b] = edge[i],
+          [X, Z] = edge[i + 1],
+          dx = X - a,
+          dz = Z - b,
+          L = hypot(dx, dz);
+        const angle = Math.atan2(-dz, dx);
+        for (let j = 0; j < L; j += wall ? 1.82 : 1.36) {
+          const x = a + (dx * j) / L,
+            z = b + (dz * j) / L;
+          if ((dist + j) % 59 < 6) continue;
+          if (wall) outcrop(x, z, 2.05, 1.15 + 0.25 * r(), 0.88, angle, true);
+          else if (r() > 0.047) plant(x, z, 1.46 + 0.85 * r(), 3, true);
+          if (r() < 0.065) plant(x + 1.12, z - 0.7, 7 + 6 * r(), r() < 0.36 ? 2 : 0);
+        }
+        dist += L;
+      }
+    }
+    if (plot.orchard && edge.length === 20)
+      for (let i = 1; i < 9; i++)
+        for (let j = 0.12; j < 0.93; j += 0.16) {
+          const [x, z] = edge[i],
+            [X, Z] = edge[19 - i];
+          plant(x + (X - x) * j, z + (Z - z) * j, 4.4 + r() * 2, 1);
+        }
+  }
+  // Striated limestone on the scarp and broken talus around the two lips of Northspring.
+  for (let n = 0; n < 1860; n++) {
+    const x = n < 670 ? r() * 1080 - 549 : r() * 2430 + 51;
+    const z = -251 - 38 * cos(0.014 * x) - 15 * sin(0.038 * x) + 24 * (r() - 0.5);
+    if (abs(x) < 183 || (x > 515 && sin(0.014 * x) < 0.43) || cos(0.047 * x) + 0.45 * sin(0.079 * x) < -0.1) continue;
+    outcrop(x, z, 7 + 11 * r(), 2 + 7 * r(), 6 + 10 * r(), 0.48 * sin(0.015 * x) + r() * 0.44);
+  }
+  for (let j = 0; j < 280; j++) {
+    const z = -540 + r() * 350,
+      x = 232 - (z + 240) * 0.14 + (r() < 0.5 ? -1 : 1) * (8 + 19 * r());
+    if ((z < -415 && z > -501) || cos(z * 0.091) > 0.05) outcrop(x, z, 5 + 9 * r(), 3 + r() * 8, 6 + r() * 9, r() * 3);
+  }
+  for (let j = 0; j < 1300; j++) {
+    const z = -581 + 1120 * r(),
+      x = channel(z) + (r() < 0.5 ? -1 : 1) * (bankWidth(z) - 1 + r() * 6);
+    const w = 0.38 + 2.38 * r() ** 3;
+    outcrop(x, z, w, w * 0.68, w * 0.86, r() * 6.28);
+  }
+  for (let j = 0; j < 580; j++) {
+    const x = 205 + 2300 * r(),
+      z = roadZ(x) + (r() < 0.5 ? -1 : 1) * (7 + 68 * r());
+    if (!allowed(x, z, 3) || grainAt(fieldIndex(x, z))) continue;
+    if (j % 4 === 0) plant(x, z, 8 + 6 * r(), r() < 0.25 ? 2 : 0);
+    else
+      for (let i = 0; i < 4; i++) {
+        let w = 0.35 + r() ** 3 * 2.9;
+        outcrop(x + r() * 4, z + r() * 3, w, w * 0.74, w * 0.71, r() * 6.28);
+      }
+  }
+  for (let i = 0; i < 42; i++) {
+    const x = 2290 + i * 6.1,
+      z = roadZ(x) + (i % 2 ? 1 : -1) * (10 + sin(i * 0.88) * 2);
+    plant(x, z, 9 + r() * 5, 2);
+  }
+  // A damp, wooded ravine. Leave the channel and the footbridge clear.
+  const beck = WATERCOURSES.find((w) => w.id === 'northspring')!;
+  for (let i = 1; i < beck.knots.length; i++) {
+    const [a, b] = beck.knots[i - 1],
+      [u, v] = beck.knots[i];
+    if (b > -250) break;
+    const count = Math.ceil(Math.hypot(u - a, v - b) * 1.6);
+    for (let k = 0; k < count; k++) {
+      const t = k / count,
+        side = r() < 0.5 ? -1 : 1;
+      const z = b + t * (v - b),
+        x = a + t * (u - a);
+      const distance = 7 + r() ** 2 * 32;
+      if (k % 3 === 0) {
+        const w = 1.5 + r() * 5;
+        outcrop(x + side * distance, z, w, w * (0.56 + 0.44 * r()), w * 0.86, r() * 6.28);
+      } else if (distance > 16 && r() < 0.36) {
+        plant(x + side * distance, z, 5 + 10 * r(), r() < 0.48 ? 2 : 1);
+      } else plant(x + side * distance, z, 1.5 + 3.6 * r(), 3, true);
+    }
+  }
+  // Break up the open scarp with broad, staggered ledges and small stands on the shoulders.
+  for (let i = 0; i < 1550; i++) {
+    const x = r() * 967 - 482,
+      z = -195 - r() * 424;
+    if (inValley(x, z)) continue;
+    const y = surveyHeightAt(x, z);
+    if (y < 7) continue;
+    const drop = y - surveyHeightAt(x, z + 8);
+    if (drop > 6 && drop < 27) outcrop(x, z, 9 + r() * 12, 5 + r() * 8, 10 + r() * 7, r() * 0.55);
+    else if (drop < 5 && cos(0.056 * x + sin(z * 0.048)) > 0.07) plant(x, z, 6 + 10 * r(), r() < 0.4 ? 2 : 0);
+  }
+  finish();
+  for (const cell of cells.values()) {
+    for (const [k, items] of cell.items) {
+      const mesh = new T.InstancedMesh(models[k][0], k < 4 ? leaves : stone, items.length);
+      items.forEach(({ matrix, colour }, i) => {
+        mesh.setMatrixAt(i, matrix);
+        mesh.setColorAt(i, colour);
+      });
+      mesh.computeBoundingSphere();
+      mesh.boundingSphere!.radius += 3;
+      mesh.name = k < 3 ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
+      mesh.visible = false;
+      root.add(mesh);
+      cell.meshes.push([mesh, k]);
+    }
+    cell.items.clear();
+  }
+  const foam = fallSpray(root, r, night);
+  let wasX = Infinity,
+    wasZ = Infinity;
+  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3) {
+    fieldTime.value += dt;
+    sun.copy(light);
+    night.value = dark;
+    rain.value = wet;
+    foam(p);
+    if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;
+    wasX = p.x;
+    wasZ = p.z;
+    for (const c of cells.values()) {
+      const distance = hypot(p.x - c.x, p.z - c.z);
+      const active = distance < 120;
+      if (c.active !== active) {
+        c.active = active;
+        for (const s of c.solids) {
+          if (active) s.collider = physics.addBox(s.pos, s.half, new T.Quaternion().setFromAxisAngle(unitY, s.angle));
+          else if (s.collider) {
+            physics.removeStatic(s.collider);
+            s.collider = undefined;
+          }
+        }
+      }
+      for (const [m, k] of c.meshes) {
+        m.visible = distance < (k === 3 ? 650 : fast ? 920 : 1250);
+        if (!m.visible) continue;
+        const d = m.boundingSphere!.distanceToPoint(p);
+        const lod = d < (fast ? 8 : 20) && distance < 91 ? 2 : d < (fast ? 70 : 143) ? 1 : 0;
+        m.geometry = models[k][lod];
+        m.castShadow = active;
+      }
+    }
+  }
+  return { root, update };
+}
+function fallSpray(root: T.Group, r: () => number, night: { value: number }) {
+  const group = new T.Group();
+  group.name = 'Northspring Falls';
+  root.add(group);
+  const course = WATERCOURSES.find((w) => w.id === 'northspring')!;
+  const sheet = new T.PlaneGeometry(1, 1, 48, 18);
+  const sprayGeometry = new T.BufferGeometry();
+  sprayGeometry.setAttribute(
+    'position',
+    new T.BufferAttribute(
+      Float32Array.from({ length: 380 * 3 }, () => r()),
+      3,
+    ),
+  );
+  // Use the two steep reaches of the actual beck. A free sheet accelerates over the
+  // ledge, while the strip beneath it still follows the surveyed water level.
+  for (let i = 1; i < course.knots.length; i++) {
+    const [x, z, y] = course.knots[i - 1],
+      [X, Z, Y] = course.knots[i];
+    if (y - Y < 10 || y - Y < Math.hypot(x - X, z - Z)) continue;
+    const uniforms = {
+      night,
+      clock: fieldTime,
+      lip: { value: new V(x, y, z) },
+      pool: { value: new V(X, Y, Z) },
+      width: { value: course.width },
+    };
+    const arc = `uniform float clock, width;
+ uniform vec3 lip,pool;
+ vec3 cascade(float u,float t){
+ vec3 axis=normalize(vec3(pool.z-lip.z,0.,lip.x-pool.x));
+ vec3 p=mix(lip,pool,vec3(t,t*t,t));
+ p+=axis*(u*width*(.98+.09*t+.048*sin(t*13.+clock)));
+ p.y+=.17+.12*sin(u*15.+t*8.)+.055*sin(u*51.+t*12.-clock*7.);
+ p.z+=.19*t*sin(u*21.+t*3.);
+ return p;
+ }`;
+    const water = new T.Mesh(
+      sheet,
+      new T.ShaderMaterial({
+        uniforms,
+        side: T.DoubleSide,
+        transparent: true,
+        depthWrite: false,
+        vertexShader:
+          arc +
+          `
+ varying vec2 v;
+ void main(){
+ v=vec2(uv.x*2.-1.,1.-uv.y);
+ gl_Position=projectionMatrix*viewMatrix*vec4(cascade(v.x,v.y),1.);
+ }`,
+        fragmentShader: `varying vec2 v;uniform float clock,night;
+ void main(){
+ float u=v.x+.024*sin(17.*v.x+v.y*3.)+.006*sin(v.y*18.-clock*8.+v.x*21.);
+ float t=v.y-clock*.71;
+ float stream=sin(41.*u+sin(17.*u)+t*4.)+.52*sin(78.*u-7.*t)+.48*cos(117.*u+5.*t);
+ float fleck=sin(91.*u+29.*t+sin(47.*u-t*12.));
+ float froth=smoothstep(-.77,1.22,stream+.51*fleck)+smoothstep(.76,1.,v.y);
+ vec3 color=mix(vec3(.22,.396,.426),vec3(.88,.965,.973),min(1.,.17+.81*froth));
+ float alpha=(1.-smoothstep(.62,1.,abs(u)-.1*stream))*(.65+.25*froth);
+ gl_FragColor=sRGBTransferEOTF(vec4(color*mix(vec3(1.),vec3(.31,.42,.59),night),alpha));
+ #include <colorspace_fragment>
+ }`,
+      }),
+    );
+    water.frustumCulled = false;
+    group.add(water);
+    const spray = new T.Points(
+      sprayGeometry,
+      new T.ShaderMaterial({
+        uniforms,
+        transparent: true,
+        depthWrite: false,
+        vertexShader:
+          arc +
+          `varying float fade;
+ void main(){
+ float t=fract(position.z+clock*.79);
+ vec3 p=cascade(position.x*2.-1.,.73+.29*t);
+ p.y+=position.y*2.9*t;
+ p.z+=position.y*t*1.6;
+ vec4 mv=viewMatrix*vec4(p,1.);
+ fade=.49*sin(t*3.14159);
+ gl_Position=projectionMatrix*mv;
+ gl_PointSize=clamp(610./max(1.,-mv.z),1.,34.);
+ }`,
+        fragmentShader: `varying float fade;uniform float night;void main(){
+ float v=length(gl_PointCoord-.5);
+ gl_FragColor=vec4(vec3(.84,.95,.98)*(1.-night*.82),fade*(1.-smoothstep(.06,.5,v)));}`,
+      }),
+    );
+    spray.frustumCulled = false;
+    group.add(spray);
+  }
+  return (p: T.Vector3) => {
+    group.visible = hypot(p.x - 265, p.z + 450) < 950;
+  };
+}

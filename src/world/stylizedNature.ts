@@ -1,4 +1,4 @@
-import { inValley } from './glen/layout.js';
+import { inCountry } from './glen/country';
 import { landscapeWeight } from './landscape/layout';
 import { waterSurfaceAt } from './waterLevel';
 import { landscapeWaterAt, landscapeTrailDistance } from './landscape/layout';
@@ -579,7 +579,7 @@ export class StylizedNature {
     if (this.clearGridOf !== this.clearings || this.clearGridLen !== this.clearings.length) this.indexClearings();
     const near = this.clearGrid.get(Math.floor(x / 64) * 100003 + Math.floor(z / 64));
     if (near) for (const [cx, cz, cr] of near) if ((x - cx) ** 2 + (z - cz) ** 2 < cr * cr) return false;
-    if(inValley(x,z)||waterSurfaceAt(x,z)!==null)return false;
+    if(inCountry(x,z)||waterSurfaceAt(x,z)!==null)return false;
     const water = landscapeWaterAt(x, z);
     if (water && heightAt(x, z) < water.level + .4) return false;
     if (landscapeTrailDistance(x, z) < 4) return false;

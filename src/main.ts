@@ -344,7 +344,7 @@ async function boot() {
   const grass = new Grass(r.scene, ground);
   grass.setSunDir(SUN_DIR);
   mark('grass');
-  const river = new River(r.scene);
+  const river = new River(r.scene, world.valley.waterMaterial);
   mark('river');
   // Heights along the roads and across the port, computed in parallel first.
   await prefetchTiles(buildTiles());
@@ -357,6 +357,7 @@ async function boot() {
   // The Crown Road to the capital: its outpost, hamlet, inn, camps and barrow (hooks wired once the HUD exists).
   const crownHooks: CrownRoadHooks = { toast: () => {}, bossBar: () => {}, flags: {}, give: () => {}, gold: () => {}, heal: () => {}, hour: () => 12, save: () => {} };
   const crownRoad = buildCrownRoad(r.scene, world.mats, fx, slimes, crownHooks);
+  valley.connect([...kingsRoad.clearings, ...crownRoad.clearings]);
   mark('crownRoad');
   // Road life on the roads into the capital: travellers, wayside stops, road events (hooks filled in below).
   const roadLifeHooks: RoadLifeHooks = roadLifeStubHooks();
@@ -3173,7 +3174,6 @@ async function boot() {
     else if (best && input.wasPressed('interact')) best.action();
     spells.update(STEP);
     world.update(STEP);
-    river.update(STEP);
     fx.update(STEP, r.renderer.domElement.height, r.camera.fov);
     physics.step(STEP);
     input.endStep();
@@ -3571,4 +3571,5 @@ async function boot() {
   (window as any).__ready = true;
 }
 
-boot();
+if (new URLSearchParams(location.search).has('journey')) void import('./world/glen/journey').then(m => m.journey());
+else void boot();

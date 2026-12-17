@@ -22,6 +22,8 @@ export interface Valley {
   hot: { x: number; z: number; name: 'rest' | 'market' | 'gate' | 'spring' | 'bell'; id: number; range: number }[];
   wares: string[];
   upkeep(x: number, z: number): number;
+  waterMaterial: THREE.ShaderMaterial;
+  connect(clearings: number[][]): void;
   deck(x: number): number;
   update(dt: number, p: THREE.Vector3, night: number, rain: number, light: THREE.Vector3, wind: number): void;
 }

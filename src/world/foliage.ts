@@ -1,4 +1,4 @@
-import { inValley } from './glen/layout.js';
+import { inCountry } from './glen/country';
 import * as THREE from 'three';
 import { Tree } from '@dgreenheck/ez-tree';
 import { heightAt, riverX, roadDist, TOWN_R, WORLD_SIZE, CRYPT } from './terrain';
@@ -231,7 +231,7 @@ export class Foliage {
         const dr = Math.abs(px - riverX(pz));
         if (dr < 15) continue;
         if (Math.hypot(px - CRYPT.x, pz - CRYPT.y - 12) < 34) continue;
-        if(inValley(px,pz))continue;
+        if(inCountry(px,pz))continue;
         const h = heightAt(px, pz);
         if (h > 55) continue; // bare mountain tops
         const grove = fbm(px * 0.012 + 7, pz * 0.012 - 3, 3);

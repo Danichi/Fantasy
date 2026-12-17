@@ -48,6 +48,13 @@ export class Landscape {
   });
   private foam = new THREE.MeshStandardMaterial({ color: 0xd6ece8, roughness: 0.6, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
   constructor(private h: Hooks) {
+    const oak = new THREE.TextureLoader().load('/assets/elder-glen/w.webp');
+    oak.colorSpace = THREE.SRGBColorSpace;
+    oak.wrapS = oak.wrapT = THREE.RepeatWrapping;
+    this.timber.map = oak;
+    this.timber.color.setHex(0xd2b592);
+    const planks = [0xbfa586,0xe8c9a4,0xc9b18e,0xd3bfa5].map(color => new THREE.MeshStandardMaterial({map:oak,color,roughness:.89}));
+    const iron = new THREE.MeshStandardMaterial({color:0x3d3933,metalness:.43,roughness:.76});
     const normals = waveNormalTexture();
     this.water.normalMap = normals;
     this.water.normalScale.set(0.28, 0.28);
@@ -66,7 +73,22 @@ export class Landscape {
               z = c.at[1] + Math.sin(angle) * along + Math.cos(angle) * across;
             this.box(l, batch, x, y, z, hx, hy, hz, mat, solid, -angle);
           };
-          box(0, c.level - 0.15, 0, c.half, 0.15, c.width * 0.5, this.timber, false);
+          // Individual boards sit over a continuous collision surface. Keep joints
+          // and fasteners in the static batch, independent of the player capsule.
+          box(0,c.level-.2,0,c.half,.1,c.width*.5-.06,this.timber,false);
+          const count = Math.ceil(c.half*2/.35), step = c.half*2/count;
+          for(let i=0;i<count;i++){
+            const along = -c.half+(i+.5)*step;
+            box(along,c.level-.055,0,step*.482,.055,c.width*.5+.028*Math.sin(i*34),planks[(i*7+Math.floor(i/7))%4],false);
+            for(const side of [-1,1]) box(along,c.level,side*(c.width*.5-.47),.026,.008,.026,iron,false);
+          }
+          for(const side of [-1,1]){
+            for(let a=-c.half;a<=c.half;a+=6){
+              const z=side*(c.width*.5-.15);
+              box(a,c.level+1.15,z,.19,.046,.19,this.timber,false);
+              box(a,c.level+.79,z,.157,.049,.157,iron,false);
+            }
+          }
           // Rotated convex cuboids make Rapier's capsule controller lose speed
           // on a flat face. A matching triangle mesh keeps the deck continuous.
           const deckGeo = new THREE.BoxGeometry(c.half * 2, 0.3, c.width);
@@ -145,8 +167,9 @@ export class Landscape {
           // Rings follow the exact local-water shoreline, including the bank apron.
           const pos: number[] = [],
             idx: number[] = [];
-          const rings = 14,
-            sectors = 64;
+          // Resolve narrow mouths at the two-metre terrain sampling interval.
+          const rings = Math.max(20, Math.ceil((p.radius * 1.25 + 20) / 2)),
+            sectors = Math.max(96, Math.ceil(Math.PI * p.radius));
           for (let r = 0; r <= rings; r++)
             for (let j = 0; j <= sectors; j++) {
               const theta = (j / sectors) * Math.PI * 2,

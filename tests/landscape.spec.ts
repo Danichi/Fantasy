@@ -34,7 +34,10 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
       [2412, -5440],
       [-5830, 700],
     ];
-    const anchors = protectedPoints.map(([x, z]) => ({ x, z, error: Math.abs(T.worldHeightFn(x, z) - T.baseWorldHeightFn(x, z)) }));
+    const { valleyHeight, inValley } = await import('/src/world/glen/layout.js' as string);
+    const anchors = protectedPoints.map(([x, z]) => ({
+      x, z, error: Math.abs(T.worldHeightFn(x, z) - (inValley(x, z) ? valleyHeight(x, z) : T.baseWorldHeightFn(x, z))),
+    }));
     const grades = L.TRAILS.map((t: any) => {
       const points = L.trailProfile(t, T.baseWorldHeightFn);
       let grade = 0,

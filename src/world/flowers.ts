@@ -124,7 +124,7 @@ export class Flowers {
         .replace(
           '#include <begin_vertex>',
           `vec2 world = uCenter + mod(aOff.xy - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
-          if(world.x > -174. && world.x < 178. && world.y > -145. && world.y < 184.){
+          if(world.x >= -768. && world.x < 2552. && world.y >= -768. && world.y < 640.){
             gl_Position=vec4(2.,2.,2.,1.);
             return;
           }

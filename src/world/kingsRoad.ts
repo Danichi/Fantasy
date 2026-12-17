@@ -459,18 +459,18 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   {
     const [bx, bz] = CREEK_BRIDGE;
     // The deck sits at the road's height on the banks either side of the channel.
-    const deckY = (heightAt(bx - 9, bz) + heightAt(bx + 9, bz)) / 2 + 0.2;
-    for (let x = -7; x <= 7; x += 0.7) box(m.planks, 0.62, 0.12, 6.2, bx + x, deckY, bz, 0, 1);
+    const deckY = (heightAt(bx - 14, bz) + heightAt(bx + 14, bz)) / 2 - 0.04;
+    for (let x = -13.8; x <= 13.8; x += 0.6) box(m.planks, 0.62, 0.12, 6.2, bx + x, deckY, bz, 0, 1);
     for (const s of [-1, 1]) {
-      box(m.timber, 15, 0.3, 0.3, bx, deckY - 0.25, bz + s * 2.8);
-      box(m.timber, 15, 0.12, 0.12, bx, deckY + 1.0, bz + s * 3.05);
-      for (let x = -7; x <= 7; x += 3.5) {
+      box(m.timber, 28.2, 0.3, 0.3, bx, deckY - 0.25, bz + s * 2.8);
+      box(m.timber, 28.2, 0.12, 0.12, bx, deckY + 1.0, bz + s * 3.05);
+      for (let x = -14; x <= 14; x += 3.5) {
         box(m.timber, 0.2, 1.2, 0.2, bx + x, deckY + 0.5, bz + s * 3.05);
         box(m.timber, 0.28, 3.4, 0.28, bx + x, deckY - 1.9, bz + s * 2.6);
       }
     }
-    physics.addBox(new THREE.Vector3(bx, deckY - 0.1, bz), new THREE.Vector3(7.5, 0.2, 3.2));
-    for (const s of [-1, 1]) physics.addBox(new THREE.Vector3(bx, deckY + 0.6, bz + s * 3.1), new THREE.Vector3(7.5, 0.6, 0.1));
+    physics.addBox(new THREE.Vector3(bx, deckY - 0.1, bz), new THREE.Vector3(14.1, 0.2, 3.2));
+    for (const s of [-1, 1]) physics.addBox(new THREE.Vector3(bx, deckY + 0.6, bz + s * 3.1), new THREE.Vector3(14.1, 0.6, 0.1));
   }
 
   // ---- The waystones -------------------------------------------------------------------------
