@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { heightAt } from './terrainHeight';
 import { buildHouse, type WorldMats } from './buildings';
@@ -342,6 +343,7 @@ export class RoadToRiches {
     this.hooks.flags.gwKeyWithEdric = false;
     if (!this.hooks.count('gravewoodKey') && !this.keyMesh.visible) this.hooks.give('gravewoodKey', 1);
     this.hooks.save();
+    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(EDRIC_LOOK, ['crouch', 'idle']).then((c) => {
       c.root.position.copy(at);
       c.root.rotation.y = Math.atan2(this.player.pos.x - at.x, this.player.pos.z - at.z);

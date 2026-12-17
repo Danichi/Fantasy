@@ -234,7 +234,7 @@ export class Realm {
     if (this.mode === 'dungeon' && this.active === 'mine' && this.mineInstance) return this.mineInstance.spawnPoint;
     if (this.mode === 'dungeon' && this.instance) return this.instance.respawnPoint;
     if (this.interior) return this.interior.spawn.clone();
-    return new THREE.Vector3(0, heightAt(0, 10), 10);
+    return new THREE.Vector3(5, heightAt(5, 13), 13);
   }
 
   mapKey(floor: number) {

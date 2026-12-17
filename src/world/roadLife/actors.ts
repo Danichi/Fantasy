@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../../npc/availability';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -35,6 +36,7 @@ export class Figure {
 
   constructor(private scene: THREE.Scene, readonly look: Look, prop?: Prop, propColor = 0x2f5f9a) {
     scene.add(this.root);
+    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, FIGURE_CLIPS).then((b) => {
       if (this.disposed) return;
       this.built = b;

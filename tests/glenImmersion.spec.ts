@@ -1,7 +1,11 @@
 import { test, expect, SLOW } from './fixtures';
 
-test('local audio follows physical distance, camera direction, night and shelter; hard footsteps use distinct contacts', async ({ page }) => {
-  await page.route('**/sound-audit.html', (r) => r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><button>Listen</button>' }));
+test('local audio follows physical distance, camera direction, the spring and shelter; hard footsteps use distinct contacts', async ({
+  page,
+}) => {
+  await page.route('**/sound-audit.html', (r) =>
+    r.fulfill({ contentType: 'text/html; charset=utf-8', body: '<!doctype html><button>Listen</button>' }),
+  );
   await page.goto('/sound-audit.html');
   await page.evaluate(async () => {
     const A = await import('/src/audio/ambience.ts' as string);
@@ -14,18 +18,17 @@ test('local audio follows physical distance, camera direction, night and shelter
     const a = (window as any).amb,
       local = a.local;
     const sound = local.beds.get('river');
-    local.update(5, 158, 6, 1, 0, 0, 1, true);
+    local.update(5, 56, 12, 1, 0, 0, 1, true);
     const near = sound.gain.gain.value,
       right = sound.pan.pan.value;
-    local.update(5, 158, 6, -1, 0, 0, 1, true);
+    local.update(5, 56, 12, -1, 0, 0, 1, true);
     const left = sound.pan.pan.value;
     local.update(5, 900, 6, 1, 0, 0, 1, true);
     const far = sound.gain.gain.value;
-    local.update(5, 0, 7, 1, 0, 0, 1, true);
-    const day = local.beds.get('crowd').gain.gain.value;
-    local.update(5, 0, 7, 1, 0, 1, 1, true);
-    const night = local.beds.get('crowd').gain.gain.value;
-    local.update(5, 158, 6, 1, 0, 0, 1, false);
+    local.update(5, 96, 4, 1, 0, 1, 1, true);
+    const spring = sound.gain.gain.value;
+    const crowd = local.beds.has('crowd');
+    local.update(5, 56, 12, 1, 0, 0, 1, false);
     const sheltered = sound.gain.gain.value;
     const steps: string[] = [],
       original = a.foley.step.bind(a.foley);
@@ -40,14 +43,14 @@ test('local audio follows physical distance, camera direction, night and shelter
     const muted = [...local.beds.values()].every((b: any) => b.gain.gain.value === 0 && b.audio.paused);
     await new Promise((r) => setTimeout(r, 300));
     await a.foley.context.close();
-    return { near, right, left, far, day, night, sheltered, steps, snow: a.steps.snow.length, muted };
+    return { near, right, left, far, spring, crowd, sheltered, steps, snow: a.steps.snow.length, muted };
   });
   expect(result.near).toBeGreaterThan(0.15);
   expect(result.right).toBeGreaterThan(0.5);
   expect(result.left).toBeLessThan(-0.5);
   expect(result.far).toBeLessThan(0.001);
-  expect(result.day).toBeGreaterThan(0.1);
-  expect(result.night).toBeLessThan(0.001);
+  expect(result.spring).toBeGreaterThan(0.2);
+  expect(result.crowd).toBe(false);
   expect(result.sheltered).toBeLessThan(0.001);
   expect(result.steps).toEqual(['stone', 'dirt', 'wood', 'sand', 'water']);
   expect(result.snow).toBe(4);
@@ -71,7 +74,11 @@ test('batched stylized assets retain normalized vertex palettes alongside uncolo
     batch.add(new T.BoxGeometry(1, 1, 1), mat, new T.Matrix4().makeTranslation(2, 0, 0));
     const meshes = batch.build(scene),
       c = meshes[0].geometry.attributes.color;
-    return { meshes: meshes.length, first: [c.getX(0), c.getY(0), c.getZ(0)], fallback: [c.getX(c.count - 1), c.getY(c.count - 1), c.getZ(c.count - 1)] };
+    return {
+      meshes: meshes.length,
+      first: [c.getX(0), c.getY(0), c.getZ(0)],
+      fallback: [c.getX(c.count - 1), c.getY(c.count - 1), c.getZ(c.count - 1)],
+    };
   });
   expect(r.meshes).toBe(1);
   expect(r.first[0]).toBeCloseTo(45 / 255, 5);
@@ -80,162 +87,71 @@ test('batched stylized assets retain normalized vertex palettes alongside uncolo
   expect(r.fallback).toEqual([1, 1, 1]);
 });
 
-test('Glen work is visible and repeatable, conversations hold workers, and landmarks give usable directions', async ({ game }, info) => {
-  test.setTimeout(500_000 * SLOW);
-  const { page, errors } = game;
-  const state = await page.evaluate(async () => {
-    const g = (window as any).__game,
-      n = g.npcs;
-    g.pause(true);
-    g.sleep(true);
-    g.player.invulnerable = true;
-    g.dialogue.close();
-    const H = await import('/src/world/terrainHeight.ts' as string);
-    const carrier = n.find('glen-relief-0'),
-      dora = n.find('dora');
-    g.time.skipTo(10);
-    n.raining = false;
-    g.player.teleport(new g.THREE.Vector3(-38, H.heightAt(-38, 120) + 0.1, 120));
-    n.update(0.3, g.player.pos, g.r.camera.position, 0);
-    const taskAt = (hour: number) => {
-      g.time.skipTo(hour);
-      return n.taskOf('dora');
-    };
-    const tasks = [10, 10.3, 10.6, 10.9].map((h) => taskAt(h)?.place);
-    g.time.skipTo(10.3);
-    const before = n.taskOf('dora')?.place;
-    g.time.skipTo(18);
-    g.time.skipTo(10.3);
-    const restored = n.taskOf('dora')?.place;
-    // Walk the worker through its task changes on the real collision-aware routes.
-    let moved = 0,
-      last = dora.pos.clone();
-    for (let i = 0; i < 250; i++) {
-      g.time.skipTo(10 + i / 120);
-      n.update(0.1, g.player.pos, g.r.camera.position, 0);
-      moved = Math.max(moved, dora.pos.distanceTo(last));
+test('Elder Glen connects the market, bridge and spring to the playable overworld', async ({ page }) => {
+  test.setTimeout(400_000 * SLOW);
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('response', (response) => {
+    if (response.status() >= 400) errors.push(response.url());
+  });
+  await page.setViewportSize({ width: 810, height: 480 });
+  await page.goto('/?test&quality=low', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => (window as any).__ready, null, { timeout: 300_000 * SLOW });
+  const result = await page.evaluate(async () => {
+    const g = (window as any).__game;
+    const { valley, physics, player, realm, world, THREE, doors, stepSim } = g;
+    const { safeResume } = await import('/src/world/glen/district.ts' as string);
+    const { surfaceAt } = await import('/src/world/terrainHeight.ts' as string);
+    const down = new THREE.Vector3(0, -1, 0);
+    const ground = (x: number, z: number) => 30 - (physics.castRay(new THREE.Vector3(x, 30, z), down, 80) ?? 100);
+    const local = doors.filter((d: any) => Math.hypot(d.pos.x, d.pos.z) < 170);
+    const inaccessible = local
+      .filter(
+        (d: any) =>
+          !realm.overworldInteractables.some((i: any) => i.pos === d.pos && i.enabled()) ||
+          ground(d.pos.x, d.pos.z) > d.pos.y + 0.45,
+      )
+      .map((d: any) => d.name);
+    const start = player.pos.toArray();
+    const resumed = safeResume(valley, new THREE.Vector3(5, 0, 1)).toArray();
+    const visits = [];
+    for (const door of [local.find((d: any) => d.name === 'The Wheatsheaf'), local.find((d: any) => d.kind === 'guild')]) {
+      player.teleport(door.pos.clone().add(new THREE.Vector3(0, 0.18, 0)));
+      stepSim(12);
+      await realm.enterInterior(door, door.kind, world.mats, g.spells, () => {});
+      const inside =
+        realm.mode === 'interior' && realm.interior.kind === door.kind && !valley.group.visible && !g.inside.built.length;
+      await realm.leaveInterior();
+      visits.push(inside && realm.mode === 'overworld' && valley.group.visible && player.pos.distanceTo(door.pos) < 2);
     }
-    n.engaged = dora;
-    const held = dora.pos.clone();
-    g.time.skipTo(12.7);
-    for (let i = 0; i < 30; i++) n.update(0.1, g.player.pos, g.r.camera.position, 0);
-    const heldDistance = dora.pos.distanceTo(held);
-    n.engaged = null;
-    n.raidOn = 'elderGlen';
-    n.update(0.3, g.player.pos, g.r.camera.position, 1);
-    const raidTask = n.taskOf('dora');
-    n.raidOn = null;
-    n.raining = true;
-    const rainTask = n.taskOf('dora');
-    n.raining = false;
-    const dirs: string[] = [];
-    for (const sign of g.glenCircuit.interactables.filter((s: any) => s.label().startsWith('Read directions'))) {
-      g.player.teleport(sign.pos.clone().add(new g.THREE.Vector3(0, 0.2, 1)));
-      sign.action();
-      g.dialogue.update(10);
-      dirs.push(document.querySelector('.dialogue')!.textContent!);
-      g.dialogue.close();
-    }
-    // The belfry is a real interaction with a cooldown, not a decoration.
-    const bell = g.glenCircuit.interactables.find((s: any) => s.label().startsWith('Ring'));
-    let rings = 0;
-    const original = g.glenCircuit.onBell;
-    g.glenCircuit.onBell = () => rings++;
-    g.player.teleport(bell.pos.clone());
-    bell.action();
-    bell.action();
-    g.glenCircuit.onBell = original;
     return {
-      tasks,
-      before,
-      restored,
-      moved,
-      heldDistance,
-      raidTask,
-      rainTask,
-      dirs,
-      rings,
-      carrier: !!carrier,
-      ids: n.npcs.filter((s: any) => s.rec.id.startsWith('glen-relief-')).map((s: any) => s.rec.id)
+      visits,
+      start,
+      resumed,
+      inaccessible,
+      doors: local.length,
+      lots: valley.lots.length,
+      npcs: g.npcs.npcs.length + g.town.npcs.length,
+      shops: valley.hot.filter((p: any) => p.name === 'market').length,
+      heights: [ground(5, 1), ground(96, 4), ground(64, 12), ground(15, 0)],
+      upkeep: [valley.upkeep(12, 34), valley.upkeep(-145, 150)],
+      surfaces: [surfaceAt(5, 13), surfaceAt(64, 12), surfaceAt(96, 4)],
     };
-  });
-  expect(new Set(state.tasks).size).toBeGreaterThan(1);
-  expect(state.restored).toBe(state.before);
-  expect(state.moved).toBeGreaterThan(1);
-  expect(state.heldDistance).toBeLessThan(0.01);
-  expect(state.raidTask).toBeNull();
-  expect(state.rainTask).toBeNull();
-  expect(state.carrier).toBe(true);
-  expect(new Set(state.ids).size).toBe(state.ids.length);
-  expect(state.dirs).toHaveLength(4);
-  expect(state.dirs[0]).toMatch(/blue-and-gold/i);
-  expect(state.dirs[3]).toContain('Elder Glen');
-  expect(state.rings).toBe(1);
-  await page.evaluate(() => {
-    const g = (window as any).__game;
-    g.time.skipTo(10);
-    g.npcs.raidOn = null;
-    g.npcs.raining = false;
-    g.player.teleport(
-      g.npcs
-        .find('dora')
-        .pos.clone()
-        .add(new g.THREE.Vector3(4, 0, 4))
-    );
-    g.r.render(0.016);
-  });
-  await page.waitForFunction(
-    () => {
-      const g = (window as any).__game;
-      g.npcs.update(0.3, g.player.pos, g.r.camera.position, 0);
-      return !!g.npcs.find('dora').actor;
-    },
-    null,
-    { timeout: 60_000 }
-  );
-  const carried = await page.evaluate(() => {
-    const g = (window as any).__game,
-      n = g.npcs,
-      dora = n.find('dora');
-    for (let i = 0; i < 40; i++) {
-      g.time.skipTo(10 + i / 40);
-      if (n.taskOf('dora')?.carry === 'sack') break;
-    }
-    n.update(0.1, g.player.pos, g.r.camera.position, 0);
-    g.cam.yaw = 0.6;
-    g.cam.pitch = 0.15;
-    g.cam.distance = 4.8;
-    g.cam.snapTo(dora.pos);
-    g.cam.update(0.016, dora.pos, false);
-    g.r.render(0.016);
-    const actor = dora.actor;
-    const sample = () => [...actor.built.bones.values()].flatMap((bone: any) => [...bone.position, ...bone.quaternion]);
-    const before = sample();
-    for (let i = 0; i < 20; i++) n.update(0, g.player.pos, g.r.camera.position, 0);
-    const after = sample();
-    return {
-      visible: !!actor.carried?.visible && actor.carryPose?.getClip().tracks.length > 0,
-      finite: after.every(Number.isFinite),
-      heldDrift: Math.max(...after.map((value: number, i: number) => Math.abs(value - before[i])))
-    };
-  });
-  expect(carried.visible).toBe(true);
-  expect(carried.finite).toBe(true);
-  expect(carried.heldDrift).toBeLessThan(1e-8);
-  await page.screenshot({ path: info.outputPath('granary-work.png') });
-  const visibility = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const door = g.doors.find((d: any) => (!d.kind || d.kind === 'home') && Math.hypot(d.pos.x, d.pos.z) < 110);
-    await g.realm.enterInterior(door, 'home', g.world.mats, g.spells);
-    const hidden = !g.glenCircuit.group.visible && g.glenCircuit.interactables.every((s: any) => !s.enabled());
-    await g.realm.leaveInterior();
-    return { hidden, returned: g.glenCircuit.group.visible };
-  });
-  expect(visibility).toEqual({ hidden: true, returned: true });
-  await page.evaluate(() => {
-    const g = (window as any).__game;
-    g.sleep(false);
-    g.pause(false);
   });
   expect(errors).toEqual([]);
+  expect(result.visits).toEqual([true, true]);
+  expect(result.start[0]).toBeCloseTo(5, 1);
+  expect(result.start[2]).toBeCloseTo(13, 1);
+  expect(result.resumed[2]).toBeCloseTo(13, 1);
+  expect(result.lots).toBe(101);
+  expect(result.doors).toBe(102);
+  expect(result.npcs).toBe(0);
+  expect(result.shops).toBe(12);
+  expect(result.upkeep).toEqual([1, 0]);
+  expect(result.surfaces).toEqual(['stone', 'stone', 'stone']);
+  expect(result.heights[0]).toBeGreaterThan(10);
+  expect(result.heights[1]).toBeGreaterThan(5);
+  expect(result.heights[2]).toBeCloseTo(5, 1);
+  expect(result.heights[3]).toBeCloseTo(4, 1);
+  expect(result.inaccessible).toEqual([]);
 });

@@ -1,3 +1,4 @@
+import { blendHeight, inValley, valleyStone, valleyRoad, valleyRiver, valleyRoutes } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
 import { macroHeight, macroElevAt, reliefAt, RELIEF, SEA_LEVEL, sandWeight, worldMapReady } from './worldMap';
@@ -27,7 +28,7 @@ import { GLEN_WEAR } from './glenCircuitData';
 // ---------------------------------------------------------------------------
 export const WORLD_SIZE = 1024;
 export const TERRAIN_SIZE = WORLD_SIZE; // alias used by the grass and splat maps
-export const PLAZA_CENTER = new THREE.Vector2(0, -4);
+export const PLAZA_CENTER = new THREE.Vector2(5, 1);
 export const PLAZA_R = 12;
 export const TOWN_R = 110;
 export const PALISADE_R = TOWN_R;
@@ -62,7 +63,7 @@ export function graveyardDist(x: number, z: number) {
   return Math.max(Math.abs(x - GRAVEWOOD.x) - GRAVEYARD.hx, Math.abs(z - GRAVEWOOD.y) - GRAVEYARD.hz);
 }
 let graveyardH: number | null = null;
-export const BRIDGE = new THREE.Vector2(0, 6); // x filled in from the river below
+export const BRIDGE = new THREE.Vector2(0, 12); // x filled in from the river below
 /** Port Aurelle (formerly Tremison): the great port city on the eastern coast. */
 export const PORT_AURELLE = new THREE.Vector2(2760, 150);
 export const PORT_HARBOR = new THREE.Vector2(2940, 150);
@@ -70,7 +71,9 @@ export const PORT_HARBOR = new THREE.Vector2(2940, 150);
 export const LOCAL_R0 = 780, LOCAL_R1 = 1400;
 
 export function riverX(z: number) {
-  return 158 + Math.sin(z / 95) * 24 + Math.sin(z / 37 + 1.3) * 7;
+  const distant=158 + Math.sin(z / 95) * 24 + Math.sin(z / 37 + 1.3) * 7;
+  const t=THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,68);
+  return THREE.MathUtils.lerp(valleyRiver(z), distant, t);
 }
 BRIDGE.x = riverX(BRIDGE.y);
 
@@ -78,7 +81,7 @@ type P = [number, number];
 // Roads come from the network data (roadData.ts); the King's Road crosses the
 // river exactly at the bridge.
 const CREEK_LINES: P[][] = [CREEK as P[]];
-const ROADS: P[][] = ROAD_POLYS.map((l) => l.map((p) => (p[0] === 157.7 && p[1] === 22 ? [BRIDGE.x, BRIDGE.y] as P : p)));
+const ROADS: P[][] = ROAD_POLYS;
 /** Road polylines in world metres (maps draw these). */
 export const ROAD_LINES: readonly (readonly [number, number])[][] = ROADS;
 const STREETS: P[][] = [
@@ -95,7 +98,7 @@ const STREETS: P[][] = [
 ];
 
 /** Elder Glen's streets in world metres (NPC walking graphs). */
-export const STREET_LINES: readonly (readonly [number, number])[][] = STREETS;
+export const STREET_LINES: readonly (readonly [number, number])[][] = [...valleyRoutes, ...STREETS.filter(line=>line.every(([x,z])=>!inValley(x,z)))];
 
 function segDist(px: number, pz: number, a: P, b: P) {
   const vx = b[0] - a[0], vz = b[1] - a[1];
@@ -122,10 +125,10 @@ function polyDist(px: number, pz: number, lines: P[][]) {
   return d;
 }
 export function roadDist(x: number, z: number) {
-  return polyDist(x, z, ROADS);
+  return inValley(x,z)? Math.max(0,valleyRoad(x,z)+1.8) : polyDist(x, z, ROADS);
 }
 export function streetDist(x: number, z: number) {
-  return polyDist(x, z, STREETS);
+  return inValley(x,z)? Math.max(0,valleyRoad(x,z)+1.8) : polyDist(x, z, STREETS);
 }
 
 /** The procedural height function (slow). Use heightAt() at runtime. */
@@ -236,7 +239,10 @@ export function baseWorldHeightFn(x: number, z: number) {
 /** Shared authored landscape used by the local grid, streamed tiles and worker. */
 export function forestBaseHeight(x: number, z: number) { return shapeLandscape(x, z, baseWorldHeightFn); }
 export function worldHeightFn(x: number, z: number) {
-  return shapeElvenForest(x, z, forestBaseHeight);
+  return blendHeight(x,z,outerHeight);
+}
+function outerHeight(x:number,z:number){
+  return shapeElvenForest(x,z,forestBaseHeight);
 }
 /** The Sinkhole's pit and the Drowned Watchtower's mere. */
 function discoveryCuts(x: number, z: number, h: number) {
@@ -394,6 +400,11 @@ export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
 
 /** Surface weights [stone, dirt, grass], summing to 1 (rock comes from slope in the shader). */
 export function splatAt(x: number, z: number): [number, number, number] {
+  if (inValley(x, z)) {
+    const stone = valleyStone(x, z);
+    const dirt = (1 - stone) * smoothstep(0.5, -0.3, valleyRoad(x, z));
+    return [stone, dirt, 1 - stone - dirt];
+  }
   if (Math.abs(x) > WORLD_SIZE / 2 || Math.abs(z) > WORLD_SIZE / 2) {
     // Outside Elder Glen: stone on rock and snow, dirt on sand and mesa, grass elsewhere.
     const rel = reliefAt(x, z);

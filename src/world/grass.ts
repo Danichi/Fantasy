@@ -1,3 +1,4 @@
+import { windGL } from './glen/air.js';
 import * as THREE from 'three';
 import type { GroundWindow } from './groundWindow';
 import { Q } from '../core/settings';
@@ -124,11 +125,16 @@ class GrassLayer {
           uniform vec2 uCenter, uWindDir, uGroundOrigin; uniform float uTime, uGroundSize, uTile, uWidth, uFadeIn, uWindStrength; uniform vec3 uPlayer;
           uniform sampler2D uGround, uNoise;
           varying float vT; varying vec3 vCol; varying float vGust;
+          ${windGL}
           ${MEADOW_FIELD_GLSL}`,
         )
         .replace(
           '#include <begin_vertex>',
           `vec2 world = uCenter + mod(aOff.xy - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
+          if(world.x > -174. && world.x < 178. && world.y > -145. && world.y < 184.){
+            gl_Position=vec4(2.,2.,2.,1.);
+            return;
+          }
           float rootC=cos(aOff.z), rootS=sin(aOff.z);
           world += mat2(rootC,-rootS,rootS,rootC)*aTuft.xy;
           vec2 guv = (world - uGroundOrigin) / uGroundSize;
@@ -148,10 +154,9 @@ class GrassLayer {
           // Blades shorten toward path and plaza edges instead of stopping as a wall.
           float height = mix(1.0, 0.6, smoothstep(0.2, 0.4, tintK) * (1.0 - smoothstep(0.5, 0.6, tintK))) * mix(1.0, 1.25, smoothstep(0.55, 0.7, tintK) * (1.0 - smoothstep(0.8, 0.95, tintK))) * mix(0.23, 0.52, patchN.g) * mix(0.75, 1.15, fract(aOff.w * 13.7)) * mix(0.25, 1.0, smoothstep(0.1, 0.75, dens)) * keep;
           float width = uWidth * mix(0.8, 1.25, fract(aOff.w * 5.3)) * keep;
-          // Gusts: a scrolling low-frequency field along the wind.
-          vec2 gp = world * 0.018 - uWindDir * uTime * 0.09;
-          float gust = texture2D(uNoise, gp).r;
-          gust = smoothstep(0.42, 0.78, gust);
+          // The same wind field drives the valley trees and the far meadows.
+          vec3 air=breeze(world,uTime);
+          float gust=air.z;
           float flutter = sin(uTime * 5.3 + aOff.w * 40.0 + world.x * 0.8) * 0.5 + 0.5;
           float t = aT;
           vec3 p = position;
@@ -163,7 +168,7 @@ class GrassLayer {
           p.xz = mat2(cb, -sb, sb, cb) * p.xz;
           float c = cos(aOff.z), s = sin(aOff.z);
           p.xz = mat2(c, -s, s, c) * p.xz;
-          vec2 bend = uWindDir * (0.12 + gust * 0.7 + flutter * 0.06) * uWindStrength;
+          vec2 bend = (air.xy + uWindDir * flutter * .06) * uWindStrength;
           // Push aside around the player.
           vec2 away = world - uPlayer.xz;
           float pd = length(away);

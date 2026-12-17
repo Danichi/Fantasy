@@ -176,6 +176,8 @@ vWN = normal;`);
           vec2 tile = floor(vWPos.xz / ${TILE.toFixed(1)}) - uTileRect.xy;
           if (all(greaterThanEqual(tile,vec2(0.0))) && all(lessThan(tile,uTileRect.zw)) && texture2D(tTileCoverage,(tile+0.5)/uTileRect.zw).r > 0.5) discard;
         }
+        // The valley owns this finer grid. A narrow skirt overlaps the streamed tiles.
+        if (vWPos.x > -173. && vWPos.x < 177. && vWPos.z > -144. && vWPos.z < 183.) discard;
         float dist = length(vWPos - cameraPosition);
         vec4 patchN = texture2D(tNoise, vWPos.xz * 0.004);
         vec4 fineN = texture2D(tNoise, vWPos.xz * 0.05);

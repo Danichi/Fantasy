@@ -1,3 +1,6 @@
+import { services as valleyServices, safeResume } from './world/glen/district';
+import { inValley } from './world/glen/layout.js';
+import { RESIDENTS_ENABLED } from './npc/availability';
 import { TraversalView } from './player/traversalView';
 import { FrontierLife } from './world/frontiers/frontierLife';
 import { Techniques } from './combat/techniques';
@@ -56,8 +59,6 @@ import { Music } from './audio/music';
 import { Ambient } from './world/ambient';
 import { WorldTime } from './world/worldTime';
 import { Fauna } from './world/fauna';
-import { buildFarmstead } from './world/farmstead';
-import { buildCrops } from './world/crops';
 import { FarmLife } from './world/farmLife';
 import { buildRoadFurniture } from './world/roadNetwork';
 import { Foraging } from './world/foraging';
@@ -105,7 +106,6 @@ import { setupMainQuest } from './quests/mainQuest';
 import { setupMainStory, migrateMainQuest } from './story/wiring';
 import { linkGuildContracts } from './quests/guildContracts';
 import { setupGlenMoreQuests } from './quests/glenMoreQuests';
-import { buildGlenLife } from './world/glenLife';
 import { GoldenExpanse } from './world/desert/goldenExpanse';
 import { Wilds, WILDS_CLEARINGS } from './world/wilds/wilds';
 import { inCity } from './world/desert/cityGrid';
@@ -144,17 +144,12 @@ import { QuestUI } from './ui/questUI';
 import { MenuBook } from './ui/menuBook';
 import { Bestiary } from './progression/bestiary';
 import { BestiaryUI } from './ui/bestiaryUI';
-import { glenNamedFolk } from './npc/glenNamed';
-import { glenWork } from './npc/glenWork';
-import { GlenCircuit } from './world/glenCircuit';
 import { ITEMS } from './items/itemDefs';
-import { buildGlenDressing, MARKET_SPOTS, WELL } from './world/glenDressing';
 import { Weather } from './world/weather';
 import { Precipitation } from './world/precipitation';
 import { Ambience } from './audio/ambience';
 import { sfx } from './audio/sfx';
 import { NpcManager } from './npc/npcManager';
-import { elderGlenFolk } from './npc/elderGlenFolk';
 import { REGIONS } from './world/regionDefinitions';
 import { Discovery } from './world/discovery';
 import { Cartography } from './world/cartography';
@@ -283,7 +278,7 @@ async function boot() {
   initCompressedGltf(r.renderer);
   const input = new Input(r.renderer.domElement);
   await physics.init();
-  r.useStylizedSky();
+  await r.useValleySky();
   mark('sky');
   await loadWorldMap();
   mark('worldmap');
@@ -296,7 +291,7 @@ async function boot() {
   let sandbox: SandboxArena | null = null;
   // ---- Origins (feat/origins): build the saved hero's look from the start ----
   prepareHero(player, TEST_MODE && !location.search.includes('save') ? null : loadSave());
-  const spawn = new THREE.Vector3(0, heightAt(0, 10), 10);
+  const spawn = new THREE.Vector3(5, heightAt(5, 13), 13);
   terrain.warm(spawn);
   await player.init(r.scene, spawn);
   mark('player');
@@ -342,9 +337,7 @@ async function boot() {
   wireMastery(mastery, player.paths);
   skillRt.extra = () => mastery.effects();
   skillRt.recompute();
-  // The village leaves NPC spots, the guild and the stables open.
-  const keepClear = [...NPCS.map((n) => new THREE.Vector2(n.pos[0], n.pos[1])), new THREE.Vector2(22, -12), new THREE.Vector2(48, -39)];
-  const world = await buildWorld(r.scene, r.renderer, fx, keepClear);
+  const world = await buildWorld(r.scene, r.renderer, fx);
   mark('world');
   const ground = new GroundWindow(terrain.splat);
   ground.prime(spawn);
@@ -356,13 +349,7 @@ async function boot() {
   // Heights along the roads and across the port, computed in parallel first.
   await prefetchTiles(buildTiles());
   mark('tilePrefetch');
-  const farm = buildFarmstead(r.scene, world.mats);
-  mark('farmstead');
-  const crops = buildCrops(r.scene);
-  mark('crops');
-  buildGlenDressing(r.scene, world.mats);
-  const glenCircuit = new GlenCircuit(r.scene, world.mats, fx, farm.spots.mill[0]);
-  await glenCircuit.plant();
+  const { farm, orchards, valley } = world;
   ground.prime(spawn);
   mark('dressing');
   const kingsRoad = buildKingsRoad(r.scene, world.mats, fx);
@@ -428,7 +415,7 @@ async function boot() {
     moonIn: () => time.nightsToFull,
   });
   {
-    const avoid: [number, number, number][] = [...glenCircuit.clearings, ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...crops.clearings, ...LANDMARK_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.map((d) => [d.home.x, d.home.z, d.home.r + 30] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 12] as [number, number, number])];
+    const avoid: [number, number, number][] = [...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.map((d) => [d.home.x, d.home.z, d.home.r + 30] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 12] as [number, number, number])];
     const ms = sites.place([...BATCH5, ...BATCH1, ...BATCH2, ...BATCH3, ...BATCH4], avoid.filter(([x, z]) => !DISCOVERY_BOSSES.some((d) => d.home.x === x && d.home.z === z)));
     console.info(`[sites] placed ${sites.sites.length} in ${ms.toFixed(0)} ms`);
     // The Lost Lanterns (world/lostLanterns.ts): placed clear of the same things, and of the sites themselves.
@@ -451,7 +438,7 @@ async function boot() {
     }
     console.info(`[lanterns] placed ${lanternSpots.length} in ${(performance.now() - t0).toFixed(0)} ms`);
   }
-  stylizedNature.clearings = [...glenCircuit.clearings, ...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...crops.clearings, ...LANDMARK_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
+  stylizedNature.clearings = [...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
   await stylizedNature.ready;
   mark('natureLoad');
   stylizedNature.warm(spawn, spawn);
@@ -484,28 +471,7 @@ async function boot() {
   let wilds: Wilds | null = null;
   /** Systems built after the realm that hide with the overworld. */
   const hideHooks: ((hidden: boolean) => void)[] = [];
-  {
-    const folk = elderGlenFolk(world.village.houses);
-    // Work spots from the farmstead and market square.
-    const pl = folk.settlement.places;
-    for (const [i, rec] of folk.records.filter(r => r.job === 'elder').slice(0, 2).entries()) {
-      const id = 'glen:bell-seat:' + i;
-      pl.set(id, { id, spots: [glenCircuit.seats[i]], seated: true, yaw: -(i * Math.PI + 0.3) - Math.PI / 2 });
-      for (const e of rec.schedule) if (['plaza', 'market'].includes(e.place) && e.activity === 'idle') { e.place = id; e.activity = 'sit'; }
-    }
-    pl.set('market', { id: 'market', spots: MARKET_SPOTS, yaw: 0 });
-    pl.set('mill', { id: 'mill', spots: farm.spots.mill });
-    pl.set('pasture', { id: 'pasture', spots: farm.spots.pasture });
-    // Quest givers and the guild's adventurers keep posts by day.
-    const named = glenNamedFolk(farm.spots.mill[0]);
-    for (const place of named.places) pl.set(place.id, place);
-    glenWork(named.records, pl);
-    glenWork(folk.records, pl);
-    npcs.ray = (from, dir, max) => physics.castRay(from, dir, max);
-    npcs.addSettlement(folk.settlement);
-    for (const rec of folk.records) npcs.add(rec);
-    for (const rec of named.records) npcs.add(rec);
-    // The King's Road: the Wayfarer's Rest, Millbrook, the chapel and the Lantern Camp.
+  if (RESIDENTS_ENABLED) {
     npcs.addSettlement(port.settlement);
     for (const rec of port.records) npcs.add(rec);
     // The harbour's shipwright, crew broker, and sailors looking for a berth.
@@ -568,7 +534,6 @@ async function boot() {
   fauna.addHerd('pig', 2, farm.ranges.pigs);
   fauna.addHerd('deer', 3, { center: new THREE.Vector3(-120, 0, 235), radius: 22 });
   fauna.addHerd('deer', 2, { center: new THREE.Vector3(140, 0, -200), radius: 20 });
-  const glenLife = buildGlenLife(r.scene, fx, farm.clearings, () => time.hour);
   void ocean;
   mark('flowers');
   const rewards = new Rewards(r.scene, player.prog);
@@ -647,7 +612,7 @@ async function boot() {
   const realm = new Realm(r, player, cam, fx, hud, mapUI, {
     hide: (h) => {
       darkJourney?.setLivingVisible(!h);
-      glenCircuit.group.visible = !h;
+      valley.group.visible = !h;
       terrain.group.visible = !h;
       grass.mesh.visible = !h;
       ambient.setVisible(!h);
@@ -692,16 +657,25 @@ async function boot() {
     () => town.guild.open('board'),
   );
   realm.overworldInteractables.push(...town.interactables(), ...frontier.interactables);
-  realm.overworldInteractables.push(
-    {
-      pos: WELL, radius: 2.2, label: () => 'Drink from the well', enabled: () => true,
-      action: () => {
-        player.stamina = player.maxStamina;
-        player.hp = Math.min(player.maxHp, player.hp + player.maxHp * 0.1);
-        hud.toast('Cold, clear well water');
-      },
+  realm.overworldInteractables.push(...valleyServices(valley, {
+    bell: () => {sfx.harbourBell(.12); hud.toast('The Market Bell carries across the Glen.');},
+    drink: () => {
+      player.stamina=player.maxStamina;
+      player.hp=Math.min(player.maxHp,player.hp+player.maxHp*.1);
+      hud.toast('Cold water from the east-bank spring');
     },
-  );
+    rest: () => {player.stamina=player.maxStamina; hud.toast('You rest in the shade of the oak.');},
+    trade: (name,id) => {
+      const offers:Record<number,[string,number][]> = {
+        0:[['trailRation',5]],1:[['bandage',6]],3:[['wheatSeed',4],['carrotSeed',4]],
+        4:[['battleBread',20]],5:[['healthPotion',22]],8:[['brambleBerries',4]],
+        9:[['healthPotion',22]],10:[['honeycomb',12]],12:[['manaPotion',22]],
+        13:[['manaPotion',22]],14:[['trailRation',5]],15:[['trailRation',5]]
+      };
+      const stock=(offers[id]??[]).filter(([item])=>!!ITEMS[item]);
+      town.showShop('Market ledger',name,'Leave payment in the strongbox.',stock.length?stock:[['trailRation',5]]);
+    }
+  }));
   // Services offered by townsfolk (beds, shops, stables), keyed by NPC id.
   type FolkShow = (t: string, opts: { label: string; run: () => void }[]) => void;
   const folkServices = new Map<string, (show: FolkShow, back: () => void) => { label: string; run: () => void }[]>();
@@ -877,7 +851,7 @@ async function boot() {
     events.emit('equipmentChanged', {});
   };
   const gameHours = () => time.day * 24 + time.hour;
-  const farmLife = new FarmLife(r.scene, player, time, fauna, fx, (m) => hud.toast(m), world.mats, crops.orchards,
+  const farmLife = new FarmLife(r.scene, player, time, fauna, fx, (m) => hud.toast(m), world.mats, orchards,
     [[4, 150, 72, 38], [-48, 211, 72, 46], [145, 208, 76, 44]]);
   const livestock = farmLife.livestockInteractable();
   const landmarks = buildGlenLandmarks(r.scene, world.mats, giveItem, gameHours);
@@ -981,7 +955,7 @@ async function boot() {
   const mainQuest = setupMainQuest(quests, { grukkDead: () => realm.progress.bossDead, gravewoodCleared: () => gravewood.cleared, test: TEST_MODE, opening: () => {} });
   // ---- Road encounters, caravans and the King's Road quests (phase 4) ------------------
   const encounters = new Encounters(r.scene, player, slimes, fx);
-  encounters.enabled = !TEST_MODE;
+  encounters.enabled = RESIDENTS_ENABLED && !TEST_MODE;
   encounters.onTalk = (name, title, text, shop, front) => dialogue.show(name, title, text, [
     ...(shop ? [{ label: 'Browse wares', run: () => town.showShop(name, title, 'Rope, rations and remedies. Road prices, but honest ones.', [['healthPotion', 24], ['manaPotion', 28], ['brambleBerries', 4], ['wheatSeed', 4], ['carrotSeed', 4]]) }] : []),
     { label: 'Any local leads?', run: () => { dialogue.close(); fieldLife?.report(front); } },
@@ -1365,7 +1339,7 @@ async function boot() {
   Object.defineProperty(roadLifeHooks, 'flags', { get: () => worldFlags }); // (declared further down, like crownHooks)
   for (const [id, svc] of roadLife.services) folkServices.set(id, svc);
   setupRoadLifeQuests(quests, roadLife);
-  realm.overworldInteractables.push(...roadLife.interactables);
+  if (RESIDENTS_ENABLED) realm.overworldInteractables.push(...roadLife.interactables);
   for (const [id, line] of [['tamsin', 'A bed under the eaves \u2014 10g'], ['oswin', 'A room at the Kingsmile \u2014 15g']] as [string, string][]) {
     const fee = Number(line.match(/(\d+)g/)![1]);
     folkServices.set(id, (show, back) => [{
@@ -1382,16 +1356,13 @@ async function boot() {
       },
     }]);
   }
-  glenCircuit.player = () => realm.mode === 'overworld' ? player.pos : null;
-  glenCircuit.onRead = p => dialogue.show(p.name, 'Local directions', p.directions, [{ label: 'Thank you.', run: () => dialogue.close() }]);
-  glenCircuit.onBell = () => { sfx.harbourBell(0.12); hud.toast('The Market Bell carries across the Glen.'); };
-  realm.overworldInteractables.push(...glenCircuit.interactables);
-  realm.overworldInteractables.push(...arms.interactables); // Arms and Crafting: the port's forge, gathering
-  realm.overworldInteractables.push(encounters.interactable, ...roadQuests.interactables, horses.interactable, ...roads.interactables, foraging.interactable, ...farmLife.interactables, livestock, ...landmarks.interactables, ...glenQuests.interactables, ...glenMore.interactables);
+  realm.overworldInteractables.push(...arms.interactables);
+  if (RESIDENTS_ENABLED) realm.overworldInteractables.push(encounters.interactable, ...roadQuests.interactables, ...glenQuests.interactables, ...glenMore.interactables);
+  realm.overworldInteractables.push(horses.interactable, ...roads.interactables, foraging.interactable, ...farmLife.interactables, livestock, ...landmarks.interactables);
 
   // ---- Buildings you can walk into ----------------------------------------------------
   // Every placed house registered its doorstep (world/doors.ts). Stepping through
-  // builds the room behind it (world/interior.ts); whoever works there meets you inside.
+  // builds the room behind it (world/interior.ts).
   const resolveDoor = (d: Door) => {
     const kind: InteriorKind = d.kind ?? 'home';
     const keeperName = d.keeper ? (town.npcs.find((n) => n.spec.id === d.keeper)?.spec.name ?? npcs.find(d.keeper)?.rec.name) : undefined;
@@ -1423,6 +1394,7 @@ async function boot() {
   type Spot = { pos: THREE.Vector3; yaw: number; seated: boolean };
   /** Someone built for the visit, standing (or sitting) at `spot`, who talks when asked. */
   const lookInside = (look: Look, spot: Spot, it: Interior, extras: Interactable[], clip: string, label: string, talk: () => void) => {
+    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, ['idle', 'talk', 'sit']).then((b) => {
       if (realm.interior !== it) return; // left before they arrived
       b.root.position.copy(spot.pos);
@@ -1825,7 +1797,7 @@ async function boot() {
   const resume = saveData?.world?.pos;
   if (resume && !TEST_MODE && !sailing.aboard) {
     const old = new THREE.Vector3(resume[0], resume[1], resume[2]);
-    player.teleport(saveData?.world?.flags?.['terrain:revision'] === TERRAIN_REVISION
+    player.teleport(inValley(old.x,old.z) ? safeResume(valley,old) : saveData?.world?.flags?.['terrain:revision'] === TERRAIN_REVISION
       ? old.setY(Math.max(old.y, heightAt(old.x, old.z)) + .2) : migrateTerrainPosition(old));
   }
   dialogue.onToggle = (open) => {
@@ -1988,7 +1960,7 @@ async function boot() {
     count: (id) => countItem(id),
     save: () => save(),
   });
-  realm.overworldInteractables.push(...riches.interactables);
+  if (RESIDENTS_ENABLED) realm.overworldInteractables.push(...riches.interactables);
   hideHooks.push((h) => riches.setVisible(!h));
   // The pedestal's keyhole, its little door and the riddle scroll; the stair down to the Sanctum Below.
   const gwKey = new GravewoodKey(gravewood, r.scene, fx, {
@@ -2233,7 +2205,7 @@ async function boot() {
     treesNear: (x, z, rr) => stylizedNature.treesNear(x, z, rr),
     say: (line) => hud.toast(line),
     hide: (h) => {
-      glenCircuit.group.visible = !h;
+      valley.group.visible = !h;
       npcs.setVisible(!h);
       fauna.setVisible(!h);
       horses?.setVisible(!h);
@@ -2715,7 +2687,7 @@ async function boot() {
   realm.onSave = save;
   microDiscoveries.onSave = save;
   // A new game starts the story (after save exists: starting a quest autosaves).
-  if (!SANDBOX_MODE) mainQuest.begin();
+  if (RESIDENTS_ENABLED && !SANDBOX_MODE) mainQuest.begin();
   town.guild.onSave = save;
   town.guild.onToggle = (open) => {
     input.uiMode = open || inv.open || mapUI.open || dialogue.open;
@@ -2744,7 +2716,7 @@ async function boot() {
   const LOAD_KEY = 'fantasy.loadInto';
   const loadInto = () => {
     try {
-      return localStorage.getItem(LOAD_KEY) ?? 'ghagrabba';
+      return localStorage.getItem(LOAD_KEY) ?? 'saved';
     } catch {
       return 'saved';
     }
@@ -2755,7 +2727,7 @@ async function boot() {
     started = true;
     rewardsFrom = performance.now() + 4000;
     heroMade = true;
-    // (A new game always begins in the wheat: the story starts there.)
+    // Only redirect returning players who explicitly chose the east gate.
     if (!arrived && !RETURNING_FROM_SANDBOX && saveData && !TEST_MODE && loadInto() === 'ghagrabba' && realm.mode === 'overworld' && !realm.interior) {
       const [gx, gz] = EAST_GATE;
       const at = new THREE.Vector3(gx + 6, heightAt(gx + 6, gz) + 0.5, gz);
@@ -3152,21 +3124,21 @@ async function boot() {
     if (realm.mode === 'overworld') {
       slimes.update(STEP, player);
       population.update(STEP, player, time.hour, time.day);
-      raids.update(STEP, player, time.hour, time.day);
-      raids.tail(STEP, player);
+      if (RESIDENTS_ENABLED) raids.update(STEP, player, time.hour, time.day);
+      if (RESIDENTS_ENABLED) raids.tail(STEP, player);
       bosses.update(STEP, player, time.hour, time.day);
       sites.update(STEP, player);
       npcs.raidOn = raids.hidingSettlement;
       frontier.update(STEP);
       encounters.update(STEP, time.hour, weather.p.rain);
-      main.step(STEP);
+      if (RESIDENTS_ENABLED) main.step(STEP);
       // (Indoors the overworld is hidden anyway: leave it be until you're back out.)
       if (realm.mode === 'overworld' && !realm.interior) darkRealm.update(STEP, story.darkness, player);
       lanterns.update(STEP, player.pos, player.center, realm.mode === 'overworld' && !realm.interior && !player.dead);
       carto.update(STEP, player.pos, realm.mode === 'overworld' && !realm.interior && !player.dead);
-      festivals.update(STEP);
+      if (RESIDENTS_ENABLED) festivals.update(STEP);
       crownRoad.update(STEP, player, time.state.night);
-      roadLife.step(STEP, player);
+      if (RESIDENTS_ENABLED) roadLife.step(STEP, player);
       duel.update(STEP);
       yard.update(STEP);
       yard.lessonUpdate(STEP);
@@ -3201,7 +3173,6 @@ async function boot() {
     else if (best && input.wasPressed('interact')) best.action();
     spells.update(STEP);
     world.update(STEP);
-    world.guildHall.update(STEP, time.state.night);
     river.update(STEP);
     fx.update(STEP, r.renderer.domElement.height, r.camera.fov);
     physics.step(STEP);
@@ -3349,22 +3320,19 @@ async function boot() {
       world.village.lanternMat.emissiveIntensity = 0.6 + ts.night * 2.6;
       npcs.raining = wp.rain > 0.45;
       if (worldRunning) npcs.update(dt, player.pos, r.camera.position, ts.night);
-      glenCircuit.update(worldRunning ? dt : 0, player.pos, ts.night, wp.wind);
+      valley.update(worldRunning ? dt : 0, player.pos, ts.night, wp.rain, SUN_DIR, wp.wind);
       if (worldRunning) fauna.update(dt, player.pos, ts.night);
-      farm.update(dt, wp.wind);
-      crops.setWind(wp.wind);
-      crops.update(dt);
       farmLife.update(worldRunning ? dt : 0);
       livestock.update(player.pos);
       landmarks.update(dt, ts.night, gameHours());
       foraging.update(dt, player.pos);
       kingsRoad.update(dt, ts.night);
       horses.update(dt);
-      caravans.update(dt, player.pos);
-      if (worldRunning) roadLife.update(dt, player, ts.night);
+      if (RESIDENTS_ENABLED) caravans.update(dt, player.pos);
+      if (RESIDENTS_ENABLED && worldRunning) roadLife.update(dt, player, ts.night);
       herbFolk.update(player.pos);
       teachers.update(player.pos);
-      riches.update(dt);
+      if (RESIDENTS_ENABLED) riches.update(dt);
       if (worldRunning) {
         ghLife.update(dt);
         outcast.update(dt);
@@ -3391,15 +3359,16 @@ async function boot() {
         worldFlags.expeditionDay = time.day + 3;
         hud.toast('You missed the Iron Kettle. She sails again in three days.');
       }
-      if (worldRunning) roadQuests.update(dt);
+      if (worldRunning && RESIDENTS_ENABLED) roadQuests.update(dt);
       if (worldRunning) {
         quests.update(dt, player.pos);
         trials.update(dt, player.pos, time.hour);
-        mainQuest.update(dt);
+        if (RESIDENTS_ENABLED) mainQuest.update(dt);
         guildContracts.update(dt);
-        glenQuests.update(dt);
-        glenMore.update(dt);
-        glenLife.update(dt, player.pos);
+        if (RESIDENTS_ENABLED) {
+          glenQuests.update(dt);
+          glenMore.update(dt);
+        }
       }
       questUI.update(player.pos);
       bestiaryTick(dt);
@@ -3444,7 +3413,7 @@ async function boot() {
     if (realm.mode === 'overworld') town.update(dt, player.pos);
     social.barks.enabled = realm.mode === 'overworld' && !dialogue.open;
     social.update(dt);
-    main.frame(dt);
+    if (RESIDENTS_ENABLED) main.frame(dt);
     darkJourney?.frame();
     if (realm.mode === 'overworld') trouble.update(dt);
     physDebug?.update();
@@ -3524,7 +3493,7 @@ async function boot() {
       if (realm.mode === 'interior') await realm.leaveInterior();
       slimes.clear();
       encounters.clear();
-      encounters.enabled = !TEST_MODE;
+      encounters.enabled = RESIDENTS_ENABLED && !TEST_MODE;
       crownRoad.threats.clear();
       wilds?.clear();
       roadLife.clear();
@@ -3569,7 +3538,7 @@ async function boot() {
     (window as any).__game = {
       resetForTest, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
-      THREE, r, input, player, cam, physics, fx, social, folkTalk, trouble, requests, repPanel, story, mainStory: main, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, town, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, npcs, time, weather, fauna, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, horses, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, glenLife, glenCircuit, ambience, mainQuest, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, academy, lowerCity, riverLife, book, doors: DOORS, inside, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, sellFish, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, input, player, cam, physics, fx, social, folkTalk, trouble, requests, repPanel, story, mainStory: main, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, town, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, npcs, time, weather, fauna, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, horses, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, ambience, mainQuest, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, academy, lowerCity, riverLife, book, doors: DOORS, inside, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, sellFish, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, yard, combatDebug, telegraphs, // combat rework: the drill yard and the F9 overlay

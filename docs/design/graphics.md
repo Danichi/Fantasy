@@ -1,5 +1,7 @@
 # Graphics: the grounded look
 
+See [Elder Glen](elder-glen.md) for the current overworld sky, surface maps, wind and village lighting.
+
 Built 2026-12-13, after studying Thomas Ricouard's "Afterlight" demo (a
 Three.js and WebGL scene of an abandoned swimming pool). What made it look
 real was not new technology, it was **materials and light**: photographed

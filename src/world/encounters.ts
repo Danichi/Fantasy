@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { buildCharacter, type Look, type BuiltCharacter } from '../npc/charBuilder';
 import { heightAt } from './terrainHeight';
@@ -113,6 +114,7 @@ class Walker {
   private disposed = false;
   routeId = 'kings';
   constructor(scene: THREE.Scene, readonly kind: string, look: Look, readonly name: string) {
+    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, ['walk', 'idle', 'talk']).then((b) => {
       if (this.disposed) return;
       this.built = b;

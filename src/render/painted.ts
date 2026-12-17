@@ -413,7 +413,27 @@ const FALLBACK_SEED: Record<string, number> = { cobbles: 7, dirt: 8, grass: 9, r
  * A painted ground texture for the terrain shader. `metres` is how much ground
  * one tile covers.
  */
+// Share the scanned surfaces used on the valley buildings with outlying settlements.
+const glenMaps: Record<string,string> = {
+  stone:'s', plaster:'p', timber:'w', planks:'o', bark:'bark',
+  roof_tile:'tile',roof_slate:'slate',thatch:'straw',rock:'rock',grass:'grass',dirt:'road',cobbles:'paving',
+};
+const glenCache = new Map<string,THREE.Texture>();
+function glenTexture(key:string, aniso:number, normal=false) {
+  const name=glenMaps[key]+(normal?'n':'');
+  let map=glenCache.get(name);
+  if(!map){
+    map=new THREE.TextureLoader().load('/assets/elder-glen/'+name+'.webp');
+    map.wrapS=map.wrapT=THREE.RepeatWrapping;
+    if(!normal) map.colorSpace=THREE.SRGBColorSpace;
+    map.anisotropy=aniso;
+    glenCache.set(name,map);
+  }
+  return map;
+}
+
 export function paintedGround(kind: 'cobbles' | 'dirt' | 'grass' | 'rock' | 'forest_floor', metres: number, aniso: number): PaintedGround {
+  if(glenMaps[kind])return {map:glenTexture(kind,aniso),scale:new THREE.Vector2(1/metres,1/metres),mean:kind==='grass'?.13:.22};
   const scan = SCAN[kind];
   if (scan) {
     const c = new THREE.Color(scan.color);
@@ -441,6 +461,10 @@ export function paintedMaterials(aniso: number): PaintedMats {
   const rnd = mulberry32(4242);
   /** `relief` scales the normal map: how deep the joints and grain read. */
   const mat = (name: string, fallback: () => HTMLCanvasElement, roughness = 0.92, relief = 1) => {
+    if(glenMaps[name])return new THREE.MeshStandardMaterial({
+      map:glenTexture(name,aniso),normalMap:glenTexture(name,aniso,true),
+      normalScale:new THREE.Vector2(relief*.7,relief*.7),roughness,
+    });
     const set = KIT[name];
     if (SCAN[name]) return scanMaterial(name, aniso, set ? new THREE.Color(set.color) : null, relief, { roughness: Math.max(0.6, roughness) });
     const m = new THREE.MeshStandardMaterial({ map: set ? kitTexture(name, 'albedo', aniso) : toTexture(fallback(), aniso), roughness, metalness: 0 });

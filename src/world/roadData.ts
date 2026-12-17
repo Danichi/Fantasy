@@ -23,7 +23,7 @@ export interface RoadSpec {
 }
 
 const TOWN_R = 110;
-const BRIDGE: P2 = [157.7, 22]; // over the Elder Glen river (x follows riverX at z = 22)
+const BRIDGE: P2 = [64, 12]; // midpoint of the stone span in Elder Glen
 
 export const ROAD_SPECS: RoadSpec[] = [
   {
@@ -37,7 +37,7 @@ export const ROAD_SPECS: RoadSpec[] = [
   },
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',
-    pts: [[TOWN_R - 6, 0], [120, 4], BRIDGE, [230, 22], [300, 56], [360, 70], [520, 88], [760, 110], [1050, 124], [1380, 118], [1700, 130], [1960, 150], [2230, 152], [2690, 150]],
+    pts: [[36, 10], [49, 12], BRIDGE, [79,12], [97,12], [117,21], [160,53], [230, 22], [300, 56], [360, 70], [520, 88], [760, 110], [1050, 124], [1380, 118], [1700, 130], [1960, 150], [2230, 152], [2690, 150]],
   },
   {
     id: 'west', name: 'The Logging Road', kind: 'lane',
