@@ -124,6 +124,10 @@ export class Flowers {
         .replace(
           '#include <begin_vertex>',
           `vec2 world = uCenter + mod(aOff.xy - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
+          if(world.x > -174. && world.x < 178. && world.y > -145. && world.y < 184.){
+            gl_Position=vec4(2.,2.,2.,1.);
+            return;
+          }
           vec2 guv = (world - uGroundOrigin) / uGroundSize;
           vec4 gd = texture2D(uGround, guv);
           float inWin = step(0.002, guv.x) * step(guv.x, 0.998) * step(0.002, guv.y) * step(guv.y, 0.998);

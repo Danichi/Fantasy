@@ -5,7 +5,7 @@ import { Sky, SKY } from './sky';
 
 // Direction toward the light that casts shadows. Mutable: the world clock moves
 // the sun (and the moon at night); everything reading it follows.
-export const SUN_DIR = new THREE.Vector3(-0.5, 0.6, 0.55).normalize();
+export const SUN_DIR = new THREE.Vector3(-0.415, 0.557, 0.732).normalize();
 export const FOG_COLOR = new THREE.Color(0xcfe7ef);
 
 export class Renderer {
@@ -65,9 +65,10 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
-  /** Painted sky dome + matching image-based ambient and haze (replaces the photo HDRI). */
-  useStylizedSky() {
+  /** Elder Glen panorama and its ambient capture for every overworld region. */
+  async useValleySky() {
     this.sky = new Sky(SUN_DIR);
+    await this.sky.load();
     this.scene.add(this.sky.mesh);
     this.scene.background = null;
     this.scene.environment = this.sky.environment(this.renderer);
@@ -75,7 +76,7 @@ export class Renderer {
     if (this.post) {
       const u = this.post.finalMat.uniforms;
       (u.uHazeColor.value as THREE.Color).copy(SKY.horizon);
-      u.uHaze.value = 0.0008; // hills a few hundred metres out read as layers; the sea stays crisp
+      u.uHaze.value = 0.00061; // hills a few hundred metres out read as layers; the sea stays crisp
     }
   }
 
@@ -108,14 +109,14 @@ export class Renderer {
     const low = 1 - THREE.MathUtils.clamp(s.lightDir.y, 0, 1);
     this.sun.shadow.normalBias = 0.05 + low * low * 0.16;
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
-    this.sky?.setState(s.zenith, s.horizon, s.sunColor, s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase);
+    this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase);
     if (this.post) {
       const u = this.post.finalMat.uniforms;
       const haze = (u.uHazeColor.value as THREE.Color).copy(s.haze);
       const stormy = THREE.MathUtils.smoothstep(w.cloud, 0.72, 1);
       haze.lerp(new THREE.Color(0.6, 0.64, 0.7).lerp(new THREE.Color(0.3, 0.34, 0.42), stormy).multiplyScalar(1 - s.night * 0.8), Math.min(1, w.cloud * 0.55 + w.fog * 0.6));
       (u.uSunColor.value as THREE.Color).copy(s.sunColor);
-      u.uHaze.value = 0.0022 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
+      u.uHaze.value = 0.00061 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
       u.uExposure.value = s.exposure * (1 - stormy * 0.26) * (1 + flash * 0.8);
       u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night);
     } else if (this.scene.fog instanceof THREE.Fog) {
@@ -128,9 +129,7 @@ export class Renderer {
     this.envT -= dt;
     if (this.envT <= 0 && this.sky) {
       this.envT = 20;
-      const old = this.scene.environment;
       this.scene.environment = this.sky.environment(this.renderer);
-      old?.dispose();
     }
   }
 

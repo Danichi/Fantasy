@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from './availability';
 import * as THREE from 'three';
 import { NPC, type NpcSpec } from './npc';
 import { CAST } from './cast';
@@ -199,6 +200,11 @@ export class Town {
   private tmp = new THREE.Vector3();
 
   constructor(private scene: THREE.Scene, private camera: THREE.Camera, private dialogue: DialogueUI, private player: Player) {
+    if (!RESIDENTS_ENABLED) {
+      this.npcs=[];
+      this.guild=new AdventurerGuild(scene,player.prog,dialogue);
+      return;
+    }
     // Swap in the stylised cast (src/npc/cast.ts) for every character that has a look.
     for (const s of NPCS) {
       const look = CAST[s.id];

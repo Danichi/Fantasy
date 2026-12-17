@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../../npc/availability';
 import * as THREE from 'three';
 import { buildCharacter, type BuiltCharacter, type Look } from '../../npc/charBuilder';
 import { heightAt } from '../terrainHeight';
@@ -31,6 +32,7 @@ export class Puppet {
   constructor(private scene: THREE.Scene, look: Look, at: THREE.Vector3 | [number, number], clips = DEFAULT_CLIPS, yaw = 0) {
     this.pos = Array.isArray(at) ? new THREE.Vector3(at[0], 0, at[1]) : at.clone();
     this.yaw = yaw;
+    if (!RESIDENTS_ENABLED) return;
     scene.add(this.root);
     void buildCharacter(look, clips).then((b) => {
       if (this.disposed) return;

@@ -1,3 +1,4 @@
+import { inValley } from './glen/layout.js';
 import * as THREE from 'three';
 import { Tree } from '@dgreenheck/ez-tree';
 import { heightAt, riverX, roadDist, TOWN_R, WORLD_SIZE, CRYPT } from './terrain';
@@ -230,6 +231,7 @@ export class Foliage {
         const dr = Math.abs(px - riverX(pz));
         if (dr < 15) continue;
         if (Math.hypot(px - CRYPT.x, pz - CRYPT.y - 12) < 34) continue;
+        if(inValley(px,pz))continue;
         const h = heightAt(px, pz);
         if (h > 55) continue; // bare mountain tops
         const grove = fbm(px * 0.012 + 7, pz * 0.012 - 3, 3);
@@ -246,10 +248,6 @@ export class Foliage {
         else v = pick([0, 1, 0, 6, 7]);
         this.instances.push({ v, pos: new THREE.Vector3(px, h - 0.15, pz), rot: rnd() * Math.PI * 2, scale: 0.85 + rnd() * 0.35 });
       }
-    }
-    // A few ornamental trees inside the town.
-    for (const [x, z, v] of [[-30, 25, 1], [34, 30, 0], [-50, -10, 3], [45, -48, 1], [-12, 52, 3]] as const) {
-      this.instances.push({ v, pos: new THREE.Vector3(x, heightAt(x, z) - 0.15, z), rot: x * 0.7, scale: 0.9 });
     }
     // Trunk colliders for every tree.
     for (const inst of this.instances) {

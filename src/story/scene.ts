@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { buildCharacter, type BuiltCharacter, type Look } from '../npc/charBuilder';
 import { heightAt } from '../world/terrainHeight';
@@ -140,6 +141,7 @@ export class Director {
 
   /** Play a scene (queued behind any scene already playing). */
   play(name: string, script: SceneScript, opts: { holdWorld?: boolean } = {}) {
+    if (!RESIDENTS_ENABLED) return Promise.resolve();
     return new Promise<void>((resolve) => {
       this.queue.push({ name, script: async (s) => {
         this.holdWorld = opts.holdWorld ?? true;

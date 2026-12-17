@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { heightAt, GATES } from '../world/terrainHeight';
 import { events } from '../core/events';
@@ -326,7 +327,7 @@ export class Raids {
     post.y = heightAt(post.x, post.z);
     const sideStep = new THREE.Vector3(-away.z, 0, away.x);
     const n = site.defenders.length, mid = (n - 1) / 2;
-    site.defenders.forEach((d, i) => {
+    if (RESIDENTS_ENABLED) site.defenders.forEach((d, i) => {
       const at = post.clone().addScaledVector(sideStep, (i - mid) * 2.2).addScaledVector(away, -8);
       at.y = heightAt(at.x, at.z);
       const p = post.clone().addScaledVector(sideStep, (i - mid) * 2.5);

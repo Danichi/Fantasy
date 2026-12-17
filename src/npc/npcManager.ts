@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from './availability';
 import { LEAN_TEST } from '../core/settings';
 import * as THREE from 'three';
 import { rotateWorld } from '../player/ik';
@@ -330,6 +331,7 @@ export class NpcManager {
   }
 
   addSettlement(s: Settlement) {
+    if (!RESIDENTS_ENABLED) return;
     if (s.name) knownNames.set(s.id, s.name);
     NpcManager.connect(s);
     this.settlements.set(s.id, s);
@@ -380,6 +382,7 @@ export class NpcManager {
   private names = new Map<string, Set<string>>();
 
   add(rec: NpcRecord) {
+    if (!RESIDENTS_ENABLED) return;
     const s = this.settlements.get(rec.settlement);
     if (!s) throw new Error('unknown settlement ' + rec.settlement);
     // A name of their own (see names.ts): a job for a name becomes the title,
@@ -675,6 +678,7 @@ export class NpcManager {
   // ---- per frame ----------------------------------------------------------------
 
   update(dt: number, player: THREE.Vector3, camera?: THREE.Vector3, night = 0) {
+    if (!RESIDENTS_ENABLED) return;
     this.tick += dt;
     this.clock += dt;
     this.nearby = this.npcs.filter((n) => !n.hidden && (n.dist ?? 1e9) < ACTIVE_R + 10);

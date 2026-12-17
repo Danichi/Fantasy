@@ -1,3 +1,4 @@
+import { inValley } from './glen/layout.js';
 import { forestWaterAt } from './elves/layout';
 import { forestBaseHeight } from './terrainHeight';
 import { CREEK } from './roadData';
@@ -13,6 +14,7 @@ import { CANAL, QUAY_X } from './portCity';
 /** Water surface height at a point, or null if there is no water. */
 export function waterSurfaceAt(x: number, z: number): number | null {
   const ground = heightAt(x, z);
+  if (inValley(x,z)) return ground < 0 ? 0 : null;
   const forest = forestWaterAt(x,z,forestBaseHeight);
   if(forest && ground < forest.level) return forest.level;
   const local = landscapeWaterAt(x, z);

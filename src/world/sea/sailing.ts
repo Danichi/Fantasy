@@ -1,3 +1,4 @@
+import { RESIDENTS_ENABLED } from '../../npc/availability';
 import { HarbourLandings } from './landings';
 import { phaseState, restorePhase, type PhaseState } from './snapshot';
 import { ShipStores, type StoresSave } from './stores';
@@ -1285,6 +1286,7 @@ export class Sailing {
     this.clearCrewActors();
     const ship = this.current;
     if (!ship || ship.def.model === 'skiff') return;
+    if (!RESIDENTS_ENABLED) return;
     const aboard = this.crew.filter((c) => c.status === 'aboard').slice(0, 8);
     aboard.forEach((c, i) => {
       // Stations: at the masts, the rails, the guns, the bow.
