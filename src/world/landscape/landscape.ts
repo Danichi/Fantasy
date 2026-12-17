@@ -150,11 +150,15 @@ export class Landscape {
         for (let part = 0; part < n; part++) {
           const from = [a[0] + ((b[0] - a[0]) * part) / n, a[1] + ((b[1] - a[1]) * part) / n, a[2] + ((b[2] - a[2]) * part) / n],
             to = [a[0] + ((b[0] - a[0]) * (part + 1)) / n, a[1] + ((b[1] - a[1]) * (part + 1)) / n, a[2] + ((b[2] - a[2]) * (part + 1)) / n];
+          // The two free-falling sheets have their own ragged outer edges.
+          // Keep the underlying foam inside the curtain at the lip.
+          const cascade = w.id === 'northspring' && a[2] - b[2] >= Math.max(10, length);
+          const half = cascade ? w.width * 0.66 : w.width + w.bank;
           this.features.push({
             id: `water-${w.id}-${i}-${part}`,
             at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
             radius: 80,
-            build: (l) => this.waterStrip(l, from, to, w.width + w.bank, w.id),
+            build: (l) => this.waterStrip(l, from, to, half, w.id),
           });
         }
       }

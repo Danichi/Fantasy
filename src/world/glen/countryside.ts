@@ -336,9 +336,10 @@ function fallSpray(root: T.Group, r: () => number, night: { value: number }) {
  float t=v.y-clock*.71;
  float stream=sin(41.*u+sin(17.*u)+t*4.)+.52*sin(78.*u-7.*t)+.48*cos(117.*u+5.*t);
  float fleck=sin(91.*u+29.*t+sin(47.*u-t*12.));
- float froth=smoothstep(-.77,1.22,stream+.51*fleck)+smoothstep(.76,1.,v.y);
+ float beads=sin(130.*u+41.*t+2.*fleck)+cos(83.*t+6.*stream);
+ float froth=smoothstep(-.94,1.37,stream+.71*fleck+.4*beads)+.64*smoothstep(.69,1.,v.y);
  vec3 color=mix(vec3(.22,.396,.426),vec3(.88,.965,.973),min(1.,.17+.81*froth));
- float alpha=(1.-smoothstep(.62,1.,abs(u)-.1*stream))*(.65+.25*froth);
+ float alpha=(1.-smoothstep(.62,1.,abs(u)-.1*stream))*(.64+.23*froth);
  gl_FragColor=sRGBTransferEOTF(vec4(color*mix(vec3(1.),vec3(.31,.42,.59),night),alpha));
  #include <colorspace_fragment>
  }`,
