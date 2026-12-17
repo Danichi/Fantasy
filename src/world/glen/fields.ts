@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
-import { TRAILS, WATERCOURSES } from '../landscape/layout';
+import { TRAILS, WATERCOURSES, channelHalf } from '../landscape/layout';
 import { bounds as b, roadZ, channel, bankWidth } from './country';
 
 export type Point = [number, number];
@@ -15,7 +15,7 @@ function holdings() {
       phase = r() * 6;
     const knot = (u: number, j: number) =>
       [
-        u + j * (Math.sin(u * 0.026) * 10 + 6),
+        u + j * (Math.sin(u * 0.026) * 10 + 6) * Math.min(1, (to - u) / 46),
         roadZ(u) + side * (offset + depth * j + 11 * Math.sin(0.032 * u + phase + j * 0.6) + 3 * Math.cos(0.09 * u)),
       ] as Point;
     while (to - x > 36) {
@@ -35,12 +35,6 @@ function holdings() {
   belt(-571, -196, -1, 2, 24, 78);
   belt(207, 744, 1, 3, 25, 61);
   belt(346, 757, -1, 2, 18, 67);
-  belt(921, 1320, 1, 2, 24, 77);
-  belt(967, 1269, -1, 1, 28, 67);
-  belt(1611, 1929, 1, 2, 32, 75);
-  belt(1655, 1903, -1, 1, 22, 86);
-  belt(2290, 2480, 1, 2, 24, 54);
-  belt(2308, 2506, -1, 1, 19, 69);
   // Close southern crofts visible from the overlook.
   plots.push({
     edge: [
@@ -105,11 +99,34 @@ export function prepareFields() {
       [0, 255],
     ]) {
       g.strokeStyle = 'rgb(0,23,' + weight + ')';
-      g.lineWidth = 2 * (ROAD_HALF[r.kind] + pad);
+      g.lineWidth = 2 * ((r.id === 'kings' ? 4.25 : ROAD_HALF[r.kind]) + pad);
       g.stroke();
     }
   }
+  // Hard standing for wagons and stock, outside the through lanes.
+  g.fillStyle = '#001bea';
+  for (const [x, z, w, h] of [
+    [1381, 103, 37, 15],
+    [754, 102, 18, 14],
+    [1358, 92, 13, 7],
+    [642, 78, 60, 24],
+  ]) {
+    g.beginPath();
+    g.ellipse(x, z, w, h, 0, 0, 2 * Math.PI);
+    g.fill();
+  }
   pixels = g.getImageData(0, 0, b.w, b.h).data;
+  // Store perpendicular distance in the unused tone channel under the main
+  // road. This keeps wheel wear continuous on the curves and out of side lanes.
+  for (let x = 177; x < 2580; x++) {
+    const middle = roadZ(x + 0.5),
+      inv = 1 / Math.hypot(1, (roadZ(x + 1) - roadZ(x - 1)) * 0.5);
+    for (let z = Math.floor(middle) - 10; z < middle + 11; z++) {
+      const i = fieldIndex(x, z),
+        lateral = (z + 0.5 - middle) * inv;
+      if (Math.abs(lateral) < 5.8 && pixels[i + 2] > 20) pixels[i + 1] = 128 + lateral * 21;
+    }
+  }
   // Keep the bank clear of planted crops while leaving natural riparian trees.
   for (let z = b.z; z < b.z + b.h; z++) {
     const cx = channel(z),
@@ -127,7 +144,8 @@ export function prepareFields() {
         [X, Z] = stream.knots[j];
       if (Math.min(x, X) > 2688 || Math.max(x, X) < -768) continue;
       const n = Math.ceil(Math.hypot(X - x, Z - z));
-      for (let k = 0; k < n; k++) lines.push([x + ((X - x) * k) / n, z + ((Z - z) * k) / n, stream.width + 1]);
+      for (let k = 0; k < n; k++)
+        lines.push([x + ((X - x) * k) / n, z + ((Z - z) * k) / n, channelHalf(stream, z + ((Z - z) * k) / n) + 1]);
     }
   function shade(x: number, z: number, r: number, s: number, water = false) {
     for (let j = Math.max(b.z, Math.floor(z - r)); j <= Math.min(639, z + r); j++)
@@ -177,7 +195,29 @@ export const countryGL = `
  float worn=land.b;
  float rut=(1.-smoothstep(.08,.21,abs(worn-.72)));
  vec3 road=vec3(.49,.328,.178)*(.62+foot.r*2.4+.37*dither-.17*rut);
- natural=mix(natural,road,smoothstep(.18,.85,worn+.38*dither));
+ // Mid and distant grass retains directional streaks and gusts after the
+ // silhouette geometry has become subpixel.
+ float ridgeWind=sin(.44*m.y+.13*m.x+2.9*patchN.g+1.7*broad-countryTime*.91);
+ float streaks=pastureNoise(vec2(m.x*.7,m.y*2.18+.69*ridgeWind));
+ float ripple=pastureNoise(vec2(m.x*.21,m.y*.62+ridgeWind*.66));
+ float coastal=smoothstep(1630.,2210.,m.x);
+ vec3 meadow=mix(vec3(.112,.207,.031),vec3(.46,.55,.091),clamp(.23+land.g*.42+.32*patchN.g+.27*ridgeWind+.24*streaks,0.,1.));
+ meadow=mix(meadow,meadow*vec3(1.,.91,1.52),coastal);
+ meadow=mix(meadow,vec3(.254,.116,.225),coastal*smoothstep(.62,.87,.67*ripple+.33*streaks)*.74);
+ meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
+ natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
+ float centre=abs((land.g*255.-128.)/21.+.067*sin(m.x*.173)+.055*dither);
+ float wheels=1.-smoothstep(.05,.29,abs(abs(centre-2.03)-.795));
+ float hard=1.-smoothstep(.17,.48,abs(centre-3.94));
+ vec3 chip=texture2D(tDirt,m*1.52).rgb;
+ float stones=pastureNoise(m*vec2(9.,11.));
+ float chalk=.57+1.11*foot.r+1.27*chip.r+.31*streaks-.159*wheels-.08*hard;
+ chalk+=.39*(stones-.5)+.26*(pastureNoise(m*vec2(2.,6.))-.5);
+ chalk*=1.+.1*sin(centre*25.+foot.g*3.+sin(.51*m.x))*(wheels+.22);
+ vec3 highway=vec3(.492,.373,.25)*chalk;
+ highway*=.97+.28*dither+.19*patchN.g;
+ road=mix(road,highway,smoothstep(160.,214.,m.x));
+ natural=mix(natural,road,smoothstep(.16,.83,worn+.41*dither));
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
  float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;

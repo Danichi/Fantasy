@@ -1,3 +1,5 @@
+import {stoneBridge,finish} from '../glen/masonry';
+import {fieldTime} from '../glen/fields';
 import { waveNormalTexture } from '../water';
 import * as THREE from 'three';
 import { BANK_EXITS, CROSSINGS, LANDFORMS, PONDS, TRAILS, WATERCOURSES, bankExitProfile, landscapeWaterAt, landscapeTrailDistance, trailProfile, type Point } from './layout';
@@ -57,6 +59,28 @@ export class Landscape {
     const iron = new THREE.MeshStandardMaterial({color:0x3d3933,metalness:.43,roughness:.76});
     const normals = waveNormalTexture();
     this.water.normalMap = normals;
+    this.water.onBeforeCompile=shader=>{
+      shader.uniforms.riverClock=fieldTime;
+      shader.vertexShader='varying vec3 reach;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nreach=position;');
+      shader.fragmentShader='varying vec3 reach; uniform float riverClock;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if(abs(reach.x-820.)<110.&&abs(reach.z-110.)<228.){
+        vec2 q=reach.xz;
+        float a=abs(mod(q.x-1.+9.,18.)-9.);
+        float pier=length(vec2(a,(q.y-112.9)*.44));
+        vec2 drift=q*vec2(.145,.069)-vec2(.023,.112)*riverClock;
+        vec2 swell=texture2D(normalMap,drift*.36).xy-.5;
+        vec2 chop=texture2D(normalMap,drift+swell*1.75).xy-.5;
+        vec2 wave=texture2D(normalMap,drift*vec2(1.65,3.9)+chop*.7+vec2(.04,.16)*riverClock).xy-.5;
+        float eddy=clamp(dot(swell+wave+chop,vec2(3.6,4.1)),-1.,1.);
+        float froth=(1.-smoothstep(1.,6.,pier+eddy))*smoothstep(.04,.71,eddy+.27);
+        vec3 flow=mix(vec3(.009,.069,.081),vec3(.11,.329,.271),.42+.33*eddy+.14*sin(.24*q.x+2.2*swell.y));
+        float reflection=pow(1.-clamp(normalize(cameraPosition-reach).y,0.,1.),3.);
+        float shade=1.-smoothstep(5.,9.,abs(q.y-113.+eddy));
+        flow*=1.-.48*shade;
+        flow+=vec3(.12,.17,.19)*reflection+smoothstep(.82,1.,eddy)*.23;
+        diffuseColor=vec4(mix(flow,vec3(.9,.975,.963),froth),.89);
+      }`);
+    };
     this.water.normalScale.set(0.28, 0.28);
     this.foam.normalMap = normals;
     this.foam.normalScale.set(0.45, 0.45);
@@ -73,6 +97,9 @@ export class Landscape {
               z = c.at[1] + Math.sin(angle) * along + Math.cos(angle) * across;
             this.box(l, batch, x, y, z, hx, hy, hz, mat, solid, -angle);
           };
+          const viaduct = c.id==='lantern-bridge';
+          if(viaduct)stoneBridge(l.root,c,l.colliders);
+          else {
           // Individual boards sit over a continuous collision surface. Keep joints
           // and fasteners in the static batch, independent of the player capsule.
           box(0,c.level-.2,0,c.half,.1,c.width*.5-.06,this.timber,false);
@@ -89,9 +116,10 @@ export class Landscape {
               box(a,c.level+.79,z,.157,.049,.157,iron,false);
             }
           }
+          }
           // Rotated convex cuboids make Rapier's capsule controller lose speed
           // on a flat face. A matching triangle mesh keeps the deck continuous.
-          const deckGeo = new THREE.BoxGeometry(c.half * 2, 0.3, c.width);
+          const deckGeo = new THREE.BoxGeometry(c.half * 2, 0.3, c.width, viaduct ? 10 : 1);
           this.solidMesh(
             l,
             deckGeo,
@@ -102,7 +130,7 @@ export class Landscape {
             )
           );
           deckGeo.dispose();
-          for (const side of [-1, 1]) {
+          if(!viaduct) for (const side of [-1, 1]) {
             box(0, c.level + 0.95, side * (c.width * 0.5 - 0.15), c.half, 0.11, 0.12, this.timber, true);
             for (let a = -c.half; a <= c.half; a += 6) box(a, c.level + 0.5, side * (c.width * 0.5 - 0.15), 0.15, 0.65, 0.15, this.stone, false);
           }
@@ -125,7 +153,7 @@ export class Landscape {
               c.at[1] + Math.sin(angle) * side * (c.half + run / 2)
             );
             const geo = new THREE.BoxGeometry(Math.hypot(run, dy), 0.25, c.width);
-            batch.add(geo, this.timber, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
+            batch.add(geo, viaduct ? finish('paving',0xd5bd97) : this.timber, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
             this.solidMesh(l, geo, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
             geo.dispose();
           }
@@ -153,7 +181,7 @@ export class Landscape {
           // The two free-falling sheets have their own ragged outer edges.
           // Keep the underlying foam inside the curtain at the lip.
           const cascade = w.id === 'northspring' && a[2] - b[2] >= Math.max(10, length);
-          const half = cascade ? w.width * 0.66 : w.width + w.bank;
+          const half = cascade ? w.width * 0.66 : w.width + w.bank + (w.id === 'lantern' ? 20 : 0);
           this.features.push({
             id: `water-${w.id}-${i}-${part}`,
             at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
@@ -318,8 +346,8 @@ export class Landscape {
       length = Math.hypot(dx, dz),
       nx = -dz / length,
       nz = dx / length,
-      n = Math.ceil(length / 4),
-      across = 14,
+      n = Math.ceil(length / (owner==='lantern'?2:4)),
+      across = owner==='lantern'?48:14,
       pos: number[] = [],
       indices: number[] = [];
     for (let i = 0; i <= n; i++)

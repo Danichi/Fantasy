@@ -107,17 +107,26 @@ function segDist(px: number, pz: number, a: P, b: P) {
   return Math.hypot(px - a[0] - vx * t, pz - a[1] - vz * t);
 }
 // Segment bounding boxes (padded 40 m) so far-away segments are skipped cheaply.
-const bboxCache = new Map<P[][], [number, number, number, number, P, P][]>();
+type RoadSegment = [number, number, number, number, P, P];
+const bboxCache = new Map<P[][], Map<number,RoadSegment[]>>();
 function polyDist(px: number, pz: number, lines: P[][]) {
-  let segs = bboxCache.get(lines);
-  if (!segs) {
-    segs = [];
+  let grid = bboxCache.get(lines);
+  if (!grid) {
+    grid = new Map();
     for (const l of lines) for (let i = 0; i < l.length - 1; i++) {
       const a = l[i], b = l[i + 1];
-      segs.push([Math.min(a[0], b[0]) - 40, Math.max(a[0], b[0]) + 40, Math.min(a[1], b[1]) - 40, Math.max(a[1], b[1]) + 40, a, b]);
+      const segment: RoadSegment = [Math.min(a[0], b[0]) - 40, Math.max(a[0], b[0]) + 40, Math.min(a[1], b[1]) - 40, Math.max(a[1], b[1]) + 40, a, b];
+      for(let x=Math.floor(segment[0]/96);x<=Math.floor(segment[1]/96);x++)
+        for(let z=Math.floor(segment[2]/96);z<=Math.floor(segment[3]/96);z++){
+          const key=x*10000+z;
+          if(!grid.has(key))grid.set(key,[]);
+          grid.get(key)!.push(segment);
+        }
     }
-    bboxCache.set(lines, segs);
+    bboxCache.set(lines, grid);
   }
+  const segs=grid.get(Math.floor(px/96)*10000+Math.floor(pz/96));
+  if(!segs)return 1e9;
   let d = 1e9;
   for (const [x0, x1, z0, z1, a, b] of segs) {
     if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;

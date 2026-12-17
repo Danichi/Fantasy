@@ -10,7 +10,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 3;
+export const TERRAIN_REVISION = 4;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -123,7 +123,9 @@ export const WATERCOURSES: Watercourse[] = [
       [900, -310, 20],
       [875, -170, 12],
       [850, -45, 4],
+      [820, 60, 1.6],
       [820, 110, 1],
+      [820, 160, 1],
       [940, 350, 1],
     ],
     width: 7,
@@ -238,7 +240,7 @@ export function crossingCoordinates(c: Crossing, x: number, z: number) {
   return { along: dx * Math.cos(angle) + dz * Math.sin(angle), across: -dx * Math.sin(angle) + dz * Math.cos(angle) };
 }
 export const CROSSINGS: Crossing[] = [
-  { id: 'lantern-bridge', name: 'Lantern Bridge', at: [820, 112.9], axis: 'x', angle: Math.atan2(14, 290), half: 27, width: 7, level: 2.1 },
+  { id: 'lantern-bridge', name: 'Lantern Bridge', at: [820, 112.9], axis: 'x', angle: 0, half: 45, width: 9.8, level: 13.6 },
   { id: 'crown-bridge', name: 'Crownwater Bridge', at: [-2530, -752], axis: 'x', angle: Math.atan2(180, 450), half: 32, width: 7, level: 8.1 },
   { id: 'northspring-bridge', name: 'Northspring Footbridge', at: [246, -378], axis: 'x', half: 21, width: 3.8, level: 15.9 },
 ];
@@ -310,13 +312,13 @@ export const TRAILS: Trail[] = [
     id: 'kings-high',
     name: 'Lantern Ridgeway',
     points: [
-      [520, 88],
+      [557, 98],
       [650, -120],
       [650, -400],
       [900, -450],
       [1150, -300],
       [1160, -60],
-      [1380, 118],
+      [1380, 114],
     ],
     hint: 'The ridge passes above Lantern Beck. Return to the road east of the farms.',
   },
@@ -324,12 +326,12 @@ export const TRAILS: Trail[] = [
     id: 'kings-low',
     name: 'Lantern Bank Walk',
     points: [
-      [760, 110],
+      [744, 112.9],
       [710, 300],
       [820, 430],
       [1020, 440],
-      [1120, 260],
-      [1050, 124],
+      [1047, 297],
+      [1047, 222],
     ],
     hint: 'The low trail follows the mere. Shallow banks lead out on either side.',
   },
@@ -475,7 +477,12 @@ const forms = new Grid<Landform>(),
   trails = new Grid<Trail>(),
   exits = new Grid<BankExit>();
 for (const f of LANDFORMS) forms.add(f, ...bounds(f.line, f.width));
-for (const line of [...ROAD_POLYS, DWARF_ROAD, [LIFT.bottom, LIFT.top]]) roads.add(line, ...bounds(line, 35));
+for (const line of [...ROAD_POLYS, DWARF_ROAD, [LIFT.bottom, LIFT.top]]) {
+  for(let i=1;i<line.length;i+=10){
+    const section=line.slice(i-1,i+10);
+    roads.add(section,...bounds(section,35));
+  }
+}
 for (const w of WATERCOURSES) waters.add(w, ...bounds(w.knots, w.width + w.bank + 145));
 for (const p of PONDS) ponds.add(p, ...bounds([p.at], p.radius * 1.25 + 165));
 for (const t of TRAILS) trails.add(t, ...bounds(t.points, 13));
@@ -563,6 +570,9 @@ export interface WaterSample {
   flowZ: number;
   id: string;
 }
+export function channelHalf(w: Watercourse,z:number){
+ return w.id==='lantern'?w.width+20*(1-smooth(48,144,Math.abs(z-110))):w.width;
+}
 export function landscapeWaterAt(x: number, z: number, includeBanks = false, onlyOwner?: string, excludeOwner?: string): WaterSample | null {
   let best: WaterSample | null = null,
     score = Infinity;
@@ -572,14 +582,15 @@ export function landscapeWaterAt(x: number, z: number, includeBanks = false, onl
       const a = w.knots[i - 1],
         b = w.knots[i],
         s = segment(x, z, a, b),
-        outside = s.d - w.width;
+        half = channelHalf(w,z),
+        outside = s.d - half;
       if (outside > w.bank + (includeBanks ? 140 : 0) || outside >= score) continue;
       const len = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
       score = outside;
       best = {
         level: a[2] + (b[2] - a[2]) * s.t,
         distance: s.d,
-        half: w.width,
+        half,
         depth: w.depth,
         bank: w.bank,
         flowX: ((b[0] - a[0]) / len) * w.current,

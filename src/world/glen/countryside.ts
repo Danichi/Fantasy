@@ -1,3 +1,7 @@
+import { dressTradeRoute } from './wayside';
+import { scan } from './masonry';
+import { freight } from './freight';
+import { distantGrass } from './sward';
 import * as T from 'three';
 import { physics } from '../../physics/physics';
 import { mulberry32 } from '../../core/math';
@@ -30,7 +34,8 @@ const reserves = [
   [1952, -182, 40],
   [2234, 108, 23],
   [1556, 124, 25],
-  [820, 113, 39],
+  [820, 113, 45],
+  [754, 100, 20],
   [246, -378, 29],
   [2548, 168, 12],
   [1376, 89, 44],
@@ -47,11 +52,13 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     rain = { value: 0 };
   const stone = wildMaterial(true, sun, night, rain),
     leaves = wildMaterial(false, sun, night, rain);
-  const models = Array.from({ length: 7 }, (_, kind) =>
-    [0, 1, 2].map((l) => (kind < 3 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0))),
+  const models = Array.from({ length: 8 }, (_, kind) =>
+    [0, 1, 2].map((l) =>
+      kind < 3 || kind === 7 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
+    ),
   );
   const cells = new Map<number, Cell>();
-  const span = 112;
+  const span = 72;
   const get = (x: number, z: number) => {
     const a = floor(x / span),
       b = floor(z / span),
@@ -93,7 +100,17 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     if (y < 0.69) return;
     if (!hedge) occupied.add(key);
     const w = h * (0.83 + 0.34 * r());
-    const cell = add(type, x, y - 0.08, z, w, h, w * (0.91 + 0.15 * r()), r() * 6.28, shades[floor(r() * shades.length)]);
+    const cell = add(
+      type,
+      x,
+      y - 0.08,
+      z,
+      w,
+      h,
+      w * (0.91 + 0.15 * r()),
+      type === 7 ? 2.96 + r() * 0.49 : r() * 6.28,
+      type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
+    );
     if (!hedge) cell.solids.push({ pos: new V(x, y + h * 0.19, z), half: new V(0.027 * w, h * 0.26, 0.027 * w), angle: 0 });
     shade(x, z, hedge ? 1.8 : w * 0.57, 0.78);
     if (!hedge) shade(x + h * 0.16, z + h * 0.19, w * 0.5, 0.56);
@@ -112,7 +129,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       0.21 * sin(x * 0.059 + z * 0.018) +
       0.15 * sin(x * 0.113 - z * 0.112);
     if (!edge && mass < (belt > 202 ? 0.15 : 0.38) + r() * 0.3) continue;
-    if (x > 2150 && z > 60 && z < 180 && mass < 0.76) continue;
+    if (x > 2050 && Math.abs(z - roadZ(x)) < 145 && mass < 0.76) continue;
     plant(x, z, (edge ? 6 : 8) + r() * 8, edge ? 2 : r() < 0.19 ? 2 : r() < 0.58 ? 0 : 1);
   }
   function outcrop(x: number, z: number, w: number, h: number, d: number, yaw: number, wall = false) {
@@ -187,8 +204,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         outcrop(x + r() * 4, z + r() * 3, w, w * 0.74, w * 0.71, r() * 6.28);
       }
   }
-  for (let i = 0; i < 42; i++) {
-    const x = 2290 + i * 6.1,
+  for (let i = 0; i < 14; i++) {
+    const x = 2301 + i * 16.3,
       z = roadZ(x) + (i % 2 ? 1 : -1) * (10 + sin(i * 0.88) * 2);
     plant(x, z, 9 + r() * 5, 2);
   }
@@ -224,23 +241,76 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     if (drop > 6 && drop < 27) outcrop(x, z, 9 + r() * 12, 5 + r() * 8, 10 + r() * 7, r() * 0.55);
     else if (drop < 5 && cos(0.056 * x + sin(z * 0.048)) > 0.07) plant(x, z, 6 + 10 * r(), r() < 0.4 ? 2 : 0);
   }
+  // Fractured shelves rise above the cuttings. Keep the bridge channel open.
+  for (const [a, b, side] of [
+    [348, 445, -1],
+    [844, 1021, -1],
+    [1005, 1090, -1],
+    [1105, 1213, 1],
+    [1695, 1825, 1],
+    [1902, 2045, -1],
+    [2270, 2369, 1],
+  ]) {
+    for (let i = 0; i < (b - a) * 1.36; i++) {
+      const x = a + r() * (b - a),
+        z = roadZ(x) + side * (21 + 88 * r());
+      const y = surveyHeightAt(x, z),
+        rise = y - surveyHeightAt(x, z - side * 10);
+      if (rise > 3.7 && sin(0.083 * x + 0.027 * z) + 0.53 * cos(z * 0.15) > -0.58)
+        outcrop(x, z, 10 + 18 * r(), 9 + 16 * r(), 7 + 9 * r(), r() * 0.72 - 0.36);
+      else if (rise < 5.4 && r() < 0.75) plant(x, z, 8 + 11 * r(), r() < 0.26 ? 2 : 1);
+    }
+  }
+  for (let j = 0; j < 210; j++) {
+    const z = 44 + 123 * r(),
+      s = j % 2 ? -1 : 1,
+      x = 820 + s * (28 + 10 * r());
+    if (Math.abs(z - 113) < 8) continue;
+    const w = 1 + 5 * r();
+    add(4 + (j % 3), x, surveyHeightAt(x, z) - 0.4, z, w, w * 0.78, w * 0.87, r() * 5, 0xb6b4a3);
+  }
+  for (const [x, z, h] of [
+    [2214, 111, 11.8],
+    [2219, 114, 8.2],
+  ]) {
+    const y = surveyHeightAt(x, z);
+    const cell = add(5, x, y + h * 0.38, z, 3.8, h, 3.9, 0.32, 0xbdb7a3);
+    cell.solids.push({ pos: new V(x, y + h * 0.34, z), half: new V(1.54, h * 0.43, 1.5), angle: 0.32 });
+  }
+  for (const x of [2058, 2090, 2159, 2206, 2281, 2372, 2446]) {
+    for (let j = 0; j < 4; j++) plant(x + r() * 19, roadZ(x) - 19 - r() * 27, 8 + r() * 7, 7);
+  }
+  // Shingles and a broken line of boulders just inside the waterline.
+  for (let j = 0; j < 260; j++) {
+    const side = j % 2 ? -1 : 1,
+      z = 63 + r() * 96;
+    if (Math.abs(z - 113) < 9) continue;
+    const x = 820 + side * (22 + 4 * sin(0.19 * z) + r() * 5);
+    const w = 0.46 + 3.7 * r() ** 2;
+    const cell = add(4 + (j % 3), x, 0.74, z, w, 0.7 * w, 0.78 * w, r() * 5.7, 0x908779);
+    if (w > 1.8) cell.solids.push({ pos: new V(x, 0.81, z), half: new V(w * 0.36, w * 0.24, w * 0.3), angle: 0 });
+  }
+  scan('paving');
+  dressTradeRoute(root);
   finish();
   for (const cell of cells.values()) {
     for (const [k, items] of cell.items) {
-      const mesh = new T.InstancedMesh(models[k][0], k < 4 ? leaves : stone, items.length);
+      const mesh = new T.InstancedMesh(models[k][0], k < 4 || k === 7 ? leaves : stone, items.length);
       items.forEach(({ matrix, colour }, i) => {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, colour);
       });
       mesh.computeBoundingSphere();
       mesh.boundingSphere!.radius += 3;
-      mesh.name = k < 3 ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
+      mesh.name = k < 3 || k === 7 ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
       mesh.visible = false;
       root.add(mesh);
       cell.meshes.push([mesh, k]);
     }
     cell.items.clear();
   }
+  const traffic = freight(root);
+  const sward = distantGrass(root, fast);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
@@ -250,12 +320,14 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     night.value = dark;
     rain.value = wet;
     foam(p);
+    sward(p);
+    traffic(dt, p);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;
     wasX = p.x;
     wasZ = p.z;
     for (const c of cells.values()) {
       const distance = hypot(p.x - c.x, p.z - c.z);
-      const active = distance < 120;
+      const active = distance < 94;
       if (c.active !== active) {
         c.active = active;
         for (const s of c.solids) {
@@ -270,7 +342,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         m.visible = distance < (k === 3 ? 650 : fast ? 920 : 1250);
         if (!m.visible) continue;
         const d = m.boundingSphere!.distanceToPoint(p);
-        const lod = d < (fast ? 8 : 20) && distance < 91 ? 2 : d < (fast ? 70 : 143) ? 1 : 0;
+        const lod = d < (fast ? 27 : 40) ? 2 : d < (fast ? 98 : 139) ? 1 : 0;
         m.geometry = models[k][lod];
         m.castShadow = active;
       }

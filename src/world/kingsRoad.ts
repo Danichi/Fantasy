@@ -1,3 +1,5 @@
+import {finish} from './glen/masonry';
+import {parkedWagon} from './glen/freight';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { registerDoor, type Door } from './doors';
@@ -82,7 +84,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   // Roadside houses merge per material (built once every house is placed).
   const houseBatch = new StaticBatch();
   const house = (x: number, z: number, rot: number, spec: Parameters<typeof buildHouse>[0], info: Partial<Door> = {}) => {
-    const { group, half, door } = buildHouse(spec, m);
+    const { group, half, door } = buildHouse(spec, spec.seed===1380 ? {...m,stone:finish('s',0xfff1d3),timber:finish('w',0xbd976c),plaster:finish('p',0xfff9dd),tile:finish('tile',0xdbe2ce)} : m);
     let gy = Infinity;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) gy = Math.min(gy, heightAt(x + sx * half.x, z + sz * half.z));
     group.position.set(x, gy, z);
@@ -150,6 +152,11 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), lm);
     l.position.set(x + 0.5, y + 2.15, z);
     scene.add(l);
+    const iron = finish('',0x332d27);
+    for (const side of [-1,1]){
+      box(iron,.31,.046,.31,x+.5,y+2.15+side*.151,z);
+      for (const face of [-1,1]) box(iron,.025,.3,.025,x+.5+.097*face,y+2.15,z+side*.097);
+    }
   };
   // Fences are hundreds of posts and rails: merged, not a mesh each.
   const fences = new StaticBatch();
@@ -250,7 +257,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   const W = WAYFARERS_REST;
   W.y = heightAt(W.x, W.z);
   const inn = house(W.x, W.z - 6, 0.04, { w: 16, d: 11, floors: 2, roof: 'tile', seed: 1380 }, { kind: 'tavern', name: 'The Wayfarer’s Rest' });
-  signBoard("THE WAYFARER'S REST", 'Beds · Stables · Hot Stew', W.x - 12, W.z + 12, 0.04, 4.4);
   // Stable: an open-fronted shed with stalls.
   {
     const sx = W.x - 26, sz = W.z - 2, sy = heightAt(sx, sz);
@@ -288,22 +294,9 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     physics.addCylinder(new THREE.Vector3(wx, wy + 0.5, wz), 0.5, 1.2);
     box(m.timber, 5, 0.12, 0.12, W.x - 4, heightAt(W.x - 4, W.z + 6) + 1.05, W.z + 6);
     for (const px of [-6.3, -1.7]) box(m.timber, 0.14, 1.1, 0.14, W.x + px, heightAt(W.x + px, W.z + 6) + 0.55, W.z + 6);
-    // Zarek's cart: a covered wagon with bright awnings.
-    const cx = W.x + 22, cz = W.z - 6, cy = heightAt(cx, cz);
-    box(m.planks, 3.4, 0.4, 1.8, cx, cy + 0.9, cz, 0.3);
-    for (const [ox, oz] of [[-1.2, -0.95], [1.2, -0.95], [-1.2, 0.95], [1.2, 0.95]]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 14), m.planks);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(cx + Math.cos(0.3) * ox + Math.sin(0.3) * oz, cy + 0.55, cz - Math.sin(0.3) * ox + Math.cos(0.3) * oz);
-      wheel.rotation.y = 0.3;
-      scene.add(wheel);
-    }
-    const hood = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3.3, 14, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x7a3f8a, roughness: 0.95, side: THREE.DoubleSide }));
-    hood.rotation.order = 'YXZ';
-    hood.rotation.set(Math.PI / 2, 0.3, 0);
-    hood.position.set(cx, cy + 1.1, cz);
-    scene.add(hood);
-    physics.addBox(new THREE.Vector3(cx, cy + 1, cz), new THREE.Vector3(1.7, 1, 1), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, 0)));
+    parkedWagon(scene,1407,heightAt(1407,86),86,0.3);
+    parkedWagon(scene,1366,heightAt(1366,100),100,-.77,false);
+    parkedWagon(scene,750,heightAt(750,105),105,-1.86);
     for (const [lx, lz] of [[-10, 10], [8, 10], [18, -12], [-18, 8]]) lanternPost(W.x + lx, W.z + lz);
     campfire(W.x + 4, W.z + 16, false);
     for (let k = 0; k < 3; k++) box(m.bark, 2, 0.35, 0.4, W.x + 4 + Math.cos(k * 2.1) * 2.4, heightAt(W.x + 4, W.z + 16) + 0.2, W.z + 16 + Math.sin(k * 2.1) * 2.4, k * 2.1 + Math.PI / 2);

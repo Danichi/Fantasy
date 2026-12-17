@@ -50,8 +50,8 @@ class Form {
 }
 function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: number, lod: number, brightness: number) {
   const random = mulberry32(seed),
-    n = [4, 7, 11][lod],
-    m = [3, 5, 8][lod];
+    n = 7,
+    m = 5;
   const start = f.p.length / 3;
   function surface(u: number, v: number, scale = 1) {
     const x = cos(u) * sin(v),
@@ -59,7 +59,7 @@ function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: 
       z = sin(u) * sin(v);
     let r =
       scale *
-      (1 + 0.121 * sin(seed + 5 * x + 2 * z) * cos(5 * y + z) + 0.09 * sin(8 * z - 4 * y + seed) + 0.065 * cos(9 * x + 3 * y));
+      (1 + 0.208 * sin(seed + 5 * x + 2 * z) * cos(5 * y + z) + 0.146 * sin(8 * z - 4 * y + seed) + 0.065 * cos(9 * x + 3 * y));
     return new V(c.x + x * rx * r, c.y + y * ry * r, c.z + z * rz * r);
   }
   for (let i = 0; i <= m; i++)
@@ -74,7 +74,7 @@ function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: 
     }
   if (lod === 0) return;
   // Woody shoots emerge in fans around each crown, carrying folded, pointed leaves.
-  for (let s = 0; s < (lod === 2 ? 74 : 13); s++) {
+  for (let s = 0; s < (lod === 2 ? 51 : 15); s++) {
     const u = tau * random(),
       v = Math.acos(random() * 2 - 1);
     const p = surface(u, v, 1.02);
@@ -83,19 +83,21 @@ function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: 
     const branch = p.clone().addScaledVector(out, size * 0.91);
     branch.y += size * 0.18;
     const shade = (0.62 + 0.32 * out.y + 0.3 * random()) * brightness;
-    if (lod === 2) f.limb(p, branch, size * 0.025, size * 0.008, 3);
-    for (let k = 0; k < (lod === 2 ? 8 : 3); k++) {
+    // Each higher level is a strict superset. The shader grows the extra
+    // shoots from the parent crown before their cell changes density.
+    const tier = s < 15 ? 2 : 3;
+    for (let k = 0; k < 5; k++) {
       const a = u + (k % 2 ? 1 : -1) * (0.42 + random()),
         l = size * (0.48 + 0.69 * random());
-      const q = p.clone().lerp(branch, k / (lod === 2 ? 8 : 3));
+      const q = p.clone().lerp(branch, k / 5);
       const dir = new V(cos(a), random() - 0.36, sin(a)).multiplyScalar(l);
       const mid = q.clone().addScaledVector(dir, 0.55);
       mid.y += l * 0.19;
-      const side = new V(-sin(a), 0.2, cos(a)).multiplyScalar(l * (lod === 2 ? 0.27 : 0.48));
-      const t = f.point(q, 0.64 * shade, 0, 0.4);
-      f.point(mid.clone().sub(side), shade * 0.91, 0, 0.7);
-      f.point(mid.clone().add(side), shade * 1.08, 0, 0.78);
-      f.point(q.add(dir), shade, 0, 1);
+      const side = new V(-sin(a), 0.2, cos(a)).multiplyScalar(l * 0.31);
+      const t = f.point(q, 0.64 * shade, tier, 0.4);
+      f.point(mid.clone().sub(side), shade * 0.91, tier, 0.7);
+      f.point(mid.clone().add(side), shade * 1.08, tier, 0.78);
+      f.point(q.add(dir), shade, tier, 1);
       f.index.push(t, t + 1, t + 2, t + 2, t + 1, t + 3);
     }
   }
@@ -105,6 +107,29 @@ export function treeModel(type: number, lod: number) {
     r = mulberry32(1692 + type),
     slender = type === 2;
   const root = new V(0, -0.075, 0);
+  if (type === 7) {
+    // The exposed outer ridge has constant onshore winds. A leaning leader
+    // and broken horizontal fans distinguish the pines from valley hardwoods.
+    let foot = root;
+    for (let i = 0; i < 6; i++) {
+      const t = (i + 1) / 6;
+      const next = new V(0.31 * t + 0.032 * sin(i * 1.51), 0.92 * t, 0.044 * cos(i));
+      f.limb(foot, next, 0.034 - 0.005 * i, 0.029 - 0.005 * i, 7);
+      if (i >= 2)
+        for (let j = 0; j < 3; j++) {
+          const a = i * 1.3 + j * 2.1,
+            reach = (1.35 - t) * 0.38;
+          const end = next.clone().add(new V(0.061 + reach * cos(a), 0.041 * r(), reach * sin(a)));
+          const elbow = foot.clone().lerp(end, 0.72);
+          elbow.y -= 0.061;
+          f.limb(foot, elbow, 0.013, 0.007, 5);
+          f.limb(elbow, end, 0.007, 0.003, 5);
+          crown(f, end, 0.19, 0.064 + 0.03 * r(), 0.15, 122 * i + j, lod, 0.82 + 0.3 * t);
+        }
+      foot = next;
+    }
+    return f.mesh();
+  }
   let fork = new V(0.03 * r(), 0.29 + 0.066 * r(), 0.029 * r());
   f.limb(root, new V(0, 0.085, 0), 0.048, 0.028, lod ? 9 : 5);
   f.limb(new V(0, 0.064, 0), fork, 0.029, 0.02, lod ? 9 : 5);
@@ -177,9 +202,11 @@ export function cragModel(seed: number, detail: boolean) {
 export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: number }, rain: { value: number }) {
   const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'rock' : 'bark') + '.webp');
   scan.wrapS = scan.wrapT = T.RepeatWrapping;
+  const canopy = rock ? null : new T.TextureLoader().load('/assets/elder-glen/tree1.webp');
+  if (canopy) canopy.wrapS = canopy.wrapT = T.MirroredRepeatWrapping;
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { clock: fieldTime, scan: { value: scan }, sun: { value: sun }, night, rain },
+    uniforms: { clock: fieldTime, scan: { value: scan }, canopy: { value: canopy }, sun: { value: sun }, night, rain },
     defines: rock ? { LIMESTONE: 1 } : {},
     vertexShader:
       windGL +
@@ -193,6 +220,11 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  mat3 m=mat3(instanceMatrix);
  N=normalize(m*(normal/max(vec3(.00001),vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))));
  #ifndef LIMESTONE
+ float eyeRange=distance(instanceMatrix[3].xyz,cameraPosition);
+ if(botany.y>1.5){
+  float vanish=botany.y>2.5?smoothstep(13.,25.,eyeRange):smoothstep(49.,91.,eyeRange);
+  p.xyz=mix(p.xyz,instanceMatrix[3].xyz+vec3(0.,length(m[1])*.57,0.),vanish);
+ }
  vec3 gust=breeze(p.xz,clock);
  p.xz+=gust.xy*botany.z*(.025+.13*position.y)+botany.z*.013*sin(clock*4.2+p.zx*6.2);
  #endif
@@ -203,11 +235,11 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
       windGL +
       `
  varying vec3 base,V,N,aux;
- uniform sampler2D scan;
+ uniform sampler2D scan,canopy;
  uniform vec3 sun;
  uniform float night,rain,clock;
  void main(){
- vec3 n=normalize(N);
+ vec3 n=N*inversesqrt(max(dot(N,N),.00001));
  float distanceToEye=distance(V,cameraPosition);
  vec3 color=base;
  #ifdef LIMESTONE
@@ -219,9 +251,18 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  color=mix(color,color*vec3(.52,.67,.28),smoothstep(.46,.91,n.y)*smoothstep(.34,.54,stone.g));
  #else
  float wrinkle=texture2D(scan,vec2(V.x+V.z,V.y)*.41).g;
- if(aux.y>.5) color=vec3(.32,.216,.147)*(.5+wrinkle*1.17);
+ if(abs(aux.y-1.)<.1) color=vec3(.32,.216,.147)*(.5+wrinkle*1.17);
  else{
- color*=.68+.76*wrinkle;
+ // Sample the foliage-rich centre of the tree scan on the actual 3D crown.
+ vec2 st=(V.xz+vec2(.85,.47)*V.y)*.34;
+ vec2 foliageUV=vec2(.5,.595)+.40*(abs(fract(st*.5)*2.-1.)-.5);
+ vec3 bough=texture2D(canopy,foliageUV).rgb;
+ float leaf=texture2D(canopy,vec2(.5,.62)+.32*(fract(st*1.91)-.5)).g;
+ float facing=abs(dot(n,normalize(cameraPosition-V)));
+ if(aux.y<.5&&facing<.28&&bough.g+leaf*.6+facing*1.8<.72)discard;
+ color*=.48+.95*bough.g+.69*leaf;
+ color+=vec3(.092,.105,.026)*smoothstep(.36,.65,bough.g)*aux.x;
+ color*=1.+.18*sin(V.x*3.4+V.z*2.97+sin(V.y*5.3));
  float scatter=pow(max(0.,dot(sun,normalize(V-cameraPosition))),4.);
  color+=vec3(.19,.164,.046)*scatter*aux.x;
  }

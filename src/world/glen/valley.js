@@ -2593,7 +2593,7 @@ void main(){
  float randomShade=traits.y-grain;
  float range=length(root-walker.xz);
  float nearQuality=1.-low*.33;
- float fade=1.-smoothstep(.72,1.,range/(growth.z*nearQuality));
+ float fade=1.-smoothstep(.64,1.,range/(growth.z*nearQuality));
  if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);bladeColour=vec3(0.);return;}
  float s=sin(phase),c=cos(phase);
  mat2 rot=mat2(c,s,-s,c);
@@ -2663,6 +2663,10 @@ void main(){
  top+=vec3(.195,.18,.131)*gloss;
  top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
+ float moor=smoothstep(1720.,2170.,root.x);
+ float heather=moor*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
+ colour=mix(colour,colour*vec3(.88,.86,1.24),moor);
+ colour=mix(colour,vec3(.57,.283,.533)*(.62+.48*seed),heather*smoothstep(.57,.93,along));
  colour*=.82+.24*randomShade+.07*seed+.055*dot(eye,normalize(forward+.001));
  colour+=vec3(.017,.029,.016)*along;
  #ifdef EAR
@@ -2672,6 +2676,7 @@ void main(){
  if(uv.x>0.){
   float colony=sin(root.x*.87+root.y*.48)+.6*cos(root.y*1.15)+.44*randomShade;
   vec3 petal=colony<-.34?vec3(.66,.56,.98):colony<.27?vec3(.99,.326,.189):colony<.77?vec3(1.,.763,.17):vec3(1.,.981,.832);
+  petal=mix(petal,vec3(.892,.52,.893),moor*.84);
   colour=uv.x>1.01?vec3(.86,.43,.045):petal*(.61+.44*uv.x);
  }
  #endif

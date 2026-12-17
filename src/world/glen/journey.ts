@@ -18,18 +18,18 @@ import { walkHeightAt } from '../landscape/surfaces';
 import { prefetchTiles, buildTiles } from '../tilePool';
 
 const stops: [string, number, number, number, number, number, number][] = [
+  ['The King’s Road', 287, 76, 1.87, 321, 14.42, 66],
   ['Elder Glen', 57, 287, 115, 62, 13, -40],
-  ['The stone bridge', 41, 11, 2.3, 84, 6, 13],
   ['Northspring Falls', 234, -397, 17, 265, 32, -454],
-  ['The east fields', 385, 106, 2.25, 474, 12, 86],
-  ['Millbrook', 553, 190, 39, 649, 6, 62],
-  ['Lantern Bridge', 780, 111, 3.6, 850, 2, 115],
-  ['Wayfarer’s Rest', 1360, 120, 3, 1389, 9, 88],
-  ['Millbrook Brook', 1530, 123, 2.5, 1580, 10, 125],
-  ['Hollow Ridge', 1830, 140, 4.2, 1953, 30, 133],
-  ['Gull Ridge', 2231, 104, 10, 2760, 5, 150],
-  ['The causeway', 2452, 151, 9, 2740, 6, 150],
-  ['Port Aurelle', 2674, 253, 90, 2827, 5, 155],
+  ['The wind meadow', 459, 129, 2.4, 524, 9, 104],
+  ['Millbrook', 551, 115, 6, 647, 12, 87],
+  ['Lantern Narrows', 794, 169, 15, 816, 10, 112],
+  ['The customs house', 733, 116, 2.05, 761, 16.2, 107],
+  ['Wayfarer’s Rest', 1363, 112, 2.46, 1383, 11.4, 92],
+  ['Millbrook crossing', 1530, 123, 2.5, 1580, 13, 125],
+  ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
+  ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
+  ['The coast road', 2415, 148, 15, 2500, 8, 178],
 ];
 export async function journey() {
   const params = new URLSearchParams(location.search),
