@@ -353,12 +353,27 @@ export function dressTradeRoute(parent: T.Group) {
     block(p, lime, -1, 5.16, -1.59, 1.16, 3.04, 0.96);
     for (const dy of [6.31, 6.66]) block(p, slab, -1, dy, -1.59, 1.33, 0.164, 1.14, 0.033);
     solid(p, -1, 1.5, -1.62, 2.82, 3, 1.94);
-    const coal = new T.MeshStandardMaterial({ color: 0xff6c1a, emissive: 0xff4104, emissiveIntensity: 2.25 });
-    for (let j = 0; j < 43; j++) {
-      const ember = new T.Mesh(new T.IcosahedronGeometry(0.094 + rand() * 0.074, 0), j % 3 ? coal : iron);
-      ember.position.set(-1 + (rand() - 0.5) * 1.62, 0.967 + rand() * 0.13, -1.06 - 0.77 * rand());
-      p.add(ember);
-    }
+    // Bank the fire under a crust of dark clinker. Small gaps expose the
+    // hotter material below, especially at the air inlet in the centre.
+    const coal = new T.MeshStandardMaterial({ color: 0x431808, emissive: 0xff4709, emissiveIntensity: 0.93 });
+    const coke = new T.MeshStandardMaterial({ color: 0x261e1b, roughness: 1 });
+    const bank = mulberry32(720);
+    block(p, coal, -1, 0.941, -1.47, 1.53, 0.044, 0.92);
+    for (let i = -9; i <= 9; i++)
+      for (let j = -5; j <= 5; j++) {
+        const dist = Math.hypot(i / 10, j / 6);
+        const ember = new T.Mesh(new T.IcosahedronGeometry(0.049 + 0.042 * bank(), 0), bank() > 0.77 + dist * 0.17 ? coal : coke);
+        ember.position.set(
+          -1 + i * 0.089 + 0.032 * bank(),
+          0.955 + 0.155 * Math.max(0, 1 - dist) + 0.047 * bank(),
+          -1.46 + j * 0.093 + 0.025 * bank(),
+        );
+        ember.scale.set(1, 0.43 + 0.38 * bank(), 0.81);
+        ember.rotation.set(bank(), bank() * 6, bank() - 0.5);
+        p.add(ember);
+      }
+    for (let j = -4; j <= 4; j++) block(p, iron, -1 + j * 0.203, 0.999, -0.852, 0.034, 0.149, 0.035);
+    block(p, iron, -1, 1.064, -0.852, 1.83, 0.026, 0.04);
     // Fit the forged horn, heel and waist to a banded oak stump.
     const stump = new T.Mesh(new T.CylinderGeometry(0.29, 0.4, 0.68, 13), finish('bark', 0xad8454));
     stump.position.set(-0.86, 0.34, 0.6);
@@ -379,6 +394,52 @@ export function dressTradeRoute(parent: T.Group) {
       block(p, beam, 0.8 + 0.32 * k, 2.234, -2.29, 0.038, 0.045, 0.33);
     }
     logStack(p, 1.22, -1.43);
+    // A smith's hammer laid across the anvil, and a hot workpiece
+    // between the jaws of the tongs at the front lip of the fire.
+    block(p, iron, -0.718, 1.126, 0.59, 0.137, 0.133, 0.282, 0.018);
+    block(p, thatch, -0.995, 1.12, 0.59, 0.61, 0.057, 0.051, 0.012);
+    for (const i of [-1, 1]) {
+      block(p, iron, -1 + i * 0.057, 1.096, -0.68, 0.026, 0.026, 0.848).rotation.y = i * 0.165;
+      block(p, iron, -1 - i * 0.031, 1.096, -1.171, 0.024, 0.031, 0.186).rotation.y = i * 0.21;
+    }
+    block(p, coal, -1, 1.103, -1.335, 0.058, 0.042, 0.327);
+    // Apply the short-range firelight only to the smithy. StaticBatch
+    // bakes world coordinates into these vertices before drawing them.
+    const hearth = new V(-1, 1.38, -1.278).applyQuaternion(p.quaternion).add(p.position);
+    const warmed = new Map<T.Material, T.Material>();
+    p.traverse((o) => {
+      if (!(o instanceof T.Mesh)) return;
+      const base = o.material as T.MeshStandardMaterial;
+      if (!warmed.has(base)) {
+        const m = base.clone();
+        m.onBeforeCompile = (shader) => {
+          shader.uniforms.hearth = { value: hearth };
+          shader.uniforms.coalClock = fieldTime;
+          shader.vertexShader =
+            'varying vec3 firePos;\n' +
+            shader.vertexShader.replace(
+              '#include <begin_vertex>',
+              `#include <begin_vertex>
+          firePos=position;`,
+            );
+          shader.fragmentShader =
+            'varying vec3 firePos;uniform vec3 hearth;uniform float coalClock;\n' +
+            shader.fragmentShader.replace(
+              '#include <emissivemap_fragment>',
+              `#include <emissivemap_fragment>
+          vec3 toHearth=hearth-firePos;
+          float d2=dot(toHearth,toHearth);
+          float flicker=.92+.097*sin(coalClock*7.6)+.077*sin(coalClock*14.61+sin(coalClock*3.57));
+          float facing=max(0.,dot(normal,mat3(viewMatrix)*toHearth)*inversesqrt(d2+.001));
+          float warm=(.26+.74*facing)*(1.-smoothstep(4.,12.,d2))/(.22+d2);
+          totalEmissiveRadiance*=flicker;
+          totalEmissiveRadiance+=vec3(2.32,.58,.075)*warm*flicker*(.043+diffuseColor.rgb);`,
+            );
+        };
+        warmed.set(base, m);
+      }
+      o.material = warmed.get(base)!;
+    });
     smoke(p, -1, 6.78, -1.61);
   }
   function smoke(p: T.Group, x: number, y: number, z: number) {
