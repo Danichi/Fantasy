@@ -1,3 +1,4 @@
+import { fieldTime, fieldNight } from './fields';
 // Furniture used by both the approach to Lantern Narrows and the coach yard.
 import * as T from 'three';
 import { block, finish } from './masonry';
@@ -49,8 +50,8 @@ function scallop() {
 export function dressTradeRoute(parent: T.Group) {
   const g = new T.Group(),
     rand = mulberry32(912);
-  const stone = finish('s', 0xffecd4),
-    slab = finish('rock', 0xfff5dd),
+  const stone = finish('wall', 0xe9ddc8),
+    slab = finish('cliff', 0xe1d7c6),
     beam = finish('w', 0xbf925f),
     gold = finish('', 0xd19c44),
     blue = finish('', 0x19355b),
@@ -58,7 +59,22 @@ export function dressTradeRoute(parent: T.Group) {
     plaster = finish('p', 0xfff3ce),
     red = finish('tile', 0xdbe2ce),
     shell = scallop();
-  const lit = new T.MeshStandardMaterial({ color: 0xd39c4a, emissive: 0xb25917, roughness: 0.4 });
+  // Hand-blown panes catch a little blue sky during the day. Firelight
+  // becomes visible through the glass as the sun falls.
+  const panes = [0x4e5957, 0x574944, 0x364242, 0x635645].map((color, k) => {
+    const m = new T.MeshStandardMaterial({ color, emissive: 0xf89944, emissiveIntensity: 0.016 + 0.021 * k, roughness: 0.21 });
+    m.onBeforeCompile = (shader) => {
+      shader.uniforms.glassNight = fieldNight;
+      shader.fragmentShader =
+        'uniform float glassNight;\n' +
+        shader.fragmentShader.replace(
+          '#include <emissivemap_fragment>',
+          '#include <emissivemap_fragment>\ntotalEmissiveRadiance*=1.+glassNight*11.;',
+        );
+    };
+    return m;
+  });
+  const glass = mulberry32(12234);
   function place(x: number, z: number, angle = 0) {
     const p = new T.Group();
     p.position.set(x, ground(x, z), z);
@@ -132,7 +148,8 @@ export function dressTradeRoute(parent: T.Group) {
     block(p, beam, x, y, z, 1.51, 1.66, 0.24);
     block(p, shadow, x, y, z + 0.13, 1.27, 1.4, 0.085);
     for (const i of [-1, 0, 1])
-      for (const j of [-1, 0, 1]) block(p, lit, x + i * 0.38, y + j * 0.421, z + 0.18, 0.325, 0.367, 0.025);
+      for (const j of [-1, 0, 1])
+        block(p, panes[Math.floor(glass() * 4)], x + i * 0.38, y + j * 0.421, z + 0.18, 0.325, 0.367, 0.025);
     block(p, slab, x, y - 0.84, z + 0.07, 1.76, 0.125, 0.42);
     for (const s of [-1, 1]) {
       block(p, beam, x + s * 0.99, y, z, 0.42, 1.45, 0.13);
@@ -168,10 +185,29 @@ export function dressTradeRoute(parent: T.Group) {
       block(p, roof, s * 1.8, e + 1.46, 0, 5.24, 0.24, 9.4, 0, 2.1).rotation.z = -s * 0.761;
       block(p, beam, s * 1.82, e + 1.46, 4.71, 5.26, 0.28, 0.24).rotation.z = -s * 0.761;
       block(p, beam, s * 3.56, e - 0.31, 0, 0.22, 0.22, 9.51);
-      block(p, beam, s * 1.24, e + 1.14, 4.22, 0.158, 3.18, 0.17).rotation.z = -s * 0.8;
+      block(p, beam, s * 1.24, e + 1.14, 4.22, 0.158, 3.18, 0.17).rotation.z = s * 0.8;
       block(p, beam, s * 2.91, 1.72, 4, 0.24, 3.6, 0.28);
       if (!toll) windowBay(p, s * 1.46, 4.97, 4.23);
       if (!toll || s > 0) windowBay(p, s * 1.48, 1.94, 4.02);
+    }
+    // Overlapping saddle tiles, individually pegged bargeboards and
+    // projecting rafter tails catch the sun along the edge of each slope.
+    for (let j = 0; j < 29; j++) {
+      const cap = new T.Mesh(new T.CylinderGeometry(0.184, 0.222, 0.364, 9, 1, true, 0, Math.PI), roof);
+      cap.rotation.x = -Math.PI / 2;
+      cap.rotation.y = -Math.PI / 2;
+      cap.position.set(0, e + 3.233, 4.59 - j * 0.33);
+      p.add(cap);
+    }
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 17; j++) {
+        const z = -4.19 + j * 0.522;
+        block(p, beam, side * 3.39, e - 0.269, z, 0.84, 0.132, 0.128).rotation.z = -side * 0.761;
+      }
+      for (let j = 0; j < 12; j++) {
+        const x = 0.162 + 0.305 * j;
+        block(p, beam, side * x, e + 3.168 - x * 0.952, 4.856, 0.326, 0.096, 0.103).rotation.z = -side * 0.761;
+      }
     }
     block(p, stone, -2, e + 1.08, -1.68, 0.94, 6, 0.93);
     for (const dy of [3.61, 4.12]) block(p, slab, -2, e + dy, -1.68, 1.18, 0.19, 1.17);
@@ -251,6 +287,177 @@ export function dressTradeRoute(parent: T.Group) {
       }
     }
     solid(casework, 0, n * 0.36, 0, 1, n * 0.72, 0.84);
+  }
+  // Coaching yards share a carpentry tradition. Open bays face the road so
+  // a carter can unload or leave a team under cover without blocking traffic.
+  const iron = finish('', 0x392f27),
+    lime = finish('wall', 0xd9d5bd),
+    thatch = finish('w', 0xb78753);
+  function rafters(p: T.Group, length: number, span: number, eave: number) {
+    const a = 0.53,
+      d = span * 0.5,
+      len = d / Math.cos(a);
+    for (const side of [-1, 1]) {
+      const y = eave + d * Math.tan(a) * 0.5;
+      block(p, red, 0, y, side * d * 0.5, length, 0.17, len + 0.12, 0, 1.86).rotation.x = a * side;
+      block(p, beam, 0, eave - 0.09, side * d, length + 0.18, 0.24, 0.22);
+      for (let x = -length * 0.5; x < length * 0.5 + 0.12; x += length / 14)
+        block(p, beam, x, y - 0.14, side * d * 0.5, 0.134, 0.18, len + 0.25).rotation.x = a * side;
+      // overlapping eaves and verge tiles cast a fine broken shadow line
+      for (let j = 0; j < Math.floor(length * 3.4); j++)
+        block(p, red, -length * 0.5 + 0.14 + j * 0.294, eave + 0.055 + rand() * 0.024, side * d, 0.281, 0.091, 0.43).rotation.x =
+          a * side;
+    }
+    block(p, beam, 0, eave + d * Math.tan(a), 0, length + 0.2, 0.27, 0.26, 0.044);
+  }
+  function post(p: T.Group, x: number, z: number, h: number) {
+    block(p, beam, x, h / 2, z, 0.275, h + 0.21, 0.273, 0.025);
+    block(p, lime, x, 0.26, z, 0.47, 1.03, 0.46, 0.033);
+    block(p, slab, x, 0.735, z, 0.51, 0.16, 0.54, 0.02);
+    solid(p, x, h / 2, z, 0.34, h, 0.34);
+    for (const dy of [0.94, h - 0.35]) block(p, iron, x, dy, z, 0.29, 0.073, 0.29);
+  }
+  function logStack(p: T.Group, x: number, z: number) {
+    for (let row = 0; row < 7; row++)
+      for (let j = 0; j < 8 - row * 0.55; j++) {
+        const l = 0.73 + rand() * 0.39;
+        const log = new T.Mesh(new T.CylinderGeometry(0.107, 0.128, l, 9), finish('bark', 0xc59c75));
+        log.position.set(x + j * 0.257 + row * 0.072, 0.125 + row * 0.214, z);
+        log.rotation.set(Math.PI / 2, rand() * 0.061, rand() * 0.061);
+        p.add(log);
+        const cut = new T.Mesh(new T.CircleGeometry(0.097, 9), thatch);
+        cut.position.copy(log.position);
+        cut.position.z += l / 2 + 0.008;
+        p.add(cut);
+      }
+    solid(p, x + 1, 0.66, z, 2, 1.32, 0.94);
+  }
+  function smithy(x: number, z: number, yaw: number) {
+    const p = place(x, z, yaw),
+      eave = 3.73;
+    rafters(p, 8.66, 6.38, eave);
+    for (const side of [-1, 1])
+      for (const j of [-1, 1]) {
+        post(p, side * 3.63, j * 2.54, 3.84);
+        block(p, beam, side * 3.035, 3.142, j * 2.54, 0.18, 1.88, 0.208).rotation.z = side * 0.724;
+      }
+    for (const j of [-1, 1]) block(p, beam, 0, 3.77, j * 2.54, 7.89, 0.25, 0.3);
+    block(p, lime, 0, 1.52, -2.58, 7.5, 4.16, 0.44);
+    solid(p, 0, 1.52, -2.58, 7.5, 4.16, 0.44);
+    for (let k = 0; k < 5; k++) block(p, beam, -3 + k * 1.5, 1.94, -2.32, 0.146, 3.89, 0.15);
+    // A flared stone hood over a deeply recessed, coal-fired hearth.
+    block(p, lime, -1, 0.34, -1.62, 2.82, 1.16, 1.94, 0.087);
+    block(p, shadow, -1, 1.62, -2.12, 2.04, 1.59, 0.22);
+    for (const s of [-1, 1]) block(p, lime, -1 + s * 1.17, 1.53, -1.73, 0.46, 1.74, 1.37, 0.06);
+    for (let j = 0; j < 9; j++) block(p, lime, -1, 2.24 + j * 0.182, -1.59, 2.97 - j * 0.225, 0.2, 1.93 - j * 0.124);
+    block(p, lime, -1, 5.16, -1.59, 1.16, 3.04, 0.96);
+    for (const dy of [6.31, 6.66]) block(p, slab, -1, dy, -1.59, 1.33, 0.164, 1.14, 0.033);
+    solid(p, -1, 1.5, -1.62, 2.82, 3, 1.94);
+    const coal = new T.MeshStandardMaterial({ color: 0xff6c1a, emissive: 0xff4104, emissiveIntensity: 2.25 });
+    for (let j = 0; j < 43; j++) {
+      const ember = new T.Mesh(new T.IcosahedronGeometry(0.094 + rand() * 0.074, 0), j % 3 ? coal : iron);
+      ember.position.set(-1 + (rand() - 0.5) * 1.62, 0.967 + rand() * 0.13, -1.06 - 0.77 * rand());
+      p.add(ember);
+    }
+    // Fit the forged horn, heel and waist to a banded oak stump.
+    const stump = new T.Mesh(new T.CylinderGeometry(0.29, 0.4, 0.68, 13), finish('bark', 0xad8454));
+    stump.position.set(-0.86, 0.34, 0.6);
+    p.add(stump);
+    block(p, iron, -0.86, 0.71, 0.6, 0.45, 0.13, 0.31, 0.026);
+    block(p, iron, -0.86, 0.823, 0.6, 0.239, 0.226, 0.236, 0.04);
+    block(p, iron, -0.82, 0.978, 0.6, 0.7, 0.169, 0.26, 0.024);
+    const horn = new T.Mesh(new T.ConeGeometry(0.109, 0.36, 14), iron);
+    horn.position.set(-1.33, 0.975, 0.6);
+    horn.rotation.z = Math.PI / 2;
+    p.add(horn);
+    solid(p, -0.87, 0.51, 0.6, 0.75, 1.04, 0.64);
+    for (let k = 0; k < 8; k++) {
+      const shoe = new T.Mesh(new T.TorusGeometry(0.111, 0.024, 6, 20, 4.52), iron);
+      shoe.rotation.z = 2.48;
+      shoe.position.set(0.8 + 0.32 * k, 2.135, -2.21);
+      p.add(shoe);
+      block(p, beam, 0.8 + 0.32 * k, 2.234, -2.29, 0.038, 0.045, 0.33);
+    }
+    logStack(p, 1.22, -1.43);
+    smoke(p, -1, 6.78, -1.61);
+  }
+  function smoke(p: T.Group, x: number, y: number, z: number) {
+    const plume = new T.BufferGeometry(),
+      v = [];
+    for (let j = 0; j < 47; j++) v.push(rand(), rand(), rand());
+    plume.setAttribute('position', new T.Float32BufferAttribute(v, 3));
+    plume.boundingSphere = new T.Sphere(new V(2, 3, 0), 8);
+    const mist = new T.Points(
+      plume,
+      new T.ShaderMaterial({
+        uniforms: { clock: fieldTime, night: fieldNight },
+        transparent: true,
+        depthWrite: false,
+        vertexShader: `uniform float clock;varying float alpha;
+      void main(){
+        float life=fract(position.x+clock*.16);
+        vec3 s=vec3(life*life*4.+life*(position.y-.5)*2.,life*6.,sin(life*7.)*.3+(position.z-.5)*life*2.);
+        vec4 mv=modelViewMatrix*vec4(s,1.);
+        alpha=(1.-life)*.103;gl_Position=projectionMatrix*mv;
+        gl_PointSize=clamp((.72+2.1*life)*600./max(-mv.z,.1),1.,183.);
+      }`,
+        fragmentShader: `uniform float night; varying float alpha;
+      void main(){
+        float a=1.-smoothstep(.04,.5,length(gl_PointCoord-.5));
+        gl_FragColor=vec4(vec3(.43,.395,.351)*(1.-.84*night),alpha*a*a);
+        #include <colorspace_fragment>
+      }`,
+      }),
+    );
+    mist.position.copy(new V(x, y, z).applyQuaternion(p.quaternion).add(p.position));
+    parent.add(mist);
+  }
+  smithy(304, 81.1, Math.PI - 0.24);
+  smithy(631, 85, -0.09);
+  const millWing = place(614.35, 84.98, 0.043);
+  gable(millWing, false);
+  smoke(millWing, -2, 10.78, -1.68);
+  smoke(wing, -2, 10.78, -1.68);
+  const canopy = place(605, 86.4, 0.043);
+  rafters(canopy, 11.3, 4.18, 3.59);
+  for (const i of [-5.05, -1.91, 1.87, 5.05]) {
+    post(canopy, i, 1.48, 3.65);
+    for (const sign of [-1, 1])
+      if (Math.abs(i - sign * 0.61) < 5.05)
+        block(canopy, beam, i - sign * 0.54, 3.17, 1.49, 0.164, 1.54, 0.181).rotation.z = sign * 0.81;
+  }
+  block(canopy, beam, 0, 3.68, 1.48, 10.95, 0.25, 0.22);
+  logStack(canopy, -4.63, 0.06);
+  const annex = place(1396.52, 92.44, 0.04);
+  rafters(annex, 6.04, 7.77, 3.04);
+  block(annex, lime, 0, 1.21, 0, 5.61, 3.75, 6.93);
+  solid(annex, 0, 1.5, 0, 5.61, 3.15, 6.93);
+  logStack(annex, -2.65, 3.89);
+  for (let j = 0; j < 4; j++) block(annex, beam, -2.65 + j * 1.76, 1.55, 3.47, 0.192, 3.09, 0.22);
+  // The provisioner hangs the coach-road shell above the corner of the porch.
+  block(canopy, beam, 4.98, 3.25, 2.46, 0.13, 0.16, 2.21);
+  for (const i of [-1, 1]) block(canopy, iron, 4.98, 3.04, 2.95 + i * 0.43, 0.039, 0.48, 0.04);
+  const board = new T.Group();
+  canopy.add(board);
+  board.position.set(4.98, 2.37, 2.94);
+  board.rotation.y = -1.265;
+  block(board, thatch, 0, 0, 0, 1.13, 1.12, 0.122, 0.036);
+  crest(board, 0, 0, 0.063, 1.018);
+  // Trailing vines at the window sills, rooted along the exposed mortar joints.
+  const leaf = finish('moss', 0x95ae4d);
+  for (const p of [wing, millWing, toll]) {
+    for (let vine = 0; vine < 9; vine++) {
+      const x = vine % 2 ? 2.7 : -2.73,
+        h = 1.58 + rand() * 3.9;
+      for (let i = 0; i < 45; i++) {
+        const t = i / 45;
+        const sprig = new T.Mesh(new T.IcosahedronGeometry(0.097 + rand() * 0.081, 0), leaf);
+        sprig.scale.set(1.35, 0.64, 0.82);
+        sprig.rotation.z = rand() - 0.5;
+        sprig.position.set(x + 0.31 * Math.sin(9 * t + vine) + 0.23 * (rand() - 0.5), h * t, 4.12 + (h * t > 3.35 ? 0.16 : 0));
+        p.add(sprig);
+      }
+    }
   }
   const batch = new StaticBatch();
   batch.addObject(g);

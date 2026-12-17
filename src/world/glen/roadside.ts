@@ -1,0 +1,288 @@
+// Shared scans are grouped in short sections, so a fern on the far side of
+// Millbrook never forces the plants all the way to the coast to draw.
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mulberry32 } from '../../core/math';
+import { surveyHeightAt as ground, heightAt } from '../terrainHeight';
+import { roadZ } from './country';
+import { countrySoil } from './fields';
+import { shoals } from './narrows';
+import { scan } from './masonry';
+import { physics } from '../../physics/physics';
+
+const V = T.Vector3;
+type Placement = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; lean: number };
+export function roadside(root: T.Group) {
+  const rng = mulberry32(7188),
+    loader = new GLTFLoader();
+  const catalogue = new Map<string, Placement[]>(),
+    batches: { mesh: T.InstancedMesh; range: number }[] = [];
+  function set(key: string, x: number, z: number, w: number, h: number, d: number, yaw: number, y = ground(x, z), lean = 0) {
+    if (!catalogue.has(key)) catalogue.set(key, []);
+    catalogue.get(key)!.push({ x, y, z, w, h, d, yaw, lean });
+    if (key.startsWith('wooden_'))
+      physics.addBox(
+        new V(x, y + h * 0.49, z),
+        new V(w * 0.46, h * 0.49, d * 0.46),
+        new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw),
+      );
+  }
+  // Bank ledges, scree and wet fractured faces. Leave clear water in the middle.
+  for (const [x, z, r] of shoals)
+    set('rock_face_02', x, z, 2 * r, 1.14 * r, 1.58 * r, rng() * 6.28, 0.97 - 0.53 * r, (rng() - 0.5) * 0.6);
+  for (let i = 0; i < 108; i++) {
+    const side = i % 2 ? -1 : 1,
+      z = 42 + 130 * rng();
+    if (Math.abs(z - 113) < 8) continue;
+    const x = 820 + side * (31 + rng() * 10),
+      y = ground(x, z),
+      w = 1.47 + rng() * 5;
+    set(
+      i % 3 ? 'rock_face_01' : 'rock_face_02',
+      x,
+      z,
+      w,
+      w * 0.91,
+      w * 0.89,
+      -side * 1.55 + rng() * 0.68,
+      y - w * 0.54,
+      rng() * 0.45 - 0.22,
+    );
+    if (y > 1.2) {
+      for (let k = 0; k < 4; k++) herb(x + 1.79 * rng(), z + rng() * 3, 0.34 + 0.78 * rng());
+    }
+  }
+  for (const [a, b, side] of [
+    [332, 449, -1],
+    [854, 1002, -1],
+    [1011, 1095, -1],
+    [1108, 1212, 1],
+    [1700, 1815, 1],
+    [1910, 2040, -1],
+    [2275, 2366, 1],
+  ]) {
+    for (let i = 0; i < 27; i++) {
+      const x = a + rng() * (b - a),
+        z = roadZ(x) + side * (23 + rng() * 75),
+        y = ground(x, z);
+      if (y - ground(x, z - side * 10) < 3.5) continue;
+      const w = 17 + 30 * rng();
+      set(
+        i % 4 ? 'namaqualand_cliff_02' : 'coastal_cliff_01',
+        x,
+        z,
+        w,
+        14 + 13 * rng(),
+        15 + 6 * rng(),
+        (side > 0 ? Math.PI : 0) + 0.58 * (rng() - 0.5),
+        y - 10,
+        0.27 * (rng() - 0.5),
+      );
+    }
+  }
+  // Secondary ferns and bank scree below the tall bridge piers.
+  for (let j = 0; j < 88; j++) {
+    const x = 820 + (j % 2 ? -1 : 1) * (35 + rng() * 14),
+      z = 121 + rng() * 39;
+    const w = 0.9 + 3.6 * rng(),
+      y = ground(x, z);
+    if (y < 1.52) continue;
+    set('rock_face_02', x, z, w, w * 0.74, 0.85 * w, rng() * 6.28, y - 0.41 * w);
+    herb(x + 0.62, z + 0.57, 0.5 + 0.75 * rng());
+  }
+  for (let x = 793; x < 849; x += 18)
+    for (let j = 0; j < 22; j++) {
+      const s = j % 2 ? -1 : 1,
+        a = 6.28 * rng(),
+        w = 0.41 + 1.21 * rng();
+      set('rock_face_02', x + 1.81 * Math.cos(a), 112.9 + s * (5.72 + 2.14 * Math.sin(a)), w, w, 0.85 * w, a, 0.81);
+    }
+  // Interlocking limestone shelves close the upstream ravine.
+  for (let j = 0; j < 42; j++) {
+    const z = 82 - rng() * 159,
+      side = j % 2 ? -1 : 1,
+      x = 820 + Math.max(0, 60 - z) * 0.29 + side * (25 + 22 * rng());
+    const y = ground(x, z);
+    set(
+      'namaqualand_cliff_02',
+      x,
+      z,
+      32 + 29 * rng(),
+      18 + 19 * rng(),
+      15,
+      -side * 1.29 + 0.5 * rng(),
+      y - 12,
+      0.23 * (rng() - 0.4),
+    );
+  }
+  function herb(x: number, z: number, w: number, y = ground(x, z)) {
+    if (y < 0.86) return;
+    const fern = rng() < 0.48;
+    set(fern ? 'fern_02' : 'shrub_03', x, z, w, w * (fern ? 0.64 : 1.24), w, rng() * 6.28, y - 0.067);
+  }
+  for (const [x, z, radius] of [
+    [299, 83, 6],
+    [609, 86, 9],
+    [754, 101, 5],
+    [1389, 96, 8],
+    [1371, 95, 4],
+    [2214, 112, 4],
+  ]) {
+    for (let j = 0; j < 78; j++) {
+      const a = rng() * Math.PI * 2,
+        t = radius * (0.63 + 0.41 * rng());
+      const u = x + Math.cos(a) * t,
+        v = z + Math.sin(a) * t;
+      if (Math.abs(v - roadZ(u)) < 5.87 || (x === 1371 && Math.abs(u - x) < 2.82) || (x === 609 && Math.abs(u - 606) < 1.4))
+        continue;
+      herb(u, v, 0.27 + 0.84 * rng());
+    }
+  }
+  for (let j = 0; j < 200; j++) {
+    const x = 218 + rng() * 2215;
+    if ((x > 535 && x < 873) || (x > 1330 && x < 1425) || (x > 1530 && x < 1580)) continue;
+    const side = rng() < 0.5 ? 1 : -1;
+    for (let k = 0; k < 6; k++) {
+      const a = x + rng() * 4,
+        b = roadZ(a) + side * (7.6 + rng() * 3.2);
+      herb(a, b, 0.57 + 0.93 * rng());
+    }
+  }
+  for (const [x, z, yaw] of [
+    [299, 79, -0.4],
+    [303, 82, 0.5],
+    [605, 88, 0.23],
+    [615, 89, 0.26],
+    [760, 103, -0.17],
+    [1375, 99, 0.3],
+    [1392, 98, 0.08],
+    [1358, 96, 1.12],
+  ]) {
+    set('wooden_barrels_01', x, z, 2.18, 1.13, 1.2, yaw);
+    set('wooden_crate_01', x + 1.67, z + 0.11, 0.87, 0.83, 0.87, yaw + 0.31);
+  }
+  for (const [key, placements] of catalogue) {
+    const stone = key.includes('cliff') || key.includes('rock');
+    const plant = key.includes('fern') || key.includes('shrub');
+    const range = stone ? 620 : plant ? 110 : 224;
+    const section = stone ? 112 : 56;
+    const pack = stone || plant ? 'kings-road' : 'models';
+    void loader
+      .loadAsync('/assets/' + pack + '/' + key + '.glb')
+      .then(({ scene }) => {
+        scene.updateMatrixWorld(true);
+        const pieces: T.BufferGeometry[] = [];
+        let mat: T.MeshStandardMaterial | undefined;
+        scene.traverse((o) => {
+          if (!(o instanceof T.Mesh)) return;
+          mat = o.material as T.MeshStandardMaterial;
+          const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
+          const bounds = new T.Box3().setFromBufferAttribute(g.attributes.position as T.BufferAttribute);
+          if (plant && pieces.length) return;
+          if (plant) {
+            const centre = bounds.getCenter(new V());
+            g.translate(-centre.x, 0, -centre.z);
+          }
+          pieces.push(g);
+        });
+        if (!mat || !pieces.length) return;
+        const m = mat as T.MeshStandardMaterial;
+        if (stone) {
+          m.color.setRGB(1.35, 1.59, 1.68);
+          m.side = T.DoubleSide;
+        }
+        if (plant) {
+          m.side = T.DoubleSide;
+          m.color.setRGB(1.11, 1.18, 0.81);
+        }
+        if (m.map) m.map.anisotropy = 4;
+        const geo = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces);
+        geo.computeBoundingBox();
+        const box = geo.boundingBox!,
+          size = box.getSize(new V()),
+          centre = box.getCenter(new V());
+        geo.translate(-centre.x, -box.min.y, -centre.z);
+        geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+        const cells = new Map<number, Placement[]>();
+        for (const p of placements) {
+          const id = Math.floor(p.x / section) * 1000 + Math.floor(p.z / section);
+          if (!cells.has(id)) cells.set(id, []);
+          cells.get(id)!.push(p);
+        }
+        for (const cell of cells.values()) {
+          const mesh = new T.InstancedMesh(geo, m, cell.length);
+          mesh.name = key;
+          mesh.receiveShadow = true;
+          mesh.castShadow = true;
+          cell.forEach(({ x, y, z, w, h, d, yaw, lean }, i) => {
+            mesh.setMatrixAt(
+              i,
+              new T.Matrix4().compose(
+                new V(x, y, z),
+                new T.Quaternion().setFromEuler(new T.Euler(0, yaw, lean, 'YXZ')),
+                new V(w, h, d),
+              ),
+            );
+            mesh.setColorAt(i, new T.Color().setScalar(0.72 + (0.46 * ((i * 97) % 23)) / 23));
+          });
+          mesh.computeBoundingSphere();
+          mesh.visible = false;
+          root.add(mesh);
+          batches.push({ mesh, range });
+        }
+      })
+      .catch((e) => console.warn('Could not load road scenery', key, e));
+  }
+  // Persist each patch in world space. A new patch only appears beyond the fade.
+  const gravel = new T.MeshStandardMaterial({ color: 0xe6d2b2, roughness: 0.91, map: scan('rock') });
+  const rock = new T.IcosahedronGeometry(1, 0),
+    pebbles = new Map<number, T.InstancedMesh>();
+  gravel.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader.replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>
+ transformed*=1.-smoothstep(28.,46.,distance(instanceMatrix[3].xyz,cameraPosition));`,
+    );
+  };
+  function chips(i: number) {
+    const r = mulberry32(782198 + i),
+      tmp = new T.Object3D(),
+      mesh = new T.InstancedMesh(rock, gravel, 610);
+    let n = 0;
+    for (let j = 0; j < 610; j++) {
+      const x = (i + r()) * 16;
+      if (x < 186 || x > 2530 || (x > 771 && x < 869) || (x > 1539 && x < 1573)) continue;
+      const m = (roadZ(x + 1) - roadZ(x - 1)) * 0.5;
+      const bank = j % 5 < 3;
+      const offset = ((r() > 0.5 ? -1 : 1) * (bank ? 3.46 + 1.57 * r() : r() * 3.86)) / Math.hypot(1, m);
+      const a = x - offset * m,
+        b = roadZ(x) + offset;
+      const [y] = countrySoil(a, b, heightAt);
+      const size = (0.009 + 0.044 * r() ** 3) * (bank ? 1.31 : 0.74);
+      tmp.position.set(a, y, b);
+      tmp.rotation.set(r() * 0.49, r() * 6.28, r() * 0.5);
+      tmp.scale.set(size * 1.38, size * 0.64, size);
+      tmp.updateMatrix();
+      mesh.setMatrixAt(n, tmp.matrix);
+      mesh.setColorAt(n++, new T.Color().setScalar(1.21 + 3.18 * r()));
+    }
+    mesh.name = 'Road gravel';
+    mesh.receiveShadow = true;
+    mesh.count = n;
+    root.add(mesh);
+    pebbles.set(i, mesh);
+  }
+  return (eye: T.Vector3) => {
+    for (const { mesh, range } of batches) mesh.visible = mesh.boundingSphere!.distanceToPoint(eye) < range;
+    const middle = Math.floor(eye.x / 16),
+      near = Math.abs(roadZ(eye.x) - eye.z) < 125 && eye.x > 100 && eye.x < 2620;
+    for (const [k, mesh] of pebbles)
+      if (!near || Math.abs(middle - k) > 4) {
+        root.remove(mesh);
+        mesh.dispose();
+        pebbles.delete(k);
+      }
+    if (near) for (let k = middle - 4; k <= middle + 4; k++) if (!pebbles.has(k)) chips(k);
+  };
+}

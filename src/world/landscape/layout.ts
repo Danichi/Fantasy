@@ -571,7 +571,7 @@ export interface WaterSample {
   id: string;
 }
 export function channelHalf(w: Watercourse,z:number){
- return w.id==='lantern'?w.width+20*(1-smooth(48,144,Math.abs(z-110))):w.width;
+ return w.id==='lantern'?w.width+26*(1-smooth(23,108,Math.abs(z-110))):w.width;
 }
 export function landscapeWaterAt(x: number, z: number, includeBanks = false, onlyOwner?: string, excludeOwner?: string): WaterSample | null {
   let best: WaterSample | null = null,

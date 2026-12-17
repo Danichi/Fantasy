@@ -1,3 +1,5 @@
+import { roadside } from './roadside';
+import { shoals } from './narrows';
 import { dressTradeRoute } from './wayside';
 import { scan } from './masonry';
 import { freight } from './freight';
@@ -29,6 +31,9 @@ const reserves = [
   [-180, -262, 42],
   [-340, 330, 97],
   [330, -21, 36],
+  [303, 82, 9],
+  [610, 84, 17],
+  [632, 84, 12],
   [668, 184, 30],
   [1072, 46, 27],
   [1952, -182, 40],
@@ -256,18 +261,11 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         z = roadZ(x) + side * (21 + 88 * r());
       const y = surveyHeightAt(x, z),
         rise = y - surveyHeightAt(x, z - side * 10);
-      if (rise > 3.7 && sin(0.083 * x + 0.027 * z) + 0.53 * cos(z * 0.15) > -0.58)
-        outcrop(x, z, 10 + 18 * r(), 9 + 16 * r(), 7 + 9 * r(), r() * 0.72 - 0.36);
-      else if (rise < 5.4 && r() < 0.75) plant(x, z, 8 + 11 * r(), r() < 0.26 ? 2 : 1);
+      if (rise > 3.7 && sin(0.083 * x + 0.027 * z) > 0.51) {
+        if (r() < 0.59) plant(x, z, 6 + 7 * r(), 1);
+        else plant(x, z, 2 + 3 * r(), 3, true);
+      } else if (rise < 5.4 && r() < 0.75) plant(x, z, 8 + 11 * r(), r() < 0.26 ? 2 : 1);
     }
-  }
-  for (let j = 0; j < 210; j++) {
-    const z = 44 + 123 * r(),
-      s = j % 2 ? -1 : 1,
-      x = 820 + s * (28 + 10 * r());
-    if (Math.abs(z - 113) < 8) continue;
-    const w = 1 + 5 * r();
-    add(4 + (j % 3), x, surveyHeightAt(x, z) - 0.4, z, w, w * 0.78, w * 0.87, r() * 5, 0xb6b4a3);
   }
   for (const [x, z, h] of [
     [2214, 111, 11.8],
@@ -281,16 +279,31 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     for (let j = 0; j < 4; j++) plant(x + r() * 19, roadZ(x) - 19 - r() * 27, 8 + r() * 7, 7);
   }
   // Shingles and a broken line of boulders just inside the waterline.
-  for (let j = 0; j < 260; j++) {
-    const side = j % 2 ? -1 : 1,
-      z = 63 + r() * 96;
-    if (Math.abs(z - 113) < 9) continue;
-    const x = 820 + side * (22 + 4 * sin(0.19 * z) + r() * 5);
-    const w = 0.46 + 3.7 * r() ** 2;
-    const cell = add(4 + (j % 3), x, 0.74, z, w, 0.7 * w, 0.78 * w, r() * 5.7, 0x908779);
-    if (w > 1.8) cell.solids.push({ pos: new V(x, 0.81, z), half: new V(w * 0.36, w * 0.24, w * 0.3), angle: 0 });
+  for (const [x, z, radius] of shoals) {
+    if (radius > 0.72)
+      get(x, z).solids.push({ pos: new V(x, 0.86, z), half: new V(radius * 0.63, radius * 0.51, radius * 0.61), angle: 0 });
   }
-  scan('paving');
+  // Bake soft shade under projecting eaves even outside the sun shadow map.
+  for (const [x, z, w] of [
+    [304, 81, 4],
+    [631, 85, 4],
+    [607, 80, 10],
+    [614, 85, 6],
+    [754, 99, 6],
+    [1371, 96, 3],
+    [1385, 86, 11],
+    [1390, 93, 6],
+    [1359, 90, 6],
+  ]) {
+    shade(x, z, w * 1.6, 0.85);
+    shade(x + 1.5, z + 1.4, w * 1.36, 0.8);
+  }
+  for (const mat of ['s', 'paving', 'damp', 'moss']) {
+    scan(mat);
+    scan(mat, true);
+  }
+  const scenery = roadside(root);
+
   dressTradeRoute(root);
   finish();
   for (const cell of cells.values()) {
@@ -320,6 +333,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     night.value = dark;
     rain.value = wet;
     foam(p);
+    scenery(p);
     sward(p);
     traffic(dt, p);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;

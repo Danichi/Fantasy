@@ -18,14 +18,14 @@ import { walkHeightAt } from '../landscape/surfaces';
 import { prefetchTiles, buildTiles } from '../tilePool';
 
 const stops: [string, number, number, number, number, number, number][] = [
-  ['The King’s Road', 287, 76, 1.87, 321, 14.42, 66],
+  ['The King’s Road', 292, 76, 1.57, 314, 14.48, 66],
   ['Elder Glen', 57, 287, 115, 62, 13, -40],
   ['Northspring Falls', 234, -397, 17, 265, 32, -454],
   ['The wind meadow', 459, 129, 2.4, 524, 9, 104],
-  ['Millbrook', 551, 115, 6, 647, 12, 87],
-  ['Lantern Narrows', 794, 169, 15, 816, 10, 112],
+  ['Millbrook', 588, 102, 1.88, 608, 13.3, 82],
+  ['Lantern Narrows', 760, 147, 4.8, 792, 11.7, 107],
   ['The customs house', 733, 116, 2.05, 761, 16.2, 107],
-  ['Wayfarer’s Rest', 1363, 112, 2.46, 1383, 11.4, 92],
+  ['Wayfarer’s Rest', 1369, 109, 1.89, 1387, 11.6, 93],
   ['Millbrook crossing', 1530, 123, 2.5, 1580, 13, 125],
   ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
   ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
@@ -49,6 +49,8 @@ export async function journey() {
   const r = new Renderer(document.getElementById('game')!);
   const { camera, scene, renderer } = r,
     canvas = renderer.domElement;
+  camera.fov = 52;
+  camera.updateProjectionMatrix();
   initCompressedGltf(renderer);
   await Promise.all([physics.init(), loadWorldMap(), r.useValleySky()]);
   initTerrainData();

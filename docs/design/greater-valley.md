@@ -26,3 +26,23 @@ Drag to look. Use the left and right arrows for stops, WASD to move, Shift to mo
 - `glen/masonry.ts` builds the streamed bridge. `glen/wayside.ts` places road furniture and dresses the existing inn. The customs house is an exterior landmark.
 
 Run `npm run build` and `npx playwright test tests/greaterValley.spec.ts tests/landscape.spec.ts tests/landscapePhysics.spec.ts tests/landscapeWater.spec.ts tests/freight.spec.ts tests/valleyPost.spec.ts --workers=1`. Inspect the river, bridge ramps and inn at ground level as well as from the overlooks.
+
+## Close views along the road
+
+The draught teams use a separate skinned mesh so the mounts in saved games retain their original rig. In Blender 4.3.2, run `blender -b --factory-startup -P tools/saddlery.py` from the project root to rebuild the horse. Only the Walk animation is exported. A team stops by slowing its animation clock along with its wheels.
+
+All seven shipped GLBs passed the Blender skill’s Three.js checks for format, triangles, texture resolution, missing textures and transfer size. The counts below are per asset. The game shares the meshes across instances.
+
+| Asset | Source triangles | Shipped triangles | Texture limit |
+| --- | ---: | ---: | --- |
+| Quaternius horse with new tack | 2,182 | 22,304 | Shader coat colours |
+| Coastal Cliff 01 | 461,824 | 10,495 | 1,024 px |
+| Namaqualand Cliff 02 | 194,080 | 7,100 | 1,024 px |
+| Rock Face 01 | 20,174 | 3,200 | 1,024 px |
+| Rock Face 02 | 29,566 | 2,395 | 768 px |
+| Fern 02 | 6,232 | 2,096 | 512 px |
+| Shrub 03 | 8,287 | 1,994 | 512 px |
+
+The road uses a single 1,280 px map for two tangent slopes and two surface values. The models, surface maps and sources are listed in [the asset credits](../../CREDITS.md). The original high-resolution downloads are optional. To rebuild the scans, pass their directory to `node tools/prepare-road.mjs`. Put each 1K glTF and its linked files under `<asset_id>/<asset_id>.gltf`. Name the texture inputs `<asset_id>-Diffuse.jpg` and `<asset_id>-nor_gl.jpg`. Use 2K road textures and 1K for masonry and linen.
+
+The same shoal coordinates drive the visible outcrops, larger submerged colliders and the current field. The red channel stores the band around the upstream face and the green channel stores the diverging wake. Run `npx playwright test tests/narrows.spec.ts` to check registration and compare two actual WebGL frames. The stone abutments and coach yards remain part of the normal game. The two smithies are exterior work areas.

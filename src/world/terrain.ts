@@ -72,7 +72,11 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
   // under the meadows and a rock face for cliffs.
   const cobble = paintedGround('cobbles', 2.4, aniso), dirt = paintedGround('dirt', 3.2, aniso);
   const turf = paintedGround('grass', 2.6, aniso), cliff = paintedGround('rock', 5, aniso), litter = paintedGround('forest_floor', 3.4, aniso);
+  const aggregate = new THREE.TextureLoader().load('/assets/kings-road/aggregate.webp');
+  aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
+  aggregate.anisotropy=aniso;
   const uniforms = {
+    tAggregate: { value: aggregate },
     tSplat: { value: splat }, tCountry: fieldMap, countryNight: fieldNight, countryTime: fieldTime,
     uSize: { value: WORLD_SIZE },
     tNoise: { value: worldNoise() },
@@ -120,8 +124,10 @@ vWN = normal;`);
         varying vec3 vWPos;
         varying vec3 vWN;
         uniform float countryTime, countryNight;
+        vec2 gritNormal=vec2(0.);
+        float roadGloss=0.;
         ${apronGL}
-        uniform sampler2D tSplat, tNoise, tCobble, tDirt, tMacro, tMap, tRoads, tRoadsW, tCliff, tTurf, tLitter;
+        uniform sampler2D tAggregate, tSplat, tNoise, tCobble, tDirt, tMacro, tMap, tRoads, tRoadsW, tCliff, tTurf, tLitter;
         uniform vec2 uCobbleS, uDirtS, uTurfS, uCliffS, uLitterS;
         uniform float uTurfMean, uCliffMean, uLitterMean;
         // Painted leaf litter for the forest floor (1 = none), set before the biomes are coloured.
@@ -301,7 +307,13 @@ vWN = normal;`);
         ${countryGL}
         // Steep ground: rock strata (snowy ledges up high), moss on gentle ledges.
         vec3 wn = normalize(vWN);
+        bool inValley=all(greaterThan(regional,vec2(0.))) && all(lessThan(regional,vec2(1.)));
         float tRock = smoothstep(0.3, 0.46, 1.0 - wn.y);
+        // Mask the regular two-metre slope grid with broken bands of outcrop.
+        if(inValley) {
+          float exposure=1.-wn.y+.14*(pastureNoise(vWPos.xz*.18)-.5)+.09*(patchN.g-.5);
+          tRock=smoothstep(.215,.382,exposure);
+        }
         if (tRock > 0.01) {
           vec3 cR = strata(vec3(0.34, 0.32, 0.3), vec3(0.5, 0.47, 0.42), vWPos.y, fineN, patchN, dist);
           // Detailed rock up close (the wild look): the painted rock face projected
@@ -316,12 +328,16 @@ vWN = normal;`);
           float moss = smoothstep(0.62, 0.75, wn.y + (fineN.r - 0.5) * 0.3) * (1.0 - snowW);
           cR = mix(cR, gNear * 1.1, moss);
           cR = mix(cR, vec3(0.86, 0.9, 0.96), snowW * smoothstep(0.55, 0.8, wn.y + fineN.g * 0.2));
-          if(all(greaterThan(regional,vec2(0.))) && all(lessThan(regional,vec2(1.)))){
+          if(inValley){
             vec2 fault=vec2(vWPos.x+vWPos.z,vWPos.y+.16*vWPos.x+.07*vWPos.z);
             float veins=pastureNoise(fault*vec2(.22,.58));
             float grit=pastureNoise(fault*.78);
             float strataN=sin(fault.y*1.5+3.2*veins);
-            cR*=.31+.66*veins+.34*grit+.11*strataN;
+            vec2 rockUV=vec2(fault.x*.62,fault.y)+.63*vec2(veins,grit);
+            float fissures=texture2D(tCliff,rockUV*.077).g/max(.01,uCliffMean);
+            cR=mix(vec3(.168,.143,.117),vec3(.314,.291,.252),veins);
+            cR*=(.16+.53*veins+.51*grit+.14*strataN)*clamp(fissures,.43,1.72);
+            cR=mix(cR,vec3(.84,.89,.93),snowW*smoothstep(.55,.81,wn.y));
             cR=mix(cR,cR*vec3(.36,.57,.32),smoothstep(.49,.78,veins+.28*wn.y));
           }
           col = mix(col, cR, tRock);
@@ -339,6 +355,9 @@ vWN = normal;`);
         col *= 1.0 - uWet * mix(0.14, 0.32, max(tRock, 1.0 - smoothstep(0.1, 0.4, dot(col, vec3(0.3, 0.55, 0.15)) - 0.2)));
         diffuseColor.rgb *= col;`,
       )
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        normal=normalize(normal+mat3(viewMatrix)*vec3(gritNormal.x,0.,gritNormal.y));
+        roughnessFactor=mix(roughnessFactor,.33,roadGloss);`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
         float edge = apron(vWPos.xz);
         if(edge<88.){

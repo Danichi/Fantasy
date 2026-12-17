@@ -108,6 +108,9 @@ export function prepareFields() {
   for (const [x, z, w, h] of [
     [1381, 103, 37, 15],
     [754, 102, 18, 14],
+    [304, 79.3, 8.6, 8.7],
+    [609, 90, 15, 7],
+    [631, 89, 8, 8],
     [1358, 92, 13, 7],
     [642, 78, 60, 24],
   ]) {
@@ -207,15 +210,28 @@ export const countryGL = `
  meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
  natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
  float centre=abs((land.g*255.-128.)/21.+.067*sin(m.x*.173)+.055*dither);
- float wheels=1.-smoothstep(.05,.29,abs(abs(centre-2.03)-.795));
+
  float hard=1.-smoothstep(.17,.48,abs(centre-3.94));
- vec3 chip=texture2D(tDirt,m*1.52).rgb;
- float stones=pastureNoise(m*vec2(9.,11.));
- float chalk=.57+1.11*foot.r+1.27*chip.r+.31*streaks-.159*wheels-.08*hard;
- chalk+=.39*(stones-.5)+.26*(pastureNoise(m*vec2(2.,6.))-.5);
- chalk*=1.+.1*sin(centre*25.+foot.g*3.+sin(.51*m.x))*(wheels+.22);
- vec3 highway=vec3(.492,.373,.25)*chalk;
- highway*=.97+.28*dither+.19*patchN.g;
+ // The albedo and tangent slopes share a packed map. Broken shell
+ // accumulates on the crown and at the outer lip of each polished track.
+ vec3 highway=vec3(.38,.274,.18);
+ float bed=smoothstep(.17,.85,worn)*smoothstep(163.,207.,m.x);
+ if(bed>.001){
+   vec4 gravel=texture2D(tAggregate,m*.278);
+   vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
+   float seam=abs(abs(centre-1.935)-1.031);
+   float rutLine=1.-smoothstep(.031,.117,seam);
+   float crush=1.-smoothstep(.045,.41,seam);
+   float drift=smoothstep(.42,.81,.53*ripple+.29*patchN.g+.18*fines.b);
+   float fill=clamp(.56*drift+.58*hard+.39*(1.-smoothstep(.15,.6,centre))-.44*crush,.0,1.);
+   float grit=(gravel.b-.35)*1.51+(fines.b-.35)*.8+(gravel.a-.25)*(.91+1.55*fill);
+   grit+=.52*(fines.a-.26);
+   float tone=.76+.46*streaks+.23*dither+.41*(patchN.g-.52)+grit-.18*crush-.12*rutLine;
+   tone+=.074*sin(centre*37.+2.*gravel.a+sin(m.x*.88))*(crush+.23);
+   highway=mix(vec3(.371,.275,.19),vec3(.5,.445,.373),fill)*clamp(tone,.22,2.5);
+   roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-ripple);
+   gritNormal=bed*((gravel.rg-.5)*1.75+(fines.rg-.5)*.63)*mix(1.,.43,crush);
+ }
  road=mix(road,highway,smoothstep(160.,214.,m.x));
  natural=mix(natural,road,smoothstep(.16,.83,worn+.41*dither));
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));

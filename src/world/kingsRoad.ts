@@ -84,7 +84,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   // Roadside houses merge per material (built once every house is placed).
   const houseBatch = new StaticBatch();
   const house = (x: number, z: number, rot: number, spec: Parameters<typeof buildHouse>[0], info: Partial<Door> = {}) => {
-    const { group, half, door } = buildHouse(spec, spec.seed===1380 ? {...m,stone:finish('s',0xfff1d3),timber:finish('w',0xbd976c),plaster:finish('p',0xfff9dd),tile:finish('tile',0xdbe2ce)} : m);
+    const { group, half, door } = buildHouse(spec, spec.seed===1380 || (spec.seed>=601&&spec.seed<=607) ? {...m,stone:finish('wall',0xf3e6d1),timber:finish('w',0xbd976c),plaster:finish('p',0xfff9dd),tile:finish('tile',0xdbe2ce)} : m);
     let gy = Infinity;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) gy = Math.min(gy, heightAt(x + sx * half.x, z + sz * half.z));
     group.position.set(x, gy, z);
@@ -203,7 +203,9 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   fenceRun([[540, 140], [520, 180], [580, 200], [610, 150]]);
   const flock = { center: new THREE.Vector3(562, 0, 170), radius: 13 };
   clearings.push([flock.center.x, flock.center.z, 16]);
-  signBoard('MILLBROOK', 'Welcome, traveller', 590, 96, Math.PI + 0.1);
+  house(607,79.6,.043,{w:15,d:10,floors:2,roof:'tile',seed:606},{kind:'shop',name:'Millbrook Provisioners'});
+  parkedWagon(scene,598,heightAt(598,86),86,.28);
+  signBoard('MILLBROOK', '', 587, 90, -1.07, 2.36);
   {
     // The chapel: a stone nave, a tiled roof, a bell tower and a dawn-sun window.
     const x = CHAPEL.x, z = CHAPEL.z, y = heightAt(x, z) - 0.2, yaw = Math.PI - 0.35;

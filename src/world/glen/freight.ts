@@ -88,7 +88,7 @@ function body(covered: boolean, hitched = true) {
       g.add(barrel);
     }
   if (covered) {
-    const cloth = finish('p', 0xfff9e9),
+    const cloth = finish('linen', 0xeccea2),
       fabric = new T.PlaneGeometry(1, 1, 32, 40),
       pos = fabric.attributes.position;
     for (let j = 0; j <= 40; j++)
@@ -98,11 +98,45 @@ function body(covered: boolean, hitched = true) {
           slack = 0.06 * Math.sin(t * pi * 5) ** 2;
         pos.setXYZ(
           j * 33 + i,
-          Math.cos(a) * (1.008 - slack),
-          1.54 + Math.sin(a) * (1.47 - slack) + 0.02 * Math.sin(a * 6 + t * 23),
+          Math.cos(a) * (1.008 - slack + 0.018 * Math.cos(18 * a + t * 4)),
+          1.54 + Math.sin(a) * (1.47 - slack + 0.021 * Math.cos(a * 23 + 3 * t)) + 0.02 * Math.sin(a * 6 + t * 23),
           -1.885 + 3.38 * t + 0.02 * Math.sin(7 * a),
         );
       }
+    // An inset gathered rear panel, with a small vent through to the load.
+    const panel = new T.PlaneGeometry(1, 1, 40, 9);
+    for (let row = 0; row <= 9; row++)
+      for (let i = 0; i <= 40; i++) {
+        const a = (i * pi) / 40,
+          t = row / 9,
+          k = 0.26 + 0.74 * t;
+        panel.attributes.position.setXYZ(
+          row * 41 + i,
+          k * Math.cos(a),
+          1.54 + 0.21 * (1 - t) + k * 1.455 * Math.sin(a),
+          -1.86 + 0.092 * Math.sin(a * 17) * Math.sin(t * pi) + 0.043 * Math.sin(a * 34) - 0.055 * t,
+        );
+      }
+    panel.computeVertexNormals();
+    g.add(new T.Mesh(panel, cloth));
+    const cord = finish('', 0xa38a61);
+    for (const sign of [-1, 1])
+      for (let i = 0; i < 5; i++) {
+        const z = -1.84 + i * 0.666;
+        tube(
+          g,
+          [new V(sign * 1.02, 1.56, z), new V(sign * 1.005, 1.31, z + 0.31), new V(sign * 1.02, 1.56, z + 0.65)],
+          0.014,
+          cord,
+        );
+      }
+    for (let j = 0; j < 5; j++) {
+      const z = 0.76 - j * 0.61;
+      for (const side of [-1, 1]) {
+        const end = new V(side * 1.025, 1.54, z);
+        tube(g, [end, new V(side * 1.028, 1.42, z + 0.095), new V(side * 1.032, 1.54, z + 0.027)], 0.013, cord);
+      }
+    }
     fabric.computeVertexNormals();
     g.add(new T.Mesh(fabric, cloth));
     for (let j = 0; j <= 5; j++) {
@@ -121,13 +155,34 @@ function body(covered: boolean, hitched = true) {
       for (const k of [-1, 1]) {
         tube(g, [new V(x + k * 0.24, 0.92, 1.73), new V(x + k * 0.38, 0.865, 3), new V(x + k * 0.38, 1.03, 4.7)], 0.026, hide);
       }
-      const collar = new T.Mesh(new T.TorusGeometry(0.394, 0.048, 7, 20), hide);
-      collar.scale.y = 1.19;
-      collar.position.set(x, 1.13, 4.66);
-      collar.rotation.x = 0.42;
-      g.add(collar);
+      // Long reins above the draught traces, slack between the brass terrets.
+      tube(g, [new V(x * 0.5, 1.61, 1.42), new V(x, 1.38, 3.33), new V(x + 0.29 * side, 1.46, 4.79)], 0.012, hide);
     }
   return batchOf(g);
+}
+// Soft contact in the penumbra below the axles and the two animals.
+// The ordinary sun shadow still tracks the wheel spokes on higher settings.
+const occlusion = new T.ShaderMaterial({
+  transparent: true,
+  depthWrite: false,
+  polygonOffset: true,
+  polygonOffsetFactor: -2,
+  vertexShader: `varying vec2 p;void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+  fragmentShader: `varying vec2 p;void main(){float a=1.-smoothstep(.1,1.,dot(p,p));gl_FragColor=vec4(.023,.013,.008,.46*a);}`,
+});
+const footprint = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+function undercarriage(rig: T.Group, hitched: boolean) {
+  function shadow(x: number, z: number, w: number, d: number) {
+    const m = new T.Mesh(footprint, occlusion);
+    m.position.set(x, 0.036, z);
+    m.scale.set(w, 1, d);
+    rig.add(m);
+  }
+  shadow(0, 0, 3.68, 5.92);
+  for (const s of [-1, 1]) {
+    if (hitched) shadow(s * 0.52, 4.04, 1.72, 3.23);
+    for (const e of [-1, 1]) shadow(s * 1.05, e * 1.23, 0.67, 1.11);
+  }
 }
 export function parkedWagon(parent: T.Object3D, x: number, y: number, z: number, yaw: number, covered = true) {
   const rig = body(covered, false),
@@ -138,6 +193,7 @@ export function parkedWagon(parent: T.Object3D, x: number, y: number, z: number,
       w.position.set(s * 1.068, 0.677, j * 1.23);
       rig.add(w);
     }
+  undercarriage(rig, false);
   rig.position.set(x, y, z);
   rig.rotation.y = yaw;
   parent.add(rig);
@@ -151,7 +207,7 @@ export function freight(root: T.Group) {
     rim = wheel(),
     hood = body(true),
     dray = body(false);
-  const horses = new GLTFLoader().loadAsync('/assets/animals/horse.glb');
+  const horses = new GLTFLoader().loadAsync('/assets/kings-road/draught.glb');
   function make(x: number, dir: number, covered: boolean) {
     const rig = new T.Group(),
       wheels: T.Group[] = [],
@@ -170,14 +226,38 @@ export function freight(root: T.Group) {
     let ready = false;
     void horses
       .then((model) => {
-        const b = new T.Box3().setFromObject(model.scene),
-          scale = 1.89 / (b.max.y - b.min.y);
+        const scale = 0.414;
         for (const s of [-1, 1]) {
           const h = clone(model.scene);
           h.scale.setScalar(scale);
-          h.position.set(s * 0.526, -b.min.y * scale, 4.18);
+          h.position.set(s * 0.526, 0.009, 4.18);
           h.traverse((o) => {
             if (o instanceof T.Mesh) {
+              const base = o.material as T.MeshStandardMaterial;
+              if (base.name.startsWith('Main')) {
+                const hide = base.clone();
+                hide.color.setHex(s < 0 ? (covered ? 0x996044 : 0x56392c) : covered ? 0x4b3129 : 0xb5825a);
+                hide.roughness = 0.67;
+                hide.onBeforeCompile = (shader) => {
+                  shader.vertexShader =
+                    'varying vec3 coat;\n' +
+                    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n coat=position*40.;');
+                  shader.fragmentShader =
+                    'varying vec3 coat;\n' +
+                    shader.fragmentShader.replace(
+                      '#include <color_fragment>',
+                      `#include <color_fragment>
+                    float hair=fract(sin(dot(floor(coat*vec3(530.,422.,110.)),vec3(49.,12.,7.)))*2191.);
+                    float dapple=sin(coat.x*74.+1.9*sin(coat.z*52.))*sin(coat.y*61.+3.*sin(coat.z*28.));
+                    diffuseColor.rgb*=.79+.32*hair+.087*dapple;
+                    float y=abs(coat.y);
+                    diffuseColor.rgb*=.38+.62*smoothstep(.12,.64,y);
+                    if(y>1.44&&abs(coat.z)>1.22)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.57,.46),1.-smoothstep(.008,.032,abs(coat.x+.005*dapple)));`,
+                    );
+                };
+                o.material = hide;
+              }
+              o.frustumCulled = false;
               o.castShadow = true;
               o.receiveShadow = true;
             }
@@ -192,6 +272,7 @@ export function freight(root: T.Group) {
           }
           mixers.push(mixer);
         }
+        undercarriage(rig, true);
         ready = true;
       })
       .catch(() => {

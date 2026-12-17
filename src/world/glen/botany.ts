@@ -50,8 +50,8 @@ class Form {
 }
 function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: number, lod: number, brightness: number) {
   const random = mulberry32(seed),
-    n = 7,
-    m = 5;
+    n = seed >= 612 ? 5 : 7,
+    m = seed >= 612 ? 3 : 5;
   const start = f.p.length / 3;
   function surface(u: number, v: number, scale = 1) {
     const x = cos(u) * sin(v),
@@ -73,13 +73,24 @@ function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: 
       if (i < m) f.index.push(a, b, a + n, b, b + n, a + n);
     }
   if (lod === 0) return;
+  // Shallow secondary lobes carry the windward tips. Reuse the lower-detail
+  // shape so the sparse distant crown never degenerates into crossed cards.
+  const buds = mulberry32(seed + 2917);
+  for (let j = 0; j < 8; j++) {
+    const dir = 2.4 * j + seed,
+      v = 0.61 + buds() * 1.84;
+    const centre = surface(dir, v, 0.92);
+    const begin = f.p.length / 3;
+    crown(f, centre, rx * 0.32, ry * 0.369, rz * 0.371, seed + 612 + j, 0, brightness * (1.03 + 0.28 * cos(v)));
+    for (let k = begin; k < f.p.length / 3; k++) f.shade[k * 3 + 1] = 2;
+  }
   // Woody shoots emerge in fans around each crown, carrying folded, pointed leaves.
   for (let s = 0; s < (lod === 2 ? 51 : 15); s++) {
     const u = tau * random(),
       v = Math.acos(random() * 2 - 1);
     const p = surface(u, v, 1.02);
     const out = new V(cos(u) * sin(v), cos(v), sin(u) * sin(v));
-    const size = rx * (0.14 + 0.21 * random());
+    const size = rx * (0.09 + 0.12 * random());
     const branch = p.clone().addScaledVector(out, size * 0.91);
     branch.y += size * 0.18;
     const shade = (0.62 + 0.32 * out.y + 0.3 * random()) * brightness;
@@ -200,7 +211,7 @@ export function cragModel(seed: number, detail: boolean) {
   return f.mesh();
 }
 export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: number }, rain: { value: number }) {
-  const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'rock' : 'bark') + '.webp');
+  const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'moss' : 'bark') + '.webp');
   scan.wrapS = scan.wrapT = T.RepeatWrapping;
   const canopy = rock ? null : new T.TextureLoader().load('/assets/elder-glen/tree1.webp');
   if (canopy) canopy.wrapS = canopy.wrapT = T.MirroredRepeatWrapping;
@@ -247,21 +258,32 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  vec3 stone=texture2D(scan,V.zy*.19).rgb*w.x+texture2D(scan,V.xz*.19).rgb*w.y+texture2D(scan,V.xy*.19).rgb*w.z;
  float layer=sin(4.4*V.y+1.2*V.x+.69*V.z+6.2*stone.r);
  vec3 grain=texture2D(scan,V.zy*.71+V.x*.41).rgb;
- color*=.29+1.26*stone+.047*layer+.28*grain;
+ color*=.36+.86*stone+.051*layer+.41*grain;
  color=mix(color,color*vec3(.52,.67,.28),smoothstep(.46,.91,n.y)*smoothstep(.34,.54,stone.g));
  #else
  float wrinkle=texture2D(scan,vec2(V.x+V.z,V.y)*.41).g;
  if(abs(aux.y-1.)<.1) color=vec3(.32,.216,.147)*(.5+wrinkle*1.17);
  else{
- // Sample the foliage-rich centre of the tree scan on the actual 3D crown.
- vec2 st=(V.xz+vec2(.85,.47)*V.y)*.34;
- vec2 foliageUV=vec2(.5,.595)+.40*(abs(fract(st*.5)*2.-1.)-.5);
- vec3 bough=texture2D(canopy,foliageUV).rgb;
- float leaf=texture2D(canopy,vec2(.5,.62)+.32*(fract(st*1.91)-.5)).g;
+ // Project leaf clusters along each face of the crown. Folding the UVs
+ // inside the leafy part of the scan avoids a seam at the texture boundary.
+ vec3 weights=n*n;
+ weights*=weights;
+ weights/=max(.0001,weights.x+weights.y+weights.z);
+ vec3 st=V*.345+.044*sin(V.yzx*3.46+V.zxy*1.24);
+ vec3 uv=.40*(abs(fract(st*.5)*2.-1.)-.5);
+ vec2 mid=vec2(.5,.595);
+ float bough=dot(weights,vec3(texture2D(canopy,mid+uv.zy).g,
+     texture2D(canopy,mid+uv.xz).g,texture2D(canopy,mid+uv.xy).g));
+ vec2 tips=(st.xy+vec2(.42,-.81)*st.z)*1.61;
+ float leaf=texture2D(canopy,mid+.35*(abs(fract(tips)*2.-1.)-.5)).g;
  float facing=abs(dot(n,normalize(cameraPosition-V)));
- if(aux.y<.5&&facing<.28&&bough.g+leaf*.6+facing*1.8<.72)discard;
- color*=.48+.95*bough.g+.69*leaf;
- color+=vec3(.092,.105,.026)*smoothstep(.36,.65,bough.g)*aux.x;
+ if(aux.y<.5&&facing<.28&&bough+leaf*.6+facing*1.8<.72)discard;
+ float green=(bough*.62+leaf*.38);
+ if(facing<.46&&green+.21*facing<.303)discard;
+ color=mix(color,vec3(.52,.59,.237),.16);
+ color*=.23+2.18*green+.29*leaf;
+ color+=vec3(.11,.15,.046)*smoothstep(.24,.54,leaf);
+ color+=vec3(.092,.105,.026)*smoothstep(.36,.65,bough)*aux.x;
  color*=1.+.18*sin(V.x*3.4+V.z*2.97+sin(V.y*5.3));
  float scatter=pow(max(0.,dot(sun,normalize(V-cameraPosition))),4.);
  color+=vec3(.19,.164,.046)*scatter*aux.x;
@@ -270,7 +292,10 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  float light=max(0.,dot(n,sun));
  float direct=.75+.48*light+.13*n.y;
  float cloud=.83+.17*sin(.018*V.x-.013*V.z+1.51*sin(.013*V.x+.037*V.z)-clock*.072);
- color*=direct*cloud*aux.x;
+ #ifndef LIMESTONE
+ if(abs(aux.y-1.)>.1)direct*=1.16;
+ #endif
+ color*=direct*cloud*max(.46,aux.x);
  color*=mix(vec3(1.),vec3(.34,.42,.59),night);
  color*=1.-rain*.18;
  color=mix(color,vec3(.64,.742,.815)*(1.-.74*night),1.-exp(-distanceToEye*(.00029+distanceToEye*.0000009+rain*.0016)));

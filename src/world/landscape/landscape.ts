@@ -1,3 +1,4 @@
+import {currentField,narrowsGL} from '../glen/narrows';
 import {stoneBridge,finish} from '../glen/masonry';
 import {fieldTime} from '../glen/fields';
 import { waveNormalTexture } from '../water';
@@ -60,25 +61,11 @@ export class Landscape {
     const normals = waveNormalTexture();
     this.water.normalMap = normals;
     this.water.onBeforeCompile=shader=>{
-      shader.uniforms.riverClock=fieldTime;
+      shader.uniforms.riverClock=fieldTime;shader.uniforms.obstructions={value:currentField()};
       shader.vertexShader='varying vec3 reach;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nreach=position;');
-      shader.fragmentShader='varying vec3 reach; uniform float riverClock;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      shader.fragmentShader='varying vec3 reach; uniform float riverClock; uniform sampler2D obstructions;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       if(abs(reach.x-820.)<110.&&abs(reach.z-110.)<228.){
-        vec2 q=reach.xz;
-        float a=abs(mod(q.x-1.+9.,18.)-9.);
-        float pier=length(vec2(a,(q.y-112.9)*.44));
-        vec2 drift=q*vec2(.145,.069)-vec2(.023,.112)*riverClock;
-        vec2 swell=texture2D(normalMap,drift*.36).xy-.5;
-        vec2 chop=texture2D(normalMap,drift+swell*1.75).xy-.5;
-        vec2 wave=texture2D(normalMap,drift*vec2(1.65,3.9)+chop*.7+vec2(.04,.16)*riverClock).xy-.5;
-        float eddy=clamp(dot(swell+wave+chop,vec2(3.6,4.1)),-1.,1.);
-        float froth=(1.-smoothstep(1.,6.,pier+eddy))*smoothstep(.04,.71,eddy+.27);
-        vec3 flow=mix(vec3(.009,.069,.081),vec3(.11,.329,.271),.42+.33*eddy+.14*sin(.24*q.x+2.2*swell.y));
-        float reflection=pow(1.-clamp(normalize(cameraPosition-reach).y,0.,1.),3.);
-        float shade=1.-smoothstep(5.,9.,abs(q.y-113.+eddy));
-        flow*=1.-.48*shade;
-        flow+=vec3(.12,.17,.19)*reflection+smoothstep(.82,1.,eddy)*.23;
-        diffuseColor=vec4(mix(flow,vec3(.9,.975,.963),froth),.89);
+        ${narrowsGL}
       }`);
     };
     this.water.normalScale.set(0.28, 0.28);
@@ -181,7 +168,7 @@ export class Landscape {
           // The two free-falling sheets have their own ragged outer edges.
           // Keep the underlying foam inside the curtain at the lip.
           const cascade = w.id === 'northspring' && a[2] - b[2] >= Math.max(10, length);
-          const half = cascade ? w.width * 0.66 : w.width + w.bank + (w.id === 'lantern' ? 20 : 0);
+          const half = cascade ? w.width * 0.66 : w.width + w.bank + (w.id === 'lantern' ? 26 : 0);
           this.features.push({
             id: `water-${w.id}-${i}-${part}`,
             at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
