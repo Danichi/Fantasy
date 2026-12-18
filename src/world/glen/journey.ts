@@ -1,3 +1,4 @@
+import { lanternLight } from './lanternLight';
 // A free camera over the live overworld. No save reads, writes, combat or quest triggers.
 import * as T from 'three';
 import { Renderer, SUN_DIR } from '../../render/renderer';
@@ -83,11 +84,19 @@ export async function journey() {
   route.innerHTML = `<nav><button aria-label="Previous stop">‹</button><div><small></small><br><span></span></div><button aria-label="Next stop">›</button></nav>
  <aside>Drag to look　·　WASD to move　·　Q / E altitude　·　Shift to sprint　·　F to walk　·　H hide</aside>`;
   ui.hidden = clean;
+  const help = route.querySelector('aside')!;
+  const defaultHelp = help.textContent;
+  function updateHelp() {
+    help.textContent = index === 5
+      ? 'B river view　·　G bridge lighting ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
+      : defaultHelp;
+  }
   function visit(k: number) {
     index = (k + stops.length) % stops.length;
     const [name, x, z, dy, tx, ty, tz] = stops[index];
     route.querySelector('small')!.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length;
     route.querySelector('span')!.textContent = name;
+    updateHelp();
     ground = false;
     eye.set(x, walkHeightAt(x, z) + dy, z);
     yaw = Math.atan2(x - tx, z - tz);
@@ -116,6 +125,16 @@ export async function journey() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === 'KeyB') {
+      visit(5);
+      eye.set(815, 2.65, 124);
+      yaw = Math.atan2(-5, 12);
+      pitch = .25;
+    }
+    if (e.code === 'KeyG') {
+      lanternLight.value = 1 - lanternLight.value;
+      updateHelp();
+    }
     if (e.code === 'KeyH') ui.hidden = !ui.hidden;
     if (e.code === 'ArrowRight') visit(index + 1);
     if (e.code === 'ArrowLeft') visit(index - 1);
@@ -134,7 +153,8 @@ export async function journey() {
     eye.y += speed * (held('E') - held('Q'));
     eye.x = T.MathUtils.clamp(eye.x, -730, 3070);
     eye.z = T.MathUtils.clamp(eye.z, -730, 600);
-    const floor = walkHeightAt(eye.x, eye.z) + 1.71;
+    // Free flight can pass below bridges. Only walking snaps to the deck.
+    const floor = (ground ? walkHeightAt : heightAt)(eye.x, eye.z) + 1.71;
     eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     terrain.update(eye, eye);

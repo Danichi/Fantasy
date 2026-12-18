@@ -1,3 +1,4 @@
+import { lanternStone } from './lanternLight';
 import { arches, radiusRatio, crownDepth } from './narrows';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -72,9 +73,13 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
     v = new T.Group(),
     h = c.level,
     d = c.width * 0.5;
-  const ashlar = finish('wall', 0xd4e1e4),
-    trim = finish('s', 0xbec5c8),
-    damp = finish('damp', 0xd4dcc7),
+  const span = (2 * c.half) / arches,
+    r = span * radiusRatio,
+    spring = h - r - crownDepth;
+  const stoneFinish = (key: string, colour: number) => lanternStone(finish(key, colour), c, span, spring);
+  const ashlar = stoneFinish('wall', 0xd4e1e4),
+    trim = stoneFinish('s', 0xbec5c8),
+    damp = stoneFinish('damp', 0xd4dcc7),
     iron = finish('', 0x3c3831);
   const V = T.Vector3;
   v.position.set(c.at[0], 0, c.at[1]);
@@ -82,9 +87,6 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
     solids.push(physics.addBox(new V(c.at[0] + x, y, c.at[1] + z), new V(w / 2, height / 2, depth / 2)));
   const road = finish('paving', 0xd5bd97);
   block(v, road, 0, h - 0.24, 0, c.half * 2, 0.48, c.width, 0, 3.8);
-  const span = (2 * c.half) / arches,
-    r = span * radiusRatio,
-    spring = h - r - crownDepth;
   for (let j = 0; j < arches; j++) {
     const x = (j - (arches - 1) / 2) * span;
     const shape = new T.Shape();
@@ -112,7 +114,7 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
           new T.Vector2(r * Math.cos(b), r * Math.sin(b)),
         ]);
         const geo = new T.ExtrudeGeometry(wedge, { depth: 0.51, bevelSize: 0.012, bevelThickness: 0.015, bevelSegments: 1 });
-        const stone = new T.Mesh(worldUV(geo, 1.75), k % 5 ? trim : finish('s', 0xa1aaa8));
+        const stone = new T.Mesh(worldUV(geo, 1.75), k % 5 ? trim : stoneFinish('s', 0xa1aaa8));
         stone.position.set(x, spring, sign * (d + 0.061) - 0.255);
         v.add(stone);
       }
