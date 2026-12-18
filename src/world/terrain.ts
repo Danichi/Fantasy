@@ -1,3 +1,4 @@
+import { strataGL } from './landscape/geology';
 import { groundLayers, groundGL, simpleGround } from './groundLayers';
 import { apronGL, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
 import { markClimbable } from '../player/traversalSurfaces';
@@ -123,8 +124,11 @@ vWN = normal;`);
         uniform float countryTime, countryNight;
         vec2 gritNormal=vec2(0.);
         float roadGloss=0.;
+        float poolFilm=0.;
+        vec3 stoneNormal=vec3(0.);
         ${apronGL}
         ${groundGL}
+        ${strataGL}
         uniform sampler2D tAggregate, tSplat, tNoise, tMacro, tMap, tRoads, tRoadsW, tLitter;
         uniform vec2 uCobbleS, uDirtS, uTurfS, uCliffS, uLitterS;
         uniform float uTurfMean, uCliffMean, uLitterMean;
@@ -340,6 +344,36 @@ vWN = normal;`);
           }
           col = mix(col, cR, tRock);
         }
+        // Loose stone collects below exposed faces. Sample the aggregate
+        // channels in metres, with the same fracture field as nearby rocks.
+        float incline=1.-clamp(wn.y,0.,1.);
+        float debris=smoothstep(.045,.22,incline+.065*(patchN.r-.5))*(1.-smoothstep(.26,.47,incline));
+        float bare=(1.-snowW)*(1.-smoothstep(80.,260.,dist));
+        if((debris>.005||tRock>.005) && snowW<.99){
+          vec4 fabric=rockFabric(vWPos,dist);
+          float soak=clamp(uWet*.83+.28*fabric.z+.21*fabric.x,0.,1.);
+          vec4 chips=texture2D(tAggregate,vWPos.xz*.195);
+          vec3 rubble=mix(vec3(.168,.127,.092),vec3(.414,.382,.31),patchN.g);
+          rubble*=clamp(.51+chips.b+1.26*(chips.a-.22),.29,1.83);
+          float skirt=debris*bare*smoothstep(.26,.72,.55*patchN.r+.26*fabric.z+.42*chips.a);
+          col=mix(col,rubble,.78*skirt);
+          gritNormal+=skirt*(chips.rg-.5)*1.45;
+          float exposed=tRock*(1.-snowW);
+          col=mix(col,mineralColour(col,fabric,soak,wn.y),exposed);
+          if(exposed>.01 && dist<140.){
+            vec2 vertical=vec2(vWPos.x*.73+vWPos.z*.63,vWPos.y+.095*vWPos.x-.057*vWPos.z);
+            vec2 relief=(texture2D(tAggregate,vertical*.26).rg-.5);
+            stoneNormal=vec3(wn.z*relief.x,relief.y,-wn.x*relief.x)*1.17*exposed*(1.-smoothstep(47.,140.,dist));
+          }
+        }
+        // Rain collects in shallow dips. Preserve the dry mineral detail
+        // at the rim while flattening the normal beneath a continuous film.
+        if(uWet>.08 && wn.y>.98 && dist<95. && snowW<.4){
+          float hollow=.61*pastureNoise(vWPos.xz*.44)+.29*patchN.r+.1*fineN.g;
+          poolFilm=smoothstep(.69,.79,hollow+.22*uWet)*smoothstep(.98,.999,wn.y)
+             *smoothstep(.08,.76,uWet)*(1.-smoothstep(50.,95.,dist));
+          col*=1.-.45*poolFilm;
+        }
         // Below the waterline (only where the map has sea): pale sand shelving to darker seabed.
         vec2 ec = (vWPos.xz - uWorld.xy) / 60.0 - 0.5;
         vec2 e0 = floor(ec), ef = fract(ec);
@@ -366,8 +400,9 @@ vWN = normal;`);
         diffuseColor.rgb *= col;`,
       )
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-        normal=normalize(normal+mat3(viewMatrix)*vec3(gritNormal.x,0.,gritNormal.y));
-        roughnessFactor=mix(roughnessFactor,.33,roadGloss);`)
+        normal=normalize(normal+mat3(viewMatrix)*(stoneNormal+vec3(gritNormal.x,0.,gritNormal.y)));
+        normal=normalize(mix(normal,mat3(viewMatrix)*vec3(0.,1.,0.),.92*poolFilm));
+        roughnessFactor=mix(mix(roughnessFactor,.33,roadGloss),.092,poolFilm);`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
         float edge = apron(vWPos.xz);
         if(edge<88.){

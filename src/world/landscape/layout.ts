@@ -1,3 +1,4 @@
+import { erodedRise } from './geology';
 // Authored landforms and water share this pure index with the terrain worker.
 // Ground stays a heightfield; bridge decks and natural arches are separate solids.
 import { ROAD_POLYS, CROWN_SITES, crownSitePoint, roadPoint } from '../roadData';
@@ -10,7 +11,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 4;
+export const TERRAIN_REVISION = 5;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -558,7 +559,7 @@ function landHeight(x: number, z: number, h: number) {
     const profile = f.kind === 'mesa' ? 1 - smooth(0.36, 1, d) : f.kind === 'gully' ? Math.pow(1 - smooth(0, 1, d), 1.7) : Math.pow(1 - d * d, 2);
     delta += f.rise * profile;
   }
-  return delta === 0 ? h : h + delta * land * landscapeWeight(x, z);
+  return delta === 0 ? h : h + erodedRise(x,z,delta) * land * landscapeWeight(x, z);
 }
 export interface WaterSample {
   level: number;

@@ -1,6 +1,6 @@
+import { RockContacts } from './rockCollision';
 import { habitats, habitatAt } from './habitat';
 import { roadside } from './roadside';
-import { shoals } from './narrows';
 import { dressTradeRoute } from './wayside';
 import { scan } from './masonry';
 import { freight } from './freight';
@@ -56,10 +56,12 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   const r = mulberry32(623092),
     sun = new V(),
     night = { value: 0 },
-    rain = { value: 0 };
-  const stone = limestone(rain),
+    rain = { value: 0 },
+    film = { value: 0 };
+  const contacts = new RockContacts();
+  const stone = limestone(film),
     leaves = wildMaterial(sun, night, rain);
-  const models = Array.from({ length: 8 }, (_, kind) =>
+  const models = Array.from({ length: 14 }, (_, kind) =>
     [0, 1, 2].map((l) =>
       kind < 3 || kind === 7 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
     ),
@@ -158,14 +160,12 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       tint = band > 0.6 ? 0x827968 : band < -0.45 ? 0x545758 : 0x68675d;
     }
     const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
-    const cell = add(4 + floor(r() * 3), x, base, z, w, h, d, yaw, tint);
+    // Keep three batches per cell, alternating between nine profiles.
+    const family = ((floor(x / span) + 2 * floor(z / span)) % 3 + 3) % 3;
+    const kind = (family === 0 ? 4 : family === 1 ? 8 : 11) + floor(r() * 3);
+    const cell = add(kind, x, base, z, w, h, d, yaw, tint);
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
-    if (h > 0.65)
-      cell.solids.push({
-        pos: new V(x, ledge ? base : y, z),
-        half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385),
-        angle: yaw,
-      });
+    contacts.add(models[kind][2], cell.items.get(kind)!.at(-1)!.matrix);
   }
   // Field boundaries have openings for carts. Wall stones and trees have matching static bodies nearby.
   for (const plot of plots) {
@@ -336,16 +336,35 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       else plant(x,b,1.1+2.6*shelf(),3,true);
     }
   }
-  // Shingles and a broken line of boulders just inside the waterline.
-  for (const [x, z, radius, level] of shoals) {
-    if (radius > 0.72) {
-      const bottom = min(surveyHeightAt(x,z), level - .47*radius);
-      const top = level + .55*radius;
-      get(x, z).solids.push({
-        pos: new V(x, (top+bottom)*.5, z),
-        half: new V(radius * 0.63, (top-bottom)*.5, radius * 0.61),
-        angle: 0,
-      });
+  // Follow the contours from an exposed headwall down to its apron.
+  // Sample relief on both sides so isolated flat fields never grow cliffs.
+  const stoneSeed = mulberry32(19721);
+  for (let i = 0; i < 1250; i++) {
+    const z = i < 300 ? 75 - stoneSeed() * 288 : -497 + stoneSeed() * 889;
+    const x =
+      i < 300
+        ? 820 + Math.max(0, 60 - z) * 0.25 + (i % 2 ? 1 : -1) * (22 + stoneSeed() * 66)
+        : 211 + stoneSeed() * 2280;
+    if (!allowed(x, z, 9) || landscapeTrailDistance(x, z) < 15) continue;
+    const h = surveyHeightAt(x, z);
+    if (h < 8) continue;
+    const dx = surveyHeightAt(x - 5, z) - surveyHeightAt(x + 5, z);
+    const dz = surveyHeightAt(x, z - 5) - surveyHeightAt(x, z + 5);
+    const rise = hypot(dx, dz);
+    if (rise < 6.3 || stoneSeed() > 0.65) continue;
+    const u = dx / rise,
+      v = dz / rise,
+      yaw = Math.atan2(u, v);
+    const length = 7 + stoneSeed() * 9;
+    outcrop(x, z, length, Math.min(14, 3 + rise * 0.52), 5 + stoneSeed() * 3, yaw);
+    for (let j = 0; j < 9; j++) {
+      const run = 3 + stoneSeed() ** 1.3 * 12;
+      const cross = (stoneSeed() - 0.5) * length;
+      const a = x + u * run - v * cross,
+        b = z + v * run + u * cross;
+      if (landscapeTrailDistance(a, b) < 6 || surveyHeightAt(a, b) > h - 1) continue;
+      const w = (0.26 + stoneSeed() ** 2 * 3.7) * (1 - run * 0.047);
+      outcrop(a, b, w, w * (0.44 + 0.37 * stoneSeed()), w * 0.7, yaw + stoneSeed() * 1.4);
     }
   }
   // Bake soft shade under projecting eaves even outside the sun shadow map.
@@ -367,7 +386,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     scan(mat);
     scan(mat, true);
   }
-  const scenery = roadside(root);
+  const scenery = roadside(root, contacts, film);
 
   dressTradeRoute(root);
   finish();
@@ -393,13 +412,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
-  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3) {
+  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3, moisture = wet) {
     fieldTime.value += dt;
     sun.copy(light);
     night.value = dark;
     rain.value = wet;
+    film.value = Math.max(wet, moisture);
     foam(p);
     scenery(p);
+    contacts.update(p);
     sward(p);
     traffic(dt, p);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;

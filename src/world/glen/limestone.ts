@@ -1,3 +1,4 @@
+import { strataGL } from '../landscape/geology';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { scan } from './masonry';
@@ -6,7 +7,7 @@ import { scan } from './masonry';
 // fractured edge between each pair of coarse vertices without moving either.
 export function cragModel(seed: number, detail: boolean) {
   const random = mulberry32(seed);
-  const n = detail ? 20 : 10;
+  const n = detail ? 30 : 10;
   const phase = random() * 6.28,
     dip = (random() - 0.5) * 0.36;
   const split = -0.08 + random() * 0.27;
@@ -36,8 +37,10 @@ export function cragModel(seed: number, detail: boolean) {
           0.15 * splitEdge +
           0.047 * Math.cos(7 * a + y * 3 + seed) +
           0.024 * Math.sin(9 * a + i * 2.2));
-      const x = bevel(Math.sin(a)) * scale,
-        z = bevel(Math.cos(a)) * scale;
+      const breakFace = Math.max(0, Math.cos(2 * a + seed * 0.45)) ** 6;
+      const step = breakFace * (i === 2 || i === 5 ? 0.095 : i === 3 ? -0.09 : 0.0);
+      const x = bevel(Math.sin(a)) * (scale + step),
+        z = bevel(Math.cos(a)) * (scale + step);
       const stratum = dip * x - 0.113 * z + 0.054 * Math.cos(4 * a + phase);
       p.push(x + y * dip, y + stratum + 0.012 * Math.sin(i + 5 * a), z - 0.12 * y);
       crevices.push([0.26, 0.52, 0.83, 0.36, 0.8, 0.98, 0.95, 1][i] * (1 - 0.37 * splitEdge));
@@ -83,6 +86,7 @@ export function limestone(rain: { value: number }) {
       );
     shader.fragmentShader =
       varyings +
+      strataGL +
       `uniform sampler2D bedrock,fractures,lichen;
       uniform float rain;
     ` +
@@ -105,10 +109,39 @@ export function limestone(rain: { value: number }) {
       vec3 perturb=axis.x*vec3(0.,nx.y,nx.x)+axis.y*vec3(ny.x,0.,ny.y)+axis.z*vec3(nz,0.);
       normal=normalize(normal+mat3(viewMatrix)*perturb*(1.34-.72*patina));
       vec3 surface=mix(face*vec3(1.85,1.92,2.02),moss*vec3(1.32,1.53,1.03),.84*patina);
-      diffuseColor.rgb*=surface*openness*(1.-.36*wet);
+      vec4 fabric=rockFabric(rockPoint,distance(cameraPosition,rockPoint));
+      diffuseColor.rgb*=mineralColour(surface,fabric,wet,up.y)*openness*(1.-.15*wet);
       roughnessFactor-=.34*wet;
     `,
       );
   };
   return material;
+}
+
+// Preserve the scan's UVs and normal map. Mineral bedding crosses instance
+// boundaries in world space rather than scaling with the source photograph.
+export function weatherScan(material: T.MeshStandardMaterial, wet: { value: number }) {
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.rainFilm = wet;
+    shader.vertexShader =
+      'varying vec3 vCliff;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      vCliff=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;`,
+      );
+    shader.fragmentShader =
+      'varying vec3 vCliff; uniform float rainFilm;\n' +
+      strataGL +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `#include <normal_fragment_maps>
+      vec3 facingRock=transformDirectionByInverseViewMatrix(normal,viewMatrix);
+      vec4 layers=rockFabric(vCliff,distance(cameraPosition,vCliff));
+      float seep=clamp(.72*rainFilm+.42*layers.x+.68*(1.-smoothstep(1.,3.1,vCliff.y)),0.,1.);
+      diffuseColor.rgb=mineralColour(diffuseColor.rgb,layers,seep,facingRock.y);
+      roughnessFactor=mix(roughnessFactor,.28,seep);
+    `,
+      );
+  };
 }

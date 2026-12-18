@@ -3193,11 +3193,11 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
   village.add(...scene.children.slice());
   group.add(village, meadowGroup);
   let clock = 0;
-  function update(dt, player, night, rain, light, wind) {
+  function update(dt, player, night, rain, light, wind, moisture = rain) {
     const near = Math.abs(player.x) < 1020 && Math.abs(player.z) < 1020;
     village.visible = near;
     group.visible = near || (!!county && player.x > -1850 && player.x < 3770 && player.z > -1850 && player.z < 1760);
-    county?.update(dt, player, night, rain, light);
+    county?.update(dt, player, night, rain, light, moisture);
     if (!group.visible) return;
     renderer.getDrawingBufferSize(viewport);
     clock += dt;

@@ -25,6 +25,6 @@ export interface Valley {
   waterMaterial: THREE.ShaderMaterial;
   connect(clearings: number[][]): void;
   deck(x: number): number;
-  update(dt: number, p: THREE.Vector3, night: number, rain: number, light: THREE.Vector3, wind: number): void;
+  update(dt: number, p: THREE.Vector3, night: number, rain: number, light: THREE.Vector3, wind: number, moisture?: number): void;
 }
 export function makeValley(renderer: THREE.WebGLRenderer, fast: boolean): Promise<Valley>;

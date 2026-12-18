@@ -89,7 +89,7 @@ export async function journey() {
   const defaultHelp = help.textContent;
   function updateHelp() {
     help.textContent = index === 5
-      ? 'B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
+      ? 'K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
       : defaultHelp;
   }
   function visit(k: number) {
@@ -126,6 +126,17 @@ export async function journey() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (e.code === 'KeyK' || e.code === 'KeyL') {
+      visit(5);
+      const high = e.code === 'KeyL';
+      eye.set(820, high ? 55 : 3.1, high ? 72 : 66);
+      yaw = high ? -0.24 : -0.91;
+      pitch = high ? -0.39 : 0.26;
+      terrain.warm(eye);
+    }
+    if (e.code === 'KeyR') {
+      weather.p.wet = weather.p.wet > 0.5 ? 0 : 1;
+    }
     if (e.code === 'KeyB') {
       visit(5);
       eye.set(815, 2.65, 124);
@@ -166,10 +177,11 @@ export async function journey() {
     const floor = ground ? walkHeightAt(eye.x,eye.z)+1.71 : heightAt(eye.x,eye.z)+(level===null ? 1.71 : .25);
     eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    terrain.setWet(weather.p.wet);
     terrain.update(eye, eye);
     landscape.update(dt, eye, true);
     r.applyTime(dt, time.state, weather.p);
-    world.valley.update(dt, eye, time.state.night, weather.p.rain, SUN_DIR, weather.p.wind);
+    world.valley.update(dt, eye, time.state.night, weather.p.rain, SUN_DIR, weather.p.wind, weather.p.wet);
     world.update(dt);
     r.followShadow(eye);
     ocean.update(dt, eye);

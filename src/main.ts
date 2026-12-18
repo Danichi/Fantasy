@@ -3321,7 +3321,7 @@ async function boot() {
       world.village.lanternMat.emissiveIntensity = 0.6 + ts.night * 2.6;
       npcs.raining = wp.rain > 0.45;
       if (worldRunning) npcs.update(dt, player.pos, r.camera.position, ts.night);
-      valley.update(worldRunning ? dt : 0, player.pos, ts.night, wp.rain, SUN_DIR, wp.wind);
+      valley.update(worldRunning ? dt : 0, player.pos, ts.night, wp.rain, SUN_DIR, wp.wind, wp.wet);
       if (worldRunning) fauna.update(dt, player.pos, ts.night);
       farmLife.update(worldRunning ? dt : 0);
       livestock.update(player.pos);

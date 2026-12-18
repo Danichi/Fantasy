@@ -1,3 +1,4 @@
+import { erodedRise } from '../landscape/geology';
 // Metric coordinates shared by the terrain worker, the foliage pass and the road survey.
 import { ROAD_SPECS } from '../roadData';
 import { valleyRiver } from './layout.js';
@@ -90,7 +91,7 @@ export function countryBase(x: number, z: number, h: number) {
       37 * spur(2114, 389, 133, 87);
     const ridge = sin(0.063 * x + 0.058 * z) + 0.64 * cos(0.128 * x - 0.09 * z) + 0.27 * sin(0.21 * z + 0.19 * x);
     const cut = ease(12, 48, d + 3 * ridge) * 0.42 + ease(26, 112, d) * 0.58;
-    y += relief * cut * ease(0, 76, min(x - 180, 2530 - x)) * (1 + 0.04 * ridge) * (1 - 0.79 * spur(1072, 46, 36, 33));
+    y += erodedRise(x,z,relief) * cut * ease(0, 76, min(x - 180, 2530 - x)) * (1 + 0.04 * ridge) * (1 - 0.79 * spur(1072, 46, 36, 33));
   }
   // A wide alluvial basin lets the beck fan out into Lantern Mere.
   const basin = ease(190, 67, Math.hypot(x - 940, z - 350));

@@ -1,3 +1,5 @@
+import { weatherScan } from './limestone';
+import type { RockContacts } from './rockCollision';
 import { foxgloves } from './foxglove';
 import { habitats, habitatAt } from './habitat';
 // Shared scans are grouped in short sections, so a fern on the far side of
@@ -15,7 +17,7 @@ import { physics } from '../../physics/physics';
 
 const V = T.Vector3;
 type Placement = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; lean: number };
-export function roadside(root: T.Group) {
+export function roadside(root: T.Group, contacts: RockContacts, rain: { value: number }) {
   const rng = mulberry32(7188),
     loader = new GLTFLoader();
   const catalogue = new Map<string, Placement[]>(),
@@ -228,6 +230,7 @@ export function roadside(root: T.Group) {
         if (!mat || !pieces.length) return;
         const m = mat as T.MeshStandardMaterial;
         if (stone) {
+          weatherScan(m, rain);
           m.color.setRGB(1.35, 1.59, 1.68);
           m.side = T.DoubleSide;
         }
@@ -265,6 +268,13 @@ export function roadside(root: T.Group) {
             );
             mesh.setColorAt(i, new T.Color().setScalar(0.72 + (0.46 * ((i * 97) % 23)) / 23));
           });
+          if (stone) {
+            const matrix = new T.Matrix4();
+            for (let j = 0; j < cell.length; j++) {
+              mesh.getMatrixAt(j, matrix);
+              contacts.add(geo, matrix);
+            }
+          }
           mesh.computeBoundingSphere();
           mesh.visible = false;
           root.add(mesh);
