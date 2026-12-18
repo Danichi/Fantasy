@@ -46,3 +46,23 @@ All seven shipped GLBs passed the Blender skill’s Three.js checks for format, 
 The road uses a single 1,280 px map for two tangent slopes and two surface values. The models, surface maps and sources are listed in [the asset credits](../../CREDITS.md). The original high-resolution downloads are optional. To rebuild the scans, pass their directory to `node tools/prepare-road.mjs`. Put each 1K glTF and its linked files under `<asset_id>/<asset_id>.gltf`. Name the texture inputs `<asset_id>-Diffuse.jpg` and `<asset_id>-nor_gl.jpg`. Use 2K road textures and 1K for masonry and linen.
 
 The same shoal coordinates drive the visible outcrops, larger submerged colliders and the current field. The red channel stores the band around the upstream face and the green channel stores the diverging wake. Run `npx playwright test tests/narrows.spec.ts` to check registration and compare two actual WebGL frames. The stone abutments and coach yards remain part of the normal game. The two smithies are exterior work areas.
+
+## Authoring the land around the road
+
+Run `npm run desktop:journey` for the Electron tour or `npm run desktop:journey -- --stop=6` to start at Lantern Narrows. The normal `npm run desktop` entry still opens the game. Both use Three.js and the same terrain. The tour leaves character saves alone.
+
+To paint land cover, add an ellipse to `patches` in `src/world/glen/habitat.ts` and rebuild. For example, the following entry marks a 116 by 84 metre meadow around the wind meadow stop.
+
+```ts
+{ kind: 'meadow', x: 477, z: 138, rx: 58, rz: 42 }
+```
+
+The first matching ellipse wins. Water, steep faces and the main road verge take precedence. Elsewhere the game samples elevation, local grade, shore distance and the road every eight metres. A fixed set of candidate sites and per-habitat thresholds controls woodland density and species. Clearings, crops and the road mask protect authored areas. Trees in Elder Glen keep their own hand-placed geometry.
+
+Grass uses interpolated lengths between cells, then applies wear and slope at each root. The distant clumps use the same length rule. Ferns prefer moist banks and tree cover. Stone frequency controls small outcrops beside the road. Major cliff faces, building yards, hedgerows and crop boundaries still have authored layouts. In Lantern Beck the same site list supplies visible rocks, collision, water level and the animated foam map.
+
+## Terrain compatibility
+
+Four repeating surfaces share a texture array with separate mipmaps. Keep the fully lit ground at 14 or fewer active samplers for the tested scene. A failed program link switches both the tile and background meshes to the simpler terrain material on the following update. To test that path manually, append `--safe-ground` to the desktop command after `--`. The fallback retains the geometry, main regional land cover and road colours with simpler shading.
+
+Run `npx playwright test tests/groundCoverage.spec.ts tests/habitats.spec.ts tests/narrows.spec.ts` to check terrain pixels, the sampler count, habitat priority, crown continuity and foam. Elder Glen owns its own finer ground mesh and is excluded from the isolated regional ground pixel test.

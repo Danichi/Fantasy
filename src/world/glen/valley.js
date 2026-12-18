@@ -1,3 +1,4 @@
+import {grassScale} from './habitat';
 import * as T from 'three';
 import { inCountry } from './country';
 import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
@@ -2859,6 +2860,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
       let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
       if (!cereal) {
+        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail);
         let cut = town ? upkeep(X, Z) : 0;
         h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       }

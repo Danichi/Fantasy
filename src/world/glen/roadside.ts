@@ -1,3 +1,4 @@
+import { habitats, habitatAt } from './habitat';
 // Shared scans are grouped in short sections, so a fern on the far side of
 // Millbrook never forces the plants all the way to the coast to draw.
 import * as T from 'three';
@@ -29,8 +30,8 @@ export function roadside(root: T.Group) {
       );
   }
   // Bank ledges, scree and wet fractured faces. Leave clear water in the middle.
-  for (const [x, z, r] of shoals)
-    set('rock_face_02', x, z, 2 * r, 1.14 * r, 1.58 * r, rng() * 6.28, 0.97 - 0.53 * r, (rng() - 0.5) * 0.6);
+  for (const [x, z, r, level] of shoals)
+    set('rock_face_02', x, z, 2 * r, 1.14 * r, 1.58 * r, rng() * 6.28, level - 0.53 * r, (rng() - 0.5) * 0.6);
   for (let i = 0; i < 108; i++) {
     const side = i % 2 ? -1 : 1,
       z = 42 + 130 * rng();
@@ -118,7 +119,8 @@ export function roadside(root: T.Group) {
   }
   function herb(x: number, z: number, w: number, y = ground(x, z)) {
     if (y < 0.86) return;
-    const fern = rng() < 0.48;
+    const cover = habitatAt(x, z);
+    const fern = rng() < habitats[cover].ferns;
     set(fern ? 'fern_02' : 'shrub_03', x, z, w, w * (fern ? 0.64 : 1.24), w, rng() * 6.28, y - 0.067);
   }
   for (const [x, z, radius] of [

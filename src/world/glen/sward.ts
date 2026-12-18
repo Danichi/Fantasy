@@ -1,3 +1,4 @@
+import { grassScale } from './habitat';
 // Beyond individual near-field blades, render clumps with a common wind phase
 // and the same metre-scale field map as the ground. Cells are stable in world space.
 import * as T from 'three';
@@ -24,7 +25,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
       windGL +
       `
  attribute vec4 seed;
- attribute vec3 bank;
+ attribute vec4 bank;
  uniform float clock,nearEdge,rangeEnd,night;
  uniform sampler2D tCountry;
  varying vec3 colour;
@@ -42,7 +43,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
  vec3 wind=breeze(base,clock);
  float spread=position.x*(.85+.45*s)*(.68+smoothstep(25.,104.,d)*.78);
  p.xz+=across*spread+u*wind.xy*.39;
- p.y+=dot(across*spread,bank.xy)-.084+t*u*(.32+.39*s+.24*wheat);
+ p.y+=dot(across*spread,bank.xy)-.084+t*u*bank.w*(.32+.39*s+.24*wheat);
  float light=.57+.32*s+.18*wind.z+.11*sin(base.y*1.3+sin(base.x*.7));
  vec3 tint=mix(vec3(.36,.50,.117),vec3(.715,.77,.226),light*.76);
  float moor=smoothstep(1720.,2170.,base.x);
@@ -84,14 +85,15 @@ export function distantGrass(root: T.Group, fast: boolean) {
       const [y, dx, dz, path] = countrySoil(x, z, heightAt);
       if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
       points.push(x, y, z, r());
-      slope.push(dx, dz, grainAt(fieldIndex(x, z)) ? 1 : 0);
+      const crop = grainAt(fieldIndex(x, z));
+      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path));
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
     }
     const geo = new T.InstancedBufferGeometry();
     geo.setAttribute('position', blade);
     geo.setAttribute('seed', new T.InstancedBufferAttribute(new Float32Array(points), 4));
-    geo.setAttribute('bank', new T.InstancedBufferAttribute(new Float32Array(slope), 3));
+    geo.setAttribute('bank', new T.InstancedBufferAttribute(new Float32Array(slope), 4));
     geo.instanceCount = points.length / 4;
     geo.boundingSphere = points.length
       ? new T.Sphere(new T.Vector3((i + 0.5) * step, (hi + lo) / 2, (j + 0.5) * step), Math.hypot(24, (hi - lo) / 2) + 2)

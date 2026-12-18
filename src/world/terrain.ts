@@ -1,3 +1,4 @@
+import { groundLayers, groundGL, simpleGround } from './groundLayers';
 import { apronGL, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
 import { markClimbable } from '../player/traversalSurfaces';
 import * as THREE from 'three';
@@ -58,7 +59,7 @@ const roadTexture = () => (roadTex ??= buildRoadTexture());
 let roadTexW: THREE.DataTexture | null = null;
 const roadTextureW = () => (roadTexW ??= buildRoadTextureWest());
 
-function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture) {
+function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture, layers: ReturnType<typeof groundLayers>) {
   // Painted ground (docs/ART-DIRECTION.md §3): each macro relief class has its
   // own painted palette (meadow, forest floor, rock strata, snow, dunes, mesa,
   // marsh, ash, lava, seabed), blended organically between 60 m cells and
@@ -70,8 +71,7 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
   mat.userData.styleSoftness = 0;
   // The painted ground kit: cobbles and packed dirt for streets and roads, turf
   // under the meadows and a rock face for cliffs.
-  const cobble = paintedGround('cobbles', 2.4, aniso), dirt = paintedGround('dirt', 3.2, aniso);
-  const turf = paintedGround('grass', 2.6, aniso), cliff = paintedGround('rock', 5, aniso), litter = paintedGround('forest_floor', 3.4, aniso);
+  const litter = paintedGround('forest_floor', 3.4, aniso);
   const aggregate = new THREE.TextureLoader().load('/assets/kings-road/aggregate.webp');
   aggregate.wrapS=aggregate.wrapT=THREE.RepeatWrapping;
   aggregate.anisotropy=aniso;
@@ -80,19 +80,16 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
     tSplat: { value: splat }, tCountry: fieldMap, countryNight: fieldNight, countryTime: fieldTime,
     uSize: { value: WORLD_SIZE },
     tNoise: { value: worldNoise() },
-    tCobble: { value: cobble.map },
-    tDirt: { value: dirt.map },
-    tTurf: { value: turf.map },
-    tCliff: { value: cliff.map },
+    tSurfaces: layers.uniform,
     tLitter: { value: litter.map },
     uLitterS: { value: litter.scale },
     uLitterMean: { value: litter.mean },
-    uCobbleS: { value: cobble.scale },
-    uDirtS: { value: dirt.scale },
-    uTurfS: { value: turf.scale },
-    uCliffS: { value: cliff.scale },
-    uTurfMean: { value: turf.mean },
-    uCliffMean: { value: cliff.mean },
+    uCobbleS: { value: new THREE.Vector2().setScalar(1 / 2.4) },
+    uDirtS: { value: new THREE.Vector2().setScalar(1 / 3.2) },
+    uTurfS: { value: new THREE.Vector2().setScalar(1 / 2.6) },
+    uCliffS: { value: new THREE.Vector2().setScalar(1 / 5) },
+    uTurfMean: { value: .13 },
+    uCliffMean: { value: .22 },
     tMacro: { value: macroTexture() },
     tMap: { value: paintedMapTexture() },
     uWorld: { value: new THREE.Vector4(WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H) },
@@ -127,7 +124,8 @@ vWN = normal;`);
         vec2 gritNormal=vec2(0.);
         float roadGloss=0.;
         ${apronGL}
-        uniform sampler2D tAggregate, tSplat, tNoise, tCobble, tDirt, tMacro, tMap, tRoads, tRoadsW, tCliff, tTurf, tLitter;
+        ${groundGL}
+        uniform sampler2D tAggregate, tSplat, tNoise, tMacro, tMap, tRoads, tRoadsW, tLitter;
         uniform vec2 uCobbleS, uDirtS, uTurfS, uCliffS, uLitterS;
         uniform float uTurfMean, uCliffMean, uLitterMean;
         // Painted leaf litter for the forest floor (1 = none), set before the biomes are coloured.
@@ -199,7 +197,7 @@ vWN = normal;`);
         // (Its light and shade, and a little of its hue; the palette stays the field's.)
         if (dist < 70.0) {
           float nearK = 1.0 - smoothstep(26.0, 70.0, dist);
-          vec3 turf = texture2D(tTurf, vWPos.xz * uTurfS).rgb / uTurfMean;
+          vec3 turf = turfAt(vWPos.xz * uTurfS) / uTurfMean;
           gNear *= mix(vec3(1.0), mix(vec3(dot(turf, vec3(0.3, 0.55, 0.15))), turf, 0.45), 0.72 * nearK);
           // Fallen leaves, twigs and moss under the trees (lifted: the forest floor colour is already dark).
           vec3 lit = texture2D(tLitter, vWPos.xz * uLitterS).rgb / uLitterMean;
@@ -261,8 +259,8 @@ vWN = normal;`);
         vec3 col = biome;
         if (localW > 0.001) {
           vec4 sp = texture2D(tSplat, luv);
-          vec3 cD = texture2D(tDirt, vWPos.xz * uDirtS).rgb;
-          vec3 cS = texture2D(tCobble, vWPos.xz * uCobbleS).rgb;
+          vec3 cD = earthAt(vWPos.xz * uDirtS);
+          vec3 cS = pavingAt(vWPos.xz * uCobbleS);
           vec3 w = sp.rgb + (fineN.r - 0.5) * 0.35 * vec3(1.0, 1.0, 0.0);
           w = max(w, 0.0);
           w = pow(w, vec3(1.6));
@@ -283,11 +281,11 @@ vWN = normal;`);
           float edge = (fineN.r - 0.5) * 0.45 + (patchN.g - 0.5) * 0.2;
           float wD = smoothstep(0.2, 0.62, rd.r + edge) * outside;
           float wC = smoothstep(0.25, 0.6, rd.g + edge) * outside;
-          vec3 dirtC = texture2D(tDirt, vWPos.xz * uDirtS).rgb;
+          vec3 dirtC = earthAt(vWPos.xz * uDirtS);
           // Two wheel ruts along the middle of the dirt.
           dirtC *= mix(1.0, 0.86, smoothstep(0.8, 0.95, rd.r) * (0.5 + 0.5 * sin(fineN.b * 6.0)));
           col = mix(col, dirtC, wD);
-          col = mix(col, texture2D(tCobble, vWPos.xz * uCobbleS).rgb, wC);
+          col = mix(col, pavingAt(vWPos.xz * uCobbleS), wC);
         }
 
         // Wildflowers on meadows: dots in the middle distance, a wash far away.
@@ -320,7 +318,7 @@ vWN = normal;`);
           // on the cliff from both sides, carried as light and shade on the strata.
           if (dist < 160.0) {
             vec3 ax = abs(wn);
-            vec3 rx = texture2D(tCliff, vWPos.zy * uCliffS).rgb, rz = texture2D(tCliff, vWPos.xy * uCliffS).rgb;
+            vec3 rx = rockAt(vWPos.zy * uCliffS), rz = rockAt(vWPos.xy * uCliffS);
             vec3 rt = (rx * ax.x + rz * ax.z) / max(ax.x + ax.z, 1e-3);
             float detail = clamp(dot(rt, vec3(0.3, 0.55, 0.15)) / uCliffMean, 0.45, 1.6);
             cR *= mix(1.0, detail, 0.9 * (1.0 - smoothstep(90.0, 160.0, dist)));
@@ -334,7 +332,7 @@ vWN = normal;`);
             float grit=pastureNoise(fault*.78);
             float strataN=sin(fault.y*1.5+3.2*veins);
             vec2 rockUV=vec2(fault.x*.62,fault.y)+.63*vec2(veins,grit);
-            float fissures=texture2D(tCliff,rockUV*.077).g/max(.01,uCliffMean);
+            float fissures=rockAt(rockUV*.077).g/max(.01,uCliffMean);
             cR=mix(vec3(.168,.143,.117),vec3(.314,.291,.252),veins);
             cR*=(.16+.53*veins+.51*grit+.14*strataN)*clamp(fissures,.43,1.72);
             cR=mix(cR,vec3(.84,.89,.93),snowW*smoothstep(.55,.81,wn.y));
@@ -444,14 +442,43 @@ export class Terrain {
   readonly group = new THREE.Group();
   readonly splat: THREE.DataTexture;
   private tiles = new Map<number, TerrainTile>();
-  private mat: THREE.MeshStandardMaterial;
+  private mat: THREE.Material;
+  private readonly layers: ReturnType<typeof groundLayers>;
+  private checked = new WeakSet<WebGLProgram>();
+  private needsFallback = false;
+  get usingSimpleGround() { return this.mat instanceof THREE.ShaderMaterial; }
+  get texturesReady() { return this.layers.ready; }
+  // Check only the first draw of each linked program, including in production.
+  private checkProgram: THREE.Mesh['onAfterRender'] = (renderer, _scene, _camera, _geometry, material) => {
+    if (this.usingSimpleGround) return;
+    const props = renderer.properties.get(material) as { currentProgram?: {program: WebGLProgram} };
+    const program = props.currentProgram?.program;
+    if (!program || this.checked.has(program)) return;
+    this.checked.add(program);
+    const gl = renderer.getContext();
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+      console.warn('Switching to simple terrain', gl.getProgramInfoLog(program));
+      this.needsFallback = true;
+    }
+  };
+  private useSimpleGround() {
+    this.needsFallback = false;
+    if (this.usingSimpleGround) return;
+    this.mat.dispose();
+    this.farMat.dispose();
+    const rect = this.farUniforms.uTileRect.value;
+    this.mat = simpleGround(null, rect, TILE);
+    this.far.material = this.farMat = simpleGround(this.coverage, rect, TILE);
+    for (const t of this.tiles.values()) t.mesh.material = this.mat;
+    this.layers.dispose();
+  }
   private coverageX = Math.floor(WORLD_X0 / TILE);
   private coverageZ = Math.floor(WORLD_Z0 / TILE);
   private coverageW = Math.ceil((WORLD_X0 + WORLD_W) / TILE) - this.coverageX + 1;
   private coverageH = Math.ceil((WORLD_Z0 + WORLD_H) / TILE) - this.coverageZ + 1;
   private coverageData = new Uint8Array(this.coverageW * this.coverageH);
   private coverage = new THREE.DataTexture(this.coverageData, this.coverageW, this.coverageH, THREE.RedFormat);
-  private farMat: THREE.MeshStandardMaterial;
+  private farMat: THREE.Material;
   private farUniforms: ReturnType<typeof terrainMaterial>['uniforms'];
   private far: THREE.Mesh;
   private worker: Worker | null = null;
@@ -459,8 +486,9 @@ export class Terrain {
 
   constructor(scene: THREE.Scene, renderer: THREE.WebGLRenderer) {
     this.splat = buildSplatTexture();
-    this.mat = terrainMaterial(renderer, this.splat).mat;
-    const far = terrainMaterial(renderer, this.splat);
+    this.layers = groundLayers(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
+    this.mat = terrainMaterial(renderer, this.splat, this.layers).mat;
+    const far = terrainMaterial(renderer, this.splat, this.layers);
     this.farMat = far.mat;
     this.farUniforms = far.uniforms;
     this.coverage.magFilter = this.coverage.minFilter = THREE.NearestFilter;
@@ -469,6 +497,8 @@ export class Terrain {
     this.farUniforms.uTileRect.value.set(this.coverageX,this.coverageZ,this.coverageW,this.coverageH);
     this.farUniforms.uHole.value.z = 1;
     this.far = new THREE.Mesh(farGeometry(), this.farMat);
+    this.far.onAfterRender = this.checkProgram;
+    if (renderer.capabilities.maxTextures < 14 || new URLSearchParams(location.search).get('ground') === 'safe') this.useSimpleGround();
     this.far.name = 'terrain-far';
     this.far.receiveShadow = false;
     this.far.frustumCulled = false;
@@ -490,6 +520,7 @@ export class Terrain {
 
   /** Stream tiles, pick detail by distance and keep collision around the player. */
   update(camera: THREE.Vector3, player: THREE.Vector3, budget = 2) {
+    if (this.needsFallback) this.useSimpleGround();
     const ci = Math.floor(camera.x / TILE), cj = Math.floor(camera.z / TILE);
     // Ask the worker for heights one ring beyond the meshes, nearest first.
     if (this.worker) {
@@ -574,6 +605,7 @@ export class Terrain {
     const mesh = new THREE.Mesh(geos[3]!, this.mat);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
+    mesh.onAfterRender = this.checkProgram;
     this.group.add(mesh);
     this.setCoverage(i, j, true);
     this.tiles.set(tileKey(i, j), { i, j, mesh, geos, lod: 3, collider: null });
@@ -601,6 +633,7 @@ export class Terrain {
     this.far.geometry.dispose();
     this.mat.dispose();
     this.farMat.dispose();
+    this.layers.dispose();
     this.coverage.dispose();
     this.worker?.terminate();
   }

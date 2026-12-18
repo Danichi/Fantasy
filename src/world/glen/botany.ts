@@ -11,7 +11,9 @@ class Form {
   p: number[] = [];
   shade: number[] = [];
   index: number[] = [];
-  point(v: T.Vector3, s: number, wood = 0, flutter = 0) {
+  offsets: number[] = [];
+  point(v: T.Vector3, s: number, wood = 0, flutter = 0, anchor = v) {
+    this.offsets.push(v.x - anchor.x, v.y - anchor.y, v.z - anchor.z);
     this.shade.push(s, wood, flutter);
     this.p.push(v.x, v.y, v.z);
     return this.p.length / 3 - 1;
@@ -42,74 +44,74 @@ class Form {
     const g = new T.BufferGeometry();
     g.setAttribute('position', new T.Float32BufferAttribute(this.p, 3));
     g.setAttribute('botany', new T.Float32BufferAttribute(this.shade, 3));
+    g.setAttribute('tipOffset', new T.Float32BufferAttribute(this.offsets, 3));
     g.setIndex(this.index);
     g.computeVertexNormals();
     g.computeBoundingSphere();
     return g;
   }
 }
+// Spread the foliage over distinct terminal forks. The same branch skeleton
+// and inner leaf masses remain visible even at the coarsest detail.
 function crown(f: Form, c: T.Vector3, rx: number, ry: number, rz: number, seed: number, lod: number, brightness: number) {
-  const random = mulberry32(seed),
-    n = seed >= 612 ? 5 : 7,
-    m = seed >= 612 ? 3 : 5;
-  const start = f.p.length / 3;
-  function surface(u: number, v: number, scale = 1) {
-    const x = cos(u) * sin(v),
-      y = cos(v),
-      z = sin(u) * sin(v);
-    let r =
-      scale *
-      (1 + 0.208 * sin(seed + 5 * x + 2 * z) * cos(5 * y + z) + 0.146 * sin(8 * z - 4 * y + seed) + 0.065 * cos(9 * x + 3 * y));
-    return new V(c.x + x * rx * r, c.y + y * ry * r, c.z + z * rz * r);
-  }
-  for (let i = 0; i <= m; i++)
-    for (let j = 0; j < n; j++) {
-      const u = (tau * (j + 0.5 * i)) / n,
-        v = (Math.PI * i) / m;
-      const pt = surface(u, v);
-      f.point(pt, (0.52 + 0.48 * cos(v) * 0.74 + 0.18 * random()) * brightness, 0, 0.4);
-      const a = start + i * n + j,
-        b = start + i * n + ((j + 1) % n);
-      if (i < m) f.index.push(a, b, a + n, b, b + n, a + n);
+  const fan = mulberry32(seed + 15721);
+  const count = ry < rx * 0.6 ? 4 : 5;
+  for (let tip = 0; tip < count; tip++) {
+    const az = seed + tip * 2.4 + fan() * 0.47,
+      reach = tip === 0 ? 0.12 : 0.52 + 0.34 * fan();
+    const end = c.clone().add(new V(rx * reach * cos(az), ry * (tip === 0 ? 0.46 : fan() * 0.79 - 0.52), rz * reach * sin(az)));
+    const scale = 0.52 + fan() * 0.23;
+    const light = brightness * (1 + ((end.y - c.y) / ry) * 0.22) * (0.85 + fan() * 0.29);
+    const rand = mulberry32(seed * 827 + tip * 433 + 59);
+    f.limb(c, end, 0.029 * rx, 0.009 * rx, 3);
+    // Irregular convex sprays leave sky between the outer branch tips.
+    const start = f.p.length / 3,
+      facets = 5;
+    const shell = (dir: T.Vector3, k: number) =>
+      end.clone().add(new V(dir.x * rx, dir.y * ry * 0.88, dir.z * rz).multiplyScalar(k * scale));
+    const top = f.point(shell(new V(0, 1, 0), 1.02), light, 0, 0.49);
+    for (let row = 0; row < 2; row++)
+      for (let j = 0; j < facets; j++) {
+        const a = az + (tau * (j + row * 0.48)) / facets;
+        const d = new V(0.93 * cos(a), 0.43 - 0.92 * row + (rand() - 0.5) * 0.46, 0.93 * sin(a));
+        const pt = shell(d, 0.76 + rand() * 0.52);
+        f.point(pt, light * (0.77 + 0.36 * d.y + 0.26 * (rand() - 0.5)), 0, 0.48);
+      }
+    const bottom = f.point(shell(new V(0, -1, 0), 0.91), light * 0.49, 0, 0.48);
+    for (let j = 0; j < facets; j++) {
+      const u = start + 1 + j,
+        v = start + 1 + ((j + 1) % facets);
+      f.index.push(top, v, u, u, v, u + facets, v, v + facets, u + facets, bottom, u + facets, v + facets);
     }
-  if (lod === 0) return;
-  // Shallow secondary lobes carry the windward tips. Reuse the lower-detail
-  // shape so the sparse distant crown never degenerates into crossed cards.
-  const buds = mulberry32(seed + 2917);
-  for (let j = 0; j < 8; j++) {
-    const dir = 2.4 * j + seed,
-      v = 0.61 + buds() * 1.84;
-    const centre = surface(dir, v, 0.92);
-    const begin = f.p.length / 3;
-    crown(f, centre, rx * 0.32, ry * 0.369, rz * 0.371, seed + 612 + j, 0, brightness * (1.03 + 0.28 * cos(v)));
-    for (let k = begin; k < f.p.length / 3; k++) f.shade[k * 3 + 1] = 2;
-  }
-  // Woody shoots emerge in fans around each crown, carrying folded, pointed leaves.
-  for (let s = 0; s < (lod === 2 ? 51 : 15); s++) {
-    const u = tau * random(),
-      v = Math.acos(random() * 2 - 1);
-    const p = surface(u, v, 1.02);
-    const out = new V(cos(u) * sin(v), cos(v), sin(u) * sin(v));
-    const size = rx * (0.09 + 0.12 * random());
-    const branch = p.clone().addScaledVector(out, size * 0.91);
-    branch.y += size * 0.18;
-    const shade = (0.62 + 0.32 * out.y + 0.3 * random()) * brightness;
-    // Each higher level is a strict superset. The shader grows the extra
-    // shoots from the parent crown before their cell changes density.
-    const tier = s < 15 ? 2 : 3;
-    for (let k = 0; k < 5; k++) {
-      const a = u + (k % 2 ? 1 : -1) * (0.42 + random()),
-        l = size * (0.48 + 0.69 * random());
-      const q = p.clone().lerp(branch, k / 5);
-      const dir = new V(cos(a), random() - 0.36, sin(a)).multiplyScalar(l);
-      const mid = q.clone().addScaledVector(dir, 0.55);
-      mid.y += l * 0.19;
-      const side = new V(-sin(a), 0.2, cos(a)).multiplyScalar(l * 0.31);
-      const t = f.point(q, 0.64 * shade, tier, 0.4);
-      f.point(mid.clone().sub(side), shade * 0.91, tier, 0.7);
-      f.point(mid.clone().add(side), shade * 1.08, tier, 0.78);
-      f.point(q.add(dir), shade, tier, 1);
-      f.index.push(t, t + 1, t + 2, t + 2, t + 1, t + 3);
+    // Folded leaves grow along radiating twigs. The high detail model
+    // adds to the medium model, with each new spray growing at its own base.
+    for (let j = 0; j < (lod === 2 ? 17 : lod === 1 ? 4 : 0); j++) {
+      const a = j * 2.4 + az,
+        t = rand() * 1.58 - 0.72;
+      const d = new V(cos(a), t, sin(a)).normalize();
+      const base = shell(d, 0.68),
+        tipPos = shell(d, 1.06 + rand() * 0.34);
+      const tier = j < 4 ? 2 : 3;
+      const size = rx * (0.121 + 0.084 * rand());
+      const shade = light * (0.96 + 0.28 * t + 0.24 * rand());
+      for (let k = 0; k < 5; k++) {
+        const o = base.clone().lerp(tipPos, k / 4);
+        const angle = a + (k % 2 ? -1 : 1) * (0.48 + rand() * 0.92);
+        const dl = new V(cos(angle), rand() - 0.37 + 0.31 * t, sin(angle))
+          .normalize()
+          .multiplyScalar(size * (0.71 + rand() * 0.6));
+        const width = new V(-sin(angle), rand() - 0.5, cos(angle)).multiplyScalar(size * 0.37);
+        const mid = o.clone().addScaledVector(dl, 0.5);
+        mid.y += size * 0.18;
+        const l = shade * (0.83 + rand() * 0.28),
+          idx = f.point(o, l * 0.61, tier, 0.48, base);
+        f.point(mid.clone().sub(width), l * 0.83, tier, 0.68, base);
+        f.point(mid.clone().add(width), l, tier, 0.68, base);
+        mid.y += size * 0.128;
+        f.point(mid, l * 1.09, tier, 0.69, base);
+        f.point(o.clone().add(dl), l * 1.2, tier, 0.96, base);
+        f.index.push(idx, idx + 1, idx + 3, idx, idx + 3, idx + 2, idx + 1, idx + 4, idx + 3, idx + 3, idx + 4, idx + 2);
+      }
     }
   }
 }
@@ -141,26 +143,36 @@ export function treeModel(type: number, lod: number) {
     }
     return f.mesh();
   }
-  let fork = new V(0.03 * r(), 0.29 + 0.066 * r(), 0.029 * r());
-  f.limb(root, new V(0, 0.085, 0), 0.048, 0.028, lod ? 9 : 5);
-  f.limb(new V(0, 0.064, 0), fork, 0.029, 0.02, lod ? 9 : 5);
-  const count = slender ? 8 : type === 1 ? 12 : 9;
+  // The trunk leans into several successive forks, rather than terminating
+  // at a single spoke junction. Laterals climb, then droop under their weight.
+  const ankle = new V(0, 0.078, 0),
+    shoulder = new V(0.025, 0.252, 0.007);
+  f.limb(root, ankle, 0.053, 0.033, lod ? 10 : 5);
+  f.limb(ankle, shoulder, 0.033, 0.025, lod ? 10 : 5);
+  let axis = shoulder;
+  const count = slender ? 8 : type === 1 ? 11 : 9;
   for (let i = 0; i < count; i++) {
     const t = i / (count - 1),
-      a = i * 2.4 + type + r() * 0.43;
-    const run = (slender ? 0.073 : 0.27) * (1 - t * 0.73) * (0.8 + 0.36 * r());
-    const c = new V(cos(a) * run, 0.438 + t * (slender ? 0.445 : 0.38) + 0.05 * r(), sin(a) * run);
-    const mid = fork.clone().lerp(c, 0.6);
-    mid.x += 0.035 * sin(a);
-    mid.y -= 0.051;
-    f.limb(fork, mid, 0.018 * (1 - t * 0.35), 0.009, lod ? 6 : 3);
-    f.limb(mid, c, 0.01, 0.004, lod ? 6 : 3);
-    const rad = (slender ? 0.094 : 0.161) * (0.91 + 0.33 * r()) * (1 - 0.16 * t);
-    crown(f, c, rad, slender ? 0.18 : rad * (0.8 + 0.33 * r()), rad * 0.95, 117 * type + i, lod, 0.79 + 0.28 * t);
+      a = i * 2.4 + type + r() * 0.51;
+    const next = new V(0.022 * cos(a * 0.37) + t * 0.03, 0.3 + t * 0.51, 0.026 * sin(a * 0.41));
+    const taper = 0.025 - 0.019 * t;
+    f.limb(axis, next, taper * 1.07, taper - 0.002, lod ? 7 : 4);
+    const reach = (slender ? 0.096 : type === 1 ? 0.315 : 0.283) * (1 - 0.83 * t) * (0.87 + 0.37 * r());
+    const c = new V(next.x + reach * cos(a), 0.403 + t * (slender ? 0.5 : 0.43) + 0.071 * r(), next.z + reach * sin(a));
+    const mid = axis.clone().lerp(c, 0.56);
+    mid.add(new V(0.045 * sin(a), -0.049, -0.045 * cos(a)));
+    f.limb(axis, mid, taper * 0.67, 0.0085 - 0.004 * t, lod ? 6 : 3);
+    f.limb(mid, c, 0.009 - 0.004 * t, 0.003, lod ? 5 : 3);
+    const rad = (slender ? 0.109 : 0.16) * (0.82 + 0.39 * r());
+    crown(f, c, rad, slender ? 0.175 : rad * (0.65 + 0.25 * r()), rad * 0.95, 117 * type + i, lod, 0.82 + 0.26 * t);
+    axis = next;
   }
-  if (lod === 2)
-    for (let i = 0; i < 6; i++)
-      f.limb(new V(0, 0.085, 0), new V(0.11 * sin(i * 2.4), -0.025, 0.11 * cos(i * 2.4)), 0.022, 0.006, 6);
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.4 + type;
+    const knee = new V(0.057 * sin(a), 0.019, 0.057 * cos(a));
+    f.limb(ankle, knee, 0.021, 0.014, 5);
+    f.limb(knee, new V(0.13 * sin(a), -0.033, 0.13 * cos(a)), 0.014, 0.003, 4);
+  }
   return f.mesh();
 }
 export function shrubModel(lod: number) {
@@ -211,33 +223,44 @@ export function cragModel(seed: number, detail: boolean) {
   return f.mesh();
 }
 export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: number }, rain: { value: number }) {
-  const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'moss' : 'bark') + '.webp');
+  const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'rock' : 'bark') + '.webp');
   scan.wrapS = scan.wrapT = T.RepeatWrapping;
+  const moss = rock ? new T.TextureLoader().load('/assets/elder-glen/moss.webp') : null;
+  if (moss) moss.wrapS = moss.wrapT = T.RepeatWrapping;
   const canopy = rock ? null : new T.TextureLoader().load('/assets/elder-glen/tree1.webp');
   if (canopy) canopy.wrapS = canopy.wrapT = T.MirroredRepeatWrapping;
   return new T.ShaderMaterial({
     side: T.DoubleSide,
-    uniforms: { clock: fieldTime, scan: { value: scan }, canopy: { value: canopy }, sun: { value: sun }, night, rain },
+    uniforms: {
+      clock: fieldTime,
+      scan: { value: scan },
+      moss: { value: moss },
+      canopy: { value: canopy },
+      sun: { value: sun },
+      night,
+      rain,
+    },
     defines: rock ? { LIMESTONE: 1 } : {},
     vertexShader:
       windGL +
       `
- attribute vec3 botany;
+ attribute vec3 botany,tipOffset;
  varying vec3 base,V,N,aux;
  uniform float clock;
  void main(){
  vec4 p=instanceMatrix*vec4(position,1.);
  base=instanceColor;aux=botany;
  mat3 m=mat3(instanceMatrix);
- N=normalize(m*(normal/max(vec3(.00001),vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))));
+ N=normalize(m*((normal+vec3(0.,.000001,0.))/max(vec3(.00001),vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))));
  #ifndef LIMESTONE
  float eyeRange=distance(instanceMatrix[3].xyz,cameraPosition);
  if(botany.y>1.5){
   float vanish=botany.y>2.5?smoothstep(13.,25.,eyeRange):smoothstep(49.,91.,eyeRange);
-  p.xyz=mix(p.xyz,instanceMatrix[3].xyz+vec3(0.,length(m[1])*.57,0.),vanish);
+  p.xyz-=m*tipOffset*vanish;
+  aux.z=mix(botany.z,.48,vanish);
  }
  vec3 gust=breeze(p.xz,clock);
- p.xz+=gust.xy*botany.z*(.025+.13*position.y)+botany.z*.013*sin(clock*4.2+p.zx*6.2);
+ p.xz+=gust.xy*aux.z*(.025+.13*position.y)+aux.z*.013*sin(clock*4.2+p.zx*6.2);
  #endif
  V=p.xyz;
  gl_Position=projectionMatrix*viewMatrix*p;
@@ -246,7 +269,7 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
       windGL +
       `
  varying vec3 base,V,N,aux;
- uniform sampler2D scan,canopy;
+ uniform sampler2D scan,canopy,moss;
  uniform vec3 sun;
  uniform float night,rain,clock;
  void main(){
@@ -259,17 +282,27 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  float layer=sin(4.4*V.y+1.2*V.x+.69*V.z+6.2*stone.r);
  vec3 grain=texture2D(scan,V.zy*.71+V.x*.41).rgb;
  color*=.36+.86*stone+.051*layer+.41*grain;
- color=mix(color,color*vec3(.52,.67,.28),smoothstep(.46,.91,n.y)*smoothstep(.34,.54,stone.g));
+ vec3 carpet=texture2D(moss,V.xz*.43+V.y*.15).rgb;
+ float seam=1.-smoothstep(.54,.82,aux.x);
+ float moisture=clamp(.36*rain+.52*(1.-smoothstep(1.,8.,V.y))+.39*seam,0.,1.);
+ float growth=smoothstep(.39,.63,carpet.g+.23*n.y+.41*moisture-.22*grain.r);
+ color=mix(color,carpet*vec3(.72,.96,.49),growth*.86);
+ color*=1.-.31*moisture;
  #else
- float wrinkle=texture2D(scan,vec2(V.x+V.z,V.y)*.41).g;
- if(abs(aux.y-1.)<.1) color=vec3(.32,.216,.147)*(.5+wrinkle*1.17);
+ if(abs(aux.y-1.)<.1){
+ float bark=mix(texture2D(scan,V.xy*vec2(.83,.38)).g,texture2D(scan,V.zy*vec2(.83,.38)).g,abs(n.x));
+ color=vec3(.38,.278,.194)*(.37+bark*1.79);
+ } else if(aux.y>1.5){
+ color=mix(base,vec3(.66,.729,.29),.17);
+ color+=vec3(.16,.125,.036)*pow(max(0.,dot(sun,normalize(V-cameraPosition))),3.);
+ }
  else{
  // Project leaf clusters along each face of the crown. Folding the UVs
  // inside the leafy part of the scan avoids a seam at the texture boundary.
  vec3 weights=n*n;
  weights*=weights;
  weights/=max(.0001,weights.x+weights.y+weights.z);
- vec3 st=V*.345+.044*sin(V.yzx*3.46+V.zxy*1.24);
+ vec3 st=V*.184+.016*sin(V.yzx*2.46+V.zxy*1.24);
  vec3 uv=.40*(abs(fract(st*.5)*2.-1.)-.5);
  vec2 mid=vec2(.5,.595);
  float bough=dot(weights,vec3(texture2D(canopy,mid+uv.zy).g,
@@ -277,14 +310,13 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  vec2 tips=(st.xy+vec2(.42,-.81)*st.z)*1.61;
  float leaf=texture2D(canopy,mid+.35*(abs(fract(tips)*2.-1.)-.5)).g;
  float facing=abs(dot(n,normalize(cameraPosition-V)));
- if(aux.y<.5&&facing<.28&&bough+leaf*.6+facing*1.8<.72)discard;
- float green=(bough*.62+leaf*.38);
- if(facing<.46&&green+.21*facing<.303)discard;
- color=mix(color,vec3(.52,.59,.237),.16);
- color*=.23+2.18*green+.29*leaf;
- color+=vec3(.11,.15,.046)*smoothstep(.24,.54,leaf);
- color+=vec3(.092,.105,.026)*smoothstep(.36,.65,bough)*aux.x;
- color*=1.+.18*sin(V.x*3.4+V.z*2.97+sin(V.y*5.3));
+ float green=(bough*.56+leaf*.44);
+ float close=1.-smoothstep(16.,78.,distanceToEye);
+ float gaps=mix(.21,.352,close)+.105*(1.-facing);
+ if(green<gaps)discard;
+ color=mix(color,vec3(.45,.55,.234),.24);
+ color*=.37+1.48*green+.33*leaf;
+ color+=vec3(.076,.088,.022)*smoothstep(.37,.62,leaf);
  float scatter=pow(max(0.,dot(sun,normalize(V-cameraPosition))),4.);
  color+=vec3(.19,.164,.046)*scatter*aux.x;
  }

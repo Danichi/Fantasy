@@ -66,7 +66,14 @@ function createWindow() {
     shell.openExternal(url);
     return { action: 'deny' };
   });
-  win.loadURL('app://game/');
+  const url = new URL('app://game/');
+  if (process.argv.includes('--journey')) {
+    url.searchParams.set('journey', '1');
+    const stop = process.argv.find(arg => /^--stop=\d+$/.test(arg));
+    if (stop) url.searchParams.set('stop', stop.slice(7));
+  }
+  if (process.argv.includes('--safe-ground')) url.searchParams.set('ground', 'safe');
+  win.loadURL(url.href);
 }
 
 ipcMain.on('quit', () => app.quit());

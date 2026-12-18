@@ -1,3 +1,4 @@
+import { habitats, habitatAt } from './habitat';
 import { roadside } from './roadside';
 import { shoals } from './narrows';
 import { dressTradeRoute } from './wayside';
@@ -120,22 +121,20 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     shade(x, z, hedge ? 1.8 : w * 0.57, 0.78);
     if (!hedge) shade(x + h * 0.16, z + h * 0.19, w * 0.5, 0.56);
   }
-  // Discontinuous woodland on shaded shoulders with open sight lines along the carriageway.
+  // Fixed sites and independent rolls keep edits in one patch from
+  // reshuffling the rest of the woods. Keep clearings and cropland intact.
+  const sites = mulberry32(78129);
   for (let k = 0; k < 54800; k++) {
-    const x = r() * 3275 - 739,
-      z = r() * 1358 - 747;
+    const x = sites() * 3275 - 739,
+      z = sites() * 1358 - 747,
+      chance = sites(),
+      height = sites(),
+      species = sites();
     if (inValley(x, z) || grainAt(fieldIndex(x, z))) continue;
-    const riparian = abs(x - channel(z)) - bankWidth(z);
-    const edge = x < 196 && riparian > 1 && riparian < 14;
-    const belt = abs(z - roadZ(x));
-    const mass =
-      0.42 * sin(x * 0.016 + z * 0.025 + 1.7 * sin(0.033 * z)) +
-      0.24 * cos(z * 0.041 - x * 0.028) +
-      0.21 * sin(x * 0.059 + z * 0.018) +
-      0.15 * sin(x * 0.113 - z * 0.112);
-    if (!edge && mass < (belt > 202 ? 0.15 : 0.38) + r() * 0.3) continue;
-    if (x > 2050 && Math.abs(z - roadZ(x)) < 145 && mass < 0.76) continue;
-    plant(x, z, (edge ? 6 : 8) + r() * 8, edge ? 2 : r() < 0.19 ? 2 : r() < 0.58 ? 0 : 1);
+    const cover = habitatAt(x, z);
+    if (chance >= habitats[cover].trees) continue;
+    const kind = cover === 'heath' ? 7 : cover === 'bank' ? 2 : species < 0.12 ? 2 : species < 0.65 ? 0 : 1;
+    plant(x, z, (cover === 'grove' ? 8 : 5) + height * (kind === 7 ? 6 : 8), kind);
   }
   function outcrop(x: number, z: number, w: number, h: number, d: number, yaw: number, wall = false) {
     if (!allowed(x, z, Math.max(w, d) * 0.58)) return;
@@ -202,8 +201,10 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const x = 205 + 2300 * r(),
       z = roadZ(x) + (r() < 0.5 ? -1 : 1) * (7 + 68 * r());
     if (!allowed(x, z, 3) || grainAt(fieldIndex(x, z))) continue;
-    if (j % 4 === 0) plant(x, z, 8 + 6 * r(), r() < 0.25 ? 2 : 0);
-    else
+    const habitat = habitatAt(x, z),
+      profile = habitats[habitat];
+    if (r() < profile.trees) plant(x, z, 6 + 7 * r(), habitat === 'heath' ? 7 : habitat === 'bank' ? 2 : 0);
+    else if (r() < profile.stone)
       for (let i = 0; i < 4; i++) {
         let w = 0.35 + r() ** 3 * 2.9;
         outcrop(x + r() * 4, z + r() * 3, w, w * 0.74, w * 0.71, r() * 6.28);
@@ -279,9 +280,13 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     for (let j = 0; j < 4; j++) plant(x + r() * 19, roadZ(x) - 19 - r() * 27, 8 + r() * 7, 7);
   }
   // Shingles and a broken line of boulders just inside the waterline.
-  for (const [x, z, radius] of shoals) {
+  for (const [x, z, radius, level] of shoals) {
     if (radius > 0.72)
-      get(x, z).solids.push({ pos: new V(x, 0.86, z), half: new V(radius * 0.63, radius * 0.51, radius * 0.61), angle: 0 });
+      get(x, z).solids.push({
+        pos: new V(x, level + 0.04 * radius, z),
+        half: new V(radius * 0.63, radius * 0.51, radius * 0.61),
+        angle: 0,
+      });
   }
   // Bake soft shade under projecting eaves even outside the sun shadow map.
   for (const [x, z, w] of [
