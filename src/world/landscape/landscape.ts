@@ -1,3 +1,4 @@
+import { RiverMirror } from '../../render/riverMirror';
 import {currentField,narrowsGL} from '../glen/narrows';
 import {stoneBridge,finish} from '../glen/masonry';
 import {fieldTime} from '../glen/fields';
@@ -50,7 +51,9 @@ export class Landscape {
     depthWrite: false,
   });
   private foam = new THREE.MeshStandardMaterial({ color: 0xd6ece8, roughness: 0.6, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
+  private mirror: RiverMirror;
   constructor(private h: Hooks) {
+    this.mirror = new RiverMirror(h.scene, this.water, this.foam);
     const oak = new THREE.TextureLoader().load('/assets/elder-glen/w.webp');
     oak.colorSpace = THREE.SRGBColorSpace;
     oak.wrapS = oak.wrapT = THREE.RepeatWrapping;
@@ -61,12 +64,18 @@ export class Landscape {
     const normals = waveNormalTexture();
     this.water.normalMap = normals;
     this.water.onBeforeCompile=shader=>{
+      Object.assign(shader.uniforms,this.mirror.uniforms);
       shader.uniforms.riverClock=fieldTime;shader.uniforms.obstructions={value:currentField()};
       shader.vertexShader='varying vec3 reach;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nreach=position;');
-      shader.fragmentShader='varying vec3 reach; uniform float riverClock; uniform sampler2D obstructions;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      shader.fragmentShader='varying vec3 reach; uniform float riverClock; uniform sampler2D obstructions; uniform sampler2D riverImage; uniform mat4 riverProjection; uniform float riverAmount;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      vec4 riverReturn=vec4(0.);
       if(abs(reach.x-820.)<110.&&abs(reach.z-110.)<228.){
         ${narrowsGL}
-      }`);
+      }`).replace('#include <opaque_fragment>', `
+        outgoingLight=mix(outgoingLight,riverReturn.rgb,riverReturn.a);
+        #include <opaque_fragment>
+      `);
+
     };
     this.water.normalScale.set(0.28, 0.28);
     this.foam.normalMap = normals;
@@ -422,6 +431,7 @@ export class Landscape {
   }
   update(dt: number, pos: THREE.Vector3, overworld: boolean) {
     this.active = overworld;
+    this.mirror.active = overworld;
     this.timer -= dt;
     if (overworld && this.water.normalMap) {
       this.water.normalMap.offset.x += dt * 0.012;

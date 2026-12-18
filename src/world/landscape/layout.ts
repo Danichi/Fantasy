@@ -617,6 +617,17 @@ function waterBankHeight(x: number, z: number, h: number, original: number) {
   if (!w) return h;
   // Preserve dry buildings even when their grounds meet a new bank.
   if (h > w.level + 0.15) for (const a of protectedSites.at(x, z)) if (Math.hypot(x - a[0], z - a[1]) < a[2]) return h;
+  // The upstream gorge previously climbed the full ridge in a 14 m bank.
+  // Spread the rise over a gravel toe, broken shoulders, then the original
+  // ridge. Fade before the approach road and keep the channel bed intact.
+  if (w.id === 'lantern' && z < 80 && z > -390) {
+    const inland = w.distance - w.half;
+    const fold = Math.sin(.108*z+.061*x) + .52*Math.cos(.18*x-.145*z);
+    const influence = smooth(-390,-302,z)*(1-smooth(40,80,z))*(1-smooth(14,72,inland));
+    const slope = .32 + .09*fold + .32*smooth(9,37,inland);
+    const envelope = w.level + 2.8 + Math.max(0,inland)*slope;
+    h -= influence*Math.max(0,h-envelope);
+  }
   const rim = w.half + w.bank,
     crest = Math.max(h, w.level + 1.1);
   if (w.distance <= rim) {

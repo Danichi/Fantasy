@@ -10,7 +10,7 @@ import { physics } from '../../physics/physics';
 import { mulberry32 } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
 import { inValley } from './layout.js';
-import { landscapeWaterAt, WATERCOURSES } from '../landscape/layout';
+import { landscapeTrailDistance, landscapeWaterAt, WATERCOURSES } from '../landscape/layout';
 import { channel, bankWidth, roadZ, inCountry } from './country';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
 import { cragModel, limestone } from './limestone';
@@ -312,6 +312,29 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const x = 2216 + cos(theta) * radius * 1.2,
       z = 112 + sin(theta) * radius;
     if (abs(roadZ(x) - z) > 9) outcrop(x, z, 0.6 + 5 * size, 0.5 + 4.6 * size, 0.5 + 3.5 * size, 0.31 + 0.69 * talus());
+  }
+  // Tributary shelves follow the widening channel. Scatter in groups so
+  // that rock faces alternate with wooded gaps along the water.
+  const shelf = mulberry32(87419);
+  const tributary = WATERCOURSES.find(w => w.id === 'lantern')!;
+  for (let i = 0; i < 104; i++) {
+    const z = 78 - i * 3.65;
+    const side = i % 2 ? -1 : 1;
+    const k = tributary.knots.findIndex(point => point[1] >= z);
+    const a = tributary.knots[k-1], b = tributary.knots[k];
+    const centre = a[0] + (b[0]-a[0]) * (z-a[1])/(b[1]-a[1]);
+    const half = landscapeWaterAt(centre,z,true,'lantern')!.half;
+    const seam = sin(.091*z+side*1.6);
+    for (let j=0;j<8;j++) {
+      const offset = 1.8 + shelf()**1.5*24;
+      const x = centre+side*(half+offset), b = z+8*shelf()-4;
+      if (z < -190 && landscapeTrailDistance(x,b) < 8) continue;
+      if (seam+shelf()>.57) {
+        const size = min(offset,1.2+shelf()**2*9);
+        outcrop(x,b,size,size*(.54+.55*shelf()),size*1.19,.22+shelf()*.51);
+      } else if (offset>6 && shelf()<.49) plant(x,b,5+shelf()*10,shelf()<.56?2:1);
+      else plant(x,b,1.1+2.6*shelf(),3,true);
+    }
   }
   // Shingles and a broken line of boulders just inside the waterline.
   for (const [x, z, radius, level] of shoals) {

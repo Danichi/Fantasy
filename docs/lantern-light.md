@@ -31,3 +31,22 @@ blank page served in memory by Playwright and writes lanternBake.json.
 
 If the bridge dimensions or water level change, update the solver geometry
 and run `npx playwright test tests/lanternLight.spec.ts` to verify alignment.
+
+## Lantern Beck reflections
+
+Above low quality the main renderer captures a reflected camera near the
+bridge. Its tilted near plane rejects geometry under the river. The water
+shader projects that capture onto the moving surface and combines the result
+with the lit river after material lighting. Foam obscures the reflection.
+The tilt of the virtual surface controls the distortion and grazing response.
+
+Balanced and medium capture a 448-pixel-wide image on alternating frames
+during slow movement. High captures 768 pixels every frame. The mirror
+uses the same loaded world and shadow maps as the main view. The GPU cost
+includes another visibility pass and draw calls, even at low resolution.
+
+The plane is a local approximation at elevation 1.025 m. The capture fades
+back to the analytical reflection on rising water, near image boundaries,
+and between 90 and 140 m from the bridge. Low quality uses that fallback
+throughout. Run `npx playwright test tests/riverMirror.spec.ts` to check
+clipping, render state restoration, and release of the target.

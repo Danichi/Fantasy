@@ -89,7 +89,7 @@ export const narrowsGL = `
  vec3 eye=normalize(cameraPosition-reach);
  // A reflected ray crosses each of the two stone facades. Use the same
  // spring line and arch radius as the bridge builder, including the far side
- // visible through each arch. No extra scene render or reflection texture.
+ // visible through each arch. Fallback outside the planar capture.
  vec2 drift=q*vec2(.038,.117)-vec2(0.,riverClock*.085);
  vec2 windWave=texture2D(normalMap,drift+swell*.18).rg-.5;
  vec2 disturbance=windWave*.78+swell*.52+chop*.45+spray*(.32+wake);
@@ -119,7 +119,19 @@ export const narrowsGL = `
  }
  reflection=mix(reflection,vec3(.064,.051,.039)+.09*ring+.13*windWave.x,hit);
  float fresnel=.13+.69*pow(1.-clamp(abs(eye.y+disturbance.y),0.,1.),3.);
- flow=mix(flow,reflection,fresnel);
+ // Sample the captured radiance after lighting so the sun and shadows
+ // aren't applied twice. Fade at the screen edges and on the uphill reach.
+ float live=riverAmount*(1.-smoothstep(.08,.68,abs(reach.y-1.025)));
+ vec4 projected=riverProjection*vec4(reach,1.);
+ vec2 sampleAt=.5+.5*projected.xy/max(.001,projected.w);
+ vec2 edge=min(sampleAt,1.-sampleAt);
+ live*=smoothstep(.005,.066,min(edge.x,edge.y))*step(.01,projected.w);
+ vec2 ripple=(windWave*.6+swell*.38+chop*.29+spray*(.21+wake)) * vec2(.105,.32);
+ float grazing=1.-clamp(abs(dot(eye,normalize(vec3(disturbance.x,1.,disturbance.y)))),0.,1.);
+ float spec=.035+.94*pow(grazing,4.);
+ riverReturn=vec4(texture2D(riverImage,clamp(sampleAt+ripple,.002,.998)).rgb,
+                  live*spec*(1.-clamp(froth,0.,1.)));
+ flow=mix(flow,reflection,fresnel*(1.-live));
  flow*=1.-.61*shade;
  float crest=smoothstep(.12,.32,windWave.y+chop.x+spray.x);
  flow+=vec3(.57,.71,.74)*crest*(.09+obstacle.b);

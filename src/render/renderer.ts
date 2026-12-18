@@ -1,3 +1,4 @@
+import { renderRiverMirror } from './riverMirror';
 import * as THREE from 'three';
 import { Q } from '../core/settings';
 import { Post } from './post';
@@ -185,6 +186,7 @@ export class Renderer {
   render(dt = 1 / 60) {
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
+    renderRiverMirror(this.renderer, this.scene, this.camera);
     if (this.post) this.post.render(this.scene, this.camera, SUN_DIR, dt);
     else this.renderer.render(this.scene, this.camera);
   }
