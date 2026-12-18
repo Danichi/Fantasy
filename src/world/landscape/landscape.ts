@@ -1,3 +1,4 @@
+import { waterMaterial } from '../../render/waterOptics';
 import { RiverMirror } from '../../render/riverMirror';
 import {currentField,narrowsGL} from '../glen/narrows';
 import {stoneBridge,finish} from '../glen/masonry';
@@ -62,6 +63,7 @@ export class Landscape {
     const planks = [0xbfa586,0xe8c9a4,0xc9b18e,0xd3bfa5].map(color => new THREE.MeshStandardMaterial({map:oak,color,roughness:.89}));
     const iron = new THREE.MeshStandardMaterial({color:0x3d3933,metalness:.43,roughness:.76});
     const normals = waveNormalTexture();
+    waterMaterial(this.water);
     this.water.normalMap = normals;
     this.water.onBeforeCompile=shader=>{
       Object.assign(shader.uniforms,this.mirror.uniforms);

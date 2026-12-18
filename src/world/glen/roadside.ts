@@ -30,9 +30,31 @@ export function roadside(root: T.Group) {
         new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw),
       );
   }
+  // Sorted cobbles and low submerged slabs downstream of the bridge.
+  // Small stones share the rock scans and are bedded below swimming height.
+  const cobbleSeed = mulberry32(56722);
+  for (let i=0;i<74;i++){
+    const cx=798+44*cobbleSeed(),cz=122+32*cobbleSeed();
+    for(let j=0;j<7;j++){
+      const x=cx+(cobbleSeed()-.5)*3.3,z=cz+(cobbleSeed()-.5)*6.1;
+      const y=ground(x,z);
+      if(y>0.6)continue;
+      const w=.09+cobbleSeed()**3*(j===0?1.3:.56);
+      set(j%2?'rock_face_02':'rock_face_01',x,z,w,w*.5,w*.83,6.28*cobbleSeed(),y-.18*w);
+    }
+  }
   // Bank ledges, scree and wet fractured faces. Leave clear water in the middle.
-  for (const [x, z, r, level] of shoals)
-    set('rock_face_02', x, z, 2 * r, 1.14 * r, 1.58 * r, rng() * 6.28, level - 0.53 * r, (rng() - 0.5) * 0.6);
+  for (const [x, z, r, level] of shoals) {
+    const yaw = rng() * 6.28;
+    set('rock_face_02', x, z, 2 * r, 1.14 * r, 1.58 * r, yaw, level - 0.53 * r, (rng() - 0.5) * 0.6);
+    // Continue the exposed caps into submerged ledges. Preserve their
+    // waterline profiles and put the foot below the surveyed riverbed.
+    const base = ground(x,z) - .28;
+    if (base < level - .53*r) {
+      const width = 1.8*r + .45*(level-base);
+      set('rock_face_01', x, z, width, level-base-.09*r, width*.87, yaw+.37, base);
+    }
+  }
   for (let i = 0; i < 108; i++) {
     const side = i % 2 ? -1 : 1,
       z = 42 + 130 * rng();

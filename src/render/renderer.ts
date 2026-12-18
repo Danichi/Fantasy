@@ -112,6 +112,8 @@ export class Renderer {
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
     this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase);
     if (this.post) {
+      this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
+      this.post.water.uniforms.waterRain.value = w.rain;
       const u = this.post.finalMat.uniforms;
       const haze = (u.uHazeColor.value as THREE.Color).copy(s.haze);
       const stormy = THREE.MathUtils.smoothstep(w.cloud, 0.72, 1);
@@ -183,11 +185,16 @@ export class Renderer {
     return this.dynScale;
   }
 
-  render(dt = 1 / 60) {
+  render(dt = 1 / 60, surface: number | null = null) {
+    if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
     renderRiverMirror(this.renderer, this.scene, this.camera);
     if (this.post) this.post.render(this.scene, this.camera, SUN_DIR, dt);
-    else this.renderer.render(this.scene, this.camera);
+    else if(surface!==null && this.camera.position.y < surface){
+      const old=this.scene.fog;
+      this.scene.fog=new THREE.FogExp2(0x16434b,.135);
+      try{this.renderer.render(this.scene,this.camera);}finally{this.scene.fog=old;}
+    }else this.renderer.render(this.scene, this.camera);
   }
 }

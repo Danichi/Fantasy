@@ -1,3 +1,4 @@
+import { WaterOptics, waterGL } from './waterOptics';
 import * as THREE from 'three';
 
 /** How far into the Dark mirror the world looks (0..1; story/darkMirror.ts drives it). */
@@ -191,6 +192,7 @@ const FINAL_FRAG = /* glsl */ `
     return v.xyz / v.w;
   }
   float noise2(vec2 p) { return texture2D(tNoise, p).r; }
+  ${waterGL}
 
   void main() {
     vec3 col = texture2D(tColor, vUv).rgb;
@@ -253,6 +255,8 @@ const FINAL_FRAG = /* glsl */ `
     col += texture2D(tBloom, vUv).rgb * (12. * uBloom);
     // Sun shafts: light in the air, cut by whatever stands in front of the sun.
     col += texture2D(tShafts, vUv).r * mix(uShaftColor, uSunColor, 0.6) * uShafts;
+    vec3 waterResult = waterComposite(col,wp,ray,depth);
+    if (!any(isnan(waterResult)) && !any(isinf(waterResult))) col = waterResult;
     // Eye adaptation: bright noon and a dark hall settle toward the same middle.
     float avgL = texture2D(tLum, vec2(0.5)).r;
     float adapt = avgL > 0.0 ? clamp(0.2 / avgL, 0.7, 1.3) : 1.0;
@@ -334,6 +338,7 @@ function noiseTexture() {
 }
 
 export class Post {
+  readonly water = new WaterOptics();
   private scene: THREE.RenderTarget;
   private bright: THREE.WebGLRenderTarget;
   private blurA: THREE.WebGLRenderTarget;
@@ -387,6 +392,7 @@ export class Post {
       vertexShader: FS_VERT,
       fragmentShader: FINAL_FRAG,
       uniforms: {
+        ...this.water.uniforms,
         tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tNoise: { value: noiseTexture() },
         uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -408,6 +414,7 @@ export class Post {
 
   setSize(w: number, h: number) {
     this.scene.setSize(w, h);
+    this.water.image.setSize(w,h);
     (this.finalMat.uniforms.uTexel.value as THREE.Vector2).set(1 / w, 1 / h);
     const aw = Math.max(1, Math.floor(w / 2)), ah = Math.max(1, Math.floor(h / 2));
     this.aoA.setSize(aw, ah);
@@ -434,9 +441,14 @@ export class Post {
     this.time += dt;
     const tone = R.toneMapping;
     R.toneMapping = THREE.NoToneMapping; // tone mapping happens in the final pass
-    R.setRenderTarget(this.scene as THREE.WebGLRenderTarget);
-    R.clear();
-    R.render(scene, camera);
+    this.water.capture(R,scene,camera,this.scene as THREE.WebGLRenderTarget);
+
+    const shadows=!!this.water.uniforms.sunVisibility.value;
+    if(shadows!==!!this.finalMat.defines.WATER_SHADOW){
+      if(shadows)this.finalMat.defines.WATER_SHADOW=1;
+      else delete this.finalMat.defines.WATER_SHADOW;
+      this.finalMat.needsUpdate=true;
+    }
 
     // Bloom: bright pass, then separable blur twice at 1/4 resolution.
     this.brightMat.uniforms.tColor.value = this.scene.texture;

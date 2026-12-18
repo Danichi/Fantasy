@@ -338,12 +338,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   // Shingles and a broken line of boulders just inside the waterline.
   for (const [x, z, radius, level] of shoals) {
-    if (radius > 0.72)
+    if (radius > 0.72) {
+      const bottom = min(surveyHeightAt(x,z), level - .47*radius);
+      const top = level + .55*radius;
       get(x, z).solids.push({
-        pos: new V(x, level + 0.04 * radius, z),
-        half: new V(radius * 0.63, radius * 0.51, radius * 0.61),
+        pos: new V(x, (top+bottom)*.5, z),
+        half: new V(radius * 0.63, (top-bottom)*.5, radius * 0.61),
         angle: 0,
       });
+    }
   }
   // Bake soft shade under projecting eaves even outside the sun shadow map.
   for (const [x, z, w] of [

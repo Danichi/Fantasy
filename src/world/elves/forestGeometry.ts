@@ -1,3 +1,4 @@
+import { waterMaterial } from '../../render/waterOptics';
 import { addGrappleAnchor, removeGrappleAnchor } from '../../player/traversalSurfaces';
 import * as THREE from 'three';
 import { StaticBatch } from '../cityKit';
@@ -34,7 +35,7 @@ export class ForestPalette {
   stone = new THREE.MeshStandardMaterial({ color: 0x89988a, roughness: 0.9 });
   gold = new THREE.MeshStandardMaterial({ color: 0xc7b178, roughness: 0.48, metalness: 0.35 });
   glow = new THREE.MeshStandardMaterial({ color: 0xb5eed9, emissive: 0x6db99a, emissiveIntensity: 1.5 });
-  water = new THREE.MeshStandardMaterial({ color: 0x478d88, roughness: 0.2, metalness: 0.25, transparent: true, opacity: 0.8 });
+  water = waterMaterial(new THREE.MeshStandardMaterial({ color: 0x478d88, roughness: 0.2, metalness: 0.25, transparent: true, opacity: 0.8 }));
   constructor(mats?: WorldMats) {
     if (mats) {
       this.bark.dispose();

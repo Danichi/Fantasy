@@ -1,3 +1,4 @@
+import { waterMaterial } from '../../render/waterOptics';
 import * as THREE from 'three';
 import { macroTexture, SEA_LEVEL, WORLD_X0, WORLD_Z0, GW, GH } from '../worldMap';
 import { SKY } from '../../render/sky';
@@ -202,7 +203,7 @@ export class Ocean {
           #include <colorspace_fragment>
         }`,
     });
-    this.mesh = new THREE.Mesh(radialGeometry(), mat);
+    this.mesh = new THREE.Mesh(radialGeometry(), waterMaterial(mat));
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1;
     this.mesh.name = 'ocean';

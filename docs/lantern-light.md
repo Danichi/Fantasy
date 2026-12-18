@@ -50,3 +50,35 @@ back to the analytical reflection on rising water, near image boundaries,
 and between 90 and 140 m from the bridge. Low quality uses that fallback
 throughout. Run `npx playwright test tests/riverMirror.spec.ts` to check
 clipping, render state restoration, and release of the target.
+
+## Water optics
+
+The desktop journey has three river camera presets. **B** frames the bridge,
+**V** looks down through the surface and **U** dives into the beck. **E** rises
+and **Q** descends. Use **T** to compare the sun and night lighting.
+
+On balanced, medium and high, waterMaterial marks each optical surface for
+the post renderer. This includes streamed landscape water, the village river,
+Millbrook, forest water, the Drowned Mere, the canal and the ocean. Existing
+wave, foam and reflection shaders provide the surface radiance. A separate
+HDR target with depth captures the nearest interface on layer 27. Scene depth
+is still available for the bed. The renderer restores layers and material
+flags before drawing any other views.
+
+The composite uses the reconstructed depth interval for wavelength-dependent
+extinction and in-scattering. A deflected screen-space sample approximates
+refraction and rejects foreground leaks. A moving cellular field projects
+caustics down the refracted sun direction. Eight jittered samples integrate
+single scattering through the water column with directional shadow tests.
+The ocean camera uses the displaced wave height. The river camera uses the
+same water query as swimming. Low quality keeps the direct renderer and uses
+simpler underwater fog.
+
+Limitations include a single visible water interface, only on-screen objects
+for refraction and analytical caustics. Live planar reflection is local to the
+flat reach at Lantern. The other surfaces retain their own reflection models.
+The water target costs about 12 bytes per rendered pixel plus driver overhead.
+
+Run the waterOptics, riverMirror, landscapeWater, lanternLight, valleyPost,
+elvenWater and landscape Playwright specs to check water rendering and
+coverage. Test the no-shadow shader variant as well as the desktop sun.

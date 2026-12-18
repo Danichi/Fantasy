@@ -1,3 +1,4 @@
+import { waterMaterial } from '../render/waterOptics';
 import {wayboard} from './glen/wayboard';
 import {watchtower} from './glen/overlook';
 import {finish} from './glen/masonry';
@@ -419,7 +420,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    const water = new THREE.Mesh(g, creekWater);
+    const water = new THREE.Mesh(g, waterMaterial(creekWater));
     water.receiveShadow = true;
     scene.add(water);
     for (const [x, z] of CREEK) clearings.push([x, z, 12]);

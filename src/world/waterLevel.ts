@@ -1,3 +1,4 @@
+import { seaSurfaceAt } from './sea/seaState';
 import { inValley } from './glen/layout.js';
 import { forestWaterAt } from './elves/layout';
 import { forestBaseHeight } from './terrainHeight';
@@ -37,6 +38,12 @@ export function waterSurfaceAt(x: number, z: number): number | null {
   // The sea: wherever the map says ocean and the ground is below the waterline.
   if (ground < SEA_LEVEL && macroElevAt(x, z) < SEA_LEVEL + 1.4) return SEA_LEVEL;
   return null;
+}
+
+/** The camera follows the displaced ocean. Gameplay still samples mean sea level. */
+export function cameraWaterLevel(x:number,z:number) {
+  const level=waterSurfaceAt(x,z);
+  return level===SEA_LEVEL ? seaSurfaceAt(x,z) : level;
 }
 
 /** Depth of water standing at a point (0 when dry). */

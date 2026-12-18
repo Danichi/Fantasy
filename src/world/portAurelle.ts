@@ -1,3 +1,5 @@
+import { SEA_LEVEL } from './worldMap';
+import { waterMaterial } from '../render/waterOptics';
 import { PORT_LOTS } from './port/lots';
 import * as THREE from 'three';
 import { physics } from '../physics/physics';
@@ -704,9 +706,9 @@ export function buildPortAurelle(
     );
   mesh(
     new THREE.PlaneGeometry(canalLen, CANAL.half * 2).rotateX(-Math.PI / 2),
-    k.colour('#387e8c', 0.2),
+    waterMaterial(k.colour('#387e8c', 0.2).clone()),
     CANAL.x0 + canalLen / 2,
-    -0.35,
+    SEA_LEVEL + 0.25,
     CANAL.z,
   );
   for (const x of [2840, 2886]) {

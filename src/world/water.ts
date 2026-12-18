@@ -1,3 +1,4 @@
+import { waterMaterial } from '../render/waterOptics';
 import { waterDepth } from './waterLevel';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -69,7 +70,7 @@ export class River {
     geo.setIndex(idx);
     geo.computeBoundingSphere();
 
-    this.mesh = new THREE.Mesh(geo, material);
+    this.mesh = new THREE.Mesh(geo, waterMaterial(material));
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
   }

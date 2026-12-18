@@ -1,3 +1,4 @@
+import { cameraWaterLevel } from './world/waterLevel';
 import { services as valleyServices, safeResume } from './world/glen/district';
 import { inValley } from './world/glen/layout.js';
 import { RESIDENTS_ENABLED } from './npc/availability';
@@ -3421,7 +3422,8 @@ async function boot() {
     r.followShadow(renderPos);
     if (!CATCH_UP || now - lastDraw > 250) {
       lastDraw = now;
-      r.render(dt);
+      const eye = r.camera.position;
+      r.render(dt, realm.mode === 'overworld' && !realm.interior ? cameraWaterLevel(eye.x,eye.z) : null);
       pumpIcons(inv.open ? 12 : 3);
     }
     perfOverlay?.update(dtMs);

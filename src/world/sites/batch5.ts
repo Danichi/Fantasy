@@ -1,3 +1,4 @@
+import { waterMaterial } from '../../render/waterOptics';
 import * as THREE from 'three';
 import { pbr } from '../props';
 import { col, rockGeo, sunwheelMat } from './kit';
@@ -52,6 +53,7 @@ export const DROWNED_TOWER: SiteType = {
     const water = DROWNED_MERE.water;
     // The mere's own water: dark, still, weedy.
     const pool = new THREE.Mesh(new THREE.CircleGeometry(DROWNED_MERE.r + 13, 48).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x24403c, roughness: 0.12, metalness: 0.2, transparent: true, opacity: 0.86 }));
+    waterMaterial(pool.material);
     pool.position.set(DROWNED_MERE.x, water, DROWNED_MERE.z);
     pool.receiveShadow = true;
     k.live(pool);

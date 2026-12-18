@@ -1,3 +1,4 @@
+import { cameraWaterLevel } from '../waterLevel';
 import { lanternLight } from './lanternLight';
 // A free camera over the live overworld. No save reads, writes, combat or quest triggers.
 import * as T from 'three';
@@ -88,7 +89,7 @@ export async function journey() {
   const defaultHelp = help.textContent;
   function updateHelp() {
     help.textContent = index === 5
-      ? 'B river view　·　G bridge lighting ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
+      ? 'B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
       : defaultHelp;
   }
   function visit(k: number) {
@@ -131,6 +132,13 @@ export async function journey() {
       yaw = Math.atan2(-5, 12);
       pitch = .25;
     }
+    if (e.code === 'KeyU' || e.code === 'KeyV') {
+      visit(5);
+      const dive=e.code==='KeyU';
+      eye.set(821,dive ? -.26 : 3.85,135);
+      yaw = -.45;
+      pitch = dive ? .09 : -.61;
+    }
     if (e.code === 'KeyG') {
       lanternLight.value = 1 - lanternLight.value;
       updateHelp();
@@ -154,7 +162,8 @@ export async function journey() {
     eye.x = T.MathUtils.clamp(eye.x, -730, 3070);
     eye.z = T.MathUtils.clamp(eye.z, -730, 600);
     // Free flight can pass below bridges. Only walking snaps to the deck.
-    const floor = (ground ? walkHeightAt : heightAt)(eye.x, eye.z) + 1.71;
+    const level=cameraWaterLevel(eye.x,eye.z);
+    const floor = ground ? walkHeightAt(eye.x,eye.z)+1.71 : heightAt(eye.x,eye.z)+(level===null ? 1.71 : .25);
     eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     terrain.update(eye, eye);
@@ -166,7 +175,7 @@ export async function journey() {
     ocean.update(dt, eye);
     kings.update(dt, time.state.night);
     port.update(dt, time.state.night);
-    r.render(dt);
+    r.render(dt,level);
   }
   const { sin, cos } = Math;
   visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));

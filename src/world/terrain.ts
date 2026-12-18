@@ -349,6 +349,18 @@ vWN = normal;`);
         float under = smoothstep(${(SEA_LEVEL + 0.6).toFixed(2)}, ${(SEA_LEVEL - 0.4).toFixed(2)}, vWPos.y) * seaHere;
         vec3 seabed = mix(vec3(0.86, 0.78, 0.56), vec3(0.36, 0.42, 0.36), smoothstep(${(SEA_LEVEL - 0.5).toFixed(2)}, ${(SEA_LEVEL - 12.0).toFixed(2)}, vWPos.y));
         col = mix(col, seabed * mix(0.94, 1.06, fineN.b), under);
+        // The gravel and silt shelf continues behind the visible waterline.
+        // Use the same scanned aggregate as the road, sorted by the current.
+        if(abs(vWPos.x-820.)<49. && abs(vWPos.z-110.)<62. && vWPos.y<1.75){
+          float wet=(1.-smoothstep(1.04,1.65,vWPos.y))*(1.-smoothstep(44.,62.,abs(vWPos.z-110.)));
+          vec4 shingle=texture2D(tAggregate,vWPos.xz*.148);
+          vec4 sand=texture2D(tAggregate,mat2(.55,-.4,.4,.55)*vWPos.xz);
+          float drift=smoothstep(.24,.74,pastureNoise(vWPos.xz*vec2(.68,.24))+.3*(sand.b-.4));
+          vec3 sediment=mix(vec3(.16,.155,.117),vec3(.44,.339,.206),drift);
+          float grit=clamp(.7+1.42*(shingle.b-.35)+1.25*(shingle.a-.24)+.74*(sand.b-.31),.18,1.85);
+          col=mix(col,sediment*grit,wet);
+          gritNormal=mix(gritNormal,(shingle.rg-.5)*2.1+(sand.rg-.5)*.67,wet);
+        }
         // Rain darkens the ground (rock and paths most, grass a little).
         col *= 1.0 - uWet * mix(0.14, 0.32, max(tRock, 1.0 - smoothstep(0.1, 0.4, dot(col, vec3(0.3, 0.55, 0.15)) - 0.2)));
         diffuseColor.rgb *= col;`,
