@@ -37,7 +37,7 @@ export function solidScan(g: T.BufferGeometry) {
   // Recess and taper the reverse face. Minimum thickness is 0.24 of
   // placement depth even at the deepest point on the photographed side.
   for (let i = 0; i < p.count; i++) {
-    vertex(0.87 * p.getX(i), 0.86 * p.getY(i) + 0.035, -0.38 - 0.24 * p.getZ(i));
+    vertex(0.66 * p.getX(i), 0.7 * p.getY(i) + 0.105, -0.38 - 0.24 * p.getZ(i));
   }
   function edge(a: number, b: number) {
     const key = a * p.count + b,
@@ -65,10 +65,31 @@ export function solidScan(g: T.BufferGeometry) {
     if (!rims.has(i)) rims.set(i, vertex(positions[i * 3], positions[i * 3 + 1], positions[i * 3 + 2]));
     return rims.get(i)!;
   }
+  // Break the cut into two sloping facets. Cache one shoulder per
+  // welded rim vertex so adjacent facets share their entire edge.
+  const shoulders = new Map<number, number>();
+  function shoulder(i: number) {
+    if (!shoulders.has(i)) {
+      const x = p.getX(i),
+        y = p.getY(i) - 0.5;
+      const fault = Math.sin(13 * x + 7 * y) * Math.cos(11 * y - 5 * x);
+      const scale = 0.93 + 0.12 * fault;
+      const z = positions[3 * i + 2];
+      shoulders.set(
+        i,
+        vertex(x * scale, 0.47 + y * scale, z + (0.48 + 0.18 * fault) * (positions[3 * (i + p.count) + 2] - z)),
+      );
+    }
+    return shoulders.get(i)!;
+  }
   for (const [key, count] of edges) {
     const a = Math.floor(key / p.count),
       b = key % p.count;
-    for (let n = 0; n < count; n++) indices.push(rim(b), rim(a), a + p.count, rim(b), a + p.count, b + p.count);
+    for (let n = 0; n < count; n++) {
+      const u = shoulder(a),
+        v = shoulder(b);
+      indices.push(rim(b), rim(a), u, rim(b), u, v, v, u, a + p.count, v, a + p.count, b + p.count);
+    }
   }
   const solid = new T.BufferGeometry();
   solid.setAttribute('position', new T.Float32BufferAttribute(positions, 3));

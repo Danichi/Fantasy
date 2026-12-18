@@ -12,15 +12,15 @@ void stoneDetail(vec3 world,vec3 up,inout vec3 albedo,inout vec3 n){
   if(fade<=0.)return;
   vec3 a=pow(abs(up),vec3(4.));
   a/=max(.0001,a.x+a.y+a.z);
-  vec3 p=world*1.74;
+  vec3 p=world*.91;
   p.y+=.28*p.x-.16*p.z;
   vec3 tex=texture2D(stoneGrain,p.zy).rgb*a.x+texture2D(stoneGrain,p.xz).rgb*a.y+texture2D(stoneGrain,p.xy).rgb*a.z;
   vec2 x=texture2D(stoneRelief,p.zy).rg-.5;
   vec2 y=texture2D(stoneRelief,p.xz).rg-.5;
   vec2 z=texture2D(stoneRelief,p.xy).rg-.5;
   vec3 bump=vec3(0.,x.y,x.x)*a.x+vec3(y.x,0.,y.y)*a.y+vec3(z,0.)*a.z;
-  n=normalize(n+mat3(viewMatrix)*bump*fade*1.45);
-  albedo*=mix(1.,clamp(.56+dot(tex,vec3(.82,1.28,.5)),.68,1.42),fade);
+  n=normalize(n+mat3(viewMatrix)*bump*fade*1.88);
+  albedo*=mix(1.,clamp(.44+dot(tex,vec3(2.4,4.6,1.2)),.48,1.88),fade);
 }
 `;
 function detailUniforms() {
@@ -170,15 +170,18 @@ export function weatherScan(material: T.MeshStandardMaterial, wet: { value: numb
         '#include <normal_fragment_maps>',
         `vec3 baseRockNormal=normal;
       #include <normal_fragment_maps>
-      if(originalFace<.5){
-        normal=baseRockNormal;
+      float nearby=1.-smoothstep(4.,17.,distance(cameraPosition,vCliff));
+      if(originalFace<.5 || nearby>0.){
+        if(originalFace<.5) normal=baseRockNormal;
         vec3 axis=pow(abs(transformDirectionByInverseViewMatrix(normal,viewMatrix)),vec3(4.));
         axis/=max(.001,axis.x+axis.y+axis.z);
-        vec3 at=vCliff*.29;
+        vec3 at=vCliff*.38;
+        at.y+=.12*at.x-.18*at.z;
         vec3 stone=texture2D(cutStone,at.zy).rgb*axis.x+texture2D(cutStone,at.xz).rgb*axis.y+texture2D(cutStone,at.xy).rgb*axis.z;
         vec3 moss=texture2D(cutMoss,at.xz+at.y*vec2(.57,.93)).rgb;
         float growth=(1.-smoothstep(.8,3.8,vCliff.y))*smoothstep(.045,.18,moss.g);
-        diffuseColor.rgb=mix(stone*vec3(1.23,1.07,.86),moss*.83,growth*.84);
+        vec3 cut=mix(stone*vec3(2.26,2.03,1.83),moss*1.43,growth*.84);
+        diffuseColor.rgb=mix(diffuseColor.rgb,cut,originalFace<.5?1.:.43*nearby);
       }
       vec3 facingRock=transformDirectionByInverseViewMatrix(normal,viewMatrix);
       vec4 layers=rockFabric(vCliff,distance(cameraPosition,vCliff));
