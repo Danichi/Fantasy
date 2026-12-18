@@ -140,10 +140,27 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     if (!allowed(x, z, Math.max(w, d) * 0.58)) return;
     const y = surveyHeightAt(x, z);
     if (y < -0.35) return;
-    const cell = add(4 + floor(r() * 3), x, y + h * (wall ? 0.28 : 0.058), z, w, h, d, yaw, wall ? 0xaea18a : 0xd0c3ab);
-    shade(x, z, max(w, d) * 0.79, 0.74);
+    // Broad ledges run across the grade. Keep the original footprint near
+    // protected areas and let small talus retain its independent orientation.
+    const ledge = !wall && w >= 5 && z < -155;
+    let tint = wall ? 0xaea18a : 0xd0c3ab;
+    if (ledge) {
+      const dx = surveyHeightAt(x + 4, z) - surveyHeightAt(x - 4, z);
+      const dz = surveyHeightAt(x, z + 4) - surveyHeightAt(x, z - 4);
+      const grade = min(1, hypot(dx, dz) / 10);
+      if (grade > 0.2) yaw = Math.atan2(dx, dz) + 0.11 * sin(yaw * 5);
+      const length = w * (1 + grade * (0.92 + 0.31 * cos(0.11 * x + 0.054 * z)));
+      if (allowed(x, z, max(length, d) * 0.68)) w = length;
+      h *= 0.8 + 0.67 * grade;
+      d *= 0.81;
+      const band = sin(y * 0.42 + x * 0.021 + z * 0.046);
+      tint = band > 0.6 ? 0x827968 : band < -0.45 ? 0x545758 : 0x68675d;
+    }
+    const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
+    const cell = add(4 + floor(r() * 3), x, base, z, w, h, d, yaw, tint);
+    shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
     if (h > 0.65)
-      cell.solids.push({ pos: new V(x, y, z), half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385), angle: yaw });
+      cell.solids.push({ pos: new V(x, ledge ? base : y, z), half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385), angle: yaw });
   }
   // Field boundaries have openings for carts. Wall stones and trees have matching static bodies nearby.
   for (const plot of plots) {
