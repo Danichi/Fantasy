@@ -71,8 +71,13 @@ export class Landscape {
       shader.vertexShader='varying vec3 reach;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nreach=position;');
       shader.fragmentShader='varying vec3 reach; uniform float riverClock; uniform sampler2D obstructions; uniform sampler2D riverImage; uniform mat4 riverProjection; uniform float riverAmount;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
       vec4 riverReturn=vec4(0.);
-      if(abs(reach.x-820.)<110.&&abs(reach.z-110.)<228.){
+      vec2 reachOffset=abs(reach.xz-vec2(820.,110.));
+      float channelWeight=(1.-smoothstep(55.,110.,reachOffset.x))*(1.-smoothstep(132.,228.,reachOffset.y));
+      if(channelWeight>0.){
+        vec4 baseWater=diffuseColor;
         ${narrowsGL}
+        diffuseColor=mix(baseWater,diffuseColor,channelWeight);
+        riverReturn.a*=channelWeight;
       }`).replace('#include <opaque_fragment>', `
         outgoingLight=mix(outgoingLight,riverReturn.rgb,riverReturn.a);
         #include <opaque_fragment>
@@ -169,6 +174,7 @@ export class Landscape {
     // Short strips keep both visibility and terrain queries bounded while travelling.
     for (const w of WATERCOURSES)
       for (let i = 1; i < w.knots.length; i++) {
+        if (w.id === 'lantern' && w.knots[i - 1][1] >= 110) continue;
         const a = w.knots[i - 1],
           b = w.knots[i],
           length = Math.hypot(b[0] - a[0], b[1] - a[1]),
@@ -192,8 +198,9 @@ export class Landscape {
       this.features.push({
         id: p.id,
         at: p.at,
-        radius: p.radius + 20,
+        radius: p.id === 'lantern-pool' ? 282 : p.radius + 20,
         build: (l) => {
+          if (p.id === 'lantern-pool') return this.lanternReach(l, p.level);
           // Rings follow the exact local-water shoreline, including the bank apron.
           const pos: number[] = [],
             idx: number[] = [];
@@ -289,10 +296,39 @@ export class Landscape {
     l.colliders.push(physics.addTrimesh(new Float32Array(world.attributes.position.array), new Uint32Array(world.index!.array)));
     world.dispose();
   }
+  // One level sheet from the bridge to the far shore. Match the 48
+  // subdivisions of the last sloping strip exactly at z=110.
+  private lanternReach(l: Live, level: number) {
+    const positions: number[] = [],
+      indices: number[] = [];
+    // Columns extend east past the lake's widest bank. The first
+    // 49 columns span the incoming channel (820 ± 47 metres).
+    const stride = 137;
+    for (let row = 0; row <= 156; row++) {
+      const z = 110 + row * 2;
+      for (let col = 0; col < stride; col++) {
+        const x = 773 + (col * 94) / 48;
+        positions.push(x, level + 0.025, z);
+        if (!row || !col) continue;
+        const i = row * stride + col;
+        indices.push(i - stride - 1, i - 1, i - stride, i - stride, i - 1, i);
+      }
+    }
+    this.waterMesh(l, positions, indices, this.water, 'lantern-reach');
+  }
   /** Clip mixed shore triangles instead of dropping a whole wet cell. */
   private waterMesh(l: Live, pos: number[], triangles: number[], mat: THREE.Material, owner: string) {
     const depths: number[] = [];
     for (let i = 0; i < pos.length; i += 3) {
+      if (owner === 'lantern-reach') {
+        const x = pos[i],
+          z = pos[i + 2],
+          water = landscapeWaterAt(x, z);
+        depths.push(
+          water && (water.id === 'lantern' || water.id === 'lantern-pool') ? water.level - surveyHeightAt(x, z) : -0.01,
+        );
+        continue;
+      }
       const x = pos[i],
         z = pos[i + 2],
         level = pos[i + 1] - 0.025,

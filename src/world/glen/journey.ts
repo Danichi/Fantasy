@@ -89,7 +89,7 @@ export async function journey() {
   const defaultHelp = help.textContent;
   function updateHelp() {
     help.textContent = index === 5
-      ? 'K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
+      ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
       : defaultHelp;
   }
   function visit(k: number) {
@@ -133,6 +133,21 @@ export async function journey() {
       yaw = high ? -0.24 : -0.91;
       pitch = high ? -0.39 : 0.26;
       terrain.warm(eye);
+    }
+    if (e.code === 'KeyJ') {
+      visit(5);
+      eye.set(823, 2.7, 153);
+      yaw = -.47;
+      pitch = -.27;
+      terrain.warm(eye);
+    }
+    if (e.code === 'KeyM') {
+      visit(5);
+      eye.set(905, 6, 295);
+      yaw = -2.58;
+      pitch = -.38;
+      terrain.warm(eye);
+      landscape.warm(eye);
     }
     if (e.code === 'KeyR') {
       weather.p.wet = weather.p.wet > 0.5 ? 0 : 1;

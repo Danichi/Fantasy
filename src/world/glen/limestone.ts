@@ -3,6 +3,30 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { scan } from './masonry';
 
+// Project the same grain in metres on the scanned face, cut edges and
+// procedural stone. The oblique projection keeps ridges off the UV seams.
+const detailGL = `
+uniform sampler2D stoneGrain,stoneRelief;
+void stoneDetail(vec3 world,vec3 up,inout vec3 albedo,inout vec3 n){
+  float fade=1.-smoothstep(6.,36.,length(world-cameraPosition));
+  if(fade<=0.)return;
+  vec3 a=pow(abs(up),vec3(4.));
+  a/=max(.0001,a.x+a.y+a.z);
+  vec3 p=world*1.74;
+  p.y+=.28*p.x-.16*p.z;
+  vec3 tex=texture2D(stoneGrain,p.zy).rgb*a.x+texture2D(stoneGrain,p.xz).rgb*a.y+texture2D(stoneGrain,p.xy).rgb*a.z;
+  vec2 x=texture2D(stoneRelief,p.zy).rg-.5;
+  vec2 y=texture2D(stoneRelief,p.xz).rg-.5;
+  vec2 z=texture2D(stoneRelief,p.xy).rg-.5;
+  vec3 bump=vec3(0.,x.y,x.x)*a.x+vec3(y.x,0.,y.y)*a.y+vec3(z,0.)*a.z;
+  n=normalize(n+mat3(viewMatrix)*bump*fade*1.45);
+  albedo*=mix(1.,clamp(.56+dot(tex,vec3(.82,1.28,.5)),.68,1.42),fade);
+}
+`;
+function detailUniforms() {
+  return { stoneGrain: { value: scan('rock') }, stoneRelief: { value: scan('rock', true) } };
+}
+
 // Successive shelves share the same fault lines. The fine mesh inserts a
 // fractured edge between each pair of coarse vertices without moving either.
 export function cragModel(seed: number, detail: boolean) {
@@ -70,6 +94,7 @@ export function cragModel(seed: number, detail: boolean) {
 export function limestone(rain: { value: number }) {
   const material = new T.MeshStandardMaterial({ roughness: 0.93 });
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, detailUniforms());
     shader.uniforms.bedrock = { value: scan('cliff') };
     shader.uniforms.fractures = { value: scan('cliff', true) };
     shader.uniforms.lichen = { value: scan('moss') };
@@ -87,6 +112,7 @@ export function limestone(rain: { value: number }) {
     shader.fragmentShader =
       varyings +
       strataGL +
+      detailGL +
       `uniform sampler2D bedrock,fractures,lichen;
       uniform float rain;
     ` +
@@ -111,6 +137,7 @@ export function limestone(rain: { value: number }) {
       vec3 surface=mix(face*vec3(1.85,1.92,2.02),moss*vec3(1.32,1.53,1.03),.84*patina);
       vec4 fabric=rockFabric(rockPoint,distance(cameraPosition,rockPoint));
       diffuseColor.rgb*=mineralColour(surface,fabric,wet,up.y)*openness*(1.-.15*wet);
+      stoneDetail(rockPoint,up,diffuseColor.rgb,normal);
       roughnessFactor-=.34*wet;
     `,
       );
@@ -122,24 +149,42 @@ export function limestone(rain: { value: number }) {
 // boundaries in world space rather than scaling with the source photograph.
 export function weatherScan(material: T.MeshStandardMaterial, wet: { value: number }) {
   material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, detailUniforms(), {
+      cutStone: { value: scan('cliff') },
+      cutMoss: { value: scan('moss') },
+    });
     shader.uniforms.rainFilm = wet;
     shader.vertexShader =
-      'varying vec3 vCliff;\n' +
+      'attribute float scanFace; varying float originalFace; varying vec3 vCliff;\n' +
       shader.vertexShader.replace(
         '#include <begin_vertex>',
         `#include <begin_vertex>
+      originalFace=scanFace;
       vCliff=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;`,
       );
     shader.fragmentShader =
-      'varying vec3 vCliff; uniform float rainFilm;\n' +
+      'varying float originalFace; varying vec3 vCliff; uniform float rainFilm; uniform sampler2D cutStone,cutMoss;\n' +
       strataGL +
+      detailGL +
       shader.fragmentShader.replace(
         '#include <normal_fragment_maps>',
-        `#include <normal_fragment_maps>
+        `vec3 baseRockNormal=normal;
+      #include <normal_fragment_maps>
+      if(originalFace<.5){
+        normal=baseRockNormal;
+        vec3 axis=pow(abs(transformDirectionByInverseViewMatrix(normal,viewMatrix)),vec3(4.));
+        axis/=max(.001,axis.x+axis.y+axis.z);
+        vec3 at=vCliff*.29;
+        vec3 stone=texture2D(cutStone,at.zy).rgb*axis.x+texture2D(cutStone,at.xz).rgb*axis.y+texture2D(cutStone,at.xy).rgb*axis.z;
+        vec3 moss=texture2D(cutMoss,at.xz+at.y*vec2(.57,.93)).rgb;
+        float growth=(1.-smoothstep(.8,3.8,vCliff.y))*smoothstep(.045,.18,moss.g);
+        diffuseColor.rgb=mix(stone*vec3(1.23,1.07,.86),moss*.83,growth*.84);
+      }
       vec3 facingRock=transformDirectionByInverseViewMatrix(normal,viewMatrix);
       vec4 layers=rockFabric(vCliff,distance(cameraPosition,vCliff));
       float seep=clamp(.72*rainFilm+.42*layers.x+.68*(1.-smoothstep(1.,3.1,vCliff.y)),0.,1.);
       diffuseColor.rgb=mineralColour(diffuseColor.rgb,layers,seep,facingRock.y);
+      stoneDetail(vCliff,facingRock,diffuseColor.rgb,normal);
       roughnessFactor=mix(roughnessFactor,.28,seep);
     `,
       );

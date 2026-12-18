@@ -143,7 +143,10 @@ test('water banks meet the surface, exits join the surrounding ground, and regio
           if (level === null || Math.abs(level - p.level) > 0.1 || level - T.heightAt(px, pz) < 1) continue;
           checked++;
           ray.set(new g.THREE.Vector3(px, level + 2, pz), new g.THREE.Vector3(0, -1, 0));
-          if (!ray.intersectObjects(meshes).some((h: any) => Math.abs(h.point.y - level) < 0.1)) gaps++;
+          const hits = ray.intersectObjects(meshes).filter((h: any) => Math.abs(h.point.y - level) < 0.1);
+          if (!hits.length) gaps++;
+          if (p.id === 'lantern-mere' && new Set(hits.map((h: any) => h.object)).size > 1)
+            throw Error('Overlapping river and lake at ' + [px, pz]);
         }
       return { checked, gaps };
     }, p);

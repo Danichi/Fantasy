@@ -1,3 +1,4 @@
+import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
 import { groundLayers, groundGL, simpleGround } from './groundLayers';
 import { apronGL, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
@@ -111,16 +112,16 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', `#include <common>
 varying vec3 vWPos;
-varying vec3 vWN;`)
+attribute float flooded; varying float vFlooded; varying vec3 vWN;`)
       .replace('#include <project_vertex>', `#include <project_vertex>
 vWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
-vWN = normal;`);
+vFlooded=flooded; vWN = normal;`);
     sh.fragmentShader = sh.fragmentShader
       .replace(
         '#include <common>',
         `#include <common>
         varying vec3 vWPos;
-        varying vec3 vWN;
+        varying float vFlooded; varying vec3 vWN;
         uniform float countryTime, countryNight;
         vec2 gritNormal=vec2(0.);
         float roadGloss=0.;
@@ -294,7 +295,7 @@ vWN = normal;`);
 
         // Wildflowers on meadows: dots in the middle distance, a wash far away.
         float meadow = smoothstep(0.1, 0.02, abs(bioL - dot(gNear, vec3(0.3, 0.55, 0.15))));
-        float fDens = flowerDensity(vWPos.xz) * meadow * (1.0 - snowW);
+        float fDens = flowerDensity(vWPos.xz) * (1.-smoothstep(.001,.14,vFlooded)) * meadow * (1.0 - snowW);
         if (fDens > 0.02) {
           float kf = flowerKind(vWPos.xz);
           vec3 fc = kf < 0.5 ? vec3(0.95, 0.93, 0.86) : kf < 1.5 ? vec3(0.95, 0.76, 0.14) : kf < 2.5 ? vec3(0.45, 0.5, 0.95) : vec3(0.86, 0.3, 0.2);
@@ -431,12 +432,15 @@ function tileGeometry(i: number, j: number, seg: number) {
   const x0 = i * TILE, z0 = j * TILE;
   const count = n * n + 4 * n;
   const pos = new Float32Array(count * 3);
+  const flooded = new Uint8Array(count);
   const nor = new Float32Array(count * 3);
   const v = new THREE.Vector3();
   let k = 0;
   const put = (a: number, b: number, drop: number) => {
     const x = x0 + a * step, z = z0 + b * step;
     const h = data[b * stride * TILE_N + a * stride];
+    const water = landscapeWaterAt(x, z);
+    flooded[k] = water && h <= water.level + .22 ? 255 : 0;
     normalAt(x, z, v);
     pos[k * 3] = x; pos[k * 3 + 1] = h - drop; pos[k * 3 + 2] = z;
     nor[k * 3] = v.x; nor[k * 3 + 1] = v.y; nor[k * 3 + 2] = v.z;
@@ -465,6 +469,7 @@ function tileGeometry(i: number, j: number, seg: number) {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.BufferAttribute(nor, 3));
+  g.setAttribute('flooded', new THREE.BufferAttribute(flooded, 1, true));
   g.setIndex(idx);
   g.computeBoundingSphere();
   return g;

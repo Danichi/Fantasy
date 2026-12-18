@@ -1,3 +1,4 @@
+import { solidScan } from './solidScan';
 import { weatherScan } from './limestone';
 import type { RockContacts } from './rockCollision';
 import { foxgloves } from './foxglove';
@@ -239,13 +240,14 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
           m.color.setRGB(1.11, 1.18, 0.81);
         }
         if (m.map) m.map.anisotropy = 4;
-        const geo = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces);
+        let geo = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces);
         geo.computeBoundingBox();
         const box = geo.boundingBox!,
           size = box.getSize(new V()),
           centre = box.getCenter(new V());
         geo.translate(-centre.x, -box.min.y, -centre.z);
         geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+        if (stone) geo = solidScan(geo);
         const cells = new Map<number, Placement[]>();
         for (const p of placements) {
           const id = Math.floor(p.x / section) * 1000 + Math.floor(p.z / section);
