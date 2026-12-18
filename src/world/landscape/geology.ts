@@ -50,13 +50,13 @@ vec4 rockFabric(vec3 q,float distanceM){
   vec2 plane=vec2(.77*w.x+.64*w.y,bed);
   float grain=fractureNoise(plane*3.2);
   float fault=fractureNoise(plane*.65);
-  float patch=fractureNoise(w*.4+bed*.28);
-  bed+=.37*(fault-.5)+.113*(grain-.5)+.61*(patch-.5);
+  float stonePatch=fractureNoise(w*.4+bed*.28);
+  bed+=.37*(fault-.5)+.113*(grain-.5)+.61*(stonePatch-.5);
   float seam=abs(fract(bed*.365+.087*sin(bed*1.31+.13*w.x))-.5);
   float joint=abs(fract(.167*w.x+.103*w.y+.08*sin(bed*.95+w.y*.22))-.5);
   float fine=1.-smoothstep(38.,152.,distanceM);
   float vein=sin(bed*3.8+sin(w.y*.7))*.5+.5;
-  float exposedVein=smoothstep(.32,.76,.63*patch+.23*grain+.14*fault);
+  float exposedVein=smoothstep(.32,.76,.63*stonePatch+.23*grain+.14*fault);
   return vec4((1.-smoothstep(.0,.02+.055*fault,seam))*fine*exposedVein,
     (1.-smoothstep(.0,.033,joint))*fine*smoothstep(.16,.6,vein),
     .39+.17*sin(.28*w.x+.16*w.y)+.18*cos(.17*w.x-.24*w.y+bed*.42)+.22*grain,
