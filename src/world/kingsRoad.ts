@@ -1,3 +1,7 @@
+import {wayboard} from './glen/wayboard';
+import {watchtower} from './glen/overlook';
+import {finish} from './glen/masonry';
+import {parkedWagon} from './glen/freight';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { registerDoor, type Door } from './doors';
@@ -42,21 +46,6 @@ export const BROKEN_MILESTONE = new THREE.Vector3(1752, 0, 140);
 
 const v = (x: number, z: number, dy = 0) => new THREE.Vector3(x, heightAt(x, z) + dy, z);
 
-function sign(text: string, sub = '') {
-  const c = document.createElement('canvas');
-  c.width = 384; c.height = 96;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f2e4c2'; g.fillRect(0, 0, 384, 96);
-  g.strokeStyle = '#7a5530'; g.lineWidth = 8; g.strokeRect(4, 4, 376, 88);
-  g.fillStyle = '#3a2a1a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 32px IM Fell English SC, serif'; g.fillText(text, 192, sub ? 38 : 48);
-  if (sub) { g.font = '600 18px IM Fell English SC, serif'; g.fillText(sub, 192, 70); }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  // Front face only: from behind you see the board's timber back, not mirrored letters.
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
-}
-
 interface Fire { pos: THREE.Vector3; light: THREE.PointLight | null; night?: boolean }
 
 export interface KingsRoad {
@@ -82,7 +71,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   // Roadside houses merge per material (built once every house is placed).
   const houseBatch = new StaticBatch();
   const house = (x: number, z: number, rot: number, spec: Parameters<typeof buildHouse>[0], info: Partial<Door> = {}) => {
-    const { group, half, door } = buildHouse(spec, m);
+    const { group, half, door } = buildHouse(spec, spec.seed===1380 || (spec.seed>=601&&spec.seed<=607) ? {...m,stone:finish('wall',0xf3e6d1),timber:finish('w',0xbd976c),plaster:finish('p',0xfff9dd),tile:finish('tile',0xdbe2ce)} : m);
     let gy = Infinity;
     for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) gy = Math.min(gy, heightAt(x + sx * half.x, z + sz * half.z));
     group.position.set(x, gy, z);
@@ -150,6 +139,11 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     const l = new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.28, 0.2), lm);
     l.position.set(x + 0.5, y + 2.15, z);
     scene.add(l);
+    const iron = finish('',0x332d27);
+    for (const side of [-1,1]){
+      box(iron,.31,.046,.31,x+.5,y+2.15+side*.151,z);
+      for (const face of [-1,1]) box(iron,.025,.3,.025,x+.5+.097*face,y+2.15,z+side*.097);
+    }
   };
   // Fences are hundreds of posts and rails: merged, not a mesh each.
   const fences = new StaticBatch();
@@ -176,16 +170,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
       }
     }
   };
-  const signBoard = (text: string, sub: string, x: number, z: number, yaw: number, w = 3.2) => {
-    const y = heightAt(x, z);
-    for (const s of [-1, 1]) box(m.timber, 0.14, 2.8, 0.14, x + Math.cos(yaw) * s * (w / 2 - 0.1), y + 1.4, z - Math.sin(yaw) * s * (w / 2 - 0.1), yaw);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), sign(text, sub));
-    b.position.set(x, y + 2.4, z);
-    b.rotation.y = yaw;
-    scene.add(b);
-    box(m.timber, w + 0.12, w / 4 + 0.12, 0.08, x - Math.sin(yaw) * 0.05, y + 2.4, z - Math.cos(yaw) * 0.05, yaw);
-  };
-
   // ---- Millbrook hamlet and the Chapel of the Dawn ---------------------------------------
   house(596, 62, 0.15, { w: 8, d: 6.5, floors: 1, roof: 'thatch', seed: 601 });
   house(622, 48, -0.1, { w: 7, d: 6, floors: 2, roof: 'tile', seed: 602 });
@@ -196,7 +180,9 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   fenceRun([[540, 140], [520, 180], [580, 200], [610, 150]]);
   const flock = { center: new THREE.Vector3(562, 0, 170), radius: 13 };
   clearings.push([flock.center.x, flock.center.z, 16]);
-  signBoard('MILLBROOK', 'Welcome, traveller', 590, 96, Math.PI + 0.1);
+  house(607,79.6,.043,{w:15,d:10,floors:2,roof:'tile',seed:606},{kind:'shop',name:'Millbrook Provisioners'});
+  parkedWagon(scene,598,heightAt(598,86),86,.28);
+  wayboard(scene, 'MILLBROOK', '', 587, 90, -1.07, 2.36);
   {
     // The chapel: a stone nave, a tiled roof, a bell tower and a dawn-sun window.
     const x = CHAPEL.x, z = CHAPEL.z, y = heightAt(x, z) - 0.2, yaw = Math.PI - 0.35;
@@ -250,7 +236,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   const W = WAYFARERS_REST;
   W.y = heightAt(W.x, W.z);
   const inn = house(W.x, W.z - 6, 0.04, { w: 16, d: 11, floors: 2, roof: 'tile', seed: 1380 }, { kind: 'tavern', name: 'The Wayfarer’s Rest' });
-  signBoard("THE WAYFARER'S REST", 'Beds · Stables · Hot Stew', W.x - 12, W.z + 12, 0.04, 4.4);
   // Stable: an open-fronted shed with stalls.
   {
     const sx = W.x - 26, sz = W.z - 2, sy = heightAt(sx, sz);
@@ -288,22 +273,9 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     physics.addCylinder(new THREE.Vector3(wx, wy + 0.5, wz), 0.5, 1.2);
     box(m.timber, 5, 0.12, 0.12, W.x - 4, heightAt(W.x - 4, W.z + 6) + 1.05, W.z + 6);
     for (const px of [-6.3, -1.7]) box(m.timber, 0.14, 1.1, 0.14, W.x + px, heightAt(W.x + px, W.z + 6) + 0.55, W.z + 6);
-    // Zarek's cart: a covered wagon with bright awnings.
-    const cx = W.x + 22, cz = W.z - 6, cy = heightAt(cx, cz);
-    box(m.planks, 3.4, 0.4, 1.8, cx, cy + 0.9, cz, 0.3);
-    for (const [ox, oz] of [[-1.2, -0.95], [1.2, -0.95], [-1.2, 0.95], [1.2, 0.95]]) {
-      const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.12, 14), m.planks);
-      wheel.rotation.x = Math.PI / 2;
-      wheel.position.set(cx + Math.cos(0.3) * ox + Math.sin(0.3) * oz, cy + 0.55, cz - Math.sin(0.3) * ox + Math.cos(0.3) * oz);
-      wheel.rotation.y = 0.3;
-      scene.add(wheel);
-    }
-    const hood = new THREE.Mesh(new THREE.CylinderGeometry(1, 1, 3.3, 14, 1, true, 0, Math.PI), new THREE.MeshStandardMaterial({ color: 0x7a3f8a, roughness: 0.95, side: THREE.DoubleSide }));
-    hood.rotation.order = 'YXZ';
-    hood.rotation.set(Math.PI / 2, 0.3, 0);
-    hood.position.set(cx, cy + 1.1, cz);
-    scene.add(hood);
-    physics.addBox(new THREE.Vector3(cx, cy + 1, cz), new THREE.Vector3(1.7, 1, 1), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0.3, 0)));
+    parkedWagon(scene,1407,heightAt(1407,86),86,0.3);
+    parkedWagon(scene,1366,heightAt(1366,100),100,-.77,false);
+    parkedWagon(scene,750,heightAt(750,105),105,-1.86);
     for (const [lx, lz] of [[-10, 10], [8, 10], [18, -12], [-18, 8]]) lanternPost(W.x + lx, W.z + lz);
     campfire(W.x + 4, W.z + 16, false);
     for (let k = 0; k < 3; k++) box(m.bark, 2, 0.35, 0.4, W.x + 4 + Math.cos(k * 2.1) * 2.4, heightAt(W.x + 4, W.z + 16) + 0.2, W.z + 16 + Math.sin(k * 2.1) * 2.4, k * 2.1 + Math.PI / 2);
@@ -377,7 +349,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     physics.addBox(new THREE.Vector3(cx, cy + 2.5, cz - 3), new THREE.Vector3(7, 2.5, 2.5));
     // Loot: a strongbox by the cave mouth.
     box(m.planks, 1.1, 0.7, 0.7, cx + 2.4, cy + 0.35, cz + 1.2, 0.2, 1, true);
-    signBoard('KEEP OUT', 'by order of Varn', h.x, h.z + 17, Math.PI, 2.4);
+    wayboard(scene, 'KEEP OUT', 'by order of Varn', h.x, h.z + 17, Math.PI, 2.4);
     clearings.push([h.x, h.z, 24]);
     GRASS_MASKS.push({ x: h.x, z: h.z, r: 16, amount: 0.5 });
   }
@@ -387,15 +359,11 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     const g = GULL_RIDGE;
     g.y = heightAt(g.x, g.z);
     // A ruined watchtower and a bench facing the sea.
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
-      const hgt = 3 + Math.abs(Math.sin(k * 1.7)) * 5 * (k < 9 ? 1 : 0.35);
-      box(m.stone, 1.3, hgt, 0.7, g.x - 6 + Math.cos(a) * 2.6, g.y + hgt / 2 - 0.3, g.z - 4 + Math.sin(a) * 2.6, -a + Math.PI / 2, 1.2);
-    }
-    physics.addCylinder(new THREE.Vector3(g.x - 6, g.y + 3, g.z - 4), 3, 3.2);
+    watchtower(scene, g.x - 6, g.z - 4);
+    physics.addCylinder(new THREE.Vector3(g.x - 6, heightAt(g.x - 6, g.z - 4) + 3, g.z - 4), 3, 3.2);
     box(m.planks, 2.4, 0.12, 0.6, g.x + 2, g.y + 0.5, g.z, Math.PI / 2 - 0.2);
     for (const s of [-1, 1]) box(m.timber, 0.12, 0.5, 0.5, g.x + 2 + Math.sin(-0.2) * s, g.y + 0.25, g.z + s * 1.0);
-    signBoard('GULL RIDGE', 'Port Aurelle · the Grand Ocean', g.x - 1, g.z + 6, Math.PI / 2 + 0.3, 3.4);
+    wayboard(scene, 'GULL RIDGE', 'Port Aurelle · the Grand Ocean', g.x - 1, g.z + 6, Math.PI / 2 + 0.3, 3.4);
     clearings.push([g.x, g.z, 14]);
   }
 
@@ -459,18 +427,18 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   {
     const [bx, bz] = CREEK_BRIDGE;
     // The deck sits at the road's height on the banks either side of the channel.
-    const deckY = (heightAt(bx - 9, bz) + heightAt(bx + 9, bz)) / 2 + 0.2;
-    for (let x = -7; x <= 7; x += 0.7) box(m.planks, 0.62, 0.12, 6.2, bx + x, deckY, bz, 0, 1);
+    const deckY = (heightAt(bx - 14, bz) + heightAt(bx + 14, bz)) / 2 - 0.04;
+    for (let x = -13.8; x <= 13.8; x += 0.6) box(m.planks, 0.62, 0.12, 6.2, bx + x, deckY, bz, 0, 1);
     for (const s of [-1, 1]) {
-      box(m.timber, 15, 0.3, 0.3, bx, deckY - 0.25, bz + s * 2.8);
-      box(m.timber, 15, 0.12, 0.12, bx, deckY + 1.0, bz + s * 3.05);
-      for (let x = -7; x <= 7; x += 3.5) {
+      box(m.timber, 28.2, 0.3, 0.3, bx, deckY - 0.25, bz + s * 2.8);
+      box(m.timber, 28.2, 0.12, 0.12, bx, deckY + 1.0, bz + s * 3.05);
+      for (let x = -14; x <= 14; x += 3.5) {
         box(m.timber, 0.2, 1.2, 0.2, bx + x, deckY + 0.5, bz + s * 3.05);
         box(m.timber, 0.28, 3.4, 0.28, bx + x, deckY - 1.9, bz + s * 2.6);
       }
     }
-    physics.addBox(new THREE.Vector3(bx, deckY - 0.1, bz), new THREE.Vector3(7.5, 0.2, 3.2));
-    for (const s of [-1, 1]) physics.addBox(new THREE.Vector3(bx, deckY + 0.6, bz + s * 3.1), new THREE.Vector3(7.5, 0.6, 0.1));
+    physics.addBox(new THREE.Vector3(bx, deckY - 0.1, bz), new THREE.Vector3(14.1, 0.2, 3.2));
+    for (const s of [-1, 1]) physics.addBox(new THREE.Vector3(bx, deckY + 0.6, bz + s * 3.1), new THREE.Vector3(14.1, 0.6, 0.1));
   }
 
   // ---- The waystones -------------------------------------------------------------------------

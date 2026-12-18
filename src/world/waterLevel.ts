@@ -29,7 +29,7 @@ export function waterSurfaceAt(x: number, z: number): number | null {
     if(s.d<4.4) { const level=heightAt(a[0]+(b[0]-a[0])*s.t,a[1]+(b[1]-a[1])*s.t)+1.15; if(ground<level)return level; }
   }
   // The river (constant level along its channel through the valley).
-  if (Math.abs(x - riverX(z)) < 16 && Math.abs(z) < 440 && ground < RIVER_LEVEL) return RIVER_LEVEL;
+  if (Math.abs(x - riverX(z)) < 32 && z > -702 && z < 600 && ground < RIVER_LEVEL) return RIVER_LEVEL;
   // The canal in Port Aurelle.
   if (x > CANAL.x0 && x < QUAY_X + 2 && Math.abs(z - CANAL.z) < CANAL.half) return SEA_LEVEL + 0.25;
   // The mere over the Drowned Watchtower keeps its own level.

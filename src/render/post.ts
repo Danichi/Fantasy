@@ -36,8 +36,11 @@ const BRIGHT_FRAG = /* glsl */ `
     vec3 c = texture2D(tColor, vUv).rgb;
     // One NaN pixel would smear across the whole bloom; drop it here.
     if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
+    // Encode bounded highlights in a normalized render target. This also keeps
+    // invalid half-floats from propagating through four bilinear blur passes.
+    c = clamp(c, vec3(0.), vec3(12.));
     float l = max(max(c.r, c.g), c.b);
-    gl_FragColor = vec4(c * smoothstep(uThreshold, uThreshold * 1.8, l), 1.0);
+    gl_FragColor = vec4((c/12.) * smoothstep(uThreshold, uThreshold * 1.8, l), 1.0);
   }`;
 
 const BLUR_FRAG = /* glsl */ `
@@ -247,7 +250,7 @@ const FINAL_FRAG = /* glsl */ `
       col = mix(col, haze, uMist);
     }
 
-    col += texture2D(tBloom, vUv).rgb * uBloom;
+    col += texture2D(tBloom, vUv).rgb * (12. * uBloom);
     // Sun shafts: light in the air, cut by whatever stands in front of the sun.
     col += texture2D(tShafts, vUv).r * mix(uShaftColor, uSunColor, 0.6) * uShafts;
     // Eye adaptation: bright noon and a dark hall settle toward the same middle.
@@ -293,8 +296,11 @@ const FINAL_FRAG = /* glsl */ `
     vec2 q = vUv - 0.5;
     col *= 1.0 - dot(q, q) * (0.2 + uReal * 0.35 + uDark * 1.1);
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime * 7.31) * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    col += grain * 0.022 * uReal * (1.0 - dot(col, vec3(0.33)) * 0.5);
-    gl_FragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
+    // Film grain belongs in display space. Applying it before gamma magnified
+    // tiny variations into flashing specks in the darkest parts of the frame.
+    vec3 displayColor = pow(max(col, 0.0), vec3(1.0 / 2.2));
+    displayColor += grain * 0.009 * uReal * smoothstep(0.0, 0.17, luma);
+    gl_FragColor = vec4(max(displayColor, 0.0), 1.0);
   }`;
 
 function noiseTexture() {
@@ -357,9 +363,10 @@ export class Post {
     depthTexture.type = THREE.UnsignedIntType;
     this.scene = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples, depthTexture });
     const lo = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType });
-    this.bright = lo();
-    this.blurA = lo();
-    this.blurB = lo();
+    const bloomTarget = () => new THREE.WebGLRenderTarget(1,1,{type:THREE.UnsignedByteType,depthBuffer:false});
+    this.bright = bloomTarget();
+    this.blurA = bloomTarget();
+    this.blurB = bloomTarget();
     this.aoA = lo();
     this.aoB = lo();
     this.shaftA = lo();

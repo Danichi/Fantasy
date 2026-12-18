@@ -1,0 +1,114 @@
+import * as T from 'three';
+import { mulberry32 } from '../../core/math';
+import { scan } from './masonry';
+
+// Successive shelves share the same fault lines. The fine mesh inserts a
+// fractured edge between each pair of coarse vertices without moving either.
+export function cragModel(seed: number, detail: boolean) {
+  const random = mulberry32(seed);
+  const n = detail ? 20 : 10;
+  const phase = random() * 6.28,
+    dip = (random() - 0.5) * 0.36;
+  const split = -0.08 + random() * 0.27;
+  const shelves = [
+    [-1.18, 0.64],
+    [-0.41, 1.04],
+    [split - 0.12, 0.99],
+    [split - 0.045, 0.77],
+    [split, 0.95],
+    [0.31, 0.86],
+    [0.42, 0.69],
+    [0.49, 0.36],
+  ];
+  const p: number[] = [],
+    indices: number[] = [],
+    crevices: number[] = [];
+  const bevel = (v: number) => Math.sign(v) * Math.abs(v) ** 0.52;
+  for (let i = 0; i < shelves.length; i++) {
+    const [y, radius] = shelves[i];
+    for (let j = 0; j < n; j++) {
+      const a = (j / n) * Math.PI * 2;
+      const splitEdge = Math.max(0, Math.cos(3 * a + phase + y * 0.43)) ** 8;
+      const scale =
+        radius *
+        (0.5 +
+          0.062 * Math.sin(5 * a + phase) -
+          0.15 * splitEdge +
+          0.047 * Math.cos(7 * a + y * 3 + seed) +
+          0.024 * Math.sin(9 * a + i * 2.2));
+      const x = bevel(Math.sin(a)) * scale,
+        z = bevel(Math.cos(a)) * scale;
+      const stratum = dip * x - 0.113 * z + 0.054 * Math.cos(4 * a + phase);
+      p.push(x + y * dip, y + stratum + 0.012 * Math.sin(i + 5 * a), z - 0.12 * y);
+      crevices.push([0.26, 0.52, 0.83, 0.36, 0.8, 0.98, 0.95, 1][i] * (1 - 0.37 * splitEdge));
+      const k = i * n + j,
+        m = i * n + ((j + 1) % n);
+      if (i) indices.push(k - n, m - n, k, m - n, m, k);
+    }
+  }
+  const top = p.length / 3;
+  p.push(0.51 * dip, 0.51, -0.06, -1.18 * dip, -1.22, 0.14);
+  crevices.push(1, 0.26);
+  for (let j = 0; j < n; j++) {
+    const k = (j + 1) % n;
+    indices.push(top - n + j, top - n + k, top, k, j, top + 1);
+  }
+  const g = new T.BufferGeometry();
+  g.setAttribute('position', new T.Float32BufferAttribute(p, 3));
+  g.setAttribute('exposure', new T.Float32BufferAttribute(crevices, 1));
+  g.setIndex(indices);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+
+// Use the terrain lighting and haze path. Project in metres so enlarging a
+// boulder never stretches the scan. The upper faces retain moss in damp clefts.
+export function limestone(rain: { value: number }) {
+  const material = new T.MeshStandardMaterial({ roughness: 0.93 });
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.bedrock = { value: scan('cliff') };
+    shader.uniforms.fractures = { value: scan('cliff', true) };
+    shader.uniforms.lichen = { value: scan('moss') };
+    shader.uniforms.rain = rain;
+    const varyings = 'varying vec3 rockPoint; varying float openness;\n';
+    shader.vertexShader =
+      varyings +
+      'attribute float exposure;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        `#include <begin_vertex>
+      rockPoint=(modelMatrix*instanceMatrix*vec4(position,1.)).xyz;
+      openness=exposure;`,
+      );
+    shader.fragmentShader =
+      varyings +
+      `uniform sampler2D bedrock,fractures,lichen;
+      uniform float rain;
+    ` +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `
+      vec3 up=transformDirectionByInverseViewMatrix(normal,viewMatrix);
+      vec3 axis=up*up;
+      axis*=axis;
+      axis/=max(.0001,axis.x+axis.y+axis.z);
+      vec3 p=rockPoint*.223;
+      p.y+=.13*p.x+.06*p.z;
+      vec3 face=texture2D(bedrock,p.zy).rgb*axis.x+texture2D(bedrock,p.xz).rgb*axis.y+texture2D(bedrock,p.xy).rgb*axis.z;
+      vec3 moss=texture2D(lichen,p.xz*1.36+p.y*vec2(.51,.77)).rgb;
+      float wet=clamp(.59*rain+.54*(1.-smoothstep(.85,3.4,rockPoint.y))+.42*(1.-openness),0.,1.);
+      float patina=smoothstep(.22,.56,moss.g*1.9+.28*up.y+.42*wet-.34*face.r);
+      vec2 nx=texture2D(fractures,p.zy).rg-.5;
+      vec2 ny=texture2D(fractures,p.xz).rg-.5;
+      vec2 nz=texture2D(fractures,p.xy).rg-.5;
+      vec3 perturb=axis.x*vec3(0.,nx.y,nx.x)+axis.y*vec3(ny.x,0.,ny.y)+axis.z*vec3(nz,0.);
+      normal=normalize(normal+mat3(viewMatrix)*perturb*(1.34-.72*patina));
+      vec3 surface=mix(face*vec3(1.85,1.92,2.02),moss*vec3(1.32,1.53,1.03),.84*patina);
+      diffuseColor.rgb*=surface*openness*(1.-.36*wet);
+      roughnessFactor-=.34*wet;
+    `,
+      );
+  };
+  return material;
+}

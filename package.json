@@ -10,6 +10,7 @@
     "assets:visual": "node tools/install-visual-assets.mjs",
     "import:mixamo": "node tools/import-mixamo.mjs",
     "test": "playwright test",
+    "desktop:journey": "vite build && node electron/run.cjs --journey",
     "desktop": "vite build && node electron/run.cjs",
     "dist": "vite build && electron-builder --win dir",
     "dist:installer": "vite build && electron-builder --win"

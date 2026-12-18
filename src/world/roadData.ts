@@ -25,6 +25,28 @@ export interface RoadSpec {
 const TOWN_R = 110;
 const BRIDGE: P2 = [64, 12]; // midpoint of the stone span in Elder Glen
 
+// X, Z and transverse grade dz/dx. Keep the bridge approaches tangent to
+// their decks and follow the contours between settlement and pass.
+const stages: [number,number,number][]=[
+ [160,53,.42],[235,87,0],[336,64,.08],[448,143,0],[557,98,-.23],[640,99,.08],
+ [744,112.9,0],[884,112.9,0],[967,177,1.04],[1047,222,0],[1168,167,-.95],
+ [1270,94,0],[1350,114,.11],[1414,114,0],[1525,124,0],[1587,124,0],
+ [1685,54,-1.12],[1776,-7,0],[1875,76,1.19],[1960,174,.8],[2054,233,0],
+ [2165,177,-.82],[2265,104,-.52],[2325,86,0],[2420,154,.83],
+ [2485,184,0],[2582,150,0],[2690,150,0]
+];
+function freightRoute(){
+ const line:P2[]=[[36,10],[49,12],BRIDGE,[79,12],[97,12],[117,21]];
+ for(let i=1;i<stages.length;i++){
+   const [x,z,m]=stages[i-1],[X,Z,M]=stages[i],length=X-x,n=Math.ceil(length/9);
+   for(let j=0;j<n;j++){
+    const t=j/n,u=1-t;
+    line.push([x+t*length,z+(Z-z)*t*t*(3-2*t)+length*t*u*(m*u-M*t)]);
+   }
+ }
+ line.push([2690,150]);
+ return line;
+}
 export const ROAD_SPECS: RoadSpec[] = [
   {
     id: 'south', name: 'The Meadow Lane', kind: 'lane',
@@ -37,7 +59,7 @@ export const ROAD_SPECS: RoadSpec[] = [
   },
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',
-    pts: [[36, 10], [49, 12], BRIDGE, [79,12], [97,12], [117,21], [160,53], [230, 22], [300, 56], [360, 70], [520, 88], [760, 110], [1050, 124], [1380, 118], [1700, 130], [1960, 150], [2230, 152], [2690, 150]],
+    pts: freightRoute(),
   },
   {
     id: 'west', name: 'The Logging Road', kind: 'lane',
@@ -84,15 +106,15 @@ export const ROAD_SPECS: RoadSpec[] = [
   {
     // Spur trails off the King's Road.
     id: 'camp', name: 'The Lantern Camp Trail', kind: 'trail',
-    pts: [[1050, 124], [1060, 90], [1070, 52]],
+    pts: [[1047,222], [1050, 124], [1060, 90], [1070, 52]],
   },
   {
     id: 'hollow', name: 'The Hollow Ridge Trail', kind: 'trail',
-    pts: [[1880, 142], [1890, 60], [1905, -40], [1930, -120], [1950, -170]],
+    pts: [[1875, 76], [1890, 60], [1905, -40], [1930, -120], [1950, -170]],
   },
   {
     id: 'overlook', name: 'Gull Ridge Path', kind: 'trail',
-    pts: [[2210, 152], [2222, 132], [2232, 112]],
+    pts: [[2185, 160], [2222, 132], [2232, 112]],
   },
   {
     // North off the King's Road to the Old King's Road Mine.

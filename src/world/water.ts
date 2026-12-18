@@ -1,14 +1,11 @@
 import { waterDepth } from './waterLevel';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { riverX, RIVER_LEVEL, BRIDGE, WORLD_SIZE, heightTexture, heightAt } from './terrain';
+import { riverX, RIVER_LEVEL, BRIDGE, heightAt } from './terrain';
 import { physics } from '../physics/physics';
 import { worldUV, type WorldMats } from './buildings';
 
-// River surface: a strip following the river curve. Waves come from two
-// scrolling procedural normal maps; colour deepens with water depth (read
-// from the terrain height texture) and foam gathers along the banks.
-
+// Shared ripple normals for streams, ponds and the harbour.
 export function waveNormalTexture() {
   const N = 256;
   const h = new Float32Array(N * N);
@@ -46,20 +43,21 @@ export function waveNormalTexture() {
 }
 
 export class River {
-  private uniforms: Record<string, THREE.IUniform>;
   readonly mesh: THREE.Mesh;
 
-  constructor(scene: THREE.Scene) {
-    // Strip mesh along z, 30 m wide, following riverX(z).
-    const H = WORLD_SIZE / 2, W = 15, segZ = 256, segX = 6;
+  constructor(scene: THREE.Scene, material: THREE.Material) {
+    // The fine village mesh fills the middle section. Both stretches use its
+    // water shader so the clock, ripples and sky agree at the edges.
+    const H = 702, W = 32, segZ = 651, segX = 6;
     const pos: number[] = [];
     const idx: number[] = [];
     for (let j = 0; j <= segZ; j++) {
-      const z = -H + (j / segZ) * WORLD_SIZE;
+      const z = -H + j * 2;
       const cx = riverX(z);
       for (let i = 0; i <= segX; i++) pos.push(cx - W + (i / segX) * W * 2, RIVER_LEVEL, z);
     }
     for (let j = 0; j < segZ; j++) {
+      if (-H + j*2 >= -144 && -H + j*2 < 184) continue;
       for (let i = 0; i < segX; i++) {
         const a = j * (segX + 1) + i, b = a + 1, c = a + segX + 1, d = c + 1;
         idx.push(a, c, b, b, c, d);
@@ -71,74 +69,9 @@ export class River {
     geo.setIndex(idx);
     geo.computeBoundingSphere();
 
-    this.uniforms = {
-      uTime: { value: 0 },
-      tWave: { value: waveNormalTexture() },
-      tHeight: { value: heightTexture() },
-      uSize: { value: WORLD_SIZE },
-      uLevel: { value: RIVER_LEVEL },
-    };
-    const mat = new THREE.MeshStandardMaterial({ color: 0x4aaec8, roughness: 0.08, metalness: 0.0, transparent: true, envMapIntensity: 0.7 });
-    mat.onBeforeCompile = (sh) => {
-      Object.assign(sh.uniforms, this.uniforms);
-      sh.vertexShader = sh.vertexShader
-        .replace('#include <common>', '#include <common>\nvarying vec3 vWPos;')
-        .replace('#include <project_vertex>', '#include <project_vertex>\nvWPos = (modelMatrix * vec4(transformed, 1.0)).xyz;');
-      sh.fragmentShader = sh.fragmentShader
-        .replace(
-          '#include <common>',
-          `#include <common>
-          varying vec3 vWPos;
-          uniform sampler2D tWave, tHeight;
-          uniform float uTime, uSize, uLevel;
-          float wDepth;`,
-        )
-        .replace(
-          '#include <map_fragment>',
-          `float ground = texture2D(tHeight, vWPos.xz / uSize + 0.5).r;
-          wDepth = max(0.0, uLevel - ground);
-          // Shallow water shows the tinted bed; deep water goes dark teal.
-          vec3 shallow = vec3(0.30, 0.68, 0.65), deep = vec3(0.045, 0.24, 0.32);
-          diffuseColor.rgb = mix(shallow, deep, smoothstep(0.0, 1.1, wDepth));
-          // Foam lines along the banks.
-          float foam = smoothstep(0.12, 0.01, wDepth) * (0.5 + 0.5 * sin(vWPos.z * 0.9 + uTime * 1.6));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.8, 0.84, 0.82), foam * 0.6);
-          diffuseColor.a = smoothstep(0.0, 0.08, wDepth) * mix(0.8, 0.97, smoothstep(0.0, 1.0, wDepth));`,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `// Fresnel: the sky shows at grazing angles, the depths when looking down.
-          float cosV = clamp(dot(normalize(vViewPosition), normal), 0.0, 1.0);
-          float fres = 0.03 + 0.97 * pow(1.0 - cosV, 5.0);
-          vec3 skyCol = vec3(0.60, 0.82, 0.96);
-          outgoingLight = mix(outgoingLight, skyCol, fres * 0.8);
-          diffuseColor.a = mix(diffuseColor.a, 1.0, fres * 0.6);
-          #include <opaque_fragment>`,
-        )
-        .replace(
-          '#include <normal_fragment_maps>',
-          `{
-            // Current flows toward +z; two layers of ripples at different scales.
-            vec2 uv1 = vWPos.xz * 0.11 + vec2(0.0, uTime * 0.09);
-            vec2 uv2 = vWPos.xz * 0.043 + vec2(uTime * 0.012, uTime * 0.05);
-            vec3 n1 = texture2D(tWave, uv1).xyz * 2.0 - 1.0;
-            vec3 n2 = texture2D(tWave, uv2).xyz * 2.0 - 1.0;
-            vec3 nm = normalize(vec3(n1.xy + n2.xy, n1.z * n2.z));
-            vec3 Nv = normal;
-            vec3 Tv = normalize((viewMatrix * vec4(1.0, 0.0, 0.0, 0.0)).xyz);
-            vec3 Bv = normalize(cross(Nv, Tv));
-            normal = normalize(Tv * nm.x * 0.35 - Bv * nm.y * 0.35 + Nv * nm.z);
-          }`,
-        );
-    };
-    this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.receiveShadow = true;
+    this.mesh = new THREE.Mesh(geo, material);
     this.mesh.renderOrder = 1;
     scene.add(this.mesh);
-  }
-
-  update(dt: number) {
-    this.uniforms.uTime.value += dt;
   }
 }
 

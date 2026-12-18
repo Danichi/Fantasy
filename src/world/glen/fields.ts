@@ -1,0 +1,322 @@
+import * as T from 'three';
+import { mulberry32 } from '../../core/math';
+import { ROAD_SPECS, ROAD_HALF } from '../roadData';
+import { TRAILS, WATERCOURSES, channelHalf } from '../landscape/layout';
+import { bounds as b, roadZ, channel, bankWidth } from './country';
+
+export type Point = [number, number];
+type Plot = { edge: Point[]; grain: boolean; tone: number; orchard: boolean };
+// Slightly bowed shared boundaries follow the contours. Leave stock lanes between holdings.
+function holdings() {
+  const plots: Plot[] = [],
+    r = mulberry32(80172);
+  function belt(from: number, to: number, side: number, rows: number, offset: number, depth: number) {
+    let x = from,
+      phase = r() * 6;
+    const knot = (u: number, j: number) =>
+      [
+        u + j * (Math.sin(u * 0.026) * 10 + 6) * Math.min(1, (to - u) / 46),
+        roadZ(u) + side * (offset + depth * j + 11 * Math.sin(0.032 * u + phase + j * 0.6) + 3 * Math.cos(0.09 * u)),
+      ] as Point;
+    while (to - x > 36) {
+      const end = Math.min(to, x + 52 + 58 * r());
+      for (let j = 0; j < rows; j++) {
+        if (r() < 0.11) continue;
+        let edge: Point[] = [];
+        for (let i = 0; i <= 9; i++) edge.push(knot(x + ((end - x) * i) / 9, j));
+        for (let i = 9; i >= 0; i--) edge.push(knot(x + ((end - x) * i) / 9, j + 1));
+        const orchard = j === 0 && r() < 0.17;
+        plots.push({ edge, orchard, grain: !orchard && r() < 0.47, tone: 0.23 + r() * 0.68 });
+      }
+      x = end;
+    }
+  }
+  belt(-602, -204, 1, 2, 20, 67);
+  belt(-571, -196, -1, 2, 24, 78);
+  belt(207, 744, 1, 3, 25, 61);
+  belt(346, 757, -1, 2, 18, 67);
+  // Close southern crofts visible from the overlook.
+  plots.push({
+    edge: [
+      [-185, 201],
+      [-81, 187],
+      [-39, 208],
+      [-43, 253],
+      [-124, 267],
+      [-184, 245],
+    ],
+    grain: true,
+    tone: 0.56,
+    orchard: false,
+  });
+  return plots;
+}
+export const plots = holdings();
+export const fieldMap = { value: null as T.DataTexture | null },
+  fieldTime = { value: 0 };
+let pixels: Uint8ClampedArray;
+// Wet ground must stay clear of blades even when the casting tree is removed.
+// Preserve the separate channel mask before tree and building shade is baked.
+const channelMask = new Uint8Array(b.w * b.h);
+export function fieldIndex(x: number, z: number) {
+  return 4 * (Math.floor(x - b.x) + b.w * Math.floor(z - b.z));
+}
+export const grainAt = (i: number) => pixels[i] > 143;
+export const roadMask = (i: number) => pixels[i + 2] / 255;
+export const shadeAt = (i: number) => pixels[i + 3] / 255;
+export function prepareFields() {
+  const c = document.createElement('canvas');
+  c.width = b.w;
+  c.height = b.h;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.translate(-b.x, -b.z);
+  g.fillStyle = '#001600';
+  g.fillRect(b.x, b.z, b.w, b.h);
+  g.lineCap = g.lineJoin = 'round';
+  function path(line: readonly (readonly number[])[]) {
+    g.beginPath();
+    for (const [x, z] of line) g.lineTo(x, z);
+  }
+  for (const p of plots) {
+    path(p.edge);
+    g.closePath();
+    g.fillStyle = 'rgb(' + (p.grain ? 235 : 16) + ',' + Math.floor(p.tone * 255) + ',0)';
+    g.fill();
+    g.strokeStyle = '#042100';
+    g.lineWidth = 3;
+    g.stroke();
+  }
+  // The blue channel reserves roads and water from roots, including bends and landings.
+  for (const t of TRAILS) {
+    path(t.points);
+    g.strokeStyle = '#0019c5';
+    g.lineWidth = 3;
+    g.stroke();
+  }
+  // Paint the carriageway last so the shoulders of side streets never cut across it.
+  for (const r of [...ROAD_SPECS].sort((a, b) => Number(a.id === 'kings') - Number(b.id === 'kings'))) {
+    path(r.pts);
+    for (const [pad, weight] of [
+      [1.7, 58],
+      [0.76, 139],
+      [0, 255],
+    ]) {
+      g.strokeStyle = 'rgb(0,23,' + weight + ')';
+      g.lineWidth = 2 * ((r.id === 'kings' ? 4.25 : ROAD_HALF[r.kind]) + pad);
+      g.stroke();
+    }
+  }
+  // Hard standing for wagons and stock, outside the through lanes.
+  g.fillStyle = '#001bea';
+  for (const [x, z, w, h] of [
+    [1381, 103, 37, 15],
+    [754, 102, 18, 14],
+    [304, 79.3, 8.6, 8.7],
+    [609, 90, 15, 7],
+    [631, 89, 8, 8],
+    [1358, 92, 13, 7],
+    [642, 78, 60, 24],
+  ]) {
+    g.beginPath();
+    g.ellipse(x, z, w, h, 0, 0, 2 * Math.PI);
+    g.fill();
+  }
+  pixels = g.getImageData(0, 0, b.w, b.h).data;
+  // Store perpendicular distance in the unused tone channel under the main
+  // road. This keeps wheel wear continuous on the curves and out of side lanes.
+  for (let x = 177; x < 2580; x++) {
+    const middle = roadZ(x + 0.5),
+      inv = 1 / Math.hypot(1, (roadZ(x + 1) - roadZ(x - 1)) * 0.5);
+    for (let z = Math.floor(middle) - 10; z < middle + 11; z++) {
+      const i = fieldIndex(x, z),
+        lateral = (z + 0.5 - middle) * inv;
+      if (Math.abs(lateral) < 5.8 && pixels[i + 2] > 20) pixels[i + 1] = 128 + lateral * 21;
+    }
+  }
+  // Keep the bank clear of planted crops while leaving natural riparian trees.
+  for (let z = b.z; z < b.z + b.h; z++) {
+    const cx = channel(z),
+      w = bankWidth(z);
+    for (let x = Math.floor(cx - w - 6); x < cx + w + 6; x++) {
+      let i = fieldIndex(x, z);
+      pixels[i] = 0;
+      pixels[i + 1] = 17;
+    }
+  }
+  channelMask.fill(0);
+  const lines: [number, number, number][] = [];
+  for (const stream of WATERCOURSES)
+    for (let j = 1; j < stream.knots.length; j++) {
+      const [x, z] = stream.knots[j - 1],
+        [X, Z] = stream.knots[j];
+      if (Math.min(x, X) > 2688 || Math.max(x, X) < -768) continue;
+      const n = Math.ceil(Math.hypot(X - x, Z - z));
+      for (let k = 0; k < n; k++)
+        lines.push([x + ((X - x) * k) / n, z + ((Z - z) * k) / n, channelHalf(stream, z + ((Z - z) * k) / n) + 1]);
+    }
+  function shade(x: number, z: number, r: number, s: number, water = false) {
+    for (let j = Math.max(b.z, Math.floor(z - r)); j <= Math.min(639, z + r); j++)
+      for (let k = Math.max(b.x, Math.floor(x - r)); k <= Math.min(2687, x + r); k++) {
+        const q = 1 - ((k + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2) / (r * r);
+        if (q > 0) {
+          const i = fieldIndex(k, j);
+          pixels[i + 3] = Math.min(pixels[i + 3], 255 * (1 - s * q * q));
+          if (water) {
+            channelMask[i / 4] = Math.max(channelMask[i / 4], 255 * q * q);
+            pixels[i] = 0;
+            pixels[i + 1] = 22;
+          }
+        }
+      }
+  }
+  for (const [x, z, w] of lines) shade(x, z, w, 0.95, true);
+  return {
+    shade,
+    finish() {
+      const texture = new T.DataTexture(new Uint8Array(pixels.buffer), b.w, b.h);
+      texture.magFilter = T.LinearFilter;
+      texture.minFilter = T.LinearMipmapLinearFilter;
+      texture.generateMipmaps = true;
+      texture.needsUpdate = true;
+      fieldMap.value = texture;
+    },
+  };
+}
+// Field colour, furrows, trampled edges, wheel tracks and broad cloud shadows.
+export const countryGL = `
+ vec2 regional=(vWPos.xz+vec2(768.))/vec2(3456.,1408.);
+ if(all(greaterThan(regional,vec2(0.)))&&all(lessThan(regional,vec2(1.)))){
+ vec2 m=vWPos.xz;
+ vec4 land=texture2D(tCountry,regional);
+ float dither=fineN.g-.5;
+ float wheat=smoothstep(.32,.71,land.r+.24*dither);
+ float row=sin(m.y*4.5+2.*sin(m.x*.076)+1.5*sin(m.y*.08));
+ float broad=texture2D(tNoise,m*.00094).g;
+ float clouds=.77+.22*sin(.018*m.x-.013*m.y+1.51*sin(.013*m.x+.037*m.y)-countryTime*.072);
+ float lush=clamp(.08+land.g*.45+patchN.g*.5+.37*dither,0.,1.);
+ vec3 natural=mix(vec3(.074,.125,.038),vec3(.37,.418,.091),lush);
+ natural=mix(natural,vec3(.52,.302,.073)*(.9+land.g*.43+.084*row),wheat);
+ vec3 textureGrass=turfAt(m*.281);
+ natural*=.64+.55*broad+.51*dither+min(1.,textureGrass.g*2.)*.72;
+ natural*=1.+.2*sin(.32*m.x+1.12*sin(.12*m.y)+countryTime*-1.05)*(1.-smoothstep(50.,182.,dist));
+ vec3 foot=earthAt(m*.255);
+ float worn=land.b;
+ float rut=(1.-smoothstep(.08,.21,abs(worn-.72)));
+ vec3 road=vec3(.49,.328,.178)*(.62+foot.r*2.4+.37*dither-.17*rut);
+ // Mid and distant grass retains directional streaks and gusts after the
+ // silhouette geometry has become subpixel.
+ float ridgeWind=sin(.44*m.y+.13*m.x+2.9*patchN.g+1.7*broad-countryTime*.91);
+ float streaks=pastureNoise(vec2(m.x*.7,m.y*2.18+.69*ridgeWind));
+ float ripple=pastureNoise(vec2(m.x*.21,m.y*.62+ridgeWind*.66));
+ float coastal=smoothstep(1630.,2210.,m.x);
+ vec3 meadow=mix(vec3(.112,.207,.031),vec3(.46,.55,.091),clamp(.23+land.g*.42+.32*patchN.g+.27*ridgeWind+.24*streaks,0.,1.));
+ meadow=mix(meadow,meadow*vec3(1.,.91,1.52),coastal);
+ meadow=mix(meadow,vec3(.254,.116,.225),coastal*smoothstep(.62,.87,.67*ripple+.33*streaks)*.74);
+ meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
+ natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
+ // Both teams follow the bend, but each wheel path wanders a little.
+ float side=(land.g*255.-128.)/21.;
+ float meander=.13*sin(.167*m.x+2.4*patchN.g)+.066*sin(.43*m.x+.75*side)+.08*dither;
+ float centre=abs(side+meander);
+
+ float hard=1.-smoothstep(.17,.48,abs(centre-3.94));
+ // The albedo and tangent slopes share a packed map. Broken shell
+ // accumulates on the crown and at the outer lip of each polished track.
+ vec3 highway=vec3(.38,.274,.18);
+ float bed=smoothstep(.17,.85,worn)*smoothstep(163.,207.,m.x);
+ if(bed>.001){
+   vec4 gravel=texture2D(tAggregate,m*.278);
+   vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
+   float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*m.x+side));
+   float track=abs(centre-1.935)-1.031;
+   float crumbling=smoothstep(.2,.73,ripple*.55+gravel.b*.55+.1*dither);
+   float rutLine=1.-smoothstep(.031,.117,seam);
+   float crush=1.-smoothstep(.045,.41,seam);
+   float drift=smoothstep(.42,.81,.53*ripple+.29*patchN.g+.18*fines.b);
+   float fill=clamp(.56*drift+.58*hard+.39*(1.-smoothstep(.15,.6,centre))-.44*crush,.0,1.);
+   float grit=(gravel.b-.35)*1.51+(fines.b-.35)*.8+(gravel.a-.25)*(.91+1.55*fill);
+   grit+=.52*(fines.a-.26);
+   float tone=.76+.46*streaks+.23*dither+.41*(patchN.g-.52)+grit-(.135*crush+.098*rutLine)*(.48+.79*crumbling);
+   tone+=.068*sign(track)*crush*(1.-rutLine)-.14*fill*drift;
+   // Worn clay and damp grit meet in an uneven lip outside the wheel line.
+   tone*=1.-.16*hard*(.45+ripple);
+   tone+=.074*sin(centre*37.+2.*gravel.a+sin(m.x*.88))*(crush+.23);
+   highway=mix(vec3(.371,.275,.19),vec3(.5,.445,.373),fill)*clamp(tone,.22,2.5);
+   highway=mix(highway,highway*vec3(.62,.58,.56),smoothstep(.58,.81,ripple+.23*dither)*crush*(.38+.58*uWet));
+   roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-ripple);
+   gritNormal=bed*((gravel.rg-.5)*1.75+(fines.rg-.5)*.63)*mix(1.,.43,crush);
+ }
+ road=mix(road,highway,smoothstep(160.,214.,m.x));
+ float fringe=smoothstep(.12,.8,worn+.33*dither+.39*(streaks-.5)+.31*(ripple-.5));
+ float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
+ natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
+ natural=mix(natural,road,fringe);
+ float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
+ float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
+ float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;
+ col=mix(col,natural,influence);
+ col*=mix(1.,(.3+.7*land.a)*clouds,edge);
+ }`;
+
+// Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.
+export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
+  let a = 2 * Math.floor(x * 0.5),
+    originZ = 2 * Math.floor(z * 0.5);
+  let dir = 2;
+  if (x - a + z - originZ > 2) {
+    dir = -2;
+    a += 2;
+    originZ += 2;
+  }
+  const h = at(a, originZ),
+    dx = (at(a + dir, originZ) - h) / dir,
+    dz = (at(a, originZ + dir) - h) / dir;
+  // Match the GPU's texel centres. Hard nearest-cell reads left square bites
+  // out of the verge, and treating ambient shade as wear made bald tree rings.
+  const u = Math.max(0, Math.min(b.w - 1, x - b.x - 0.5));
+  const v = Math.max(0, Math.min(b.h - 1, z - b.z - 0.5));
+  const left = Math.floor(u),
+    top = Math.floor(v),
+    i = top * b.w + left;
+  const right = i + Number(left + 1 < b.w),
+    down = top + 1 < b.h ? b.w : 0;
+  const tx = u - left,
+    tz = v - top;
+  const wear = (k: number) => Math.max(pixels[4 * k + 2], channelMask[k]);
+  const blend = (a: number, c: number, d: number, e: number) => ((a + (c - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) / 255;
+  const path = blend(wear(i), wear(right), wear(i + down), wear(right + down));
+  const sun = blend(pixels[4 * i + 3], pixels[4 * right + 3], pixels[4 * (i + down) + 3], pixels[4 * (right + down) + 3]);
+  return [h + dx * (x - a) + dz * (z - originZ), dx, dz, path, sun];
+}
+
+// Both terrain passes share a strip of colour at the edge of the fine village mesh.
+// Work in display space here, before the common colour transform and post pass.
+export const fieldNight = { value: 0 };
+export const apronGL = `
+uniform sampler2D tCountry;
+float pastureHash(vec2 p){
+ vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float pastureNoise(vec2 p){
+ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+ return mix(mix(pastureHash(i),pastureHash(i+vec2(1.,0.)),f.x),
+ mix(pastureHash(i+vec2(0.,1.)),pastureHash(i+1.),f.x),f.y);
+}
+float apron(vec2 p) {
+ vec2 edge=abs(p-vec2(2.,19.5))-vec2(175.,163.5);
+ return max(edge.x,edge.y);
+}
+vec3 pasture(vec3 point,float darkness,float time){
+ vec2 p=point.xz;
+ vec4 a=texture2D(tCountry,(p+768.)/vec2(3456.,1408.));
+ float v=pastureNoise(p*.037), n=pastureNoise(p*.28), d=pastureNoise(p*3.);
+ vec3 c=mix(vec3(.216,.359,.141),vec3(.574,.607,.197),.44*a.g+.56*v);
+ c=mix(c,vec3(.69,.506,.201),a.r);
+ c=mix(c,vec3(.599,.466,.302),smoothstep(.23,.8,a.b+.22*(n-.5)));
+ c*=.72+.34*n+.21*d+.074*sin(.026*p.x+.032*p.y+2.*v-time*.09);
+ c*=.53+.47*a.a;
+ c=mix(c,vec3(.58,.68,.773),smoothstep(70.,1270.,length(point-cameraPosition)));
+ return c*mix(vec3(1.),vec3(.35,.47,.68),darkness);
+}`;

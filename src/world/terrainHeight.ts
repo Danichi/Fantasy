@@ -1,4 +1,5 @@
-import { blendHeight, inValley, valleyStone, valleyRoad, valleyRiver, valleyRoutes } from './glen/layout.js';
+import { channel, countryBase, riverBed } from "./glen/country";
+import { blendHeight, inValley, valleyStone, valleyRoad, valleyRoutes } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
 import { macroHeight, macroElevAt, reliefAt, RELIEF, SEA_LEVEL, sandWeight, worldMapReady } from './worldMap';
@@ -8,7 +9,7 @@ import { cityHeight } from './portCity';
 import { capitalHeight } from './capitalCity';
 import { islandPadHeight } from './sea/islandPortsData';
 import { shapeIslands } from './islands/layout';
-import { shapeLandscape } from './landscape/layout';
+import { landscapeWaterAt, shapeLandscape } from './landscape/layout';
 import { shapeElvenForest } from './elves/layout';
 import { mountainShape } from './mountains/mountainLayout';
 import { GLEN_WEAR } from './glenCircuitData';
@@ -38,7 +39,7 @@ export const GATES = {
   east: new THREE.Vector2(TOWN_R, 0),
   west: new THREE.Vector2(-TOWN_R, 0),
 };
-export const RIVER_LEVEL = -0.6;
+export const RIVER_LEVEL = 0;
 export const CRYPT = new THREE.Vector2(0, -318); // entrance in the hillside
 /** The old quarry: a pit cut into the northern hills (floor level in metres). */
 export const QUARRY_PIT = { x: -180, z: -262, floor: 11.5 };
@@ -72,8 +73,8 @@ export const LOCAL_R0 = 780, LOCAL_R1 = 1400;
 
 export function riverX(z: number) {
   const distant=158 + Math.sin(z / 95) * 24 + Math.sin(z / 37 + 1.3) * 7;
-  const t=THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,68);
-  return THREE.MathUtils.lerp(valleyRiver(z), distant, t);
+  const t=THREE.MathUtils.smoothstep(Math.max(-702-z,z-600),0,140);
+  return THREE.MathUtils.lerp(channel(z), distant, t);
 }
 BRIDGE.x = riverX(BRIDGE.y);
 
@@ -106,17 +107,26 @@ function segDist(px: number, pz: number, a: P, b: P) {
   return Math.hypot(px - a[0] - vx * t, pz - a[1] - vz * t);
 }
 // Segment bounding boxes (padded 40 m) so far-away segments are skipped cheaply.
-const bboxCache = new Map<P[][], [number, number, number, number, P, P][]>();
+type RoadSegment = [number, number, number, number, P, P];
+const bboxCache = new Map<P[][], Map<number,RoadSegment[]>>();
 function polyDist(px: number, pz: number, lines: P[][]) {
-  let segs = bboxCache.get(lines);
-  if (!segs) {
-    segs = [];
+  let grid = bboxCache.get(lines);
+  if (!grid) {
+    grid = new Map();
     for (const l of lines) for (let i = 0; i < l.length - 1; i++) {
       const a = l[i], b = l[i + 1];
-      segs.push([Math.min(a[0], b[0]) - 40, Math.max(a[0], b[0]) + 40, Math.min(a[1], b[1]) - 40, Math.max(a[1], b[1]) + 40, a, b]);
+      const segment: RoadSegment = [Math.min(a[0], b[0]) - 40, Math.max(a[0], b[0]) + 40, Math.min(a[1], b[1]) - 40, Math.max(a[1], b[1]) + 40, a, b];
+      for(let x=Math.floor(segment[0]/96);x<=Math.floor(segment[1]/96);x++)
+        for(let z=Math.floor(segment[2]/96);z<=Math.floor(segment[3]/96);z++){
+          const key=x*10000+z;
+          if(!grid.has(key))grid.set(key,[]);
+          grid.get(key)!.push(segment);
+        }
     }
-    bboxCache.set(lines, segs);
+    bboxCache.set(lines, grid);
   }
+  const segs=grid.get(Math.floor(px/96)*10000+Math.floor(pz/96));
+  if(!segs)return 1e9;
   let d = 1e9;
   for (const [x0, x1, z0, z1, a, b] of segs) {
     if (px < x0 || px > x1 || pz < z0 || pz > z1) continue;
@@ -210,7 +220,7 @@ export function baseWorldHeightFn(x: number, z: number) {
   if (x < -1800) h = shapeDesert(x, z, h, sandWeight(x, z));
   // Port Aurelle stands on a levelled pad of terraces, quays and a causeway.
   const city = cityHeight(x, z);
-  if (city) return h * (1 - city[1]) + city[0] * city[1];
+  if (city) return countryBase(x,z,h) * (1 - city[1]) + city[0] * city[1];
   // The Royal Capital: a walled pad rising in terraces to the palace on Crown Hill.
   const cap = x < -3000 ? capitalHeight(x, z) : null;
   if (cap) return h * (1 - cap[1]) + cap[0] * cap[1];
@@ -229,6 +239,7 @@ export function baseWorldHeightFn(x: number, z: number) {
   }
   // The White Mountains' lower holds: Copperbrook, Stonegate, Frostpeak, the winch incline.
   if (x > 2200 && x < 4520 && z < -3940) h = mountainShape(x, z, h);
+  h = countryBase(x,z,h);
   // Millbrook Brook cuts a small channel (the road crosses it on a bridge).
   if (x > 1500 && x < 1700 && z > -450 && z < 450) {
     const d = polyDist(x, z, CREEK_LINES);
@@ -239,7 +250,22 @@ export function baseWorldHeightFn(x: number, z: number) {
 /** Shared authored landscape used by the local grid, streamed tiles and worker. */
 export function forestBaseHeight(x: number, z: number) { return shapeLandscape(x, z, baseWorldHeightFn); }
 export function worldHeightFn(x: number, z: number) {
-  return blendHeight(x,z,outerHeight);
+  const h=blendHeight(x,z,outerHeight);
+  if (inValley(x,z)) return h;
+  const bank=riverBed(x,z,h);
+  const floor = h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14);
+  // Cut the confluence after the two terrain blends, so neither can refill the beck.
+  if (x > 70 && x < 237 && z > -257 && z < -170) {
+    const w = landscapeWaterAt(x, z, false, 'northspring');
+    if (w) {
+      const inset = THREE.MathUtils.smoothstep(w.distance, w.half * .45, w.half + 2);
+      const cut = w.level - w.depth + inset * (w.depth + .65);
+      const weight = THREE.MathUtils.smoothstep(z, -257, -232) *
+        (1 - THREE.MathUtils.smoothstep(w.distance, w.half + 2, w.half + w.bank));
+      return floor + Math.min(0, cut - floor) * weight;
+    }
+  }
+  return floor;
 }
 function outerHeight(x:number,z:number){
   return shapeElvenForest(x,z,forestBaseHeight);
@@ -282,12 +308,24 @@ const HSTEP = 2; // metres between height samples (bilinear in between)
 const GRID = WORLD_SIZE / HSTEP + 1;
 let heights: Float32Array | null = null;
 
-/** Build the 1 m height grid (about half a second). Call once at startup. */
+/** Build the 2 m height grid and seed its matching terrain tiles. */
 export function initTerrainData() {
   heights = new Float32Array(GRID * GRID);
   const H = WORLD_SIZE / 2;
   for (let j = 0; j < GRID; j++) {
     for (let i = 0; i < GRID; i++) heights[j * GRID + i] = worldHeightFn(i * HSTEP - H, j * HSTEP - H);
+  }
+  // Reuse these exact heights rather than displaying a 120 m proxy under the village
+  // until the worker has recomputed them.
+  if (!worldMapReady()) return;
+  for (let j = -H / TILE; j < H / TILE; j++) for (let i = -H / TILE; i < H / TILE; i++) {
+    const data = new Float32Array(TILE_N * TILE_N);
+    const origin = ((H + j * TILE) * GRID + H + i * TILE) / HSTEP;
+    for (let row = 0; row < TILE_N; row++) {
+      const start = origin + row * GRID;
+      data.set(heights.subarray(start, start + TILE_N), row * TILE_N);
+    }
+    putTile(i, j, data);
   }
 }
 

@@ -1,4 +1,9 @@
+import {grassScale} from './habitat';
 import * as T from 'three';
+import { inCountry } from './country';
+import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
+import { heightAt } from '../terrainHeight';
+import { countryside } from './countryside';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -120,6 +125,7 @@ export async function makeValley(renderer, fast) {
       side: T.DoubleSide,
       uniforms: {
         ...common,
+        tCountry: fieldMap,
         base: val(tex(ground ? 'grass' : solid || water ? 'rock' : key)),
         normalTex: val(tex(detail ? key + 'n' : 'grassn')),
         dirt: val(tex('road')),
@@ -166,6 +172,9 @@ export async function makeValley(renderer, fast) {
  varying vec3 P,N,C;varying vec2 tc;
  uniform vec3 sun;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
  uniform sampler2D occlusion,depth,base,normalTex,dirt,stones,straw;
+ #ifdef LAND
+ ${apronGL}
+ #endif
  float shadowAt(vec3 n){
  vec3 s=(mat*vec4(P+n*.046,1.)).xyz*.5+.5;
  if(max(abs(s.x-.5),abs(s.y-.5))>.499)return 1.;
@@ -210,7 +219,7 @@ export async function makeValley(renderer, fast) {
  col*=texture2D(occlusion,vec2((P.x+140.)/320.,(185.-P.z)/320.)).r;
  float wild=smoothstep(78.,242.,length(P.xz));
  float broad=texture2D(base,P.xz*.0037).g;
- col*=mix(vec3(1.),vec3(.36,.52,.48)+broad*.48,wild);
+ col*=mix(vec3(1.),vec3(.73,.8,.65)+broad*.44,wild);
  col=mix(col,col*vec3(.41,.67,.56),smoothstep(38.,74.,P.y)*wild);
  n=normalize(n+(texture2D(normalTex,tc).xzy*2.-1.)*.32);
  #endif
@@ -327,7 +336,7 @@ export async function makeValley(renderer, fast) {
  col*=mix(vec3(1.),vec3(.72,.8,1.),ridge);
  float shaft=(.5+.5*sin((ray.x-ray.y*.91)*71.))*.32+.35+.27*sin((ray.x-ray.y*.91)*23.);
  col+=vec3(.135,.117,.069)*shaft*smoothstep(89.,254.,dist)*exp(-abs(ray.x-ray.y*.91-.117)*6.);
- float haze=1.-exp(-dist*(.00061+.0000026*dist));
+ float haze=1.-exp(-dist*(.00036+.00000056*dist));
  vec3 fog=mix(vec3(.456,.584,.704),vec3(.89,.812,.696),pow(max(0.,dot(ray,normalize(vec3(.15,.13,-1.)))),12.));
  col=mix(col,fog,haze);
  col+=vec3(.085,.06,.025)*pow(max(0.,dot(ray,normalize(vec3(.15,.14,-1.)))),23.)*smoothstep(56.,214.,dist);
@@ -355,6 +364,8 @@ export async function makeValley(renderer, fast) {
  col=mix(col,vec3(.41,.5,.55)*(1.-.64*night),rain*(.065+.52*smoothstep(8.,145.,dist)));
  }
  #ifdef LAND
+ float edge=apron(P.xz);
+ if(edge>-52.)col=mix(col,pasture(P,night,clock),smoothstep(-52.,-3.,edge));
  col*=1.-.25*rain;
  col+=rain*vec3(.17,.2,.24)*smoothstep(.07,.64,1.-abs(dot(ray,n)))*smoothstep(.26,.64,wear);
  #endif
@@ -2563,14 +2574,14 @@ export async function makeValley(renderer, fast) {
   const meadowGroup = new T.Group(),
     patches = new Map(),
     section = 8;
-  movable.add(meadowGroup);
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { ...common, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const meadowUniforms = { ...common, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex =
     windGL +
     `
 uniform mat4 mat;
 uniform sampler2D depth;
+uniform sampler2D tCountry;
 uniform float clock,night,rain,low,power;
 uniform vec3 walker,steps[6],sun;
 attribute vec4 roots,traits;
@@ -2584,7 +2595,7 @@ void main(){
  float randomShade=traits.y-grain;
  float range=length(root-walker.xz);
  float nearQuality=1.-low*.33;
- float fade=1.-smoothstep(.72,1.,range/(growth.z*nearQuality));
+ float fade=1.-smoothstep(.64,1.,range/(growth.z*nearQuality));
  if(fade<=0.){gl_Position=vec4(2.,2.,2.,1.);bladeColour=vec3(0.);return;}
  float s=sin(phase),c=cos(phase);
  mat2 rot=mat2(c,s,-s,c);
@@ -2654,6 +2665,10 @@ void main(){
  top+=vec3(.195,.18,.131)*gloss;
  top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
+ float moor=smoothstep(1720.,2170.,root.x);
+ float heather=moor*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
+ colour=mix(colour,colour*vec3(.88,.86,1.24),moor);
+ colour=mix(colour,vec3(.57,.283,.533)*(.62+.48*seed),heather*smoothstep(.57,.93,along));
  colour*=.82+.24*randomShade+.07*seed+.055*dot(eye,normalize(forward+.001));
  colour+=vec3(.017,.029,.016)*along;
  #ifdef EAR
@@ -2663,10 +2678,16 @@ void main(){
  if(uv.x>0.){
   float colony=sin(root.x*.87+root.y*.48)+.6*cos(root.y*1.15)+.44*randomShade;
   vec3 petal=colony<-.34?vec3(.66,.56,.98):colony<.27?vec3(.99,.326,.189):colony<.77?vec3(1.,.763,.17):vec3(1.,.981,.832);
+  petal=mix(petal,vec3(.892,.52,.893),moor*.84);
   colour=uv.x>1.01?vec3(.86,.43,.045):petal*(.61+.44*uv.x);
  }
  #endif
  colour*=mix(vec3(.46,.57,.614),vec3(1.04,1.015,.974),light);
+ // Filter the same irradiance map as distant clumps and the ground.
+ float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
+ vec2 fieldUV=(root+768.)/vec2(3456.,1408.);
+ float shelter=county*(1.-texture2D(tCountry,fieldUV).a);
+ colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
  colour*=1.-.3*press;
  colour*=mix(1.,cloudLight(root,clock),light);
  colour*=mix(vec3(1.),vec3(.27,.395,.59),night);
@@ -2828,13 +2849,14 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let key = i * 29;
       let X = x + hash(base, key) * section,
         Z = z + hash(key + 53, base) * section;
-      if (!inValley(X, Z) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
-      let cereal = field(X, Z);
+      const town = inValley(X, Z);
+      if ((!town && (!county || !inCountry(X,Z) || X>=2552)) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
+      let cereal = town ? field(X,Z) : grainAt(fieldIndex(X,Z));
       if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
-      let ground = soil(X, Z);
+      let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
-      let [y, u, v, trail] = ground;
-      if (y < 0.3 || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
+      let [y, u, v, trail, sunlight] = ground;
+      if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
         patch = noise(X * 0.351, Z * 0.351),
@@ -2844,7 +2866,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
       let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
       if (!cereal) {
-        let cut = upkeep(X, Z);
+        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight);
+        let cut = town ? upkeep(X, Z) : 0;
         h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       }
       if (cereal) h *= 0.999 - 0.163 * pow(0.5 + 0.5 * sin(0.46 * Z + X * 3.65 + 0.16 * sin(Z * 0.52)), 5);
@@ -3134,7 +3157,11 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
   done();
 
   await Promise.all(jobs);
-  const group = new T.Group();
+  const group = new T.Group(), village = new T.Group();
+  let county;
+  function connect(clearings) {
+    county = countryside(group, clearings, fast);
+  }
   group.name = 'Elder Glen';
   const viewport = new T.Vector2();
   mats.water.uniforms.reflectedView = val(tex('sky'));
@@ -3155,7 +3182,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
     common.baking.value = true;
     renderer.setRenderTarget(shadow);
     try {
-      renderer.render(group, lightCam);
+      renderer.render(village, lightCam);
     } finally {
       renderer.setRenderTarget(target);
       common.depth.value = shadow.depthTexture;
@@ -3163,20 +3190,28 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       movable.visible = vapour.visible = water.visible = mill.visible = true;
     }
   }
-  group.add(...scene.children.slice());
+  village.add(...scene.children.slice());
+  group.add(village, meadowGroup);
   let clock = 0;
   function update(dt, player, night, rain, light, wind) {
-    group.visible = Math.abs(player.x) < 720 && Math.abs(player.z) < 720;
+    const near = Math.abs(player.x) < 1020 && Math.abs(player.z) < 1020;
+    village.visible = near;
+    group.visible = near || (!!county && player.x > -1850 && player.x < 3770 && player.z > -1850 && player.z < 1760);
+    county?.update(dt, player, night, rain, light);
     if (!group.visible) return;
     renderer.getDrawingBufferSize(viewport);
     clock += dt;
     common.clock.value = clock;
-    common.night.value = night;
+    common.night.value = fieldNight.value = night;
     common.rain.value = rain;
     common.sun.value.copy(light);
+    if (!near) {
+      meadow(player, dt);
+      return;
+    }
     if (light.dot(bakedLight) < 0.994) bake(light);
     if (!group.userData.jammed) mill.rotation.z -= dt * (0.19 + 0.17 * wind);
     updateOutdoor(clock * 1000, dt, player);
   }
-  return { group, obstacles, gates, orchard, lots, hot, update, deck, upkeep, wares };
+  return { group, obstacles, gates, orchard, lots, hot, update, deck, upkeep, wares, connect, waterMaterial: mats.water };
 }

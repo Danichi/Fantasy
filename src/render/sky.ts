@@ -44,6 +44,45 @@ export class Sky {
       varying vec3 dir;
       uniform float flash,moonPhase,clock;
       uniform vec3 sun,moon;
+      // Beyond the playable hills, a pair of ridgelines against the northern sky.
+      // Their angular position is fixed in the world, never attached to a camera turn.
+      float ridgeNoise(float x){
+        vec2 i=floor(x)+vec2(0.,1.);
+        vec2 n=fract(sin(mod(i,1753.)*43.19)*8271.057);
+        return mix(n.x,n.y,fract(x));
+      }
+      float spine(float x){
+        return .52*ridgeNoise(x)+.26*ridgeNoise(x*2.7)+.129*ridgeNoise(x*6.15)
+        +.064*ridgeNoise(x*12.8)+.033*ridgeNoise(x*28.5)+.015*ridgeNoise(x*64.);
+      }
+      vec3 highlands(vec3 view,vec3 d){
+        float amount=1.-smoothstep(890.,1930.,length(cameraPosition.xz-vec2(360.,0.)));
+        float north=smoothstep(-.03,.68,-d.z);
+        if(amount*north<.001||d.y>.34)return view;
+        float azimuth=atan(d.x,-d.z);
+        float a=azimuth*6.62+48.;
+        float y=d.y+clamp(cameraPosition.y/6100.,-.01,.091);
+        float level=spine(a);
+        float summit=(-.041+.234*level)*north;
+        float mid=(-.054+.151*spine(a*1.55+189.))*north;
+        if(y>max(summit,mid)+.003)return view;
+        float gully=spine(a*4.21+y*13.+.17*ridgeNoise(y*52.+a*14.));
+        float split=spine(a*10.-y*36.+1.67*gully);
+        float face=clamp(.37+1.73*(gully-.5)+.81*(split-.5),0.,1.);
+        float snow=smoothstep(.072,.108,y+.042*(split-.5)+.034*(face-.48)+.02*(level-.5));
+        vec3 rock=mix(vec3(.398,.488,.611),vec3(.683,.712,.772),face);
+        rock=mix(rock,mix(vec3(.647,.712,.81),vec3(1.,.939,.847),face),snow);
+        vec3 mist=vec3(.786,.789,.789);
+        rock=mix(rock,mist,.65-.46*smoothstep(-.025,.158,y));
+        vec3 foothills=mix(vec3(.322,.431,.501),vec3(.581,.645,.674),gully);
+        foothills=mix(foothills,mist,.62-.36*smoothstep(-.07,.103,y));
+        rock=mix(rock,foothills,1.-smoothstep(mid-.001,mid+.002,y));
+        float light=exp(-abs(azimuth-.16)*3.4);
+        rock+=vec3(.121,.076,.024)*light;
+        rock*=mix(vec3(1.),vec3(.119,.176,.313),night);
+        return mix(view,rock,amount*north*(1.-rain*.68)*(1.-smoothstep(max(summit,mid)-.001,max(summit,mid)+.002,y)));
+      }
+
       void main(){
         vec3 d=normalize(dir);
         float angle=.006*sin(clock*.017);
@@ -53,7 +92,7 @@ export class Sky {
         float disc=1.-smoothstep(.014,.017,length(d-moon));
         skyColor+=vec3(1.,.83,.58)*glow*.41*(1.-night)*(1.-rain);
         skyColor+=vec3(.77,.84,1.)*disc*night*(.2+.8*moonPhase)*(1.-rain);
-        gl_FragColor=sRGBTransferEOTF(vec4(skyColor+flash*.33,1.));
+        gl_FragColor=sRGBTransferEOTF(vec4(highlands(skyColor,d)+flash*.33,1.));
         #include <colorspace_fragment>
       }`,
     });

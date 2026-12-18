@@ -1,0 +1,180 @@
+// A free camera over the live overworld. No save reads, writes, combat or quest triggers.
+import * as T from 'three';
+import { Renderer, SUN_DIR } from '../../render/renderer';
+import { initCompressedGltf } from '../../core/gltf';
+import { physics } from '../../physics/physics';
+import { FX } from '../../fx/particles';
+import { loadWorldMap } from '../worldMap';
+import { Terrain, initTerrainData, heightAt } from '../terrain';
+import { buildWorld } from '../props';
+import { WorldTime } from '../worldTime';
+import { Weather } from '../weather';
+import { buildKingsRoad } from '../kingsRoad';
+import { buildPortAurelle } from '../portAurelle';
+import { River } from '../water';
+import { Ocean } from '../sea/ocean';
+import { Landscape } from '../landscape/landscape';
+import { walkHeightAt } from '../landscape/surfaces';
+import { prefetchTiles, buildTiles } from '../tilePool';
+
+const stops: [string, number, number, number, number, number, number][] = [
+  ['The King’s Road', 292, 76, 1.57, 314, 14.48, 66],
+  ['Elder Glen', 57, 287, 115, 62, 13, -40],
+  ['Northspring Falls', 234, -397, 17, 265, 32, -454],
+  ['The wind meadow', 459, 129, 2.4, 524, 9, 104],
+  ['Millbrook', 588, 102, 1.88, 608, 13.3, 82],
+  ['Lantern Narrows', 760, 147, 4.8, 792, 11.7, 107],
+  ['The customs house', 733, 116, 2.05, 761, 16.2, 107],
+  ['Wayfarer’s Rest', 1369, 109, 1.89, 1387, 11.6, 93],
+  ['Millbrook crossing', 1530, 123, 2.5, 1580, 13, 125],
+  ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
+  ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
+  ['The coast road', 2415, 148, 15, 2500, 8, 178],
+];
+export async function journey() {
+  const params = new URLSearchParams(location.search),
+    clean = params.has('clean');
+  const ui = document.createElement('div');
+  ui.innerHTML = `<style>
+ #route {position:fixed;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;z-index:9999;color:#fff8da;font-family:Georgia,serif;text-align:center}
+ #route header{padding:28px 40px;background:#15261fea;border:1px solid #baa367;border-radius:4px;box-shadow:0 18px 55px #0005}
+ #route small{font:11px Georgia;letter-spacing:4px;color:#edcc83}
+ #route nav{pointer-events:auto;background:linear-gradient(95deg,#171e18eb,#272a1aea,#141d1aeb);border:1px solid #e9c3749c;display:flex;align-items:center;justify-content:center;position:absolute;bottom:24px;padding:10px 6px;border-radius:6px;box-shadow:0 6px 32px #0005;max-width:96vw}
+ #route nav div{min-width:min(290px,62vw);font:21px Georgia;line-height:1.3}
+ #route button{background:none;font:26px Georgia;color:#ffe5ac;border:none;padding:4px 16px;cursor:pointer}
+ #route button:hover{color:white}
+ #route aside{position:absolute;top:16px;background:#142116ce;color:#fff3cf;font:13px Georgia;padding:9px 16px;border-radius:4px}
+ </style><div id="route"><header><small>THE KING’S ROAD</small><p>Opening Elder Glen…</p></header></div>`;
+  document.body.append(ui);
+  const r = new Renderer(document.getElementById('game')!);
+  const { camera, scene, renderer } = r,
+    canvas = renderer.domElement;
+  camera.fov = 52;
+  camera.updateProjectionMatrix();
+  initCompressedGltf(renderer);
+  await Promise.all([physics.init(), loadWorldMap(), r.useValleySky()]);
+  initTerrainData();
+  const tiles = prefetchTiles(buildTiles());
+  const terrain = new Terrain(scene, renderer),
+    fx = new FX(scene, heightAt);
+  const world = await buildWorld(scene, renderer, fx);
+  await tiles;
+  ui.querySelector('p')!.textContent = 'Following the road to Port Aurelle…';
+  const kings = buildKingsRoad(scene, world.mats, fx);
+
+  const port = buildPortAurelle(scene, world.mats, fx);
+  new River(scene, world.valley.waterMaterial);
+  const ocean = new Ocean(scene, SUN_DIR);
+  world.valley.connect(kings.clearings);
+  const landscape = new Landscape({ scene, flags: {}, toast: () => {}, save: () => {} });
+  const time = new WorldTime(),
+    weather = new Weather();
+  time.skipTo(16.1);
+  let index = 0,
+    ground = false,
+    yaw = 0,
+    pitch = 0,
+    drag = false,
+    ready = false;
+  let previous = performance.now();
+  const keys = new Set<string>(),
+    eye = camera.position;
+  const route = ui.querySelector('#route')!;
+  route.innerHTML = `<nav><button aria-label="Previous stop">‹</button><div><small></small><br><span></span></div><button aria-label="Next stop">›</button></nav>
+ <aside>Drag to look　·　WASD to move　·　Q / E altitude　·　Shift to sprint　·　F to walk　·　H hide</aside>`;
+  ui.hidden = clean;
+  function visit(k: number) {
+    index = (k + stops.length) % stops.length;
+    const [name, x, z, dy, tx, ty, tz] = stops[index];
+    route.querySelector('small')!.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length;
+    route.querySelector('span')!.textContent = name;
+    ground = false;
+    eye.set(x, walkHeightAt(x, z) + dy, z);
+    yaw = Math.atan2(x - tx, z - tz);
+    pitch = Math.atan2(ty - eye.y, Math.hypot(x - tx, z - tz));
+    terrain.warm(eye);
+    // Show all local stream sections on the first frame after jumping to a stop.
+    let previousCount;
+    do {
+      previousCount = landscape.stats.chunks;
+      landscape.warm(eye);
+    } while (landscape.stats.chunks !== previousCount);
+    ready = true;
+  }
+  route.querySelectorAll('button').forEach((el, i) => (el.onclick = () => visit(index + 2 * i - 1)));
+  canvas.onpointerdown = (e) => {
+    drag = true;
+    canvas.setPointerCapture(e.pointerId);
+  };
+  canvas.onpointerup = canvas.onpointercancel = () => (drag = false);
+  canvas.onpointermove = (e) => {
+    if (drag) {
+      yaw -= T.MathUtils.clamp(e.movementX, -100, 100) * 0.003;
+      pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -1.5, 1.5);
+    }
+  };
+  window.addEventListener('keydown', (e) => {
+    keys.add(e.code);
+    if (e.repeat) return;
+    if (e.code === 'KeyH') ui.hidden = !ui.hidden;
+    if (e.code === 'ArrowRight') visit(index + 1);
+    if (e.code === 'ArrowLeft') visit(index - 1);
+    if (e.code === 'KeyF') ground = !ground;
+    if (e.code === 'KeyT') time.skipTo(time.hour > 19 ? 8 : time.hour > 12 ? 21 : 16);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+  window.addEventListener('blur', () => keys.clear());
+  const held = (k: string) => Number(keys.has('Key' + k));
+  function frame(dt: number) {
+    const speed = (keys.has('ShiftLeft') ? (ground ? 10 : 96) : ground ? 4.5 : 18) * dt;
+    const f = held('W') - held('S'),
+      s = held('D') - held('A');
+    eye.x += speed * (-sin(yaw) * f + cos(yaw) * s);
+    eye.z -= speed * (cos(yaw) * f + sin(yaw) * s);
+    eye.y += speed * (held('E') - held('Q'));
+    eye.x = T.MathUtils.clamp(eye.x, -730, 3070);
+    eye.z = T.MathUtils.clamp(eye.z, -730, 600);
+    const floor = walkHeightAt(eye.x, eye.z) + 1.71;
+    eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
+    camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    terrain.update(eye, eye);
+    landscape.update(dt, eye, true);
+    r.applyTime(dt, time.state, weather.p);
+    world.valley.update(dt, eye, time.state.night, weather.p.rain, SUN_DIR, weather.p.wind);
+    world.update(dt);
+    r.followShadow(eye);
+    ocean.update(dt, eye);
+    kings.update(dt, time.state.night);
+    port.update(dt, time.state.night);
+    r.render(dt);
+  }
+  const { sin, cos } = Math;
+  visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));
+  function tick(t: number) {
+    const dt = Math.min(0.08, (t - previous) * 0.001);
+    previous = t;
+    if (ready) frame(dt);
+    requestAnimationFrame(tick);
+  }
+  if (params.has('debug')) {
+    Object.assign(window, {
+      survey: {
+        visit,
+        frame,
+        world,
+        scene,
+        camera,
+        terrain,
+        physics,
+        heightAt,
+        walkHeightAt,
+        render: (i: number) => {
+          visit(i);
+          frame(0.016);
+          return canvas.toDataURL('image/jpeg', 0.94);
+        },
+      },
+    });
+  }
+  if (!params.has('still') || !params.has('debug')) requestAnimationFrame(tick);
+}

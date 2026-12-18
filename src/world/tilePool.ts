@@ -17,6 +17,8 @@ export function buildTiles(): [number, number][] {
     if (Math.abs(x) < H - 4 && Math.abs(z) < H - 4) return; // Elder Glen's grid covers these
     set.add(Math.floor(x / TILE) + ',' + Math.floor(z / TILE));
   };
+  // The northern watershed silhouettes the village at spawn.
+  for (let i = -3; i < 3; i++) add(i * TILE, -3 * TILE);
   for (const line of ROAD_POLYS) {
     for (let k = 0; k < line.length - 1; k++) {
       const [ax, az] = line[k], [bx, bz] = line[k + 1];

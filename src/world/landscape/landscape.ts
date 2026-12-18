@@ -1,3 +1,6 @@
+import {currentField,narrowsGL} from '../glen/narrows';
+import {stoneBridge,finish} from '../glen/masonry';
+import {fieldTime} from '../glen/fields';
 import { waveNormalTexture } from '../water';
 import * as THREE from 'three';
 import { BANK_EXITS, CROSSINGS, LANDFORMS, PONDS, TRAILS, WATERCOURSES, bankExitProfile, landscapeWaterAt, landscapeTrailDistance, trailProfile, type Point } from './layout';
@@ -48,8 +51,23 @@ export class Landscape {
   });
   private foam = new THREE.MeshStandardMaterial({ color: 0xd6ece8, roughness: 0.6, transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false });
   constructor(private h: Hooks) {
+    const oak = new THREE.TextureLoader().load('/assets/elder-glen/w.webp');
+    oak.colorSpace = THREE.SRGBColorSpace;
+    oak.wrapS = oak.wrapT = THREE.RepeatWrapping;
+    this.timber.map = oak;
+    this.timber.color.setHex(0xd2b592);
+    const planks = [0xbfa586,0xe8c9a4,0xc9b18e,0xd3bfa5].map(color => new THREE.MeshStandardMaterial({map:oak,color,roughness:.89}));
+    const iron = new THREE.MeshStandardMaterial({color:0x3d3933,metalness:.43,roughness:.76});
     const normals = waveNormalTexture();
     this.water.normalMap = normals;
+    this.water.onBeforeCompile=shader=>{
+      shader.uniforms.riverClock=fieldTime;shader.uniforms.obstructions={value:currentField()};
+      shader.vertexShader='varying vec3 reach;\n'+shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nreach=position;');
+      shader.fragmentShader='varying vec3 reach; uniform float riverClock; uniform sampler2D obstructions;\n'+shader.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+      if(abs(reach.x-820.)<110.&&abs(reach.z-110.)<228.){
+        ${narrowsGL}
+      }`);
+    };
     this.water.normalScale.set(0.28, 0.28);
     this.foam.normalMap = normals;
     this.foam.normalScale.set(0.45, 0.45);
@@ -66,10 +84,29 @@ export class Landscape {
               z = c.at[1] + Math.sin(angle) * along + Math.cos(angle) * across;
             this.box(l, batch, x, y, z, hx, hy, hz, mat, solid, -angle);
           };
-          box(0, c.level - 0.15, 0, c.half, 0.15, c.width * 0.5, this.timber, false);
+          const viaduct = c.id==='lantern-bridge';
+          if(viaduct)stoneBridge(l.root,c,l.colliders);
+          else {
+          // Individual boards sit over a continuous collision surface. Keep joints
+          // and fasteners in the static batch, independent of the player capsule.
+          box(0,c.level-.2,0,c.half,.1,c.width*.5-.06,this.timber,false);
+          const count = Math.ceil(c.half*2/.35), step = c.half*2/count;
+          for(let i=0;i<count;i++){
+            const along = -c.half+(i+.5)*step;
+            box(along,c.level-.055,0,step*.482,.055,c.width*.5+.028*Math.sin(i*34),planks[(i*7+Math.floor(i/7))%4],false);
+            for(const side of [-1,1]) box(along,c.level,side*(c.width*.5-.47),.026,.008,.026,iron,false);
+          }
+          for(const side of [-1,1]){
+            for(let a=-c.half;a<=c.half;a+=6){
+              const z=side*(c.width*.5-.15);
+              box(a,c.level+1.15,z,.19,.046,.19,this.timber,false);
+              box(a,c.level+.79,z,.157,.049,.157,iron,false);
+            }
+          }
+          }
           // Rotated convex cuboids make Rapier's capsule controller lose speed
           // on a flat face. A matching triangle mesh keeps the deck continuous.
-          const deckGeo = new THREE.BoxGeometry(c.half * 2, 0.3, c.width);
+          const deckGeo = new THREE.BoxGeometry(c.half * 2, 0.3, c.width, viaduct ? 10 : 1);
           this.solidMesh(
             l,
             deckGeo,
@@ -80,7 +117,7 @@ export class Landscape {
             )
           );
           deckGeo.dispose();
-          for (const side of [-1, 1]) {
+          if(!viaduct) for (const side of [-1, 1]) {
             box(0, c.level + 0.95, side * (c.width * 0.5 - 0.15), c.half, 0.11, 0.12, this.timber, true);
             for (let a = -c.half; a <= c.half; a += 6) box(a, c.level + 0.5, side * (c.width * 0.5 - 0.15), 0.15, 0.65, 0.15, this.stone, false);
           }
@@ -103,7 +140,7 @@ export class Landscape {
               c.at[1] + Math.sin(angle) * side * (c.half + run / 2)
             );
             const geo = new THREE.BoxGeometry(Math.hypot(run, dy), 0.25, c.width);
-            batch.add(geo, this.timber, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
+            batch.add(geo, viaduct ? finish('paving',0xd5bd97) : this.timber, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
             this.solidMesh(l, geo, new THREE.Matrix4().compose(centre, q, new THREE.Vector3(1, 1, 1)));
             geo.dispose();
           }
@@ -128,11 +165,15 @@ export class Landscape {
         for (let part = 0; part < n; part++) {
           const from = [a[0] + ((b[0] - a[0]) * part) / n, a[1] + ((b[1] - a[1]) * part) / n, a[2] + ((b[2] - a[2]) * part) / n],
             to = [a[0] + ((b[0] - a[0]) * (part + 1)) / n, a[1] + ((b[1] - a[1]) * (part + 1)) / n, a[2] + ((b[2] - a[2]) * (part + 1)) / n];
+          // The two free-falling sheets have their own ragged outer edges.
+          // Keep the underlying foam inside the curtain at the lip.
+          const cascade = w.id === 'northspring' && a[2] - b[2] >= Math.max(10, length);
+          const half = cascade ? w.width * 0.66 : w.width + w.bank + (w.id === 'lantern' ? 26 : 0);
           this.features.push({
             id: `water-${w.id}-${i}-${part}`,
             at: [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2],
             radius: 80,
-            build: (l) => this.waterStrip(l, from, to, w.width + w.bank, w.id),
+            build: (l) => this.waterStrip(l, from, to, half, w.id),
           });
         }
       }
@@ -145,8 +186,9 @@ export class Landscape {
           // Rings follow the exact local-water shoreline, including the bank apron.
           const pos: number[] = [],
             idx: number[] = [];
-          const rings = 14,
-            sectors = 64;
+          // Resolve narrow mouths at the two-metre terrain sampling interval.
+          const rings = Math.max(20, Math.ceil((p.radius * 1.25 + 20) / 2)),
+            sectors = Math.max(96, Math.ceil(Math.PI * p.radius));
           for (let r = 0; r <= rings; r++)
             for (let j = 0; j <= sectors; j++) {
               const theta = (j / sectors) * Math.PI * 2,
@@ -291,8 +333,8 @@ export class Landscape {
       length = Math.hypot(dx, dz),
       nx = -dz / length,
       nz = dx / length,
-      n = Math.ceil(length / 4),
-      across = 14,
+      n = Math.ceil(length / (owner==='lantern'?2:4)),
+      across = owner==='lantern'?48:14,
       pos: number[] = [],
       indices: number[] = [];
     for (let i = 0; i <= n; i++)
