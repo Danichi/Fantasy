@@ -66,3 +66,11 @@ Grass uses interpolated lengths between cells, then applies wear and slope at ea
 Four repeating surfaces share a texture array with separate mipmaps. Keep the fully lit ground at 14 or fewer active samplers for the tested scene. A failed program link switches both the tile and background meshes to the simpler terrain material on the following update. To test that path manually, append `--safe-ground` to the desktop command after `--`. The fallback retains the geometry, main regional land cover and road colours with simpler shading.
 
 Run `npx playwright test tests/groundCoverage.spec.ts tests/habitats.spec.ts tests/narrows.spec.ts` to check terrain pixels, the sampler count, habitat priority, crown continuity and foam. Elder Glen owns its own finer ground mesh and is excluded from the isolated regional ground pixel test.
+
+### Shaded ground, cliffs and running water
+
+`countrySoil` returns ground elevation, X and Z slope, exclusion strength and sunlight. The last two values are sampled between texel centres. Use exclusion for wheel wear and channels. Use sunlight for shorter, cooler grass and forest litter. Painting a shadow under an oak must leave the understory intact. The verge pass adds foxglove clusters in 16 m sections and frees their instance buffers when the player leaves.
+
+The limestone mesh adds intermediate corners at close range. Both detail levels keep the same bedding planes and faults. Project the cliff and moss scans in world metres to preserve surface scale across instance sizes. The stone material receives standard sunlight, shadows and haze.
+
+Lantern Beck tests a rippled reflection ray against the front and back arch profiles. The bridge builder and reflection share the span count, radius ratio, crown depth and surveyed crossing. This approximation covers the masonry silhouette. Passing freight and individual parapet details are outside that reflection model.

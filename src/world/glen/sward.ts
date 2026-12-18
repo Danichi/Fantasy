@@ -82,11 +82,11 @@ export function distantGrass(root: T.Group, fast: boolean) {
       if (!inCountry(x, z) || x > 2548) continue;
       const village = inValley(x, z);
       if (village && (Math.hypot(x, z) < 103 || valleyRoad(x, z) < 0.4 || Math.abs(x - valleyRiver(z)) < 12)) continue;
-      const [y, dx, dz, path] = countrySoil(x, z, heightAt);
+      const [y, dx, dz, path, sun] = countrySoil(x, z, heightAt);
       if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
       points.push(x, y, z, r());
       const crop = grainAt(fieldIndex(x, z));
-      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path));
+      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path, sun));
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
     }

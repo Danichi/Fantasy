@@ -55,6 +55,9 @@ export const plots = holdings();
 export const fieldMap = { value: null as T.DataTexture | null },
   fieldTime = { value: 0 };
 let pixels: Uint8ClampedArray;
+// Wet ground must stay clear of blades even when the casting tree is removed.
+// Preserve the separate channel mask before tree and building shade is baked.
+const channelMask = new Uint8Array(b.w * b.h);
 export function fieldIndex(x: number, z: number) {
   return 4 * (Math.floor(x - b.x) + b.w * Math.floor(z - b.z));
 }
@@ -140,6 +143,7 @@ export function prepareFields() {
       pixels[i + 1] = 17;
     }
   }
+  channelMask.fill(0);
   const lines: [number, number, number][] = [];
   for (const stream of WATERCOURSES)
     for (let j = 1; j < stream.knots.length; j++) {
@@ -153,11 +157,12 @@ export function prepareFields() {
   function shade(x: number, z: number, r: number, s: number, water = false) {
     for (let j = Math.max(b.z, Math.floor(z - r)); j <= Math.min(639, z + r); j++)
       for (let k = Math.max(b.x, Math.floor(x - r)); k <= Math.min(2687, x + r); k++) {
-        const q = 1 - ((k - x) ** 2 + (j - z) ** 2) / (r * r);
+        const q = 1 - ((k + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2) / (r * r);
         if (q > 0) {
           const i = fieldIndex(k, j);
           pixels[i + 3] = Math.min(pixels[i + 3], 255 * (1 - s * q * q));
           if (water) {
+            channelMask[i / 4] = Math.max(channelMask[i / 4], 255 * q * q);
             pixels[i] = 0;
             pixels[i + 1] = 22;
           }
@@ -209,7 +214,10 @@ export const countryGL = `
  meadow=mix(meadow,vec3(.254,.116,.225),coastal*smoothstep(.62,.87,.67*ripple+.33*streaks)*.74);
  meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
  natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
- float centre=abs((land.g*255.-128.)/21.+.067*sin(m.x*.173)+.055*dither);
+ // Both teams follow the bend, but each wheel path wanders a little.
+ float side=(land.g*255.-128.)/21.;
+ float meander=.13*sin(.167*m.x+2.4*patchN.g)+.066*sin(.43*m.x+.75*side)+.08*dither;
+ float centre=abs(side+meander);
 
  float hard=1.-smoothstep(.17,.48,abs(centre-3.94));
  // The albedo and tangent slopes share a packed map. Broken shell
@@ -219,21 +227,30 @@ export const countryGL = `
  if(bed>.001){
    vec4 gravel=texture2D(tAggregate,m*.278);
    vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
-   float seam=abs(abs(centre-1.935)-1.031);
+   float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*m.x+side));
+   float track=abs(centre-1.935)-1.031;
+   float crumbling=smoothstep(.2,.73,ripple*.55+gravel.b*.55+.1*dither);
    float rutLine=1.-smoothstep(.031,.117,seam);
    float crush=1.-smoothstep(.045,.41,seam);
    float drift=smoothstep(.42,.81,.53*ripple+.29*patchN.g+.18*fines.b);
    float fill=clamp(.56*drift+.58*hard+.39*(1.-smoothstep(.15,.6,centre))-.44*crush,.0,1.);
    float grit=(gravel.b-.35)*1.51+(fines.b-.35)*.8+(gravel.a-.25)*(.91+1.55*fill);
    grit+=.52*(fines.a-.26);
-   float tone=.76+.46*streaks+.23*dither+.41*(patchN.g-.52)+grit-.18*crush-.12*rutLine;
+   float tone=.76+.46*streaks+.23*dither+.41*(patchN.g-.52)+grit-(.135*crush+.098*rutLine)*(.48+.79*crumbling);
+   tone+=.068*sign(track)*crush*(1.-rutLine)-.14*fill*drift;
+   // Worn clay and damp grit meet in an uneven lip outside the wheel line.
+   tone*=1.-.16*hard*(.45+ripple);
    tone+=.074*sin(centre*37.+2.*gravel.a+sin(m.x*.88))*(crush+.23);
    highway=mix(vec3(.371,.275,.19),vec3(.5,.445,.373),fill)*clamp(tone,.22,2.5);
+   highway=mix(highway,highway*vec3(.62,.58,.56),smoothstep(.58,.81,ripple+.23*dither)*crush*(.38+.58*uWet));
    roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-ripple);
    gritNormal=bed*((gravel.rg-.5)*1.75+(fines.rg-.5)*.63)*mix(1.,.43,crush);
  }
  road=mix(road,highway,smoothstep(160.,214.,m.x));
- natural=mix(natural,road,smoothstep(.16,.83,worn+.41*dither));
+ float fringe=smoothstep(.12,.8,worn+.33*dither+.39*(streaks-.5)+.31*(ripple-.5));
+ float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
+ natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
+ natural=mix(natural,road,fringe);
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
  float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;
@@ -243,19 +260,33 @@ export const countryGL = `
 
 // Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.
 export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
-  const i = fieldIndex(x, z);
   let a = 2 * Math.floor(x * 0.5),
-    b = 2 * Math.floor(z * 0.5);
+    originZ = 2 * Math.floor(z * 0.5);
   let dir = 2;
-  if (x - a + z - b > 2) {
+  if (x - a + z - originZ > 2) {
     dir = -2;
     a += 2;
-    b += 2;
+    originZ += 2;
   }
-  const h = at(a, b),
-    dx = (at(a + dir, b) - h) / dir,
-    dz = (at(a, b + dir) - h) / dir;
-  return [h + dx * (x - a) + dz * (z - b), dx, dz, Math.max(roadMask(i), 1 - shadeAt(i))];
+  const h = at(a, originZ),
+    dx = (at(a + dir, originZ) - h) / dir,
+    dz = (at(a, originZ + dir) - h) / dir;
+  // Match the GPU's texel centres. Hard nearest-cell reads left square bites
+  // out of the verge, and treating ambient shade as wear made bald tree rings.
+  const u = Math.max(0, Math.min(b.w - 1, x - b.x - 0.5));
+  const v = Math.max(0, Math.min(b.h - 1, z - b.z - 0.5));
+  const left = Math.floor(u),
+    top = Math.floor(v),
+    i = top * b.w + left;
+  const right = i + Number(left + 1 < b.w),
+    down = top + 1 < b.h ? b.w : 0;
+  const tx = u - left,
+    tz = v - top;
+  const wear = (k: number) => Math.max(pixels[4 * k + 2], channelMask[k]);
+  const blend = (a: number, c: number, d: number, e: number) => ((a + (c - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) / 255;
+  const path = blend(wear(i), wear(right), wear(i + down), wear(right + down));
+  const sun = blend(pixels[4 * i + 3], pixels[4 * right + 3], pixels[4 * (i + down) + 3], pixels[4 * (right + down) + 3]);
+  return [h + dx * (x - a) + dz * (z - originZ), dx, dz, path, sun];
 }
 
 // Both terrain passes share a strip of colour at the edge of the fine village mesh.

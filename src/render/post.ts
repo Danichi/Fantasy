@@ -296,8 +296,11 @@ const FINAL_FRAG = /* glsl */ `
     vec2 q = vUv - 0.5;
     col *= 1.0 - dot(q, q) * (0.2 + uReal * 0.35 + uDark * 1.1);
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime * 7.31) * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
-    col += grain * 0.022 * uReal * (1.0 - dot(col, vec3(0.33)) * 0.5);
-    gl_FragColor = vec4(pow(max(col, 0.0), vec3(1.0 / 2.2)), 1.0);
+    // Film grain belongs in display space. Applying it before gamma magnified
+    // tiny variations into flashing specks in the darkest parts of the frame.
+    vec3 displayColor = pow(max(col, 0.0), vec3(1.0 / 2.2));
+    displayColor += grain * 0.009 * uReal * smoothstep(0.0, 0.17, luma);
+    gl_FragColor = vec4(max(displayColor, 0.0), 1.0);
   }`;
 
 function noiseTexture() {

@@ -71,7 +71,7 @@ function lengthAt(x: number, z: number) {
   const cover = habitatAt(x, z);
   return habitats[cover === 'water' ? 'bank' : cover].grass;
 }
-export function grassScale(x: number, z: number, slope: number, wear: number) {
+export function grassScale(x: number, z: number, slope: number, wear: number, sun = 1) {
   // Blend the four surrounding samples so borders never expose the cell grid.
   const a = Math.floor((x - 4) / step) * step + 4,
     b = Math.floor((z - 4) / step) * step + 4;
@@ -80,5 +80,6 @@ export function grassScale(x: number, z: number, slope: number, wear: number) {
   const length =
     (1 - v) * ((1 - u) * lengthAt(a, b) + u * lengthAt(a + step, b)) +
     v * ((1 - u) * lengthAt(a, b + step) + u * lengthAt(a + step, b + step));
-  return length * (1 - 0.81 * ease(0.45, 1.06, slope)) * (1 - 0.7 * ease(0.015, 0.46, wear));
+  const canopy = ease(0.28, 0.92, sun);
+  return length * (0.52 + 0.48 * canopy) * (1 - 0.81 * ease(0.45, 1.06, slope)) * (1 - 0.7 * ease(0.015, 0.46, wear));
 }

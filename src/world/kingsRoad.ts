@@ -1,3 +1,5 @@
+import {wayboard} from './glen/wayboard';
+import {watchtower} from './glen/overlook';
 import {finish} from './glen/masonry';
 import {parkedWagon} from './glen/freight';
 import * as THREE from 'three';
@@ -43,21 +45,6 @@ export const PILGRIM_SPOT = new THREE.Vector3(1240, 0, -150);
 export const BROKEN_MILESTONE = new THREE.Vector3(1752, 0, 140);
 
 const v = (x: number, z: number, dy = 0) => new THREE.Vector3(x, heightAt(x, z) + dy, z);
-
-function sign(text: string, sub = '') {
-  const c = document.createElement('canvas');
-  c.width = 384; c.height = 96;
-  const g = c.getContext('2d')!;
-  g.fillStyle = '#f2e4c2'; g.fillRect(0, 0, 384, 96);
-  g.strokeStyle = '#7a5530'; g.lineWidth = 8; g.strokeRect(4, 4, 376, 88);
-  g.fillStyle = '#3a2a1a'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.font = '700 32px IM Fell English SC, serif'; g.fillText(text, 192, sub ? 38 : 48);
-  if (sub) { g.font = '600 18px IM Fell English SC, serif'; g.fillText(sub, 192, 70); }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  // Front face only: from behind you see the board's timber back, not mirrored letters.
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
-}
 
 interface Fire { pos: THREE.Vector3; light: THREE.PointLight | null; night?: boolean }
 
@@ -183,16 +170,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
       }
     }
   };
-  const signBoard = (text: string, sub: string, x: number, z: number, yaw: number, w = 3.2) => {
-    const y = heightAt(x, z);
-    for (const s of [-1, 1]) box(m.timber, 0.14, 2.8, 0.14, x + Math.cos(yaw) * s * (w / 2 - 0.1), y + 1.4, z - Math.sin(yaw) * s * (w / 2 - 0.1), yaw);
-    const b = new THREE.Mesh(new THREE.PlaneGeometry(w, w / 4), sign(text, sub));
-    b.position.set(x, y + 2.4, z);
-    b.rotation.y = yaw;
-    scene.add(b);
-    box(m.timber, w + 0.12, w / 4 + 0.12, 0.08, x - Math.sin(yaw) * 0.05, y + 2.4, z - Math.cos(yaw) * 0.05, yaw);
-  };
-
   // ---- Millbrook hamlet and the Chapel of the Dawn ---------------------------------------
   house(596, 62, 0.15, { w: 8, d: 6.5, floors: 1, roof: 'thatch', seed: 601 });
   house(622, 48, -0.1, { w: 7, d: 6, floors: 2, roof: 'tile', seed: 602 });
@@ -205,7 +182,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   clearings.push([flock.center.x, flock.center.z, 16]);
   house(607,79.6,.043,{w:15,d:10,floors:2,roof:'tile',seed:606},{kind:'shop',name:'Millbrook Provisioners'});
   parkedWagon(scene,598,heightAt(598,86),86,.28);
-  signBoard('MILLBROOK', '', 587, 90, -1.07, 2.36);
+  wayboard(scene, 'MILLBROOK', '', 587, 90, -1.07, 2.36);
   {
     // The chapel: a stone nave, a tiled roof, a bell tower and a dawn-sun window.
     const x = CHAPEL.x, z = CHAPEL.z, y = heightAt(x, z) - 0.2, yaw = Math.PI - 0.35;
@@ -372,7 +349,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     physics.addBox(new THREE.Vector3(cx, cy + 2.5, cz - 3), new THREE.Vector3(7, 2.5, 2.5));
     // Loot: a strongbox by the cave mouth.
     box(m.planks, 1.1, 0.7, 0.7, cx + 2.4, cy + 0.35, cz + 1.2, 0.2, 1, true);
-    signBoard('KEEP OUT', 'by order of Varn', h.x, h.z + 17, Math.PI, 2.4);
+    wayboard(scene, 'KEEP OUT', 'by order of Varn', h.x, h.z + 17, Math.PI, 2.4);
     clearings.push([h.x, h.z, 24]);
     GRASS_MASKS.push({ x: h.x, z: h.z, r: 16, amount: 0.5 });
   }
@@ -382,15 +359,11 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     const g = GULL_RIDGE;
     g.y = heightAt(g.x, g.z);
     // A ruined watchtower and a bench facing the sea.
-    for (let k = 0; k < 14; k++) {
-      const a = (k / 14) * Math.PI * 2;
-      const hgt = 3 + Math.abs(Math.sin(k * 1.7)) * 5 * (k < 9 ? 1 : 0.35);
-      box(m.stone, 1.3, hgt, 0.7, g.x - 6 + Math.cos(a) * 2.6, g.y + hgt / 2 - 0.3, g.z - 4 + Math.sin(a) * 2.6, -a + Math.PI / 2, 1.2);
-    }
-    physics.addCylinder(new THREE.Vector3(g.x - 6, g.y + 3, g.z - 4), 3, 3.2);
+    watchtower(scene, g.x - 6, g.z - 4);
+    physics.addCylinder(new THREE.Vector3(g.x - 6, heightAt(g.x - 6, g.z - 4) + 3, g.z - 4), 3, 3.2);
     box(m.planks, 2.4, 0.12, 0.6, g.x + 2, g.y + 0.5, g.z, Math.PI / 2 - 0.2);
     for (const s of [-1, 1]) box(m.timber, 0.12, 0.5, 0.5, g.x + 2 + Math.sin(-0.2) * s, g.y + 0.25, g.z + s * 1.0);
-    signBoard('GULL RIDGE', 'Port Aurelle · the Grand Ocean', g.x - 1, g.z + 6, Math.PI / 2 + 0.3, 3.4);
+    wayboard(scene, 'GULL RIDGE', 'Port Aurelle · the Grand Ocean', g.x - 1, g.z + 6, Math.PI / 2 + 0.3, 3.4);
     clearings.push([g.x, g.z, 14]);
   }
 

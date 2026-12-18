@@ -2575,12 +2575,13 @@ export async function makeValley(renderer, fast) {
     patches = new Map(),
     section = 8;
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { ...common, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const meadowUniforms = { ...common, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex =
     windGL +
     `
 uniform mat4 mat;
 uniform sampler2D depth;
+uniform sampler2D tCountry;
 uniform float clock,night,rain,low,power;
 uniform vec3 walker,steps[6],sun;
 attribute vec4 roots,traits;
@@ -2682,6 +2683,11 @@ void main(){
  }
  #endif
  colour*=mix(vec3(.46,.57,.614),vec3(1.04,1.015,.974),light);
+ // Filter the same irradiance map as distant clumps and the ground.
+ float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
+ vec2 fieldUV=(root+768.)/vec2(3456.,1408.);
+ float shelter=county*(1.-texture2D(tCountry,fieldUV).a);
+ colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
  colour*=1.-.3*press;
  colour*=mix(1.,cloudLight(root,clock),light);
  colour*=mix(vec3(1.),vec3(.27,.395,.59),night);
@@ -2849,7 +2855,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
-      let [y, u, v, trail] = ground;
+      let [y, u, v, trail, sunlight] = ground;
       if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
@@ -2860,7 +2866,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
       let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
       if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail);
+        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight);
         let cut = town ? upkeep(X, Z) : 0;
         h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       }

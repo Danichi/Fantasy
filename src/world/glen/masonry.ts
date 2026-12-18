@@ -1,3 +1,4 @@
+import { arches, radiusRatio, crownDepth } from './narrows';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { StaticBatch } from '../cityKit';
@@ -81,11 +82,11 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
     solids.push(physics.addBox(new V(c.at[0] + x, y, c.at[1] + z), new V(w / 2, height / 2, depth / 2)));
   const road = finish('paving', 0xd5bd97);
   block(v, road, 0, h - 0.24, 0, c.half * 2, 0.48, c.width, 0, 3.8);
-  const span = (2 * c.half) / 5,
-    r = span * 0.423,
-    spring = h - r - 2.63;
-  for (let j = 0; j < 5; j++) {
-    const x = (j - 2) * span;
+  const span = (2 * c.half) / arches,
+    r = span * radiusRatio,
+    spring = h - r - crownDepth;
+  for (let j = 0; j < arches; j++) {
+    const x = (j - (arches - 1) / 2) * span;
     const shape = new T.Shape();
     shape.moveTo(-span / 2, spring);
     shape.lineTo(-r, spring);
@@ -117,8 +118,8 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
       }
     }
   }
-  for (let i = 0; i <= 5; i++) {
-    const x = (i - 2.5) * span,
+  for (let i = 0; i <= arches; i++) {
+    const x = (i - arches / 2) * span,
       w = span - 2 * r;
     block(v, ashlar, x, (spring - 4) / 2, 0, w, spring + 4, 2 * d - 0.2);
     addSolid(x, (spring - 4) / 2, 0, w, spring + 4, 2 * d);

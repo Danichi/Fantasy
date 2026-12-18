@@ -1,3 +1,4 @@
+import { foxgloves } from './foxglove';
 import { habitats, habitatAt } from './habitat';
 // Shared scans are grouped in short sections, so a fern on the far side of
 // Millbrook never forces the plants all the way to the coast to draw.
@@ -164,6 +165,20 @@ export function roadside(root: T.Group) {
     set('wooden_barrels_01', x, z, 2.18, 1.13, 1.2, yaw);
     set('wooden_crate_01', x + 1.67, z + 0.11, 0.87, 0.83, 0.87, yaw + 0.31);
   }
+  const riparian = mulberry32(81292);
+  for (let i = 0; i < 95; i++) {
+    const z = 72 + riparian() * 101;
+    if (Math.abs(z - 113) < 9) continue;
+    const x = 820 + (i % 2 ? 1 : -1) * (32 + 18 * riparian());
+    const [y, u, v, wear] = countrySoil(x, z, ground);
+    if (y < 1.53 || wear > 0.25 || Math.hypot(u, v) > 0.99) continue;
+    for (let k = 0; k < 5; k++) {
+      const a = x + riparian() * 1.76 - 0.88,
+        b = z + riparian() * 1.84 - 0.92;
+      const [h] = countrySoil(a, b, ground);
+      if (h > 1.5) herb(a, b, 0.46 + 0.83 * riparian(), h);
+    }
+  }
   for (const [key, placements] of catalogue) {
     const stone = key.includes('cliff') || key.includes('rock');
     const plant = key.includes('fern') || key.includes('shrub');
@@ -238,8 +253,19 @@ export function roadside(root: T.Group) {
   }
   // Persist each patch in world space. A new patch only appears beyond the fade.
   const gravel = new T.MeshStandardMaterial({ color: 0xe6d2b2, roughness: 0.91, map: scan('rock') });
+  const flowers = foxgloves();
   const rock = new T.IcosahedronGeometry(1, 0),
-    pebbles = new Map<number, T.InstancedMesh>();
+    pebbles = new Map<number, T.InstancedMesh[]>();
+  // Warp by position so adjacent triangles share an edge after chipping.
+  const p = rock.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i);
+    const f = 0.97 + 0.14 * Math.sin(4.7 * x + 5.6 * z + y * 2.3);
+    p.setXYZ(i, x * f + 0.16 * y, Math.min(0.72, y * f - 0.13 * z), z * f);
+  }
+  rock.computeVertexNormals();
   gravel.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader.replace(
       '#include <begin_vertex>',
@@ -272,17 +298,20 @@ export function roadside(root: T.Group) {
     mesh.name = 'Road gravel';
     mesh.receiveShadow = true;
     mesh.count = n;
-    root.add(mesh);
-    pebbles.set(i, mesh);
+    const colony = flowers(i);
+    root.add(mesh, colony);
+    pebbles.set(i, [mesh, colony]);
   }
   return (eye: T.Vector3) => {
     for (const { mesh, range } of batches) mesh.visible = mesh.boundingSphere!.distanceToPoint(eye) < range;
     const middle = Math.floor(eye.x / 16),
       near = Math.abs(roadZ(eye.x) - eye.z) < 125 && eye.x > 100 && eye.x < 2620;
-    for (const [k, mesh] of pebbles)
+    for (const [k, meshes] of pebbles)
       if (!near || Math.abs(middle - k) > 4) {
-        root.remove(mesh);
-        mesh.dispose();
+        for (const mesh of meshes) {
+          root.remove(mesh);
+          mesh.dispose();
+        }
         pebbles.delete(k);
       }
     if (near) for (let k = middle - 4; k <= middle + 4; k++) if (!pebbles.has(k)) chips(k);

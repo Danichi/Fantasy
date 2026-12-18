@@ -13,7 +13,8 @@ import { inValley } from './layout.js';
 import { landscapeWaterAt, WATERCOURSES } from '../landscape/layout';
 import { channel, bankWidth, roadZ, inCountry } from './country';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
-import { treeModel, shrubModel, cragModel, wildMaterial } from './botany';
+import { cragModel, limestone } from './limestone';
+import { treeModel, shrubModel, wildMaterial } from './botany';
 const { sin, cos, abs, hypot, floor, max, min } = Math;
 const V = T.Vector3;
 type Instance = { matrix: T.Matrix4; colour: T.Color };
@@ -56,8 +57,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     sun = new V(),
     night = { value: 0 },
     rain = { value: 0 };
-  const stone = wildMaterial(true, sun, night, rain),
-    leaves = wildMaterial(false, sun, night, rain);
+  const stone = limestone(rain),
+    leaves = wildMaterial(sun, night, rain);
   const models = Array.from({ length: 8 }, (_, kind) =>
     [0, 1, 2].map((l) =>
       kind < 3 || kind === 7 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
@@ -160,7 +161,11 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const cell = add(4 + floor(r() * 3), x, base, z, w, h, d, yaw, tint);
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
     if (h > 0.65)
-      cell.solids.push({ pos: new V(x, ledge ? base : y, z), half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385), angle: yaw });
+      cell.solids.push({
+        pos: new V(x, ledge ? base : y, z),
+        half: new V(w * 0.389, h * (wall ? 0.75 : 0.41), d * 0.385),
+        angle: yaw,
+      });
   }
   // Field boundaries have openings for carts. Wall stones and trees have matching static bodies nearby.
   for (const plot of plots) {
@@ -285,16 +290,28 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       } else if (rise < 5.4 && r() < 0.75) plant(x, z, 8 + 11 * r(), r() < 0.26 ? 2 : 1);
     }
   }
-  for (const [x, z, h] of [
-    [2214, 111, 11.8],
-    [2219, 114, 8.2],
+  // The two pillars at Gull Ridge are remnants of one tilted seam. Bury the
+  // foot in a fan of broken slabs, keeping the roadward face open.
+  for (const [x, z, w, h, d, yaw] of [
+    [2214, 111, 6.8, 11.8, 5.2, 0.34],
+    [2219, 114, 5.1, 7.6, 4.2, 0.52],
   ]) {
     const y = surveyHeightAt(x, z);
-    const cell = add(5, x, y + h * 0.38, z, 3.8, h, 3.9, 0.32, 0xbdb7a3);
-    cell.solids.push({ pos: new V(x, y + h * 0.34, z), half: new V(1.54, h * 0.43, 1.5), angle: 0.32 });
+    const cell = add(x === 2214 ? 6 : 4, x, y + h * 0.31, z, w, h, d, yaw, 0xa49b8a);
+    cell.solids.push({ pos: new V(x, y + h * 0.31, z), half: new V(w * 0.39, h * 0.46, d * 0.4), angle: yaw });
+    shade(x, z, w, 0.81);
   }
   for (const x of [2058, 2090, 2159, 2206, 2281, 2372, 2446]) {
     for (let j = 0; j < 4; j++) plant(x + r() * 19, roadZ(x) - 19 - r() * 27, 8 + r() * 7, 7);
+  }
+  const talus = mulberry32(4732);
+  for (let i = 0; i < 38; i++) {
+    const theta = talus() * 6.28,
+      size = 1 - talus() ** 0.7;
+    const radius = 3 + (1 - size) * 6;
+    const x = 2216 + cos(theta) * radius * 1.2,
+      z = 112 + sin(theta) * radius;
+    if (abs(roadZ(x) - z) > 9) outcrop(x, z, 0.6 + 5 * size, 0.5 + 4.6 * size, 0.5 + 3.5 * size, 0.31 + 0.69 * talus());
   }
   // Shingles and a broken line of boulders just inside the waterline.
   for (const [x, z, radius, level] of shoals) {
@@ -339,6 +356,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       mesh.boundingSphere!.radius += 3;
       mesh.name = k < 3 || k === 7 ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
       mesh.visible = false;
+      mesh.receiveShadow = mesh.material === stone;
       root.add(mesh);
       cell.meshes.push([mesh, k]);
     }

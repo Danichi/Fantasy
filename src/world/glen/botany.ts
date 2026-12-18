@@ -2,10 +2,9 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { windGL } from './air.js';
 import { fieldTime } from './fields';
-const { sin, cos, pow, abs } = Math;
+const { sin, cos } = Math;
 const V = T.Vector3;
 const tau = Math.PI * 2;
-const unit = (n: number) => Math.max(0, Math.min(1, n));
 // Fixed seeds keep individual limbs in place when swapping levels of detail.
 class Form {
   p: number[] = [];
@@ -190,57 +189,21 @@ export function shrubModel(lod: number) {
     );
   return f.mesh();
 }
-// Uneven bedding planes, long fissures and fractured shoulders give each outcrop a separate outline.
-export function cragModel(seed: number, detail: boolean) {
-  const f = new Form(),
-    r = mulberry32(seed),
-    n = detail ? 19 : 9;
-  const profiles = [
-    [-0.93, 0.6],
-    [-0.47, 1],
-    [-0.13, 0.95],
-    [0.06, 1],
-    [0.12, 0.89],
-    [0.31, 0.81],
-    [0.45, 0.55],
-    [0.49, 0],
-  ];
-  const tilt = (r() - 0.5) * 0.62;
-  for (let i = 0; i < profiles.length; i++)
-    for (let j = 0; j < n; j++) {
-      const [y, radius] = profiles[i],
-        a = (j * tau) / n;
-      const rough = (1 + 0.19 * sin(3 * a + seed + 1.4 * y) + 0.12 * sin(5 * a + 0.8 * y) + 0.13 * (r() - 0.5)) * 0.5 * radius;
-      const bevel = (v: number) => Math.sign(v) * pow(abs(v), 0.65);
-      const x = bevel(sin(a)) * rough,
-        z = bevel(cos(a)) * rough;
-      const pos = new V(x + tilt * y, y + (0.21 + tilt) * x + 0.138 * z + radius * (r() - 0.5) * 0.152, z - 0.28 * y);
-      f.point(pos, (0.64 + unit(y + 0.5) * 0.41) * (i === 3 ? 0.64 : 0.88 + 0.17 * r()));
-      let a0 = i * n + j,
-        b0 = i * n + ((j + 1) % n);
-      if (i < profiles.length - 1) f.index.push(a0, b0, a0 + n, b0, b0 + n, a0 + n);
-    }
-  return f.mesh();
-}
-export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: number }, rain: { value: number }) {
-  const scan = new T.TextureLoader().load('/assets/elder-glen/' + (rock ? 'rock' : 'bark') + '.webp');
+export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { value: number }) {
+  const scan = new T.TextureLoader().load('/assets/elder-glen/bark.webp');
   scan.wrapS = scan.wrapT = T.RepeatWrapping;
-  const moss = rock ? new T.TextureLoader().load('/assets/elder-glen/moss.webp') : null;
-  if (moss) moss.wrapS = moss.wrapT = T.RepeatWrapping;
-  const canopy = rock ? null : new T.TextureLoader().load('/assets/elder-glen/tree1.webp');
-  if (canopy) canopy.wrapS = canopy.wrapT = T.MirroredRepeatWrapping;
+  const canopy = new T.TextureLoader().load('/assets/elder-glen/tree1.webp');
+  canopy.wrapS = canopy.wrapT = T.MirroredRepeatWrapping;
   return new T.ShaderMaterial({
     side: T.DoubleSide,
     uniforms: {
       clock: fieldTime,
       scan: { value: scan },
-      moss: { value: moss },
       canopy: { value: canopy },
       sun: { value: sun },
       night,
       rain,
     },
-    defines: rock ? { LIMESTONE: 1 } : {},
     vertexShader:
       windGL +
       `
@@ -252,16 +215,21 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  base=instanceColor;aux=botany;
  mat3 m=mat3(instanceMatrix);
  N=normalize(m*((normal+vec3(0.,.000001,0.))/max(vec3(.00001),vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])))));
- #ifndef LIMESTONE
  float eyeRange=distance(instanceMatrix[3].xyz,cameraPosition);
+ // Apply the same asymmetric lean to limbs and leaves at every detail level.
+ vec2 anchor=instanceMatrix[3].xz;
+ vec2 lean=sin(anchor*.143+anchor.yx*.052);
+ float height=max(0.,position.y);
+
  if(botany.y>1.5){
   float vanish=botany.y>2.5?smoothstep(13.,25.,eyeRange):smoothstep(49.,91.,eyeRange);
   p.xyz-=m*tipOffset*vanish;
+  height=max(0.,position.y-tipOffset.y*vanish);
   aux.z=mix(botany.z,.48,vanish);
  }
+ p.xz+=lean*height*height*length(m[1])*.089;
  vec3 gust=breeze(p.xz,clock);
  p.xz+=gust.xy*aux.z*(.025+.13*position.y)+aux.z*.013*sin(clock*4.2+p.zx*6.2);
- #endif
  V=p.xyz;
  gl_Position=projectionMatrix*viewMatrix*p;
  }`,
@@ -269,26 +237,13 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
       windGL +
       `
  varying vec3 base,V,N,aux;
- uniform sampler2D scan,canopy,moss;
+ uniform sampler2D scan,canopy;
  uniform vec3 sun;
  uniform float night,rain,clock;
  void main(){
  vec3 n=N*inversesqrt(max(dot(N,N),.00001));
  float distanceToEye=distance(V,cameraPosition);
  vec3 color=base;
- #ifdef LIMESTONE
- vec3 w=pow(abs(n),vec3(4.));w/=max(.001,w.x+w.y+w.z);
- vec3 stone=texture2D(scan,V.zy*.19).rgb*w.x+texture2D(scan,V.xz*.19).rgb*w.y+texture2D(scan,V.xy*.19).rgb*w.z;
- float layer=sin(4.4*V.y+1.2*V.x+.69*V.z+6.2*stone.r);
- vec3 grain=texture2D(scan,V.zy*.71+V.x*.41).rgb;
- color*=.36+.86*stone+.051*layer+.41*grain;
- vec3 carpet=texture2D(moss,V.xz*.43+V.y*.15).rgb;
- float seam=1.-smoothstep(.54,.82,aux.x);
- float moisture=clamp(.36*rain+.52*(1.-smoothstep(1.,8.,V.y))+.39*seam,0.,1.);
- float growth=smoothstep(.39,.63,carpet.g+.23*n.y+.41*moisture-.22*grain.r);
- color=mix(color,carpet*vec3(.72,.96,.49),growth*.86);
- color*=1.-.31*moisture;
- #else
  if(abs(aux.y-1.)<.1){
  float bark=mix(texture2D(scan,V.xy*vec2(.83,.38)).g,texture2D(scan,V.zy*vec2(.83,.38)).g,abs(n.x));
  color=vec3(.38,.278,.194)*(.37+bark*1.79);
@@ -312,7 +267,7 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  float facing=abs(dot(n,normalize(cameraPosition-V)));
  float green=(bough*.56+leaf*.44);
  float close=1.-smoothstep(16.,78.,distanceToEye);
- float gaps=mix(.21,.352,close)+.105*(1.-facing);
+ float gaps=mix(.24,.349,close)+.105*(1.-facing);
  if(green<gaps)discard;
  color=mix(color,vec3(.45,.55,.234),.24);
  color*=.37+1.48*green+.33*leaf;
@@ -320,17 +275,14 @@ export function wildMaterial(rock: boolean, sun: T.Vector3, night: { value: numb
  float scatter=pow(max(0.,dot(sun,normalize(V-cameraPosition))),4.);
  color+=vec3(.19,.164,.046)*scatter*aux.x;
  }
- #endif
  float light=max(0.,dot(n,sun));
  float direct=.75+.48*light+.13*n.y;
  float cloud=.83+.17*sin(.018*V.x-.013*V.z+1.51*sin(.013*V.x+.037*V.z)-clock*.072);
- #ifndef LIMESTONE
  if(abs(aux.y-1.)>.1)direct*=1.16;
- #endif
  color*=direct*cloud*max(.46,aux.x);
  color*=mix(vec3(1.),vec3(.34,.42,.59),night);
  color*=1.-rain*.18;
- color=mix(color,vec3(.64,.742,.815)*(1.-.74*night),1.-exp(-distanceToEye*(.00029+distanceToEye*.0000009+rain*.0016)));
+ color=mix(color,vec3(.64,.742,.815)*(1.-.74*night),1.-exp(-distanceToEye*(.00019+distanceToEye*.00000026+rain*.0016)));
  gl_FragColor=sRGBTransferEOTF(vec4(color,1.));
  #include <colorspace_fragment>
  }`,

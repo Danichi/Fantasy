@@ -1,7 +1,12 @@
-import { landscapeWaterAt } from '../landscape/layout';
+import { CROSSINGS, landscapeWaterAt } from '../landscape/layout';
 // Exposed stones and the current share the same footprints. Water moves down +Z.
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
+const bridge = CROSSINGS.find((c) => c.id === 'lantern-bridge')!;
+export const arches = 5;
+export const radiusRatio = 0.423;
+export const crownDepth = 2.63;
+const span = (2 * bridge.half) / arches;
 const r = mulberry32(7319);
 const sites: Array<[number, number, number]> = []; // x, z, radius
 for (const [x, z, n, w] of [
@@ -53,7 +58,7 @@ export function currentField() {
     }
   }
   for (const [x, z, w] of shoals) obstruction(x, z, w * 0.92, w * 0.8);
-  for (let x = 793; x < 849; x += 18) obstruction(x, 112.9, 2.01, 7.92);
+  for (let i = 1; i < arches; i++) obstruction(bridge.at[0] - bridge.half + i * span, bridge.at[1], 2.01, 7.92);
   map = new T.DataTexture(px, n, h);
   map.magFilter = T.LinearFilter;
   map.minFilter = T.LinearMipMapLinearFilter;
@@ -82,15 +87,42 @@ export const narrowsGL = `
  froth*=.31+.69*smoothstep(-.13,.15,turbulence*.39+lace*2.+eddies*1.8);
  froth+=.36*obstacle.b*smoothstep(.11,.23,lace+eddies+.17*spray.y);
  vec3 eye=normalize(cameraPosition-reach);
- vec2 disturbance=swell*.72+chop*.81+spray*(.57+wake);
+ // A reflected ray crosses each of the two stone facades. Use the same
+ // spring line and arch radius as the bridge builder, including the far side
+ // visible through each arch. No extra scene render or reflection texture.
+ vec2 drift=q*vec2(.038,.117)-vec2(0.,riverClock*.085);
+ vec2 windWave=texture2D(normalMap,drift+swell*.18).rg-.5;
+ vec2 disturbance=windWave*.78+swell*.52+chop*.45+spray*(.32+wake);
  vec3 reflected=reflect(-eye,normalize(vec3(disturbance.x,1.,disturbance.y)));
- float shade=1.-smoothstep(4.,10.,abs(q.y-113.+swell.x*4.));
- float shelf=smoothstep(9.,25.,abs(q.x-820.)+swell.y*16.);
- vec3 flow=mix(vec3(.019,.104,.116),vec3(.102,.228,.165),shelf+.33*obstacle.b);
- float sky=smoothstep(.13,.48,reflected.y-.41*abs(reflected.x)+swell.y);
- vec3 reflection=mix(vec3(.047,.094,.063),vec3(.55,.716,.83),sky);
- flow=mix(flow,reflection,.2+.54*pow(1.-abs(eye.y),3.));
- flow*=1.-.64*shade;
- flow+=.61*smoothstep(.68,1.05,turbulence)*(.18+obstacle.b);
- diffuseColor=vec4(mix(flow,vec3(.85,.954,.91),min(froth,1.)),.87+.13*min(froth,1.));
+ const vec2 centre=vec2(${bridge.at[0].toFixed(3)},${bridge.at[1].toFixed(3)});
+ const float span=${span.toFixed(3)},radius=span*${radiusRatio},deck=${bridge.level.toFixed(3)};
+ const float breadth=${(bridge.width * 0.5).toFixed(3)},halfSpan=${bridge.half.toFixed(3)};
+ float shade=1.-smoothstep(breadth-1.,breadth+4.,abs(q.y-centre.y+swell.x*4.));
+ float shelf=smoothstep(12.,31.,abs(q.x-centre.x)+swell.y*16.);
+ vec3 flow=mix(vec3(.009,.082,.093),vec3(.122,.245,.162),min(1.,shelf+.29*obstacle.b));
+ float treeLine=.16+.07*sin(reflected.x*10.+q.x*.069)+.058*sin(reflected.z*18.+q.y*.072);
+ float sky=smoothstep(treeLine-.071,treeLine+.14,reflected.y+.54*chop.y);
+ vec3 reflection=mix(vec3(.039,.083,.046),vec3(.52,.676,.82),sky);
+ float facing=abs(reflected.z);
+ float hit=0.,ring=0.;
+ for(int side=0;side<2;side++){
+   float offset=side==0?-breadth:breadth;
+   float run=(centre.y+offset-q.y)*sign(reflected.z)/max(facing,.002);
+   vec2 point=vec2(q.x-centre.x,reach.y)+reflected.xy*run;
+   float bay=mod(point.x+.5*span,span)-.5*span;
+   float gap=length(vec2(bay,max(0.,point.y-deck+radius+${crownDepth})))-radius;
+   float frame=max(abs(point.x)-halfSpan,point.y-deck-1.);
+   float stone=smoothstep(-.21,.21,gap)*(1.-smoothstep(-.14,.14,frame));
+   stone*=smoothstep(0.,.3,run)*(1.-smoothstep(80.,130.,run))*smoothstep(.002,.065,facing);
+   hit=max(hit,stone);
+   ring=max(ring,stone*(1.-smoothstep(.54,.93,gap)));
+ }
+ reflection=mix(reflection,vec3(.064,.051,.039)+.09*ring+.13*windWave.x,hit);
+ float fresnel=.13+.69*pow(1.-clamp(abs(eye.y+disturbance.y),0.,1.),3.);
+ flow=mix(flow,reflection,fresnel);
+ flow*=1.-.61*shade;
+ float crest=smoothstep(.12,.32,windWave.y+chop.x+spray.x);
+ flow+=vec3(.57,.71,.74)*crest*(.09+obstacle.b);
+ flow+=.57*smoothstep(.62,1.05,turbulence)*(.13+obstacle.b);
+ diffuseColor=vec4(mix(flow,vec3(.85,.954,.91),min(froth,1.)),.91+.09*min(froth,1.));
 `;
