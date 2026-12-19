@@ -1,31 +1,7 @@
 import * as T from 'three';
 import { Kit, V, pi, dark, oak, gold, iron, honey } from './kit';
-export function flowers(k: Kit, x: number, y: number, z: number, c: number) {
-  k.put('pot', 'stone', 0xc7794c, x, y + 0.2, z, 0.48, 0.42, 0.48);
-  for (let i = 0; i < 13; i++) {
-    const a = i * 2.4,
-      l = 0.17 + 0.25 * k.rng(),
-      dx = Math.cos(a) * l,
-      dz = Math.sin(a) * l,
-      h = 0.52 + k.rng() * 0.32;
-    k.beam(new V(x, y + 0.36, z), new V(x + dx, y + h, z + dz), 0.011, 0x718449, 'plain');
-    k.put('ball', 'plain', 0x63813f, x + dx * 0.64, y + h - 0.105, z + dz * 0.66, 0.094, 0.26, 0.044, 0.8, a);
-    for (let j = 0; j < 5; j++)
-      k.put(
-        'ball',
-        'plain',
-        c,
-        x + dx + Math.cos(j * 1.257) * 0.038,
-        y + h,
-        z + dz + Math.sin(j * 1.257) * 0.038,
-        0.064,
-        0.054,
-        0.065,
-      );
-    k.put('ball', 'plain', 0xffc857, x + dx, y + h + 0.022, z + dz, 0.044, 0.044, 0.044);
-  }
-}
-
+import { garden, ivy, plants } from './garden';
+export { flowers } from './garden';
 export function hearth(k: Kit, fire: T.Group, updates: ((t: number, w: number) => void)[]) {
   const m = new T.ShaderMaterial({
     transparent: true,
@@ -184,17 +160,7 @@ export function detail(k: Kit) {
     }
   }
   if (p.kind === 'cottage') {
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 7; i++) {
-        const x = s * (1.32 + i * 0.55),
-          z = d + 1.84;
-        k.put('rod', 'bark', oak, x, 0.43, z, 0.093, 0.88 + 0.13 * k.rng(), 0.093);
-        if (i < 6) flowers(k, x, 0, z - 0.39, i % 2 ? 0x76549b : 0xa8432a);
-      }
-      for (let j = 0; j < 9; j++)
-        k.put('rod', 'bark', honey, s * 2.99, 0.087 + j * 0.07, d + 1.84, 0.066, 3.38, 0.066, 0, 0, pi / 2);
-      p.block(s * 2.99, d + 1.84, 3.39, 0.14);
-    }
+    garden(k);
     for (let i = 0; i < 10; i++) {
       const x = -3.65 + i * 0.24,
         z = 1.38 + 0.21 * Math.sin(i);
@@ -233,33 +199,11 @@ export function detail(k: Kit) {
       k.put('round', 'metal', 0x9faeb2, -w + 0.39, 1.72, z, 0.044, 0.95, 0.124);
     }
   }
-  // Ground-hugging ivy and small leaf clusters along the sunward timbers.
-  for (const side of [-1, 1]) {
-    const x = side * (w - 0.09),
-      z = d + 0.226;
-    for (let i = 0; i < 86; i++) {
-      const h = i * 0.036,
-        off = Math.sin(h * 4) * 0.13;
-      k.put(
-        'ball',
-        'plain',
-        i % 2 ? 0x5c7436 : 0x829640,
-        x + off + 0.28 * (k.rng() - 0.5),
-        h,
-        z + 0.13 * k.rng(),
-        0.14,
-        0.217,
-        0.042,
-        0.52,
-        k.rng() * pi,
-        i,
-      );
-    }
-  }
+  ivy(k);
 }
-
 // Verge stones, fallen leaves and distant skyline are outside the building kit.
 export function district(k: Kit) {
+  plants(k);
   const random = k.rng;
   for (let i = 0; i < 900; i++) {
     const s = i % 2 ? -1 : 1,
@@ -267,27 +211,13 @@ export function district(k: Kit) {
     const x = s * (4.04 - random() ** 3 * 2.8);
     if (i % 3 === 0) {
       const a = random() * pi;
-      k.put('ball', 'plain', i % 5 ? 0xb3772f : 0xcfa445, x, 0.008, z, 0.06, 0.012, 0.147, 0.11, a, 0.14);
+      k.put('ivy', 'leaf', i % 5 ? 0xb3772f : 0xcfa445, x, 0.002, z, 0.066, 0.13, 0.035, 1.43, a);
     } else {
       const l = 0.019 + 0.086 * random();
       k.put('ball', 'stone', i % 2 ? 0xe6ccab : 0x8e826b, x, 0.002, z, l, l * 0.39, l * 0.81, 0, random() * pi);
     }
   }
-  for (let i = 0; i < 170; i++) {
-    const a = random() * pi * 2,
-      r = 2.6 * Math.sqrt(random());
-    k.put(
-      'ball',
-      'plain',
-      i % 3 ? 0x537532 : 0x81a34c,
-      r * Math.sin(a),
-      0.28,
-      -21 + r * Math.cos(a),
-      0.5,
-      0.61,
-      0.48,
-    );
-  }
+  k.put('rod', 'granite', 0x604631, 0, 0.18, -21, 5.4, 0.52, 5.4);
   // Distant steeple and adjoining nave above the tree line.
   const tower = -9;
   k.box('wall', 0xfadcae, tower, 8, -57, 5.6, 22, 5.6);
@@ -316,29 +246,6 @@ export function district(k: Kit) {
       0,
       0.31 * Math.sin(i),
     );
-  }
-  for (const s of [-1, 1]) {
-    for (let i = 0; i < 3; i++) {
-      const x = s * (7 + i * 1.69),
-        z = 15 + s * 0.36;
-      k.put('ball', 'plain', 0x556e2b, x, 0.37, z, 2.04, 0.89, 1.36);
-      for (let j = 0; j < 52; j++) {
-        const a = 2 * pi * random();
-        k.put(
-          'ball',
-          'plain',
-          j % 4 ? 0x6f872d : 0x9caa44,
-          x + Math.sin(a) * 0.89,
-          0.32 + random() * 0.52,
-          z + 0.66 * Math.cos(a),
-          0.26,
-          0.4,
-          0.23,
-          0.35,
-          j,
-        );
-      }
-    }
   }
 }
 export function eaves(k: Kit, updates: ((t: number, w: number) => void)[], rain: () => number) {

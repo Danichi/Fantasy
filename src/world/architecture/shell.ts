@@ -61,13 +61,32 @@ function windowBay(k: Kit, x: number, y: number, z: number, side: boolean, shutt
   function part(mat: string, c: number, u: number, v: number, w: number, h: number, d: number, t = 0) {
     k.box(mat, c, x + (side ? t : u), y + v, z + (side ? u : t), w, h, d, 0, angle);
   }
+  part('wood', honey, 0, -0.79, 1.81, 0.065, 0.54);
+  part('wood', oak, 0, 0.815, 1.79, 0.055, 0.46);
   part('glass', 0x9cc7cf, 0, 0, 1.4, 1.5, 0.025);
   for (const s of [-1, 1]) {
     part('wood', dark, 0.71 * s, 0, 0.115, 1.61, 0.32);
     part('wood', oak, 0, 0.74 * s, 1.65, 0.11, 0.41);
     if (shutter) {
-      part('wood', 0x82a07b, s * 1.1, 0, 0.64, 1.47, 0.08, Math.sign(z) * 0.21);
-      for (const a of [-0.49, 0.49]) part('metal', iron, s * 1.1, a, 0.58, 0.047, 0.035, Math.sign(z) * 0.26);
+      const out = Math.sign(z);
+      for (let j = -1; j <= 1; j++)
+        part(
+          'wood',
+          [0xa4c6a1, 0xb0d1b8, 0x98bca1][j + 1],
+          s * (1.1 + j * 0.213),
+          0,
+          0.206,
+          1.47,
+          0.081,
+          out * 0.21,
+        );
+      for (const a of [-0.49, 0.49]) {
+        part('wood', 0xb1c6a1, s * 1.1, a, 0.636, 0.108, 0.04, out * 0.27);
+        part('metal', iron, s * 1.06, a, 0.58, 0.046, 0.035, out * 0.304);
+        for (const u of [0.84, 1.05, 1.28])
+          k.put('ball', 'metal', 0xd1a068, x + s * u, y + a, z + out * 0.323, 0.033, 0.033, 0.021);
+      }
+      part('wood', honey, s * 0.57, -0.874, 0.107, 0.23, 0.45);
     }
   }
   for (let i = -1; i <= 1; i++) {
@@ -143,6 +162,24 @@ function wall(k: Kit, side: boolean, s: number, floor: number, frontDoor: number
     fill(sign < 0 ? -L : gap, sign < 0 ? -gap : L, 0, 0.46, 'stone', 0xd0b89a, 0.35);
     fill(sign < 0 ? -L : gap, sign < 0 ? -gap : L, 0.46, 0.56, 'wood', dark, 0.31);
     for (const t of [L, L * 0.37]) fill(t * sign - 0.097, t * sign + 0.097, 0, H, 'wood', timber, 0.36);
+    for (const t of [L, L * 0.37])
+      for (const level of [0.52, 2.66, 3.22]) {
+        const plane = Z + s * (level > 3 ? 0.195 : 0.18);
+        k.put(
+          'rod',
+          'wood',
+          honey,
+          side ? plane : t * sign,
+          y + level,
+          side ? t * sign : plane,
+          0.049,
+          0.028,
+          0.049,
+          side ? 0 : pi / 2,
+          0,
+          side ? pi / 2 : 0,
+        );
+      }
     const point = (u: number, v: number) => (side ? new V(Z + s * 0.15, y + v, u) : new V(u, y + v, Z + s * 0.15));
     k.beam(point(sign * (L - 0.08), 1.97), point(sign * (L - 1.21), 3.14), 0.142, timber);
     for (let i = 0; i < Math.floor((L - gap) / 0.66); i++) {
@@ -251,10 +288,17 @@ function roof(k: Kit, base: number) {
       );
   }
   for (const s of [-1, 1]) {
-    for (let i = 0; i < 42; i++) {
-      const h = rise * (1 - (i + 0.5) / 42);
-      k.box('wall', 0xffe0b2, 0, base + h, s * d, (2 * w * (i + 1)) / 42, rise / 42 + 0.005, 0.22);
-    }
+    k.put(
+      'gable',
+      p.kind === 'cottage' && s > 0 ? 'herbalist' : 'gable',
+      0xffe0b2,
+      0,
+      base,
+      s * d,
+      2 * w,
+      rise,
+      0.22,
+    );
     for (let i = -2; i <= 2; i++) {
       const h = rise * (1 - Math.abs(i) * 0.3);
       k.box('wood', oak, w * i * 0.3, base + h / 2, s * (d + 0.14), 0.16, h, 0.16);

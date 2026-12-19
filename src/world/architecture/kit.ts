@@ -1,3 +1,4 @@
+import { limewash } from './limewash';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mulberry32 } from '../../core/math';
@@ -14,6 +15,8 @@ const scans: Record<string, string> = {
   wood: 'weathered_peeling_timber',
   floor: 'wood_planks_grey',
   wall: 'white_plaster_rough_01',
+  gable: 'white_plaster_rough_01',
+  herbalist: 'white_plaster_rough_01',
   road: 'cobblestone_floor_08',
   stone: 'castle_brick_07',
   granite: 'rock_face_03',
@@ -55,7 +58,9 @@ export class Library {
  vec3 span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
  vec3 axis=abs(normal);
  vec2 size=axis.y>.65?span.xz:axis.x>.65?span.zy:span.xy;
- vec2 uvLocal=uv*size/${key === 'road' ? '2.9' : key === 'grass' ? '5.0' : key === 'wood' ? '1.55' : '2.6'}+instanceMatrix[3].xz*.39;
+ vec2 grain=uv*size;
+ ${key === 'wood' ? 'if(size.x>size.y) grain=vec2(-grain.y,grain.x);' : ''}
+ vec2 uvLocal=grain/${key === 'road' ? '2.9' : key === 'grass' ? '5.0' : key === 'wood' ? '1.55' : '2.6'}+instanceMatrix[3].xz*.39;
  vMapUv=uvLocal;
  vNormalMapUv=uvLocal;
  #ifdef USE_ROUGHNESSMAP
@@ -64,6 +69,7 @@ export class Library {
  #endif`,
         );
       };
+      if (key === 'wall' || key === 'gable' || key === 'herbalist') limewash(m, key);
       m.customProgramCacheKey = () => key;
     }
     if (key === 'metal') {
@@ -88,7 +94,14 @@ export class Library {
     let g = this.geo.get(name);
     if (g) return g;
     if (name === 'round') g = new RoundedBoxGeometry(1, 1, 1, 1, 0.055);
-    else if (name === 'ball') g = new T.SphereGeometry(0.5, 12, 9);
+    else if (name === 'gable') {
+      const profile = new T.Shape();
+      profile.moveTo(-0.5, 0);
+      profile.lineTo(0.5, 0);
+      profile.lineTo(0, 1);
+      profile.closePath();
+      g = new T.ExtrudeGeometry(profile, { depth: 1, bevelEnabled: false }).translate(0, 0, -0.5);
+    } else if (name === 'ball') g = new T.SphereGeometry(0.5, 12, 9);
     else if (name === 'rod') g = new T.CylinderGeometry(0.5, 0.5, 1, 16);
     else if (name === 'ring') g = new T.TorusGeometry(0.47, 0.032, 7, 32);
     else if (name === 'pot')
@@ -150,7 +163,7 @@ export class Kit {
         new V(w, h, d),
       ),
     );
-    b.colors.push(new T.Color(col).multiplyScalar(0.86 + 0.24 * this.rng()));
+    b.colors.push(new T.Color(col).multiplyScalar(mat === 'wall' ? 1 : 0.86 + 0.24 * this.rng()));
   }
   box(
     mat: string,

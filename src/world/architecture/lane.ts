@@ -1,3 +1,4 @@
+import { borders, plants, hedges } from './garden';
 import * as T from 'three';
 import { Renderer, SUN_DIR } from '../../render/renderer';
 import { Weather } from '../weather';
@@ -20,6 +21,7 @@ export function sites() {
   ];
 }
 function outdoors(k: Kit) {
+  plants(k);
   const p = k.plot;
   k.box('grass', 0xd4cb93, 0, -0.145, 0, 122, 0.2, 122);
   k.box('road', 0xead2aa, 0, -0.079, 0, 11.66, 0.146, 85);
@@ -27,7 +29,7 @@ function outdoors(k: Kit) {
     k.box('road', 0xd3bb95, 10.8 * s, -0.084, -1, 10.7, 0.144, 27);
     for (let i = -35; i < 33; i++) {
       const z = i * 0.84;
-      k.put('round', 'stone', 0xe7cda5, s * 4.28, -0.036, z, 0.38, 0.137, 0.825);
+      k.put('round', 'granite', 0xffe5be, s * 4.28, -0.036 + k.rng() * 0.01, z, 0.38, 0.137, 0.825);
       if (i % 7 === 0 && Math.abs(z) < 18 && Math.abs(z) > 9) flowers(k, 5.18 * s, -0.03, z, 0xc85847);
     }
     for (let j = 0; j < 4; j++) {
@@ -47,7 +49,20 @@ function outdoors(k: Kit) {
     const x = k.rng() * 58 - 29,
       z = k.rng() * 61 - 34;
     if (Math.abs(x) < 6 || (Math.abs(z) < 14 && Math.abs(x) < 20)) continue;
-    k.put('ball', 'plain', i % 2 ? 0x658332 : 0x74963d, x, 0.032, z, 0.065, 0.11 + k.rng() * 0.27, 0.05, 0.45, i);
+    for (let j = 0; j < 9; j++)
+      k.put(
+        'lance',
+        'leaf',
+        i % 2 ? 0x658332 : 0x74963d,
+        x,
+        -0.046,
+        z,
+        0.029,
+        0.15 + k.rng() * 0.29,
+        0.19,
+        k.rng(),
+        i + j * 2.4,
+      );
   }
   for (let i = 0; i < 32; i++) {
     const a = (i * pi) / 16;
@@ -178,7 +193,8 @@ export async function lane() {
     weather.p.wet = 0.89;
     weather.p.pools = 0.52;
   }
-  const sky = r.useValleySky();
+  const sky = r.useValleySky(),
+    greenery = borders(scene).catch((e) => console.warn('Border planting unavailable', e));
   const lib = new Library(),
     plots = sites(),
     street = plots[4],
@@ -188,6 +204,7 @@ export async function lane() {
     const k = new Kit(lib, p);
     if (p === street) {
       outdoors(k);
+      hedges(k);
       district(k);
     } else {
       shell(k);
@@ -200,7 +217,7 @@ export async function lane() {
   }
   const leaves = foliage(scene, street),
     precip = new Precipitation(scene, r.post?.indirect);
-  await sky;
+  await Promise.all([sky, greenery]);
   camera.fov = 67;
   camera.updateProjectionMatrix();
   eye.set(-0.5, 1.64, 15.7);
@@ -210,6 +227,11 @@ export async function lane() {
     notice = '',
     until = 0,
     active: Action | undefined;
+  if (params.has('garden')) {
+    eye.set(-1.9, 1.64, 4.9);
+    yaw = 2.28;
+    pitch = -0.14;
+  }
   const keys = new Set<string>();
   let drag = false;
   canvas.onpointerdown = (e) => {
