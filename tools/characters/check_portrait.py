@@ -21,3 +21,32 @@ assert len(curves) == 4
 print(
     "Verified packed portrait with", sum(len(o.data.splines) for o in curves), "strands"
 )
+
+# Probe from behind. Check strand depth against the *evaluated* scalp so
+# root pigment alone cannot hide an undersized groom.
+from mathutils.bvhtree import BVHTree
+from mathutils.kdtree import KDTree
+
+scalp = BVHTree.FromObject(face, bpy.context.evaluated_depsgraph_get())
+points = [
+    pt.co.xyz
+    for o in curves
+    for spline in o.data.splines
+    for pt in spline.points
+    if pt.co.y > 100
+]
+index = KDTree(len(points))
+for i, point in enumerate(points):
+    index.insert((point.x, point.z, 0), i)
+index.balance()
+probes = 0
+for z in range(-50, 101, 10):
+    for x in range(-50, 51, 10):
+        hit, *_ = scalp.ray_cast((x, 300, z), (0, -1, 0))
+        if hit is None or hit.y < 105:
+            continue
+        probes += 1
+        nearby = index.find_range((x, z, 0), 5)
+        assert any(points[i].y > hit.y + 2 for _, i, _ in nearby), (x, z, hit.y)
+assert probes > 130
+print("Rear scalp probes passed", probes)

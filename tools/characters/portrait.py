@@ -97,7 +97,14 @@ mix = new("ShaderNodeMixRGB")
 mix.inputs[1].default_value = (0.46, 0.191, 0.106, 1)
 link(attr.outputs["Fac"], mix.inputs[0])
 link(tex.outputs[0], mix.inputs[2])
-link(mix.outputs[0], p["Base Color"])
+# Root pigment follows the skull beneath the full strand groom.
+roots = new("ShaderNodeAttribute")
+roots.attribute_name = "Roots"
+undercoat = new("ShaderNodeMixRGB")
+undercoat.inputs[2].default_value = (0.023, 0.008, 0.004, 1)
+link(roots.outputs["Fac"], undercoat.inputs[0])
+link(mix.outputs[0], undercoat.inputs[1])
+link(undercoat.outputs[0], p["Base Color"])
 p["Subsurface Weight"].default_value = 0.07
 p["Subsurface Scale"].default_value = 1.6
 grain(skin, 660, 0.34, 0.18)
@@ -136,6 +143,7 @@ def anatomy():
     verts = []
     uv = []
     coverage = []
+    root_mask = []
     for x, z, d in v[indices]:
         a = abs(x)
         front = clamp((d + 67) / 60)
@@ -155,24 +163,50 @@ def anatomy():
             * clamp((z + 146) / 26)
             * clamp((548 - abs(u - 635)) / 76)
         )
+        root_mask.append(
+            max(clamp((z - 67) / 18), clamp((-d - 105) / 25) * clamp((z + 77) / 23))
+        )
         cheek = g(z + 28, 24) * g(a - 45, 17)
-        jaw = g(z + 88, 31) * g(a - 44, 27)
+        # Carry the mandible from the broad chin to a high corner below each ear.
+        angle = g(z + 87, 22) * g(a - 54, 18) * g(d + 36, 44)
+        chin = g(z + 106, 19) * g(x, 32) * clamp((d + 28) / 32)
+        jaw = g(z + 98, 21) * g(a - 35, 24)
+        throat = g(z + 133, 25) * g(d + 43, 33)
         smile = g(a - 26, 12) * g(z + 73, 10)
-        X = x + front * (
-            copysign(3.7 * jaw + 2 * cheek + 0.9 * eye, x)
-            + 1.1 * g(x, 12) * g(z + 35, 24)
+        X = (
+            x
+            + copysign(5.7 * angle, x)
+            + front
+            * (
+                copysign(6.5 * jaw + 3.6 * cheek + 0.9 * eye, x)
+                + 1.1 * g(x, 12) * g(z + 35, 24)
+            )
         )
-        D = d + front * (
-            3.3 * cheek
-            + 3 * g(z + 105, 22) * g(x, 33)
-            - 2 * smile
-            - 2 * g(z + 41, 14) * g(x, 20)
-            + 1.6 * g(z - 12, 10) * g(a - 29, 24)
+        D = (
+            d
+            + 5.6 * chin
+            - 11 * throat
+            + front
+            * (
+                4.8 * cheek
+                - 2.9 * g(z + 61, 17) * g(a - 42, 15)
+                + 3 * g(z + 105, 22) * g(x, 33)
+                - 2 * smile
+                - 4.8 * g(z + 41, 14) * g(x, 20)
+                + 1.6 * g(z - 12, 10) * g(a - 29, 24)
+            )
         )
-        Z = z + front * (
-            smile * (2.6 + 0.06 * x)
-            + eye * (z + 2) * (-0.105)
-            + 0.75 * g(z - 11, 12) * g(x - 28, 15)
+        Z = (
+            z
+            + 7 * throat
+            + 4.5 * chin
+            + 2.5 * angle
+            + front
+            * (
+                smile * (4.35 + 0.084 * x)
+                + eye * (z + 2) * (-0.135)
+                + 1.9 * g(z - 11, 12) * g(x - 28, 15)
+            )
         )
         verts.append((X, -D, Z))
     o = mesh(
@@ -183,6 +217,9 @@ def anatomy():
         lay.data[l.index].uv = uv[l.vertex_index]
     o.data.attributes.new("Coverage", "FLOAT", "POINT").data.foreach_set(
         "value", coverage
+    )
+    o.data.attributes.new("Roots", "FLOAT", "POINT").data.foreach_set(
+        "value", root_mask
     )
     smooth(o)
     return o
@@ -221,7 +258,7 @@ for sign in [-1, 1]:
             t = i * pi / 128
             k = clamp((r - 2.1) * 4) * clamp((6.34 - r) * 1.35)
             q = (
-                0.54
+                0.45
                 + 0.22 * sin(101 * t + 0.6 * r)
                 + 0.18 * sin(63 * t - 0.3 * r)
                 + U(-0.12, 0.12)
@@ -229,7 +266,7 @@ for sign in [-1, 1]:
             colors.append(
                 (
                     0.003 + k * q * (0.125 + 0.16 * g(r - 3, 1)),
-                    0.002 + k * q * 0.127,
+                    0.002 + k * q * 0.109,
                     0.001 + k * q * 0.041,
                     1,
                 )
@@ -265,15 +302,17 @@ def light(name, loc, w, s, color):
     d.shape = "DISK"
     d.size = s
     d.color = color
+    if name in ("Window", "Bounce"):
+        d.specular_factor = 0.28
     o = obj(name, d)
     aim(o, loc, (0, 0, 0))
     return o
 
 
-catch = light("Eye light", (-92, -405, 80), 0.145, 39, (1, 0.97, 0.9))
-key = light("Window", (-340, -440, 380), 5, 370, (1, 0.86, 0.74))
-rim = light("Sun", (270, 140, 220), 4, 200, (1, 0.65, 0.34))
-fill = light("Bounce", (300, -350, 45), 1.6, 310, (0.72, 0.86, 1))
+catch = light("Eye light", (-92, -405, 80), 0.087, 27, (1, 0.97, 0.9))
+key = light("Window", (-340, -440, 380), 5.7, 290, (1, 0.86, 0.74))
+rim = light("Sun", (270, 140, 220), 4.8, 235, (1, 0.65, 0.34))
+fill = light("Bounce", (300, -350, 45), 1.15, 133, (0.72, 0.86, 1))
 cam = obj("Portrait", B.data.cameras.new("85mm"))
 cam.data.lens = 85
 cam.data.clip_end = 4000
@@ -361,7 +400,7 @@ for sign in [-1, 1]:
         q = U(0, 6)
         tuft(
             [
-                (x, -5 + 52 * f * f, 67 - 16 * f),
+                (x, -4 + 52 * f * f, 67 - 16 * f),
                 (x + 5, -30 + 56 * f * f, 88 * h + q),
                 (x + 16, -15 + 54 * f * f, 119 * h + q),
                 (x + 9, 30, 132 * h + q),
@@ -468,7 +507,7 @@ for s in [-1, 1]:
         hit, n, _, _ = tree.ray_cast((s * x, -100, z), (0, 1, 0))
         if hit is None or hit.y > 48 or n.z > 0.33:
             continue
-        length = U(3, 9) if lip else U(3, 13)
+        length = U(2, 6) if lip else U(1.7, 7)
         tangent = Vector((s * (0.69 if lip else U(-0.5, 0.45)), U(-0.1, 0.35), -1))
         tangent -= n * n.dot(tangent)
         strand(
@@ -480,7 +519,7 @@ for s in [-1, 1]:
                 + Vector((sin(t * 7) * 0.36, 0, 0))
                 for t in (0, 0.25, 0.5, 0.75, 1)
             ],
-            U(0.046, 0.11),
+            U(0.04, 0.089),
         )
     for i in range(510):
         x = U(11, 57)
@@ -575,11 +614,14 @@ def collar(name, rows, m):
         for i in range(192):
             t = i * pi / 96
             w = sin(13 * t + 0.08 * z) + 0.28 * sin(21 * t - 0.05 * z)
+            x = xc + (xr + w) * sin(t)
+            # Keep the folded inner return of the mantle under the shirt.
+            tuck = 80 * clamp((82 - x) / 52) if m == moss else 0
             pts.append(
                 (
-                    xc + (xr + w) * sin(t),
+                    x,
                     yc - (yr + w) * cos(t),
-                    z + 2 * w + 7 * sin(3 * t) - 9 * cos(t),
+                    z + w + 4 * sin(3 * t) - 17 * cos(t) - tuck,
                 )
             )
             if j:
@@ -597,9 +639,9 @@ collar(
         (-247, 268, 147, 0, 86),
         (-198, 216, 127, 0, 80),
         (-150, 106, 100, 0, 81),
-        (-142, 69, 69, 0, 76),
-        (-120, 67, 66, 0, 74),
-        (-113, 71, 68, 0, 73),
+        (-142, 94, 104, 0, 93),
+        (-120, 74, 91, 0, 95),
+        (-113, 78, 88, 0, 96),
     ],
     linen,
 )
@@ -609,8 +651,8 @@ collar(
         (-259, 310, 155, 0, 75),
         (-215, 247, 147, 0, 75),
         (-185, 204, 134, 0, 78),
-        (-157, 125, 107, 0, 77),
-        (-137, 84, 82, 0, 75),
+        (-157, 141, 126, 0, 92),
+        (-137, 99, 112, 0, 97),
     ],
     wool,
 )
@@ -629,29 +671,128 @@ collar(
     moss,
 )
 for d in hair:
-    d_object = next(o for o in scene.objects if o.data == d)
+
     # Keep face hair fixed. Compress only the upper silhouette.
     for spline in d.splines:
         if len(spline.points) < 20:
             continue
         for point in spline.points:
-            point.co.z -= max(0, point.co.z - 65) * 0.15
+            p = point.co
+            p.z -= max(0, p.z - 65) * 0.13
+            # Old guides stopped inside the occipital bone (184 mm at the rear).
+            p.y += 34 * clamp((p.y - 82) / 72) * g(p.x, 98)
+            p.x += 5.5 * sin(0.084 * p.z + 0.055 * p.y) * clamp((abs(p.x) - 20) / 40)
+# Layer offset S waves down the back with loose curling ends at the nape.
+for i in range(29):
+    x = (i - 14) * 5.2
+    f = x / 74
+    depth = 198 - 54 * f * f
+    end = U(-111, -77) + 9 * f * f
+    wave = U(7, 15) * (-1 if i % 3 == 0 else 1)
+    lock(
+        [
+            (x * 0.45, 81, 97),
+            (x * 0.62, 139, 113 - 31 * f * f),
+            (x * 0.83 + wave, depth - 9, 78 - 19 * f * f),
+            (x, depth + U(2, 10), 39),
+            (x - wave, depth, 9),
+            (x, depth - 7, -27),
+            (x + wave, depth - 20, end + 22),
+            (x, depth - 9, end),
+            (x - wave, depth + 2, end + 6),
+        ],
+        68,
+        10,
+    )
+# Broken curls frame the temples and loosen the frontal hairline.
+for side in (-1, 1):
+    for j in range(5):
+        x = side * (44 + j * 6)
+        lock(
+            [
+                (x * 0.49, 8, 83),
+                (x * 0.72, -25, 106 - j * 3),
+                (x, -44 + j * 4, 84),
+                (x + side * 13, -39 + j * 4, 57),
+                (x + side * 6, -35 + j * 4, 39 - j * 4),
+                (x, -31 + j * 4, 46 - j * 4),
+            ],
+            39,
+            6,
+        )
+    for j in range(7):
+        y = 35 + j * 14
+        lock(
+            [
+                (side * 66, y, 55),
+                (side * 90, y - 20, 64),
+                (side * 97, y - 10, 38),
+                (side * 84, y + 7, 14),
+                (side * 93, y + 17, -17 - j * 6),
+                (side * 101, y + 5, -9 - j * 6),
+            ],
+            46,
+            8,
+        )
+
+# Irregular ringlets break up the outline behind the ear and at the nape.
+for side in (-1, 1):
+    for i in range(13):
+        u = i / 12
+        y = 85 + 96 * u
+        x = side * (78 - 38 * u**2)
+        z = U(-94, -56) - 25 * u
+        length = U(13, 25)
+        lock(
+            [
+                (x * 0.81, y - 13, 46),
+                (x + side * 10, y + 6, 21),
+                (x + side * 14, y + 11, -9),
+                (x - side * 4, y + 17, z + 36),
+                (x + side * 4, y + 14, z + 8),
+                (x + side * length, y + 3, z),
+                (x + side * (length + 5), y - 8, z + 15),
+                (x + side * (length - 3), y - 13, z + 19),
+            ],
+            42,
+            6,
+        )
+    # Loose swoops alternate in front of and behind the temple.
+    for i in range(5):
+        y = -22 + 11 * i
+        x = side * (62 + i * 4)
+        lock(
+            [
+                (x * 0.43, y + 18, 87),
+                (x * 0.66, y - 6, 106),
+                (x + side * 12, y - 9, 86),
+                (x + side * 20, y - 7, 62),
+                (x + side * 7, y, 28),
+                (x + side * 12, y + 18, 10),
+                (x + side * 23, y + 23, 16),
+                (x + side * 22, y + 15, 29),
+            ],
+            43,
+            6,
+        )
+
 scene.world.use_nodes = True
 nodes = scene.world.node_tree
 bg = nodes.nodes.get("Background")
 bg.inputs[0].default_value = (0.105, 0.145, 0.2, 1)
 bg.inputs[1].default_value = 0.35
-scene.cycles.sample_clamp_indirect = 2
+scene.cycles.sample_clamp_indirect = 1.5
+scene.cycles.sample_clamp_direct = 4
 
 
 def render(name, angle):
     t = radians(angle)
-    aim(cam, (788 * sin(t), 50 - 788 * cos(t), 19), (0, 50, -9))
+    aim(cam, (788 * sin(t), 72 - 788 * cos(t), 4), (0, 72, -9))
     scene.render.filepath = str(dest / (name + ".png"))
     B.ops.render.render(write_still=True)
 
 
-aim(cam, (-241, -700, 19), (0, 50, -9))
+aim(cam, (-243.5, -677.44, 4), (0, 72, -9))
 B.ops.file.pack_all()
 scene.render.filepath = "//wayfarer.png"
 B.ops.wm.save_as_mainfile(filepath=str(dest / "Wayfarer.blend"), compress=True)
@@ -662,4 +803,9 @@ render("Front", 0)
 key.data.energy = 2.3e6
 fill.data.energy = 4.5e6
 rim.data.color = (1, 0.85, 0.74)
-render("Profile", 73)
+render("Profile", 83)
+aim(key, (310, 420, 380), (0, 85, 0))
+key.data.energy = 6e6
+aim(fill, (-250, 390, 110), (0, 130, 0))
+fill.data.energy = 2.7e6
+render("Rear", 180)
