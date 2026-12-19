@@ -46,6 +46,8 @@ export const shortBoneName = (n: string) => n.replace(BONE_PREFIX, '');
 
 /** Another body on the hero's skeleton (tools/rig-orcs.mjs), playing the hero's clips. */
 export interface BodyOptions {
+  /** Preserve authored, separately skinned outfit pieces for modular equipment. */
+  keepOutfit?: boolean;
   /** absolute URL of a model skinned to the hero skeleton (default: the hero's own) */
   model?: string;
   /** standing height to normalise the model's bind pose to (metres); 0 keeps the file's size */
@@ -103,7 +105,7 @@ export class Character {
       mixamoRest = captureRest(gltf.scene, shortBoneName);
       const hero = await buildCharacter(look, [], { merge: false });
       // The hero's own body (player/heroBody.ts) on the kit's skeleton.
-      dressHero(hero.model, look);
+      if (!body?.keepOutfit) dressHero(hero.model, look);
       this.model = hero.model;
       this.built = true;
     } else {

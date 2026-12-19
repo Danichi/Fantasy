@@ -170,7 +170,8 @@ export async function lane() {
   const params = new URLSearchParams(location.search),
     r = new Renderer(document.getElementById('game')!);
   const { camera, scene } = r,
-    eye = camera.position,
+    play = params.has('player'),
+    eye = play ? new V() : camera.position,
     canvas = r.renderer.domElement;
   const hud = document.createElement('section');
   hud.innerHTML = `<style>
@@ -199,6 +200,22 @@ export async function lane() {
     plots = sites(),
     street = plots[4],
     walker = new Walker(plots, eye);
+  const hero = play ? new (await import('./traveller')).Traveller(walker, bag) : undefined;
+  const ready = hero?.load(scene);
+  if (hero)
+    hud.querySelector('footer')!.textContent =
+      'Drag to orbit　·　Wheel zoom　·　WASD move　·　X walk　·　Shift sprint　·　Space jump　·　V view　·　E use　·　I pack　·　H hide';
+  if (hero) {
+    Object.assign(pack.style, {
+      left: 'auto',
+      right: '2vw',
+      transform: 'none',
+      background: '#171b17f5',
+      padding: '22px',
+      textAlign: 'left',
+      fontSize: '15px',
+    });
+  }
   const updates: ((t: number, wind: number) => void)[] = [];
   for (const p of plots) {
     const k = new Kit(lib, p);
@@ -217,7 +234,7 @@ export async function lane() {
   }
   const leaves = foliage(scene, street),
     precip = new Precipitation(scene, r.post?.indirect);
-  await Promise.all([sky, greenery]);
+  await Promise.all([sky, greenery, ready]);
   camera.fov = 67;
   camera.updateProjectionMatrix();
   eye.set(-0.5, 1.64, 15.7);
@@ -231,6 +248,15 @@ export async function lane() {
     eye.set(-1.9, 1.64, 4.9);
     yaw = 2.28;
     pitch = -0.14;
+  }
+  if (hero) {
+    eye.set(-0.7, 1.64, 11.6);
+    yaw = 0.41;
+    pitch = -0.147;
+    canvas.onwheel = (e) => {
+      e.preventDefault();
+      hero.zoom(e.deltaY);
+    };
   }
   const keys = new Set<string>();
   let drag = false;
@@ -253,13 +279,20 @@ export async function lane() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (hero) {
+      if (e.code === 'KeyV') hero.first = !hero.first;
+      if (e.code === 'Space') hero.jump();
+      if (!pack.hidden && /^Digit[123]$/.test(e.code)) hero.toggle(Number(e.code.slice(-1)) - 1);
+    }
     if (e.code === 'KeyH') hud.hidden = !hud.hidden;
     if (e.code === 'KeyI') pack.hidden = !pack.hidden;
     if (e.code === 'KeyT') time.skipTo([7, 12, 15.7, 18.8, 21].find((h) => h > time.hour + 0.1) ?? 7);
     if (e.code === 'KeyC')
       weather.forced = weather.forced === 'clear' ? 'rain' : weather.forced === 'rain' ? 'fog' : 'clear';
     if (e.code === 'KeyE' && active) {
+      hero?.interact(active.at);
       notice = active.use(eye);
+      hero?.save();
       until = t + 3;
     }
   });
@@ -271,7 +304,9 @@ export async function lane() {
     const f = Number(keys.has('KeyW')) - Number(keys.has('KeyS')),
       s = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
     const step = (dt * (keys.has('ShiftLeft') ? 6 : 3.5)) / Math.max(1, Math.hypot(f, s));
-    walker.move((s * Math.cos(yaw) - f * Math.sin(yaw)) * step, (-f * Math.cos(yaw) - s * Math.sin(yaw)) * step);
+    if (hero) hero.move(dt, yaw, f, s, keys, weather.p.wind, weather.p.wet);
+    else
+      walker.move((s * Math.cos(yaw) - f * Math.sin(yaw)) * step, (-f * Math.cos(yaw) - s * Math.sin(yaw)) * step);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     camera.getWorldDirection(forward);
     active = undefined;
@@ -292,6 +327,7 @@ export async function lane() {
         }
       }
     });
+    hero?.camera(camera, forward, dt);
     const label = names[place];
     if (title.dataset.label !== label) {
       title.dataset.label = label;
@@ -302,6 +338,7 @@ export async function lane() {
     if (!pack.hidden)
       pack.innerHTML =
         '<small>TRAVELLER’S PACK</small>' +
+        (hero?.panel() ?? '') +
         bag.gold +
         ' crowns · ' +
         bag.lavender +
@@ -331,6 +368,8 @@ export async function lane() {
       lane: {
         plots,
         walker,
+        hero,
+        eye,
         frame,
         bag,
         camera,
