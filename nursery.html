@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <link rel="icon" href="data:," /><title>Field studies · Elder Glen</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: #ece9dd;
+      color: #22382f;
+      font:
+        15px Georgia,
+        serif;
+    }
+    canvas {
+      display: block;
+      touch-action: none;
+      cursor: grab;
+    }
+    canvas:active {
+      cursor: grabbing;
+    }
+    header,
+    footer,
+    nav {
+      position: fixed;
+      left: 4vw;
+      right: 4vw;
+      pointer-events: none;
+    }
+    header {
+      top: 6vh;
+    }
+    h1 {
+      font-weight: normal;
+      font-size: clamp(32px, 4.8vw, 78px);
+      margin: 10px 0;
+    }
+    small,
+    button,
+    footer {
+      font: 600 11px system-ui;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+    }
+    small {
+      color: #79623a;
+    }
+    nav {
+      top: 5vh;
+      display: flex;
+      justify-content: end;
+      gap: 7px;
+    }
+    button {
+      cursor: pointer;
+      pointer-events: auto;
+      border: 1px solid #344d3d45;
+      color: inherit;
+      background: #f9f8f2db;
+      padding: 12px 15px;
+      border-radius: 4px;
+    }
+    button:is(:hover, [aria-pressed='true']) {
+      background: #243d33;
+      color: #fff;
+    }
+    footer {
+      bottom: 5vh;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+    footer div {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+    }
+    footer button {
+      font: 22px Georgia;
+      padding: 6px 14px;
+    }
+    output {
+      min-width: 75px;
+      text-align: center;
+    }
+    header,
+    footer span,
+    footer div {
+      background: #ebe9dfeb;
+      border-radius: 5px;
+      padding: 10px 14px;
+    }
+    footer div {
+      padding: 4px;
+    }
+    header {
+      left: calc(4vw - 14px);
+      right: auto;
+      width: fit-content;
+    }
+    @media (max-width: 750px) {
+      header {
+        top: 1vh;
+      }
+      nav {
+        top: auto;
+        bottom: 14vh;
+        justify-content: center;
+      }
+      footer {
+        justify-content: center;
+      }
+      footer span {
+        display: none;
+      }
+      button {
+        font-size: 10px;
+        padding: 10px;
+      }
+    }
+  </style>
+  <header>
+    <small>Elder Glen &nbsp; / &nbsp; Field studies</small>
+    <h1>Silver birch</h1>
+    <i></i>
+  </header>
+  <nav><button id="tree">Tree</button><button id="floor">Forest floor</button><button id="wind">Wind</button></nav>
+  <footer>
+    <div>
+      <button id="prev" aria-label="Previous species">←</button><output></output
+      ><button id="next" aria-label="Next species">→</button>
+    </div>
+    <span>Drag to orbit　·　Scroll to zoom　·　Arrows to browse</span>
+  </footer>
+  <script type="module" src="/src/nursery.ts"></script>
+</html>

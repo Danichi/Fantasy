@@ -1,3 +1,5 @@
+import { baseLitter } from './litter';
+import { Surface } from './surfaceGeometry';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
@@ -11,104 +13,9 @@ const { sin, cos, abs, PI, hypot } = Math;
 const point = (a: number, d: number, y: number) => new V(d * cos(a), y, d * sin(a));
 const floor = (x: number, z: number) => countrySoil(x, z, surveyHeightAt)[0];
 const up = new V(0, 1, 0);
-class Surface {
-  p: number[] = [];
-  uv: number[] = [];
-  colour: number[] = [];
-  faces: number[] = [];
-  flex: number[] = [];
-  add(p: T.Vector3, u: number, v: number, c: T.Color, bend = 0) {
-    this.p.push(p.x, p.y, p.z);
-    this.uv.push(u, v);
-    this.colour.push(c.r, c.g, c.b);
-    this.flex.push(bend);
-    return this.flex.length - 1;
-  }
-  build() {
-    const g = new T.BufferGeometry();
-    for (const [key, arr, n] of [
-      ['position', this.p, 3],
-      ['uv', this.uv, 2],
-      ['color', this.colour, 3],
-      ['flex', this.flex, 1],
-    ] as const)
-      g.setAttribute(key, new T.Float32BufferAttribute(arr, n));
-    g.setIndex(this.faces);
-    g.computeVertexNormals();
-    g.computeBoundingSphere();
-    return g;
-  }
-  // Transport the cross section along the branch instead of stacking straight segments.
-  limb(path: T.Vector3[], radii: number[], colour: T.Color, sides: number, rootY: number, rooted = true) {
-    let side = new V(0.74, 0, 0.67),
-      len = 0;
-    const width = 2 * PI * radii[0];
-    for (let j = 0; j < path.length; j++) {
-      const p = path[j],
-        axis = path[Math.min(j + 1, path.length - 1)]
-          .clone()
-          .sub(path[Math.max(0, j - 1)])
-          .normalize();
-      if (j) len += p.distanceTo(path[j - 1]);
-      const b = axis.clone().cross(side).normalize();
-      side = b.clone().cross(axis).normalize();
-      for (let k = 0; k <= sides; k++) {
-        const a = (k * 2 * PI) / sides,
-          rad = radii[j] * (1 + 0.075 * sin(5 * a + 0.44 * len) + 0.04 * cos(3 * a - len));
-        const v = p
-          .clone()
-          .addScaledVector(side, rad * cos(a))
-          .addScaledVector(b, rad * sin(a));
-        const moss = 1 - T.MathUtils.smoothstep(v.y - rootY + 0.32 * sin(5 * a + len), 0.04, 1.22);
-        const tone = colour.clone().lerp(new T.Color(0.32, 0.48, 0.105), rooted ? moss * 0.68 : 0);
-        const i = this.add(v, (k / sides) * width * 0.78, len * 0.63, tone, Math.max(0, p.y - rootY));
-        if (j && k) this.faces.push(i - sides - 2, i - sides - 1, i, i - sides - 2, i, i - 1);
-      }
-    }
-    const end = this.flex.length - sides - 1;
-    const start = end - (path.length - 1) * (sides + 1);
-    for (let k = 1; k < sides - 1; k++) this.faces.push(start, start + k + 1, start + k);
-    for (let k = 1; k < sides - 1; k++) this.faces.push(end, end + k, end + k + 1);
-  }
-  // Dried leaves curl unevenly around a pale midrib and a short petiole.
-  fallen(base: T.Vector3, dir: T.Vector3, side: T.Vector3, tint: T.Color, fold: number) {
-    const rib = tint.clone().multiplyScalar(1.37);
-    const edge = tint.clone().multiplyScalar(0.74);
-    const lobed = forest !== 'birch' && dir.x > 0;
-    const widths = lobed
-      ? [0.035, 0.045, 0.68, 0.49, 1, 0.72, 0.92, 0.48, 0.52, 0.04]
-      : [0.035, 0.05, 0.78, 1, 0.91, 0.59, 0.35, 0.04];
-    for (let k = 0; k < widths.length; k++) {
-      const t = k / (widths.length - 1);
-      const p = base
-        .clone()
-        .addScaledVector(dir, t)
-        .addScaledVector(side, 0.22 * sin(4 * t));
-      p.y += fold * (0.68 * sin(PI * t) + 0.58 * t * t);
-      const w = widths[k];
-      const a = this.add(p.clone().addScaledVector(side, -w * 0.87), 0, t, edge);
-      this.add(p.clone().addScaledVector(up, fold * w * 0.53), 0.5, t, rib);
-      this.add(p.clone().addScaledVector(side, w), 1, t, tint);
-      if (k) this.faces.push(a - 3, a - 2, a, a, a - 2, a + 1, a - 2, a - 1, a + 1, a + 1, a - 1, a + 2);
-    }
-  }
-  // Folded blades share a raised central vein. Their tips catch more light.
-  leaf(base: T.Vector3, dir: T.Vector3, side: T.Vector3, tint: T.Color, fold: number) {
-    const tip = base.clone().add(dir),
-      mid = base.clone().lerp(tip, 0.48);
-    mid.y += fold;
-    const a = this.add(base, 0, 0, tint, 0);
-    const light = tint.clone().multiplyScalar(1.24);
-    this.add(mid.clone().sub(side), 0, 0.5, tint, 0.55);
-    this.add(mid.clone().addScaledVector(up, fold * 0.44), 0.5, 0.5, light, 0.55);
-    this.add(mid.clone().add(side), 1, 0.5, tint, 0.55);
-    this.add(tip, 0.5, 1, light, 1);
-    this.faces.push(a, a + 1, a + 2, a, a + 2, a + 3, a + 1, a + 4, a + 2, a + 2, a + 4, a + 3);
-  }
-}
 function spray(seed: number, lod: number) {
   const r = mulberry32(seed),
-    s = new Surface();
+    s = new Surface(forest !== 'birch');
   for (let j = 0; j < 11; j++) {
     const a = j * 2.4,
       run = 0.55 + r() * 0.68;
@@ -200,77 +107,7 @@ function moving(m: T.Material, wind: { value: number }, leaf = false) {
 // and stream only nearby instances, tapering them into the ground at distance.
 function undergrowth(group: T.Group, material: T.Material) {
   const rand = mulberry32(90174);
-  const batches = Array.from({ length: 6 }, (_, variant) => {
-    const s = new Surface();
-    if (variant < 2) {
-      // Overlapping irregular moss cushions, shaded at the base.
-      for (let j = 0; j < 6; j++) {
-        const base = point(j * 2.4, j * 0.067, -0.025);
-        const radius = 0.12 + rand() * 0.19;
-        const moss = new T.Color(variant ? 0x75813b : 0x586736).multiplyScalar(0.89 + 0.57 * rand());
-        const start = s.flex.length;
-        for (let ring = 0; ring < 3; ring++)
-          for (let i = 0; i < 9; i++) {
-            const a = (i * PI * 2) / 9;
-            const d = radius * [1, 0.74, 0.32][ring] * (0.75 + 0.45 * rand());
-            const p = base.clone().add(point(a, d, radius * ([-0.08, 0.16, 0.29][ring] + rand() * 0.115)));
-            p.z *= 0.74;
-            const tone = moss.clone().multiplyScalar([0.26, 0.79, 1.22][ring] * (0.72 + 0.49 * rand()));
-            const k = s.add(p, 0, 0, tone),
-              n = i === 8 ? k - 8 : k + 1;
-            if (ring) s.faces.push(k - 9, k, n - 9, n - 9, k, n);
-            if (ring === 2 && i > 1) s.faces.push(start + 18, k, k - 1);
-          }
-        for (let i = 0; i < 12; i++) {
-          const a = i * 2.4;
-          const p = base.clone().add(point(a, radius * 0.82 * rand(), radius * 0.21));
-          p.z *= 0.74;
-          s.leaf(p, point(a, 0.04, 0.017 + rand() * 0.029), point(a + 1.57, 0.012, 0), moss, 0.022);
-        }
-      }
-      for (let i = 0; i < s.flex.length; i++) {
-        s.uv[i * 2] = s.p[i * 3] * 2.43;
-        s.uv[i * 2 + 1] = -s.p[i * 3 + 2] * 2.43;
-      }
-    } else if (variant < 4) {
-      // Woodrush and fine, bent straw emerge from tight, dark crowns.
-      for (let i = 0; i < 60; i++) {
-        const a = i * 2.4,
-          h = (0.06 + 0.19 * rand()) * (variant === 2 ? 1 : 0.63);
-        const p = point(a, 0.205 * rand(), -0.014);
-        const tone = new T.Color(variant === 2 ? 0x657636 : 0xa78550).multiplyScalar(0.51 + 0.69 * rand());
-        s.leaf(p, point(a, 0.06 + rand() * 0.17, h * 0.49), point(a + 1.57, 0.006 + rand() * 0.009, 0), tone, h * 0.62);
-      }
-    } else {
-      // Loose drifts of curled leaves with seedlings breaking through.
-      for (let i = 0; i < 26; i++) {
-        const a = rand() * 6.28;
-        const p = point(i * 2.4, 0.42 * rand(), 0.008 + rand() * 0.025);
-        s.fallen(
-          p,
-          point(a, 0.09 + rand() * 0.12, 0.014),
-          point(a + 1.57, 0.045, 0.008),
-          new T.Color([0x956538, 0x71432b, 0x543721, 0xaf7b42][i % 4]),
-          0.025,
-        );
-      }
-      if (variant === 5)
-        for (let i = 0; i < 7; i++) {
-          const p = point(i * 2.4, 0.36 * rand(), 0);
-          for (let j = 0; j < 7; j++) {
-            const a = j * 2.4 + i;
-            s.leaf(
-              p,
-              point(a, 0.07 + 0.105 * rand(), 0.04 + 0.12 * rand()),
-              point(a + 1.57, 0.038, 0.008),
-              new T.Color(0x66833c),
-              0.045,
-            );
-          }
-        }
-    }
-    return { geometry: s.build(), spots: [] as T.Matrix4[] };
-  });
+  const batches = baseLitter(rand, forest !== 'birch').map((geometry) => ({ geometry, spots: [] as T.Matrix4[] }));
   // Scatter in colonies with open seams between them. Restrict to the shaded
   // part of the wood and leave the worn track and its shoulders unobstructed.
   for (let i = 0; i < (expanded ? 6600 : 3300); i++) {
@@ -363,8 +200,8 @@ export function makeWood(
   moving(bark, wind);
   moving(leaves, wind, true);
   const sprigs: { m: T.Matrix4; c: T.Color }[][] = [[], [], []];
-  const ground = new Surface(),
-    dead = new Surface();
+  const ground = new Surface(forest !== 'birch'),
+    dead = new Surface(forest !== 'birch');
   function timber(s: Surface, name: string) {
     const geo = s.build(),
       mesh = new T.Mesh(geo, bark);
@@ -376,7 +213,7 @@ export function makeWood(
   }
   for (const { x, z, h, r, kind, seed } of trees) {
     const random = mulberry32(seed),
-      s = new Surface(),
+      s = new Surface(forest !== 'birch'),
       oak = kind === 'oak',
       birch = kind === 'birch';
     const y = floor(x, z),
@@ -614,7 +451,7 @@ export function makeWood(
   }
   // Leaves and snapped sticks accumulate beneath mature crowns, with gaps
   // where damp moss or packed earth shows through.
-  const duff = new Surface();
+  const duff = new Surface(forest !== 'birch');
   for (let i = 0; i < (expanded ? 2500 : 1100); i++) {
     const x = 182 + 120 * random(),
       z = -126 + 178 * random();
