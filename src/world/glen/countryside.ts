@@ -1,3 +1,5 @@
+import { makeWood } from './woodland';
+import { woodland, tread } from './woodlot';
 import { RockContacts } from './rockCollision';
 import { habitats, habitatAt } from './habitat';
 import { roadside } from './roadside';
@@ -120,6 +122,12 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       type === 7 ? 2.96 + r() * 0.49 : r() * 6.28,
       type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
     );
+    // Consume the original placement rolls before substituting this patch.
+    if (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02)) {
+      cell.items.get(type)!.pop();
+      if (!cell.items.get(type)!.length) cell.items.delete(type);
+      return;
+    }
     if (!hedge) cell.solids.push({ pos: new V(x, y + h * 0.19, z), half: new V(0.027 * w, h * 0.26, 0.027 * w), angle: 0 });
     shade(x, z, hedge ? 1.8 : w * 0.57, 0.78);
     if (!hedge) shade(x + h * 0.16, z + h * 0.19, w * 0.5, 0.56);
@@ -388,6 +396,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   const scenery = roadside(root, contacts, film);
 
+  const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);
   dressTradeRoute(root);
   finish();
   for (const cell of cells.values()) {
@@ -412,7 +421,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
-  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3, moisture = wet) {
+  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3, moisture = wet, gust = 1) {
     fieldTime.value += dt;
     sun.copy(light);
     night.value = dark;
@@ -420,6 +429,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     film.value = Math.max(wet, moisture);
     foam(p);
     scenery(p);
+    wood(p, gust, moisture);
     contacts.update(p);
     sward(p);
     traffic(dt, p);

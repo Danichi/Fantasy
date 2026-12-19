@@ -1,0 +1,504 @@
+import * as T from 'three';
+import { mulberry32 } from '../../core/math';
+import { surveyHeightAt } from '../terrainHeight';
+import { fieldTime, countrySoil } from './fields';
+import { windGL } from './air.js';
+import { scan } from './masonry';
+import { woodPath, woodland, planWood } from './woodlot';
+import type { RockContacts } from './rockCollision';
+const V = T.Vector3;
+const { sin, cos, abs, PI, hypot } = Math;
+const point = (a: number, d: number, y: number) => new V(d * cos(a), y, d * sin(a));
+const floor = (x: number, z: number) => countrySoil(x, z, surveyHeightAt)[0];
+const up = new V(0, 1, 0);
+class Surface {
+  p: number[] = [];
+  uv: number[] = [];
+  colour: number[] = [];
+  faces: number[] = [];
+  flex: number[] = [];
+  add(p: T.Vector3, u: number, v: number, c: T.Color, bend = 0) {
+    this.p.push(p.x, p.y, p.z);
+    this.uv.push(u, v);
+    this.colour.push(c.r, c.g, c.b);
+    this.flex.push(bend);
+    return this.flex.length - 1;
+  }
+  build() {
+    const g = new T.BufferGeometry();
+    for (const [key, arr, n] of [
+      ['position', this.p, 3],
+      ['uv', this.uv, 2],
+      ['color', this.colour, 3],
+      ['flex', this.flex, 1],
+    ] as const)
+      g.setAttribute(key, new T.Float32BufferAttribute(arr, n));
+    g.setIndex(this.faces);
+    g.computeVertexNormals();
+    g.computeBoundingSphere();
+    return g;
+  }
+  // Transport the cross section along the branch instead of stacking straight segments.
+  limb(path: T.Vector3[], radii: number[], colour: T.Color, sides: number, rootY: number) {
+    let side = new V(0.74, 0, 0.67),
+      len = 0;
+    const width = 2 * PI * radii[0];
+    for (let j = 0; j < path.length; j++) {
+      const p = path[j],
+        axis = path[Math.min(j + 1, path.length - 1)]
+          .clone()
+          .sub(path[Math.max(0, j - 1)])
+          .normalize();
+      if (j) len += p.distanceTo(path[j - 1]);
+      const b = axis.clone().cross(side).normalize();
+      side = b.clone().cross(axis).normalize();
+      for (let k = 0; k <= sides; k++) {
+        const a = (k * 2 * PI) / sides,
+          rad = radii[j] * (1 + 0.075 * sin(5 * a + 0.44 * len) + 0.04 * cos(3 * a - len));
+        const v = p
+          .clone()
+          .addScaledVector(side, rad * cos(a))
+          .addScaledVector(b, rad * sin(a));
+        const moss = 1 - T.MathUtils.smoothstep(v.y - rootY + 0.32 * sin(5 * a + len), 0.04, 1.22);
+        const tone = colour.clone().lerp(new T.Color(0.32, 0.48, 0.105), moss * 0.68);
+        const i = this.add(v, (k / sides) * width * 0.78, len * 0.63, tone, Math.max(0, p.y - rootY));
+        if (j && k) this.faces.push(i - sides - 2, i - sides - 1, i, i - sides - 2, i, i - 1);
+      }
+    }
+    const end = this.flex.length - sides - 1;
+    const start = end - (path.length - 1) * (sides + 1);
+    for (let k = 1; k < sides - 1; k++) this.faces.push(start, start + k + 1, start + k);
+    for (let k = 1; k < sides - 1; k++) this.faces.push(end, end + k, end + k + 1);
+  }
+  // Folded blades share a raised central vein. Their tips catch more light.
+  leaf(base: T.Vector3, dir: T.Vector3, side: T.Vector3, tint: T.Color, fold: number) {
+    const tip = base.clone().add(dir),
+      mid = base.clone().lerp(tip, 0.48);
+    mid.y += fold;
+    const a = this.add(base, 0, 0, tint, 0);
+    const light = tint.clone().multiplyScalar(1.24);
+    this.add(mid.clone().sub(side), 0, 0.5, tint, 0.55);
+    this.add(mid.clone().addScaledVector(up, fold * 0.44), 0.5, 0.5, light, 0.55);
+    this.add(mid.clone().add(side), 1, 0.5, tint, 0.55);
+    this.add(tip, 0.5, 1, light, 1);
+    this.faces.push(a, a + 1, a + 2, a, a + 2, a + 3, a + 1, a + 4, a + 2, a + 2, a + 4, a + 3);
+  }
+}
+function spray(seed: number, lod: number) {
+  const r = mulberry32(seed),
+    s = new Surface();
+  for (let j = 0; j < 11; j++) {
+    const a = j * 2.4,
+      run = 0.55 + r() * 0.68;
+    const start = point(a, 0.23 * r(), 0.25 * r() - 0.12);
+    if (lod === 2) {
+      // Preserve the same eleven shoot directions when individual leaves
+      // become subpixel. A folded blade encloses each entire shoot.
+      s.leaf(
+        start,
+        point(a, run + 0.18, 0.49 - 0.065 * j),
+        point(a + 1.57, 0.29, 0.09 * sin(j)),
+        new T.Color(0.71, 0.81, 0.54),
+        0.18,
+      );
+      continue;
+    }
+    for (let k = 0; k < 13; k++) {
+      const t = k / 13,
+        theta = a + (k % 2 ? 1 : -1) * (0.52 + r() * 0.94);
+      const base = start.clone().add(point(a, t * run, t * (0.49 - 0.065 * j) + 0.16 * sin(PI * t)));
+      const tint = new T.Color(0.55 + r() * 0.43, 0.68 + r() * 0.27, 0.39 + r() * 0.5).multiplyScalar(0.6 + 0.55 * t);
+      const dir = point(theta, 0.19 + r() * 0.19, 0.19 * r() - 0.12);
+      const side = point(theta + PI / 2, 0.067 + 0.057 * r(), 0.09 * r() - 0.045);
+      if (lod === 1) {
+        if (k % 3 === 0) s.leaf(base, dir.multiplyScalar(1.35), side.multiplyScalar(1.88), tint, 0.076);
+      } else s.leaf(base, dir, side, tint, 0.042);
+    }
+  }
+  return s.build();
+}
+const windCode =
+  windGL +
+  `
+uniform float forestTime,forestWind;
+attribute float flex;
+void sway(inout vec3 v){
+ #ifdef USE_INSTANCING
+ vec3 p=(instanceMatrix*vec4(v,1.)).xyz;
+ float h=max(0.,p.y-8.);
+ #else
+ vec3 p=v;
+ float h=flex;
+ #endif
+ vec3 air=breeze(p.xz*.36,forestTime);
+ vec2 offset=air.xy*min(.34,.0011*h*h)*forestWind;
+ #ifdef USE_INSTANCING
+ offset+=flex*vec2(.041,.018)*sin(dot(p,vec3(3.,2.,1.))+forestTime*5.3)*(.3+air.z)*forestWind;
+ v+=transpose(mat3(instanceMatrix))*vec3(offset.x,0.,offset.y)/dot(instanceMatrix[0].xyz,instanceMatrix[0].xyz);
+ #else
+ v.xz+=offset;
+ #endif
+}`;
+function moving(m: T.Material, wind: { value: number }, leaf = false) {
+  m.customProgramCacheKey = () => (leaf ? 'woodLeaves' : 'woodLimbs');
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.forestTime = fieldTime;
+    sh.uniforms.forestWind = wind;
+    sh.vertexShader =
+      windCode +
+      '\n' +
+      sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nsway(transformed);');
+    if (m instanceof T.MeshStandardMaterial) {
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <color_fragment>',
+        `
+        #include <color_fragment>
+        // Birch has light papery bark punctured by short horizontal lenticels.
+        float birchBand = smoothstep(2.45,4.6,vColor.r);
+        vec2 bands=vMapUv*vec2(2.8,13.);
+        float stripes=texture2D(map,bands+vec2(.0,.21*diffuseColor.g)).r;
+        vec3 paper=vec3(.61,.57,.47)*(.62+.62*diffuseColor.g);
+        paper*=.31+.69*smoothstep(.019,.055,stripes);
+        diffuseColor.rgb=mix(diffuseColor.rgb,paper,birchBand);
+      `,
+      );
+    }
+    if (leaf)
+      sh.fragmentShader = sh.fragmentShader.replace(
+        '#include <opaque_fragment>',
+        `
+ // Soft transmission on the underside of backlit leaves.
+ if(!gl_FrontFacing)outgoingLight+=.62*reflectedLight.directDiffuse*vec3(1.28,1.,.54)+.36*reflectedLight.indirectDiffuse;
+ #include <opaque_fragment>`,
+      );
+  };
+  return m;
+}
+export function makeWood(
+  root: T.Group,
+  contacts: RockContacts,
+  allowed: (x: number, z: number, pad: number) => boolean,
+  shade: (x: number, z: number, r: number, s: number) => void,
+) {
+  const group = new T.Group();
+  group.name = 'Hazelwood';
+  root.add(group);
+  const trees = planWood(allowed),
+    wind = { value: 1 };
+  const bark = new T.MeshStandardMaterial({
+    map: scan('bark'),
+    normalMap: scan('bark', true),
+    vertexColors: true,
+    roughness: 0.92,
+    side: T.DoubleSide,
+  });
+  const leaves = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
+  const depth = moving(new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide }), wind);
+  moving(bark, wind);
+  moving(leaves, wind, true);
+  const sprigs: { m: T.Matrix4; c: T.Color }[][] = [[], [], []];
+  const ground = new Surface(),
+    dead = new Surface();
+  function timber(s: Surface, name: string) {
+    const geo = s.build(),
+      mesh = new T.Mesh(geo, bark);
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depth;
+    mesh.name = name;
+    group.add(mesh);
+    contacts.add(geo, new T.Matrix4());
+  }
+  for (const { x, z, h, r, kind, seed } of trees) {
+    const random = mulberry32(seed),
+      s = new Surface(),
+      oak = kind === 'oak',
+      birch = kind === 'birch';
+    const y = floor(x, z),
+      origin = new V(x, y, z),
+      phase = random() * 6.28;
+    shade(x, z, h * (oak ? 0.6 : 0.49), 0.91);
+    const tone = birch
+      ? new T.Color(4.9, 4.7, 4.25)
+      : oak
+        ? new T.Color(1.5, 1.24, 0.97)
+        : new T.Color(1.82, 1.8, 1.54);
+    const crotch = (oak ? 0.215 : birch ? 0.33 : 0.256) + random() * 0.146;
+    const lean = 0.04 + 0.092 * random();
+    const trunk = [-0.065, 0.012, 0.057, 0.16, crotch, 0.53, 0.66, 0.79, 0.93].map((t) =>
+      origin.clone().add(point(phase + (oak ? 2.4 : 1.15) * t, h * t * (lean + 0.032 * sin(t * 10 + phase)), h * t)),
+    );
+    s.limb(
+      trunk,
+      [1.6, 1.44, 1.11, 1, 0.84, 0.68, 0.46, 0.28, 0.047].map((n) => r * n),
+      tone,
+      13,
+      y,
+    );
+    for (let j = 0; j < 7; j++) {
+      const a = phase + j * 0.9,
+        run = r * (2.5 + random() * 2.2);
+      const path = [0, 0.33, 0.64, 1].map((t, i) => {
+        const v = origin.clone().add(point(a + 0.23 * sin(t * 5 + j), t * run, 0));
+        v.y = floor(v.x, v.z) + [1.55, 0.52, 0.17, -0.21][i] * r;
+        return v;
+      });
+      s.limb(
+        path,
+        [0.57, 0.41, 0.23, 0.07].map((n) => r * n),
+        tone,
+        7,
+        y,
+      );
+    }
+    const green = new T.Color(birch ? 0x99b94e : oak ? 0x648332 : 0x799e39).multiplyScalar(0.75 + 0.36 * random());
+    for (let j = 0; j < 13; j++) {
+      const a = phase + 2.39996 * j,
+        t = j / 13;
+      const node = 4 + Math.floor(t * 4);
+      const base = trunk[node].clone().lerp(trunk[node + 1], 0.73 * ((j * 1.33) % 1)),
+        extent = h * (oak ? 0.33 : birch ? 0.19 : 0.246) * (0.77 + 0.35 * random()) * (1 - 0.58 * t * t);
+      const end = base.clone().add(point(a, extent, h * (0.16 + 0.14 * random()) * (1 - 0.58 * t)));
+      const fork = base
+        .clone()
+        .lerp(end, 0.5)
+        .add(point(a + 1.6, (0.31 * random() - 0.155) * extent, (0.18 * random() - 0.166) * extent));
+      const snapped = j === 0 && random() < 0.42;
+      s.limb(
+        [
+          base,
+          base
+            .clone()
+            .lerp(fork, 0.46)
+            .addScaledVector(up, 0.12 * extent),
+          fork,
+          ...(snapped ? [] : [end]),
+        ],
+        [0.44, 0.34, 0.22, 0.041].map((n) => r * n * (1 - 0.54 * t)),
+        tone,
+        7,
+        y,
+      );
+      if (snapped) continue;
+      for (let k = 0; k < 5; k++) {
+        const start = k === 0 ? end : fork.clone().lerp(end, random() * 0.79);
+        const theta = a + (k % 2 ? -1 : 1) * (0.55 + random() * 1.4);
+        const tip = start
+          .clone()
+          .add(point(theta, extent * (0.18 + random() * 0.34), h * (0.04 + 0.08 * random()) - (birch ? 0.22 : 0)));
+        s.limb(
+          [start, start.clone().lerp(tip, 0.5).addScaledVector(up, 0.18), tip],
+          [0.118 * r, 0.068 * r, 0.013],
+          tone,
+          4,
+          y,
+        );
+        const size = (0.77 + 0.42 * random()) * Math.min(1.36, h / 11) * (oak ? 1.24 : 1);
+        const m = new T.Matrix4()
+          .makeRotationFromEuler(new T.Euler(random() - 0.5, theta, random() - 0.5))
+          .scale(new V(size, size, size))
+          .setPosition(tip);
+        sprigs[j % 3].push({ m, c: green.clone().multiplyScalar(0.68 + 0.62 * t + 0.22 * random()) });
+      }
+    }
+    // Short broken snags below the living crown retain their thicker collar.
+    if (h > 9)
+      for (let i = 0; i < 2; i++) {
+        const base = trunk[3].clone().lerp(trunk[4], 0.22 + 0.69 * random());
+        const a = phase + 2.5 * i;
+        s.limb(
+          [
+            base,
+            base.clone().add(point(a, r * 1.4, 0.12)),
+            base.clone().add(point(a, r * (1.7 + 1.6 * random()), 0.19 + random() * 0.24)),
+          ],
+          [r * 0.34, r * 0.25, r * 0.14],
+          tone,
+          7,
+          y,
+        );
+      }
+    timber(s, kind);
+  }
+  // Stagger changes per spray. Stable world-space matrices and a wide
+  // transition zone keep neighbouring crowns from changing in unison.
+  const lastEye = new V(Infinity, Infinity, Infinity);
+  const batches = sprigs.map((items, i) =>
+    [0, 1, 2].map((level) => {
+      const mesh = new T.InstancedMesh(spray(43 + i, level), leaves, items.length);
+      mesh.name = 'Folded leaf sprays';
+      mesh.customDepthMaterial = depth;
+      mesh.castShadow = level !== 2;
+      mesh.receiveShadow = true;
+      mesh.boundingSphere = new T.Sphere(new V(242, 15, -8), 83);
+      mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+      mesh.count = 0;
+      group.add(mesh);
+      return mesh;
+    }),
+  );
+  function canopy(eye: T.Vector3) {
+    if (eye.distanceToSquared(lastEye) < 4) return;
+    lastEye.copy(eye);
+    const tip = new V();
+    sprigs.forEach((items, i) => {
+      const layers = batches[i];
+      for (const mesh of layers) mesh.count = 0;
+      items.forEach(({ m, c }, index) => {
+        const d = tip.setFromMatrixPosition(m).distanceTo(eye);
+        const variation = (index * 0.61803399) % 1;
+        const layer = layers[d < 38 + 35 * variation ? 0 : d < 105 + 85 * variation ? 1 : 2];
+        layer.setMatrixAt(layer.count, m);
+        layer.setColorAt(layer.count++, c);
+      });
+      for (const mesh of layers) {
+        mesh.visible = mesh.count > 0;
+        if (!mesh.visible) continue;
+        mesh.instanceMatrix.needsUpdate = true;
+        mesh.instanceColor!.needsUpdate = true;
+      }
+    });
+  }
+  const random = mulberry32(6171);
+  for (let j = 0; j < 2300; j++) {
+    const z = -68 + 119 * random();
+    const x = j < 112 ? woodPath(z) + (j % 2 ? 1 : -1) * (1.8 + 2.5 * random()) : 194 + 96 * random();
+    if (woodland(x, z) < random() || abs(x - woodPath(z)) < 1.7) continue;
+    const base = new V(x, floor(x, z) + 0.024, z);
+    if (j < 530) {
+      const scale = 0.65 + random() * 0.82;
+      for (let k = 0; k < 8; k++) {
+        const a = k * 2.4 + j,
+          run = scale * (0.4 + 0.37 * random());
+        const green = new T.Color(0x679038).multiplyScalar(0.51 + random() * 0.65);
+        ground.limb(
+          [0, 0.33, 0.65, 1].map((t) => base.clone().add(point(a, t * run, scale * (0.25 * t + 0.24 * sin(t * 2.94))))),
+          [0.012, 0.009, 0.006, 0.003],
+          green,
+          3,
+          base.y,
+        );
+        for (let l = 0; l < 10; l++) {
+          const t = l / 10,
+            centre = base.clone().add(point(a, t * run, scale * (0.25 * t + 0.24 * sin(t * 2.94))));
+          for (const sign of [-1, 1]) {
+            const theta = a + sign * 0.98;
+            ground.leaf(
+              centre,
+              point(theta, scale * (0.148 - 0.099 * t), 0.052 * (1 - t)),
+              point(theta + 1.57, 0.024 * scale, 0),
+              green,
+              0.018,
+            );
+          }
+        }
+      }
+    }
+    for (let k = 0; k < 9; k++) {
+      const p = base.clone().add(point(random() * 6.28, random() * 1.8, 0));
+      p.y = floor(p.x, p.z) + 0.014;
+      const a = random() * 6.28;
+      ground.leaf(
+        p,
+        point(a, 0.09 + 0.11 * random(), 0.017),
+        point(a + 1.57, 0.05, 0.009),
+        new T.Color([0x855428, 0x65452c, 0xbd883e, 0x9a782d][j % 4]),
+        0.015,
+      );
+    }
+  }
+  // Scatter in small windrows at the verge. Keep the worn centre mostly bare.
+  for (let j = 0; j < 520; j++) {
+    const z = random() * 105 - 62,
+      x = woodPath(z) + (j % 2 ? 1 : -1) * (0.49 + random() * 0.99);
+    for (let n = 0; n < 7; n++) {
+      const a = random() * 6.28,
+        px = x + random() * 0.69 - 0.34,
+        pz = z + random() * 0.83;
+      const base = new V(px, floor(px, pz) + 0.014, pz);
+      const dir = point(a, 0.075 + random() * 0.094, 0);
+      dir.y = floor(px + dir.x, pz + dir.z) - base.y + 0.023;
+      if (!n && j % 4 === 0) {
+        const tip = base.clone().add(point(a, 0.21 + random() * 0.43, 0));
+        tip.y = floor(tip.x, tip.z) + 0.025;
+        ground.limb(
+          [
+            base,
+            base
+              .clone()
+              .lerp(tip, 0.59)
+              .add(point(a + 0.94, 0.04, 0.014)),
+            tip,
+          ],
+          [0.02, 0.015, 0.009],
+          new T.Color(0.13, 0.064, 0.026),
+          5,
+          base.y,
+        );
+      } else
+        ground.leaf(
+          base,
+          dir,
+          point(a + 1.57, 0.025 + random() * 0.022, 0.006),
+          new T.Color([0xb78247, 0x724634, 0x906239, 0xb59c47, 0x785032][j % 5]),
+          0.017,
+        );
+    }
+  }
+  const logs: { a: T.Vector3; b: T.Vector3 }[] = [];
+  for (const [x, z, a] of [
+    [233, 7, 0.57],
+    [254, -5, 1.1],
+    [228, -25, 0.25],
+    [236, 32, 2.75],
+    [260, 23, 1.55],
+  ]) {
+    const path = [0, 1.7, 3.5, 5].map((d) => {
+      const p = new V(x, 0, z).add(point(a, d, 0));
+      p.y = floor(p.x, p.z) + 0.18;
+      return p;
+    });
+    dead.limb(path, [0.36, 0.32, 0.25, 0.22], new T.Color(1.15, 0.96, 0.65), 12, path[0].y - 0.06);
+    dead.limb(
+      [path[1], path[1].clone().add(point(a - 1.5, 0.53, 0.58))],
+      [0.16, 0.083],
+      new T.Color(0.92, 0.78, 0.55),
+      7,
+      path[0].y,
+    );
+    logs.push({ a: path[0], b: path[3] });
+  }
+  timber(dead, 'Windfall');
+  const ferns = new T.Mesh(ground.build(), new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }));
+  ferns.name = 'Bracken and leaf litter';
+  ferns.receiveShadow = true;
+  group.add(ferns);
+  // Journey mode bypasses the player controller. Slide around the same stems and logs on foot.
+  function slide(p: T.Vector3) {
+    if (Math.abs(p.x - 242) > 65 || Math.abs(p.z + 8) > 80) return;
+    function push(x: number, z: number, r: number) {
+      const dx = p.x - x,
+        dz = p.z - z,
+        d = hypot(dx, dz);
+      if (d < r) {
+        p.x = x + r * (d ? dx / d : 1);
+        p.z = z + r * (d ? dz / d : 0);
+      }
+    }
+    for (const t of trees) push(t.x, t.z, t.r * 1.14 + 0.32);
+    for (const { a, b } of logs) {
+      const dx = b.x - a.x,
+        dz = b.z - a.z;
+      const t = T.MathUtils.clamp(((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz), 0, 1);
+      push(a.x + t * dx, a.z + t * dz, 0.58);
+    }
+  }
+  root.userData.woodWalk = slide;
+  return (eye: T.Vector3, gust: number, wet: number) => {
+    const d = hypot(eye.x - 242, eye.z + 8);
+    group.visible = d < 1050;
+    if (group.visible) canopy(eye);
+    wind.value = 0.63 + 0.52 * gust + 0.27 * wet;
+    bark.roughness = 0.92 - 0.36 * wet;
+    ferns.visible = d < 174;
+  };
+}

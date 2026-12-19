@@ -1,3 +1,4 @@
+import { tread, woodland } from './woodlot';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
@@ -173,6 +174,12 @@ export function prepareFields() {
   return {
     shade,
     finish() {
+      for (let z = -84; z <= 80; z++) for (let x = 182; x < 303; x++) {
+        const i = fieldIndex(x, z);
+        const wear = tread(x + .5, z + .5) * (.9 + .1 * Math.cos(z * 1.91 + x * 2.5));
+        pixels[i + 2] = Math.max(pixels[i + 2], Math.round(255 * wear));
+        pixels[i + 3] = Math.min(pixels[i + 3], 255 - 101 * woodland(x + .5, z + .5));
+      }
       const texture = new T.DataTexture(new Uint8Array(pixels.buffer), b.w, b.h);
       texture.magFilter = T.LinearFilter;
       texture.minFilter = T.LinearMipmapLinearFilter;
@@ -251,6 +258,13 @@ export const countryGL = `
  float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
  natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
  natural=mix(natural,road,fringe);
+ if(abs(m.x-242.)<60.&&abs(m.y+8.)<88.){
+   float local=1.-smoothstep(.75,1.,length((m-vec2(242.,-8.))/vec2(57.,81.)));
+   float leafBed=local*(1.-smoothstep(.44,.84,land.a+.16*dither));
+   vec3 loam=vec3(.186,.114,.061)*forestLitter*(.72+.45*foot.r+.51*dither);
+   natural=mix(natural,loam,leafBed*.93);
+   natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*local);
+ }
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
  float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;

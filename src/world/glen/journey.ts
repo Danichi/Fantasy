@@ -32,6 +32,7 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
   ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
   ['The coast road', 2415, 148, 15, 2500, 8, 178],
+  ['Hazelwood', 247, 29, 1.71, 249, 8.6, 12],
 ];
 export async function journey() {
   const params = new URLSearchParams(location.search),
@@ -86,9 +87,10 @@ export async function journey() {
  <aside>Drag to look　·　WASD to move　·　Q / E altitude　·　Shift to sprint　·　F to walk　·　H hide</aside>`;
   ui.hidden = clean;
   const help = route.querySelector('aside')!;
+  const slide = scene.getObjectByName('Elder Glen to Port Aurelle')?.userData.woodWalk;
   const defaultHelp = help.textContent;
   function updateHelp() {
-    help.textContent = index === 5
+    help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　R wet　·　H hide' : index === 5
       ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
       : defaultHelp;
   }
@@ -98,7 +100,7 @@ export async function journey() {
     route.querySelector('small')!.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length;
     route.querySelector('span')!.textContent = name;
     updateHelp();
-    ground = false;
+    ground = index === 12;
     eye.set(x, walkHeightAt(x, z) + dy, z);
     yaw = Math.atan2(x - tx, z - tz);
     pitch = Math.atan2(ty - eye.y, Math.hypot(x - tx, z - tz));
@@ -126,6 +128,21 @@ export async function journey() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.repeat) return;
+    if (['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+      visit(12);
+      if (e.code === 'Digit2') {
+        eye.set(242, 10, -4);
+        yaw = 1.05;
+        pitch = .24;
+      }
+      if (e.code === 'Digit3') {
+        ground = false;
+        eye.set(285, 46, 72);
+        yaw = .51;
+        pitch = -.36;
+      }
+      terrain.warm(eye);
+    }
     if (e.code === 'KeyK' || e.code === 'KeyL') {
       visit(5);
       const high = e.code === 'KeyL';
@@ -184,6 +201,7 @@ export async function journey() {
       s = held('D') - held('A');
     eye.x += speed * (-sin(yaw) * f + cos(yaw) * s);
     eye.z -= speed * (cos(yaw) * f + sin(yaw) * s);
+    if (ground) slide?.(eye);
     eye.y += speed * (held('E') - held('Q'));
     eye.x = T.MathUtils.clamp(eye.x, -730, 3070);
     eye.z = T.MathUtils.clamp(eye.z, -730, 600);
