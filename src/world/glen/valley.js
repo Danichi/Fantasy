@@ -2424,7 +2424,9 @@ export async function makeValley(renderer, fast) {
     if (id % 13 === 12) flush();
   }
   flush();
+  const lampSites = [];
   function lantern(x, y, z) {
+    lampSites.push(new V(x,y,z).applyMatrix4(frame));
     local(x, y, z, 0, () => {
       box('ember', 0, 0, 0, 0.291, 0.47, 0.29, 'ffbc55');
       for (let s of [-1, 1]) for (let b of [-1, 1]) box('plain', s * 0.148, 0, b * 0.148, 0.033, 0.49, 0.033, black);
@@ -3178,6 +3180,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     county = countryside(group, clearings, fast);
   }
   group.name = 'Elder Glen';
+  group.userData.lampSites = lampSites;
   const viewport = new T.Vector2();
   mats.water.uniforms.reflectedView = val(tex('sky'));
   mats.water.uniforms.screen = val(viewport);

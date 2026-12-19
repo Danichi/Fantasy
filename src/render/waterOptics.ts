@@ -80,6 +80,7 @@ uniform highp sampler2DShadow sunVisibility;
 uniform mat4 lightSpace;
 
 uniform float waterLevel,waterLight,waterRain;
+uniform vec4 reservoirs;uniform float outdoor;
 
 float litWater(vec3 p){
 #ifdef WATER_SHADOW
@@ -160,6 +161,12 @@ vec3 waterComposite(vec3 background,vec3 wp,vec3 ray,float depth) {
   }
   float gap=length(wp-surface);
   float dist=length(surface-uCamPos);
+  if(reservoirs.w>.01 && outdoor>.5 && dist<120.){
+    float cracks=noise2(surface.xz*.043);
+    float sheet=smoothstep(.18,.82,reservoirs.w+.25*(cracks-.5))* (1.-smoothstep(.24,2.2,gap*max(.18,abs(ray.y))));
+    vec3 ice=mix(vec3(.18,.36,.42),vec3(.64,.78,.82),clamp(cracks+reservoirs.y*.6,0.,1.))*(.15+.85*waterLight);
+    skin=mix(skin,ice,sheet*.87);
+  }
   if(dist>180.)return skin;
   vec2 slope=waves(surface.xz)*(.14+.08*waterRain);
   vec3 n=normalize(vec3(slope.x,1.,slope.y));

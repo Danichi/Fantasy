@@ -95,7 +95,7 @@ export class Renderer {
    * Time of day and weather: sun/moon, ambient, sky, haze, exposure.
    * `s` comes from WorldTime.state, `w` from Weather.p.
    */
-  applyTime(dt: number, s: import('../world/worldTime').SkyState, w: import('../world/weather').WeatherParams) {
+  applyTime(dt: number, s: import('../world/worldTime').SkyState, w: import('../world/weather').WeatherParams & Partial<import('../world/weather').GroundWeather>) {
     this.flash = Math.max(0, this.flash - dt * 3.5);
     const flash = this.flash > 0.02 ? this.flash * (0.6 + 0.4 * Math.sin(this.flash * 40)) : 0;
     SUN_DIR.copy(s.lightDir);
@@ -118,6 +118,9 @@ export class Renderer {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
       this.post.water.uniforms.waterRain.value = w.rain;
       const u = this.post.finalMat.uniforms;
+      this.post.indirect.lanterns=THREE.MathUtils.smoothstep(s.night,.03,.67);
+      u.reservoirs.value.set(w.wet,w.pack??0,w.pools??0,w.ice??0);
+      u.windStrength.value=w.wind;u.dew.value=w.dew??0;
       const haze = (u.uHazeColor.value as THREE.Color).copy(s.haze);
       const stormy = THREE.MathUtils.smoothstep(w.cloud, 0.72, 1);
       haze.lerp(new THREE.Color(0.6, 0.64, 0.7).lerp(new THREE.Color(0.3, 0.34, 0.42), stormy).multiplyScalar(1 - s.night * 0.8), Math.min(1, w.cloud * 0.55 + w.fog * 0.6));
@@ -135,7 +138,9 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.06 * s.exposure;
     // Refresh the image-based ambient light now and then as the sky changes.
     this.envT -= dt;
-    if (this.sky && (this.envT<=0 || this.capturedSun.distanceToSquared(s.sunDir)>.06 || Math.abs(w.cloud-this.capturedCloud)>.35)) {
+    const lightingCut = this.capturedSun.distanceToSquared(s.sunDir) > .06 || Math.abs(w.cloud - this.capturedCloud) > .35;
+    if (this.sky && (this.envT <= 0 || lightingCut)) {
+      if (lightingCut) this.post?.invalidate();
       this.capturedSun.copy(s.sunDir);
       this.capturedCloud=w.cloud;
       this.envT = 20;

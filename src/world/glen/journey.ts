@@ -78,7 +78,7 @@ export async function journey() {
     weather = new Weather();
   const hour=Number(params.get('hour')??16.1);
   time.skipTo(hour>=0 && hour<24?hour:16.1);
-  const precip=new Precipitation(scene);
+  const precip=new Precipitation(scene,r.post?.indirect);
   const skies=['clear','cloudy','fog','rain','storm','snow'] as const;
   weather.forced=weather.forced??'clear';
   weather.onLightning=strength=>r.lightning(strength);
@@ -88,6 +88,8 @@ export async function journey() {
     const label = route.querySelector('small')!;
     label.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
   }
+  // Optional settled conditions for visual review, without touching saves.
+  if(params.has('settled'))for(let i=0;i<125;i++)weather.update(1,'cresha',time.hour);
   if (params.has('wet')) weather.p.wet = 1;
   let index = 0,
     ground = false,
@@ -262,7 +264,7 @@ export async function journey() {
     const floor = ground ? walkHeightAt(eye.x,eye.z)+1.71 : heightAt(eye.x,eye.z)+(level===null ? 1.71 : .25);
     eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
-    weather.update(dt,'cresha');
+    weather.update(dt,'cresha',time.hour);
     precip.update(dt,eye,weather.p);
     ocean.setConditions(weather.p.wind,time.state.zenith,time.state.horizon,weather.p.cloud,time.state.night);
     STYLE.wet.value=weather.p.wet;

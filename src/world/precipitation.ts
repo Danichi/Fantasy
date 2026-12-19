@@ -1,10 +1,22 @@
 import * as THREE from 'three';
+import type { Irradiance } from '../render/irradiance';
 import type { WeatherParams } from './weather';
 
 // Rain streaks and snowflakes in a box that follows the camera. Everything is
 // animated in the vertex shader (drops wrap vertically), so intensity just
 // changes how many instances draw. Two draw calls at most.
 
+const shelterGL = `
+uniform sampler2D roofDepth;
+uniform mat4 roofVP;
+uniform float roofReady;
+float skyAccess(vec3 p){
+ if(roofReady<.5)return 1.;
+ vec3 uv=(roofVP*vec4(p,1.)).xyz*.5+.5;
+ if(max(abs(uv.x-.5),abs(uv.y-.5))>=.5)return 1.;
+ return 1.-smoothstep(.05,.46,(uv.z-textureLod(roofDepth,uv.xy,0.).r)*128.);
+}
+`;
 const RAIN_MAX = 6000;
 const SNOW_MAX = 5000;
 const BOX = 44; // metres across
@@ -23,7 +35,11 @@ export class Precipitation {
   };
   private snowUniforms = { ...this.uniforms, uAlpha: { value: 0 } };
 
-  constructor(scene: THREE.Scene) {
+  constructor(scene: THREE.Scene, light?:Irradiance) {
+    const source=light?.uniforms;
+    const roof={roofReady:source?.roofReady??{value:0},roofDepth:source?.roofDepth??{value:null},roofVP:source?.roofVP??{value:new THREE.Matrix4()}};
+    Object.assign(this.uniforms,roof);
+    Object.assign(this.snowUniforms,roof);
     // Rain: thin vertical quads, stretched along the fall direction.
     const quad = new THREE.PlaneGeometry(0.024, 1.0);
     const seeds = new Float32Array(RAIN_MAX * 3);
@@ -37,7 +53,7 @@ export class Precipitation {
       uniforms: this.uniforms,
       transparent: true,
       depthWrite: false,
-      vertexShader: /* glsl */ `
+      vertexShader: shelterGL + /* glsl */ `
         attribute vec3 aSeed;
         uniform float uTime, uBox, uHeight; uniform vec3 uCam; uniform vec2 uWind;
         varying float vA;
@@ -56,6 +72,7 @@ export class Precipitation {
           vec3 p = base + side * position.x + up * position.y;
           float d = length(base - uCam);
           vA = (1.0 - smoothstep(uBox * 0.3, uBox * 0.5, d)) * smoothstep(0.8, 3.0, d);
+          vA*=skyAccess(p);
           gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
         }`,
       fragmentShader: /* glsl */ `
@@ -81,7 +98,7 @@ export class Precipitation {
       uniforms: this.snowUniforms,
       transparent: true,
       depthWrite: false,
-      vertexShader: /* glsl */ `
+      vertexShader: shelterGL + /* glsl */ `
         uniform float uTime, uBox, uHeight; uniform vec3 uCam; uniform vec2 uWind;
         varying float vA;
         void main() {
@@ -96,20 +113,22 @@ export class Precipitation {
           vec4 mv = viewMatrix * vec4(base, 1.0);
           float d = length(base - uCam);
           vA = 1.0 - smoothstep(uBox * 0.3, uBox * 0.5, d);
-          gl_PointSize = (3.0 + s.x * 3.0) * (30.0 / max(-mv.z, 1.0));
+          vA*=skyAccess(base)*smoothstep(.45,2.,d);
+          gl_PointSize = clamp((1.5+s.x*2.5)*12./max(-mv.z,1.),1.,11.);
           gl_Position = projectionMatrix * mv;
         }`,
       fragmentShader: /* glsl */ `
         uniform float uAlpha; varying float vA;
         void main() {
           float r = length(gl_PointCoord - 0.5);
-          gl_FragColor = vec4(1.0, 1.0, 1.0, smoothstep(0.5, 0.15, r) * 0.9 * vA * uAlpha);
+          gl_FragColor = vec4(1.0, 1.0, 1.0, (1.-smoothstep(.12,.5,r)) * 0.9 * vA * uAlpha);
         }`,
     });
     this.snow = new THREE.Points(g, snowMat);
     this.snow.frustumCulled = false;
     this.snow.renderOrder = 5;
     scene.add(this.snow);
+    light?.precipitation.push(this.rain,this.snow);
   }
 
   update(dt: number, camera: THREE.Vector3, w: WeatherParams) {

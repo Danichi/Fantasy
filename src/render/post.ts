@@ -1,3 +1,6 @@
+import { Temporal } from './temporal';
+import { Irradiance, indirectGL } from './irradiance';
+import { surfaceGL, surfaceUniforms } from './surfaceWeather';
 import {airUniforms,densityGL} from './atmosphere';
 import { WaterOptics, waterGL } from './waterOptics';
 import * as THREE from 'three';
@@ -100,11 +103,11 @@ const LUM_FRAG = /* glsl */ `
       uv = mix(vec2(0.5), uv, 0.85);
       vec3 c = texture2D(tColor, uv).rgb;
       if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
-      sum += log(max(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.0005));
+      sum += log(clamp(dot(c, vec3(0.2126, 0.7152, 0.0722)), 0.001, 3.0));
     }
     float lum = exp(sum / 64.0);
     float prev = texture2D(tPrev, vec2(0.5)).r;
-    gl_FragColor = vec4(prev <= 0.0 ? lum : mix(prev, lum, uRate), 0.0, 0.0, 1.0);
+    gl_FragColor = vec4(prev <= 0.0 ? lum : mix(prev,lum,1.-exp(-uRate*(lum>prev?3.6:1.08))), 0.0, 0.0, 1.0);
   }`;
 
 // Contact shading: scalable ambient obscurance (McGuire et al.) from the
@@ -209,7 +212,9 @@ const FINAL_FRAG = /* glsl */ `
     return v.xyz / v.w;
   }
   float noise2(vec2 p) { return texture2D(tNoise, p).r; }
+  ${indirectGL}
   ${waterGL}
+  ${surfaceGL}
 
   void main() {
     vec3 col = texture2D(tColor, vUv).rgb;
@@ -221,7 +226,12 @@ const FINAL_FRAG = /* glsl */ `
     bool sky = depth >= 0.99999;
     float dist = sky ? 3000.0 : length(wp - uCamPos);
 
+    vec3 normal=cross(dFdx(wp),dFdy(wp));
+    normal*=inversesqrt(max(dot(normal,normal),1e-18));
     if (!sky && uAO > 0.0 && dist < 140.0) {
+      // Sample on the receiving side, away from the surface's own voxel.
+      vec3 indirect=indirectAt(wp+normal*1.25);
+      col+=indirect*.24*sqrt(clamp(col,0.,1.));
       vec4 contact=texture2D(tAO,vUv);
       float ao=contact.r;
       // Soft and cool, never black: occlusion tints toward a shaded blue-green.
@@ -241,6 +251,18 @@ const FINAL_FRAG = /* glsl */ `
       float green=smoothstep(.01,.18,col.g-max(col.b,col.r*.77));
       col*=mix(vec3(1.),vec3(1.03,.65,.61),dusk*green);
       col*=mix(vec3(1.),vec3(.715,.766,.844),shade*uClouds);
+    }
+
+    if(!sky){
+      col=surfaceWeather(col,wp,ray,normal,dist);
+      for(int i=0;i<4;i++){
+        vec3 v=lamps[i].xyz-wp;
+        float r=length(v);
+        if(r<lamps[i].w&&r>.01){
+          float falloff=1.-smoothstep(.0,lamps[i].w,r);
+          col+=glow[i]*falloff*falloff*max(0.,dot(normal,v/r))*sqrt(clamp(col,0.,1.))/(1.+r*r);
+        }
+      }
     }
 
     // Aerial perspective: exponential haze thinning with altitude, warmer
@@ -306,6 +328,7 @@ const FINAL_FRAG = /* glsl */ `
     col += texture2D(tShafts, vUv).r * mix(uShaftColor, uSunColor, 0.6) * uShafts;
     vec3 waterResult = waterComposite(col,wp,ray,depth);
     if (!any(isnan(waterResult)) && !any(isinf(waterResult))) col = waterResult;
+    col+=lampFog(ray,dist,uCamPos,valleyMist);
     // Eye adaptation: bright noon and a dark hall settle toward the same middle.
     float avgL = texture2D(tLum, vec2(0.5)).r;
     float adapt = avgL > 0.0 ? clamp(0.2 / avgL, 0.7, 1.3) : 1.0;
@@ -387,8 +410,12 @@ function noiseTexture() {
 }
 
 export class Post {
+  readonly temporal=new Temporal();
+  readonly indirect=new Irradiance();
+  outdoors=true;
+  private lastOutdoors=true;
   readonly water = new WaterOptics();
-  private scene: THREE.RenderTarget;
+  private scene: THREE.WebGLRenderTarget;
   private bright: THREE.WebGLRenderTarget;
   private blurA: THREE.WebGLRenderTarget;
   private blurB: THREE.WebGLRenderTarget;
@@ -441,7 +468,7 @@ export class Post {
       vertexShader: FS_VERT,
       fragmentShader: FINAL_FRAG,
       uniforms: {
-        ...this.water.uniforms,
+        ...this.indirect.uniforms,...surfaceUniforms(),...this.water.uniforms,
         ...airUniforms(), tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tNoise: { value: noiseTexture() },
         uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
@@ -462,6 +489,7 @@ export class Post {
   }
 
   setSize(w: number, h: number) {
+    this.temporal.resize(w,h);
     this.scene.setSize(w, h);
     this.water.image.setSize(w,h);
     (this.finalMat.uniforms.uTexel.value as THREE.Vector2).set(1 / w, 1 / h);
@@ -487,10 +515,20 @@ export class Post {
 
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sunDir: THREE.Vector3, dt: number) {
     const R = this.renderer;
+    if(this.lastOutdoors!==this.outdoors){this.invalidate();this.lastOutdoors=this.outdoors;}
+    this.finalMat.uniforms.outdoor.value=Number(this.outdoors);
+    this.temporal.begin(camera,dt);
+    const oldTone=R.toneMapping;
+    try{this.draw(scene,camera,sunDir,dt);}
+    finally{this.temporal.restore(camera);R.toneMapping=oldTone;}
+  }
+  invalidate(){this.indirect.reset();this.temporal.reset();}
+  private draw(scene:THREE.Scene,camera:THREE.PerspectiveCamera,sunDir:THREE.Vector3,dt:number){
+    const R=this.renderer;
     this.time += dt;
-    const tone = R.toneMapping;
+
     R.toneMapping = THREE.NoToneMapping; // tone mapping happens in the final pass
-    this.water.capture(R,scene,camera,this.scene as THREE.WebGLRenderTarget);
+    this.water.capture(R,scene,camera,this.scene);
 
     const shadows=!!this.water.uniforms.sunVisibility.value;
     if(shadows!==!!this.finalMat.defines.WATER_SHADOW){
@@ -499,6 +537,7 @@ export class Post {
       this.finalMat.needsUpdate=true;
     }
 
+    this.indirect.update(R,scene,camera,this.scene,dt,(m,t)=>this.pass(m,t));
     // Bloom: bright pass, then separable blur twice at 1/4 resolution.
     this.brightMat.uniforms.tColor.value = this.scene.texture;
     this.pass(this.brightMat, this.bright);
@@ -554,7 +593,7 @@ export class Post {
     const prev = this.lum[this.lumFlip], next = this.lum[1 - this.lumFlip];
     this.lumMat.uniforms.tColor.value = this.scene.texture;
     this.lumMat.uniforms.tPrev.value = prev.texture;
-    this.lumMat.uniforms.uRate.value = Math.min(1, dt * 1.6);
+    this.lumMat.uniforms.uRate.value = Math.min(1, dt);
     this.pass(this.lumMat, next);
     this.lumFlip = 1 - this.lumFlip;
     u.tLum.value = next.texture;
@@ -567,7 +606,7 @@ export class Post {
     (u.uCamPos.value as THREE.Vector3).copy(camera.position);
     (u.uSunDir.value as THREE.Vector3).copy(sunDir);
     u.uTime.value = this.time;
-    this.pass(this.finalMat, null);
-    R.toneMapping = tone;
+    this.pass(this.finalMat, this.temporal.frame);
+    this.temporal.finish(this.scene.depthTexture!,this.water.image.depthTexture!,(m,t)=>this.pass(m,t));
   }
 }

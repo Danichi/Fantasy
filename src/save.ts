@@ -27,7 +27,7 @@ export interface WorldSave {
   discovery?: DiscoverySave;
   flags: Record<string, boolean | number | string>;
   time?: { hour: number; day: number } | number;
-  weather?: { kind?: import('./world/regionDefinitions').WeatherKind; timer?: number };
+  weather?: import('./world/weather').WeatherSave;
   /** where the player stood (overworld), so a reload keeps them there */
   pos?: [number, number, number];
   /** side and story quests */

@@ -455,7 +455,7 @@ async function boot() {
   time.fromJSON(saveData?.world?.time);
   const weather = new Weather(20260929);
   weather.fromJSON(saveData?.world?.weather);
-  const precip = new Precipitation(r.scene);
+  const precip = new Precipitation(r.scene,r.post?.indirect);
   const ambience = new Ambience();
   events.on('footstep', ({ at, surface, weight }) => {
     if (realm?.mode === 'dungeon') return ambience.footstep('stone', false, false, weight);
@@ -3302,7 +3302,7 @@ async function boot() {
     const worldRunning = !SANDBOX_MODE && !darkJourney?.active && !(paused || overlayUp || mapUI.open || worldMap.open || questUI.open);
     if (worldRunning) time.update(dt);
     const here = realm.mode === 'dungeon' ? 'cresha' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z);
-    weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here);
+    weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here, time.hour);
     const ts = time.state, wp = weather.p;
     if (realm.mode === 'overworld') {
       r.applyTime(dt, ts, wp);
@@ -3423,6 +3423,7 @@ async function boot() {
     if (!CATCH_UP || now - lastDraw > 250) {
       lastDraw = now;
       const eye = r.camera.position;
+      if(r.post)r.post.outdoors=realm.mode==='overworld'&&!realm.interior;
       r.render(dt, realm.mode === 'overworld' && !realm.interior ? cameraWaterLevel(eye.x,eye.z) : null);
       pumpIcons(inv.open ? 12 : 3);
     }
