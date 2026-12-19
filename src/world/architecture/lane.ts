@@ -318,6 +318,7 @@ export async function lane() {
     precip.update(dt, eye, weather.p);
     r.applyTime(dt, time.state, weather.p);
     lib.get('road').roughness = 0.91 - 0.47 * weather.p.wet;
+    lib.wind.set(t, weather.p.wind);
     leaves.clock.value = t;
     leaves.night.value = time.state.night;
     leaves.rain.value = weather.p.rain;

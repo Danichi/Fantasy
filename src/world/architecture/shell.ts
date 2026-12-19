@@ -1,3 +1,4 @@
+import { covering } from './roofing';
 import * as T from 'three';
 import { Kit, V, pi, oak, dark, honey, gold, iron } from './kit';
 import { story as H } from './walk';
@@ -14,7 +15,7 @@ function door(k: Kit, z: number, width: number, open: boolean, baseY = 0) {
       n = Math.ceil(span / 0.19);
     for (let j = 0; j < n; j++)
       leaf.box(
-        'wood',
+        p.kind === 'cottage' ? 'paint' : 'wood',
         p.kind === 'cottage' ? 0x8ca778 : oak,
         ((j + 0.5) * span) / n,
         1.13,
@@ -71,7 +72,7 @@ function windowBay(k: Kit, x: number, y: number, z: number, side: boolean, shutt
       const out = Math.sign(z);
       for (let j = -1; j <= 1; j++)
         part(
-          'wood',
+          'paint',
           [0xa4c6a1, 0xb0d1b8, 0x98bca1][j + 1],
           s * (1.1 + j * 0.213),
           0,
@@ -81,7 +82,7 @@ function windowBay(k: Kit, x: number, y: number, z: number, side: boolean, shutt
           out * 0.21,
         );
       for (const a of [-0.49, 0.49]) {
-        part('wood', 0xb1c6a1, s * 1.1, a, 0.636, 0.108, 0.04, out * 0.27);
+        part('paint', 0xb1c6a1, s * 1.1, a, 0.636, 0.108, 0.04, out * 0.27);
         part('metal', iron, s * 1.06, a, 0.58, 0.046, 0.035, out * 0.304);
         for (const u of [0.84, 1.05, 1.28])
           k.put('ball', 'metal', 0xd1a068, x + s * u, y + a, z + out * 0.323, 0.033, 0.033, 0.021);
@@ -244,25 +245,8 @@ function roof(k: Kit, base: number) {
     rise = w * Math.tan(pitch);
   const line = (u: number) => base + rise - u * Math.tan(pitch);
   for (const s of [-1, 1]) {
-    const mat = straw ? 'thatch' : tile ? 'tile' : 'slate',
-      color = straw ? 0xffda92 : tile ? 0xf1b999 : 0x9aaab5;
     k.box('wood', dark, (s * span) / 2, line(span / 2), 0, len, 0.19, 2 * d + 1.16, 0, 0, -s * pitch);
-    const rows = Math.ceil(len / (straw ? 0.49 : 0.32));
-    for (let j = 0; j < rows; j++) {
-      const u = ((j + 0.5) * span) / rows;
-      k.box(
-        mat,
-        color,
-        s * u,
-        line(u) + (straw ? 0.31 : 0.148),
-        0,
-        2 * d + 1.35,
-        straw ? 0.44 : 0.11,
-        len / rows + 0.085,
-        pitch - 0.08,
-        (s * pi) / 2,
-      );
-    }
+    covering(k, s, span, pitch, line(0));
     for (let j = 0; j <= (d * 2 + 1.2) / 0.92; j++) {
       const z = -d - 0.56 + j * 0.92;
       k.beam(new V(0, line(0) - 0.12, z), new V(s * span, line(span) - 0.12, z), 0.15, oak);
@@ -271,21 +255,6 @@ function roof(k: Kit, base: number) {
       const z = side * (d + 0.64);
       k.beam(new V(0, line(0) + 0.02, z), new V(s * span, line(span) + 0.02, z), 0.215, oak);
     }
-    // Individually staggered rounded eave ends.
-    for (let j = 0; j < (2 * d + 1.26) / 0.27; j++)
-      k.put(
-        'round',
-        mat,
-        color,
-        s * (span - 0.035),
-        line(span) + (straw ? 0.23 : 0.13),
-        -d - 0.56 + j * 0.27,
-        0.265,
-        straw ? 0.43 : 0.115,
-        0.32 + k.rng() * 0.07,
-        pitch,
-        (s * pi) / 2,
-      );
   }
   for (const s of [-1, 1]) {
     k.put(

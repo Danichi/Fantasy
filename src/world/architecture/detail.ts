@@ -260,24 +260,7 @@ export function eaves(k: Kit, updates: ((t: number, w: number) => void)[], rain:
   for (const s of [-1, 1]) {
     const x = s * edge;
     k.box('wood', oak, x, h, 0, 0.14, 0.15, d * 2 + 1.4);
-    if (cottage) {
-      for (let j = 0; j < 260; j++) {
-        const z = k.rng() * (d * 2 + 1.4) - d - 0.7;
-        k.box(
-          'plain',
-          j % 2 ? 0xc8975b : 0x986535,
-          x,
-          0.06 + h + k.rng() * 0.144,
-          z,
-          0.031,
-          0.29 + k.rng() * 0.26,
-          0.037,
-          0,
-          0,
-          0.55 * s,
-        );
-      }
-    } else {
+    if (!cottage) {
       k.put('rod', 'metal', 0x6a5544, x, h - 0.02, 0, 0.17, 2 * d + 1.5, 0.17, pi / 2);
       for (const z of [-d, d]) k.beam(new V(s * w, h - 0.3, z), new V(x, h - 0.1, z), 0.091, oak);
     }

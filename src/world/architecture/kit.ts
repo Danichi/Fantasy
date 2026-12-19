@@ -1,3 +1,4 @@
+import { plantMotion } from './breeze';
 import { limewash } from './limewash';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -12,7 +13,8 @@ export const oak = 0xbe8454,
   iron = 0x47403b;
 type Paint = number | string;
 const scans: Record<string, string> = {
-  wood: 'weathered_peeling_timber',
+  paint: 'weathered_peeling_timber',
+  wood: 'timber',
   floor: 'wood_planks_grey',
   wall: 'white_plaster_rough_01',
   gable: 'white_plaster_rough_01',
@@ -25,6 +27,11 @@ const scans: Record<string, string> = {
   thatch: 'thatch_roof_angled',
 };
 export class Library {
+  wind = new T.Vector2();
+  plantDepth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking, side: T.DoubleSide });
+  constructor() {
+    plantMotion(this.plantDepth, this.wind);
+  }
   materials = new Map<string, T.MeshStandardMaterial>();
   geo = new Map<string, T.BufferGeometry>();
   loader = new T.TextureLoader();
@@ -36,9 +43,13 @@ export class Library {
       const scan = scans[key];
       const tex = (suffix: string) => {
         const t = this.loader.load(
-          scan
-            ? '/assets/textures/' + scan + '_' + suffix + '_1k.jpg'
-            : '/assets/elder-glen/' + key + (suffix === 'diff' ? '' : 'n') + '.webp',
+          key === 'wood'
+            ? '/assets/textures/scan/timber_' +
+                (suffix === 'diff' ? 'albedo' : suffix === 'nor_gl' ? 'normal' : 'arm') +
+                '.webp'
+            : scan
+              ? '/assets/textures/' + scan + '_' + suffix + '_1k.jpg'
+              : '/assets/elder-glen/' + key + (suffix === 'diff' ? '' : 'n') + '.webp',
         );
         t.wrapS = t.wrapT = T.RepeatWrapping;
         t.anisotropy = 8;
@@ -49,6 +60,10 @@ export class Library {
       m.normalMap = tex('nor_gl');
       m.normalScale.setScalar(0.75);
       if (scan) m.roughnessMap = tex('arm');
+      if (key === 'wood') {
+        m.color.setRGB(1.68, 1.56, 1.34);
+        m.normalScale.setScalar(1.16);
+      }
       // Per-instance, metre-scaled UVs keep timber grain aligned along beams.
       m.onBeforeCompile = (s) => {
         s.vertexShader = s.vertexShader.replace(
@@ -58,9 +73,19 @@ export class Library {
  vec3 span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
  vec3 axis=abs(normal);
  vec2 size=axis.y>.65?span.xz:axis.x>.65?span.zy:span.xy;
- vec2 grain=uv*size;
- ${key === 'wood' ? 'if(size.x>size.y) grain=vec2(-grain.y,grain.x);' : ''}
- vec2 uvLocal=grain/${key === 'road' ? '2.9' : key === 'grass' ? '5.0' : key === 'wood' ? '1.55' : '2.6'}+instanceMatrix[3].xz*.39;
+ vec2 coord=uv;
+ ${
+   key === 'wood' || key === 'paint'
+     ? `float faceId=floor(uv.x*.5)-1.;
+ if(faceId>=0.) {
+   size=faceId<2.?span.zy:faceId<4.?span.xz:span.xy;
+   coord.x-=(faceId+1.)*2.;
+ }`
+     : ''
+ }
+ vec2 grain=coord*size;
+ ${key === 'wood' || key === 'paint' ? 'if(size.x>size.y) grain=vec2(-grain.y,grain.x);' : ''}
+ vec2 uvLocal=grain/${key === 'road' ? '2.9' : key === 'grass' ? '5.0' : key === 'wood' || key === 'paint' ? '1.19' : '2.6'}+instanceMatrix[3].xz*.39+instanceMatrix[3].y*vec2(.41,.72);
  vMapUv=uvLocal;
  vNormalMapUv=uvLocal;
  #ifdef USE_ROUGHNESSMAP
@@ -150,6 +175,31 @@ export class Kit {
     rz = 0,
     q?: T.Quaternion,
   ) {
+    // Bake small bevels in metres before instancing. Quantise the aspect ratio
+    // so long tie beams and narrow window rails can share a handful of profiles.
+    if (
+      shape === 'box' &&
+      (mat === 'wood' || mat === 'paint') &&
+      Math.min(w, h, d) >= 0.075 &&
+      Math.max(w, h, d) > 0.42
+    ) {
+      const axis = w >= h && w >= d ? 0 : h >= d ? 1 : 2;
+      const ratio = Math.max(w, h, d) / Math.min(w, h, d);
+      const extent = ratio > 18 ? 32 : ratio > 7 ? 12 : 4;
+      shape = 'hewn' + axis + '-' + extent;
+      if (!this.lib.geo.has(shape)) {
+        const dims = [1, 1, 1];
+        dims[axis] = extent;
+        const g = new RoundedBoxGeometry(dims[0], dims[1], dims[2], 1, 0.044);
+        // Keep face projection stable across the narrow bevel.
+        const uv = g.attributes.uv;
+        for (let i = 0; i < uv.count; i++) {
+          const face = Math.floor((i * 6) / uv.count);
+          uv.setXY(i, uv.getX(i) + (face + 1) * 2, uv.getY(i));
+        }
+        this.lib.geo.set(shape, g.scale(1 / dims[0], 1 / dims[1], 1 / dims[2]));
+      }
+    }
     const key = shape + ' ' + mat;
     let b = this.batches.get(key);
     if (!b) {
@@ -214,6 +264,7 @@ export class Kit {
         mesh.setMatrixAt(i, m);
         mesh.setColorAt(i, b.colors[i]);
       });
+      if (['leaf', 'bloom', 'sprig'].includes(mat)) mesh.customDepthMaterial = this.lib.plantDepth;
       mesh.receiveShadow = true;
       mesh.castShadow = mat !== 'glass' && mat !== 'lit';
       this.root.add(mesh);

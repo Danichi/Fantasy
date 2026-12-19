@@ -1,3 +1,4 @@
+import { plantMotion } from './breeze';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mulberry32 } from '../../core/math';
@@ -7,10 +8,12 @@ import { Kit, V, pi, honey } from './kit';
 function blade(widths: number[], arch: number) {
   const pos: number[] = [],
     color: number[] = [],
+    uvs: number[] = [],
     index: number[] = [];
   widths.forEach((width, i) => {
     const t = i / (widths.length - 1);
     for (let j = -1; j <= 1; j++) {
+      uvs.push(0.5 + j * 0.5, t);
       pos.push(j * width * 0.5 + 0.032 * Math.sin(t * 5), t, arch * t * t + Math.abs(j) * width * 0.115);
       const light = 0.52 + t * 0.48 + (j === 0 ? 0.3 : 0);
       color.push(light, light, light);
@@ -21,6 +24,7 @@ function blade(widths: number[], arch: number) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(color, 3));
+  g.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -55,10 +59,11 @@ export function plants(k: Kit) {
       32,
     ),
   );
-  k.lib.materials.set(
-    'leaf',
-    new T.MeshStandardMaterial({ vertexColors: true, side: T.DoubleSide, roughness: 0.69 }),
-  );
+  for (const key of ['leaf', 'bloom', 'sprig']) {
+    const m = new T.MeshStandardMaterial({ vertexColors: key !== 'sprig', side: T.DoubleSide, roughness: 0.72 });
+    plantMotion(m, k.lib.wind, key === 'leaf');
+    k.lib.materials.set(key, m);
+  }
 }
 function clump(k: Kit, x: number, y: number, z: number, c: number, h: number, count: number) {
   const lavender = c === 0x9466cb || c === 0x8960b5,
@@ -68,7 +73,7 @@ function clump(k: Kit, x: number, y: number, z: number, c: number, h: number, co
       l = 0.26 * Math.sqrt(i / count),
       top = new V(x + l * Math.cos(a), y + h * (0.59 + 0.45 * r()), z + l * Math.sin(a)),
       root = new V(x + (top.x - x) * 0.39, y, z + (top.z - z) * 0.39);
-    k.beam(root, top, 0.006, 0x7c9045, 'plain', 'stem');
+    k.beam(root, top, 0.006, 0x7c9045, 'sprig', 'stem');
     for (let j = 0; j < 6; j++) {
       const p = root.clone().lerp(top, j * 0.105 + 0.07),
         s = 0.09 + r() * 0.12;
@@ -92,11 +97,11 @@ function clump(k: Kit, x: number, y: number, z: number, c: number, h: number, co
           w = 0.025 - j * 0.0009;
         k.put(
           'bud',
-          'plain',
+          'sprig',
           j > 9 ? 0xd3bbf4 : j % 3 ? 0x9873d2 : 0x7250b1,
-          top.x + w * 0.42 * Math.sin(angle),
+          top.x + (top.x - root.x) * j * 0.014 + w * 0.42 * Math.sin(angle),
           top.y + j * 0.011,
-          top.z + w * 0.42 * Math.cos(angle),
+          top.z + (top.z - root.z) * j * 0.014 + w * 0.42 * Math.cos(angle),
           w,
           0.033,
           w,
@@ -114,7 +119,7 @@ function clump(k: Kit, x: number, y: number, z: number, c: number, h: number, co
           .multiply(new T.Quaternion().setFromEuler(new T.Euler(j < 9 ? 1.62 : 0.99, j * 2.4, 0, 'YXZ')));
         k.put(
           'petal',
-          'leaf',
+          'bloom',
           c,
           top.x,
           top.y,
@@ -128,7 +133,7 @@ function clump(k: Kit, x: number, y: number, z: number, c: number, h: number, co
           turn,
         );
       }
-      k.put('bud', 'plain', 0xf8b23a, top.x, top.y + 0.012, top.z, 0.036, 0.029, 0.036);
+      k.put('bud', 'sprig', 0xf8b23a, top.x, top.y + 0.012, top.z, 0.036, 0.029, 0.036);
     }
   }
 }
@@ -200,7 +205,7 @@ export function ivy(k: Kit) {
           Math.min(3.12, h) + 0.04 * Math.sin(h * 3),
           z + 0.035 * Math.sin(j) * t,
         );
-        k.beam(p, next, 0.012, 0x78613a, 'plain', 'stem');
+        k.beam(p, next, 0.012, 0x78613a, 'sprig', 'stem');
         p = next;
         const l = 0.063 + k.rng() * 0.125;
         k.put(
@@ -289,12 +294,12 @@ export function hedges(k: Kit) {
           const a = b * 2.4,
             l = 0.12 + r() * 0.48;
           const tip = new V(x + l * Math.cos(a), h * (0.7 + r() * 0.41) - l * 0.36, z + l * Math.sin(a));
-          k.beam(base, tip, 0.024, 0x755939, 'plain', 'stem');
+          k.beam(base, tip, 0.024, 0x755939, 'sprig', 'stem');
           for (let i = 0; i < 4; i++) {
             const start = base.clone().lerp(tip, 0.38 + i * 0.15),
               dir = a + i * 2.4;
             const stop = start.clone().add(new V(0.27 * Math.sin(dir), 0.08 + r() * 0.19, 0.27 * Math.cos(dir)));
-            k.beam(start, stop, 0.009, 0x796442, 'plain', 'stem');
+            k.beam(start, stop, 0.009, 0x796442, 'sprig', 'stem');
             for (let v = 0; v < 7; v++) {
               const p = start.clone().lerp(stop, v / 6),
                 len = 0.098 + r() * 0.078;

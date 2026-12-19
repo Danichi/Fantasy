@@ -90,3 +90,38 @@ test('continuous street, doors, garden, gallery and townhouse stairs', async ({ 
   ]);
   expect(result.bag).toMatchObject({ gold: 13, order: false, draughts: 1, blade: 0, key: false });
 });
+
+test('roof skins cover both slopes and planted geometry shares its shadow motion', async ({ page }) => {
+  await page.route('**/kit.html', (route) =>
+    route.fulfill({ contentType: 'text/html', body: '<title>Kit</title>' }),
+  );
+  await page.goto('/kit.html');
+  const check = await page.evaluate(async () => {
+    const { sites } = await import('/src/world/architecture/lane.ts' as string);
+    const { shell } = await import('/src/world/architecture/shell.ts' as string);
+    const { garden } = await import('/src/world/architecture/garden.ts' as string);
+    const { Kit, Library } = await import('/src/world/architecture/kit.ts' as string);
+    const plot = sites()[0],
+      lib = new Library(),
+      kit = new Kit(lib, plot);
+    shell(kit);
+    garden(kit);
+    kit.flush();
+    const roofs = plot.root.children.filter(
+      (o: any) =>
+        o.material === lib.get('thatch') && o.geometry.index && o.geometry.attributes.position.count > 1000,
+    );
+    const plants = plot.root.children.filter((o: any) =>
+      ['leaf', 'bloom', 'sprig'].some((key) => o.material === lib.get(key)),
+    );
+    return {
+      slopes: roofs.map((roof: any) => {
+        const { position, normal } = roof.geometry.attributes;
+        const heights = Array.from({ length: position.count }, (_, i) => normal.getY(i));
+        return Math.min(...heights) > 0 && Math.max(...position.array) > plot.d;
+      }),
+      moving: plants.length > 0 && plants.every((o: any) => o.customDepthMaterial === lib.plantDepth),
+    };
+  });
+  expect(check).toEqual({ slopes: [true, true], moving: true });
+});
