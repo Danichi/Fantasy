@@ -3574,5 +3574,6 @@ async function boot() {
   (window as any).__ready = true;
 }
 
-if (new URLSearchParams(location.search).has('journey')) void import('./world/glen/journey').then(m => m.journey());
+if (new URLSearchParams(location.search).has('architecture')) void import('./world/architecture/lane').then(m => m.lane());
+else if (new URLSearchParams(location.search).has('journey')) void import('./world/glen/journey').then(m => m.journey());
 else void boot();

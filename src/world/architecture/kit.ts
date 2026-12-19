@@ -1,0 +1,210 @@
+import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { mulberry32 } from '../../core/math';
+import { Plot } from './walk';
+export const V = T.Vector3,
+  pi = Math.PI;
+export const oak = 0xbe8454,
+  dark = 0x704127,
+  honey = 0xe5b473,
+  gold = 0xf5b849,
+  iron = 0x47403b;
+type Paint = number | string;
+const scans: Record<string, string> = {
+  wood: 'weathered_peeling_timber',
+  floor: 'wood_planks_grey',
+  wall: 'white_plaster_rough_01',
+  road: 'cobblestone_floor_08',
+  stone: 'castle_brick_07',
+  granite: 'rock_face_03',
+  grass: 'aerial_grass_rock',
+  slate: 'roof_slates_02',
+  thatch: 'thatch_roof_angled',
+};
+export class Library {
+  materials = new Map<string, T.MeshStandardMaterial>();
+  geo = new Map<string, T.BufferGeometry>();
+  loader = new T.TextureLoader();
+  get(key: string) {
+    const old = this.materials.get(key);
+    if (old) return old;
+    const m = new T.MeshStandardMaterial({ roughness: 0.83 });
+    if (scans[key] || key === 'tile' || key === 'bark') {
+      const scan = scans[key];
+      const tex = (suffix: string) => {
+        const t = this.loader.load(
+          scan
+            ? '/assets/textures/' + scan + '_' + suffix + '_1k.jpg'
+            : '/assets/elder-glen/' + key + (suffix === 'diff' ? '' : 'n') + '.webp',
+        );
+        t.wrapS = t.wrapT = T.RepeatWrapping;
+        t.anisotropy = 8;
+        return t;
+      };
+      m.map = tex('diff');
+      m.map.colorSpace = T.SRGBColorSpace;
+      m.normalMap = tex('nor_gl');
+      m.normalScale.setScalar(0.75);
+      if (scan) m.roughnessMap = tex('arm');
+      // Per-instance, metre-scaled UVs keep timber grain aligned along beams.
+      m.onBeforeCompile = (s) => {
+        s.vertexShader = s.vertexShader.replace(
+          '#include <uv_vertex>',
+          `#include <uv_vertex>
+ #ifdef USE_INSTANCING
+ vec3 span=vec3(length(instanceMatrix[0].xyz),length(instanceMatrix[1].xyz),length(instanceMatrix[2].xyz));
+ vec3 axis=abs(normal);
+ vec2 size=axis.y>.65?span.xz:axis.x>.65?span.zy:span.xy;
+ vec2 uvLocal=uv*size/${key === 'road' ? '2.9' : key === 'grass' ? '5.0' : key === 'wood' ? '1.55' : '2.6'}+instanceMatrix[3].xz*.39;
+ vMapUv=uvLocal;
+ vNormalMapUv=uvLocal;
+ #ifdef USE_ROUGHNESSMAP
+ vRoughnessMapUv=uvLocal;
+ #endif
+ #endif`,
+        );
+      };
+      m.customProgramCacheKey = () => key;
+    }
+    if (key === 'metal') {
+      m.metalness = 0.72;
+      m.roughness = 0.37;
+    }
+    if (key === 'glass') {
+      m.transparent = true;
+      m.opacity = 0.19;
+      m.roughness = 0.08;
+      m.metalness = 0.35;
+      m.depthWrite = false;
+    }
+    if (key === 'lit') {
+      m.emissive.setHex(0xff8822);
+      m.emissiveIntensity = 1.65;
+    }
+    this.materials.set(key, m);
+    return m;
+  }
+  shape(name: string) {
+    let g = this.geo.get(name);
+    if (g) return g;
+    if (name === 'round') g = new RoundedBoxGeometry(1, 1, 1, 1, 0.055);
+    else if (name === 'ball') g = new T.SphereGeometry(0.5, 12, 9);
+    else if (name === 'rod') g = new T.CylinderGeometry(0.5, 0.5, 1, 16);
+    else if (name === 'ring') g = new T.TorusGeometry(0.47, 0.032, 7, 32);
+    else if (name === 'pot')
+      g = new T.LatheGeometry(
+        [
+          [0, 0],
+          [0.29, 0],
+          [0.32, 0.04],
+          [0.46, 0.28],
+          [0.49, 0.53],
+          [0.44, 0.72],
+          [0.25, 0.85],
+          [0.25, 0.93],
+          [0.29, 0.97],
+          [0.28, 1],
+          [0.21, 1],
+          [0.2, 0.84],
+        ].map(([x, y]) => new T.Vector2(x, y - 0.5)),
+        18,
+      );
+    else g = new T.BoxGeometry();
+    this.geo.set(name, g);
+    return g;
+  }
+}
+export class Kit {
+  rng = mulberry32(1665);
+  batches = new Map<string, { matrices: T.Matrix4[]; colors: T.Color[] }>();
+  constructor(
+    public lib: Library,
+    public plot: Plot,
+    public root: T.Group = plot.root,
+  ) {}
+  put(
+    shape: string,
+    mat: string,
+    col: Paint,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+    q?: T.Quaternion,
+  ) {
+    const key = shape + ' ' + mat;
+    let b = this.batches.get(key);
+    if (!b) {
+      b = { matrices: [], colors: [] };
+      this.batches.set(key, b);
+    }
+    b.matrices.push(
+      new T.Matrix4().compose(
+        new V(x, y, z),
+        q ?? new T.Quaternion().setFromEuler(new T.Euler(rx, ry, rz, 'YXZ')),
+        new V(w, h, d),
+      ),
+    );
+    b.colors.push(new T.Color(col).multiplyScalar(0.86 + 0.24 * this.rng()));
+  }
+  box(
+    mat: string,
+    c: Paint,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    rx = 0,
+    ry = 0,
+    rz = 0,
+  ) {
+    this.put('box', mat, c, x, y, z, w, h, d, rx, ry, rz);
+  }
+  beam(a: T.Vector3, b: T.Vector3, r: number, c = oak, mat = 'wood', shape = 'box') {
+    const v = b.clone().sub(a),
+      m = a.clone().lerp(b, 0.5),
+      len = v.length();
+    this.put(
+      shape,
+      mat,
+      c,
+      m.x,
+      m.y,
+      m.z,
+      r,
+      len,
+      r,
+      0,
+      0,
+      0,
+      new T.Quaternion().setFromUnitVectors(new V(0, 1, 0), v.normalize()),
+    );
+  }
+  wheel(x: number, y: number, z: number, size: number) {
+    this.put('ring', 'metal', gold, x, y, z, size, size, size);
+    for (let i = 0; i < 4; i++)
+      this.box('metal', gold, x, y, z, 0.048 * size, size * 0.93, 0.05 * size, 0, 0, (i * pi) / 4);
+    this.put('ball', 'metal', gold, x, y, z, 0.24 * size, 0.24 * size, 0.12 * size);
+  }
+  flush() {
+    for (const [key, b] of this.batches) {
+      const [shape, mat] = key.split(' ');
+      const mesh = new T.InstancedMesh(this.lib.shape(shape), this.lib.get(mat), b.matrices.length);
+      b.matrices.forEach((m, i) => {
+        mesh.setMatrixAt(i, m);
+        mesh.setColorAt(i, b.colors[i]);
+      });
+      mesh.receiveShadow = true;
+      mesh.castShadow = mat !== 'glass' && mat !== 'lit';
+      this.root.add(mesh);
+    }
+    this.batches.clear();
+  }
+}

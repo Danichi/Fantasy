@@ -67,6 +67,7 @@ function createWindow() {
     return { action: 'deny' };
   });
   const url = new URL('app://game/');
+  if (process.argv.includes('--architecture')) url.searchParams.set('architecture', '1');
   if (process.argv.includes('--journey')) {
     url.searchParams.set('journey', '1');
     const stop = process.argv.find(arg => /^--stop=\d+$/.test(arg));
