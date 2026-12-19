@@ -25,6 +25,14 @@ Launch `/?architecture&player&quality=balanced&hour=9` to test the traveller. Dr
 
 This variant stores the lane counters and equipped item IDs in local storage under `sunwheel.traveller.v1`. Reloading restores those values at the entrance. The campaign save, position, time of day and door angles are independent. The original architecture view still resets on reload.
 
-The traveller uses the bundled CC0 Quaternius male base, ranger clothing and hair, the campaign Character, Animator, RigLayer and Equipment classes, and a separate relaxed idle. The mantle follows the shoulder line with procedural wind and turn response. The lane walker remains the authority for floor and wall collisions. Jump elevates the visual body and viewpoint, so it cannot clear blockers. Reaching is an IK gesture toward action anchors. It does not grasp objects or control hinges.
+Use `/?architecture&player&portrait&quality=balanced&hour=9` for a close inspection. Scroll back to return to the wider view.
+
+The traveller loads an independently skinned 59-joint GLB. The raw hm08 mesh supplies anatomical landmarks. The builder defines the hierarchy, bind transforms and weights. The runtime computes stance, swing, foot targets, grip, gaze and blinking directly from distance, time and interaction state. It shares the generic two-bone solver and item slot logic with the campaign. It does not load the combat body, Quaternius rig or animation clips. The mantle follows the shoulder line with procedural wind and turn response. The lane walker remains the authority for floor and wall collisions. Jump elevates the visual body and viewpoint, so it cannot clear blockers. Reaching is an IK gesture toward action anchors. It does not grasp objects or control hinges.
 
 Run `npx playwright test tests/traveller.spec.ts tests/architecture.spec.ts` to exercise movement, equipment restoration, camera clearance and the lane routes.
+
+### Rebuilding the traveller
+
+Run `python3 tools/characters/wayfarer.py` with NumPy installed. This rebuilds the GLB from the checked-in CC0 base, male morphs and hair proxy. The finished maps are separate WebP files. See `public/assets/wayfarer/CREDITS.txt` for authors and sources. The skin uses the Bronze diffuse and Aksel normal textures in the same hm08 UV space. The wool, linen and leather maps are 1024px derivatives of the Dora material sources.
+
+The rest frame uses +Y up, +Z forward and metres. Left and right joints use l and r prefixes. Finger names encode side, digit (thumb first) and phalanx (proximal first). Inspect both sides of the body after changes, particularly hip flexion, elbow poles and the cloak's shoulder line.

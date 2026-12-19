@@ -1,0 +1,22 @@
+Sunwheel traveller • source credits
+
+The deformation hierarchy, skin weights, garment geometry, metalwork, beard,
+brows, eyes, cloth behaviour and player movement were made for this character.
+This character uses third-party unrigged art under CC0 1.0.
+
+MakeHuman Community, hm08 base and macrodetails targets, CC0.
+https://github.com/makehumancommunity/makehuman/tree/master/makehuman/data
+See assets-src/characters/dora/LICENSE.CC0.txt for the release terms.
+
+Toigo, Light Skin Male Bronze (diffuse). Mindfront, Aksel (normal map).
+https://static.makehumancommunity.org/assets/assetpacks/skins02.html
+https://files.makehumancommunity.org/asset_packs/skins02/skins02_cc0.zip
+
+Culturalibre / MHteam, hair 02, fitted to the male sculpt. CC0 per
+the distributor's hair01 manifest (supersedes old proxy export labels).
+https://static.makehumancommunity.org/assets/assetpacks/hair01.html
+https://files.makehumancommunity.org/asset_packs/hair01/hair01_cc0.zip
+
+Poly Haven, poly_wool_herringbone, rough_linen and brown_leather.
+https://polyhaven.com/license
+See assets-src/characters/dora/SOURCES.txt for original credits and asset URLs.

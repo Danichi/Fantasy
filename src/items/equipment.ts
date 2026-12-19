@@ -44,7 +44,7 @@ export class Equipment implements LimbFit {
   private models = new Map<Slot, THREE.Object3D[]>();
   private limbSockets = new Map<string, { socket: THREE.Object3D; len: number }>();
 
-  constructor(private char: Character, private rig: RigLayer) {}
+  constructor(private char: Character | null, private rig: RigLayer | null) {}
 
   setHandsVisible(visible: boolean) { for (const slot of ['main', 'off'] as const) for (const model of this.models.get(slot) ?? []) model.visible = visible; }
 
@@ -62,6 +62,7 @@ export class Equipment implements LimbFit {
   // ---- LimbFit ------------------------------------------------------------
   /** Socket on a bone whose axes are the limb frame described in armorModels. */
   limb(bone: string) {
+    if (!this.char || !this.rig) return null;
     const cached = this.limbSockets.get(bone);
     if (cached) return cached;
     const b = this.char.bone(bone);
@@ -198,6 +199,8 @@ export class Equipment implements LimbFit {
 
   /** Rebuild any slot whose model is missing. Cheap to call after changes. */
   refreshModels() {
+    // A player with independently skinned gear owns its own visibility.
+    if (!this.char || !this.rig) return;
     for (const slot of Object.keys(this.equipped) as Slot[]) {
       if (this.models.has(slot)) continue;
       const item = this.get(this.equipped[slot])!;

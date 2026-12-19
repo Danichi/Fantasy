@@ -123,10 +123,17 @@ export class Mantle {
         r = Math.hypot(x, z);
       pos.setXYZ(i, x * 1.17, pos.getY(i) - Math.max(0, z) * 0.34 + 0.008 * Math.sin(a * 7 + r * 47), z * 0.91);
     }
+    const uv = geom.attributes.uv;
+    for (let i = 0; i < uv.count; i++) uv.setY(i, uv.getY(i) * 0.22);
     geom.computeVertexNormals();
     const wool = new T.Mesh(
       geom,
-      new T.MeshStandardMaterial({ color: 0x701e2b, side: T.DoubleSide, roughness: 0.93 }),
+      new T.MeshStandardMaterial({
+        color: 0xb49999,
+        map: this.mesh.material.map,
+        side: T.DoubleSide,
+        roughness: 0.93,
+      }),
     );
     wool.castShadow = wool.receiveShadow = true;
     this.collar.add(wool);

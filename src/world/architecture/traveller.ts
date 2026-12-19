@@ -1,12 +1,8 @@
 import * as T from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { captureRest, retargetClip, HUMANOID_TO_UE } from '../../anim/retarget';
-import { Character } from '../../player/character';
-import { Animator } from '../../player/animator';
-import { RigLayer } from '../../player/rigLayer';
+import { Wayfarer } from '../../player/wayfarer';
 import { Mantle } from '../../player/mantle';
 import { Equipment } from '../../items/equipment';
-import { twoBoneIK } from '../../player/ik';
+
 import { Walker } from './walk';
 import type { inventory } from './lane';
 
@@ -17,11 +13,11 @@ const gear = ['wayfarerCloak', 'pauldrons', 'gauntlets'];
 const angle = (v: number) => Math.atan2(Math.sin(v), Math.cos(v));
 
 export class Traveller {
-  readonly actor = new Character();
-  readonly rig = new RigLayer(this.actor);
-  readonly kit = new Equipment(this.actor, this.rig);
+  readonly actor = new Wayfarer();
+
+  readonly kit = new Equipment(null, null);
   readonly cloak = new Mantle();
-  private animator!: Animator;
+
   private velocity = new V();
   private reach?: T.Vector3;
   private gesture = 0;
@@ -40,42 +36,7 @@ export class Traveller {
   ) {}
   async load(scene: T.Scene) {
     const c = this.actor;
-    await c.load(
-      '/assets/character/',
-      {
-        model: 'character.glb',
-        keepOutfit: true,
-        clips: [
-          'walk',
-          'run',
-          'jump',
-          'walk_back',
-          'run_back',
-          'strafe_l',
-          'strafe_r',
-          'strafe_run_l',
-          'strafe_run_r',
-        ],
-      },
-      {
-        body: 'male',
-        outfit: 'ranger',
-        hood: false,
-        hair: 'simpleparted',
-        hairColor: 0x593827,
-        beard: true,
-        pauldron: true,
-        bracers: true,
-      },
-    );
-    // The combat idle is a sideways guard. Use the relaxed civilian stance for travel.
-    const rest = await new GLTFLoader().loadAsync('/assets/anims/idle.glb');
-    const idle = retargetClip(rest.animations[0], captureRest(rest.scene), c.restPose!, HUMANOID_TO_UE);
-    idle.name = 'idle';
-    c.clips.set('idle', idle);
-    this.animator = new Animator(c);
-    this.animator.update(0, { local: { x: 0, z: 0 }, grounded: true });
-    this.rig.setup();
+    await c.load();
     c.root.add(this.cloak.mesh);
     c.root.rotation.y = Math.PI;
     scene.add(c.root);
@@ -147,7 +108,7 @@ export class Traveller {
     );
   }
   zoom(delta: number) {
-    this.distance = T.MathUtils.clamp(this.distance + delta * 0.002, 1.12, 4.1);
+    this.distance = T.MathUtils.clamp(this.distance + delta * 0.002, 0.51, 4.1);
   }
   interact(where: T.Vector3) {
     this.reach = where.clone();
@@ -157,7 +118,6 @@ export class Traveller {
     if (this.airTime === 0 && this.stamina > 0.17) {
       this.airTime = 0.001;
       this.stamina -= 0.16;
-      this.rig.releaseFeet();
     }
   }
   private ground = (x: number, z: number) => {
@@ -201,10 +161,9 @@ export class Traveller {
       this.airTime += dt;
       const phase = Math.min(1, this.airTime / 0.65);
       this.airborne = 1.95 * phase * (1 - phase);
-      this.animator.setFull('jump_air', phase * this.animator.duration('jump_air'), 0.085, 0.13);
+
       if (phase >= 1) {
         this.airTime = 0;
-        this.animator.setFull(null, 0);
       }
     }
     c.root.position.set(eye.x, this.walker.feet + this.airborne, eye.z);
@@ -214,50 +173,32 @@ export class Traveller {
     // In first person the player capsule remains centred on the eyes. Set
     // the rendered torso slightly behind them, keeping the camera out of walls.
     if (this.first) c.root.position.addScaledVector(new V(Math.sin(facing), 0, Math.cos(facing)), -0.23);
-    this.animator.update(dt, {
-      local: this.first ? local : { x: 0, z: speed },
-      grounded: !this.airTime,
-      strafe: this.first,
-    });
-    this.rig.apply(null);
-    if (!this.airTime) this.rig.plantFeet(this.ground, 1, 0, speed < 0.1 ? 1 : 0, dt);
-    if (this.reach && this.gesture > 0) {
-      this.gesture = Math.max(0, this.gesture - dt);
-      const pole = c.root.localToWorld(new V(-0.65, 0.82, -0.23));
-      twoBoneIK(
-        c.bone('RightArm')!,
-        c.bone('RightForeArm')!,
-        c.bone('RightHand')!,
-        this.reach,
-        pole,
-        Math.sin((Math.PI * this.gesture) / 0.62) * 0.9,
-      );
-    }
+    this.gesture = Math.max(0, this.gesture - dt);
+    c.pose(
+      dt,
+      this.time,
+      local,
+      this.airborne / 0.4875,
+      this.ground,
+      this.reach,
+      Math.sin((Math.PI * this.gesture) / 0.62),
+    );
     if (this.cloak.mesh.visible) {
       const joint = (name: string) => c.root.worldToLocal(c.bone(name)!.getWorldPosition(new V()));
-      this.cloak.update(
-        dt,
-        this.time,
-        joint('LeftArm'),
-        joint('RightArm'),
-        speed,
-        turn / Math.max(dt, 0.001),
-        wind,
-        wet,
-      );
+      this.cloak.update(dt, this.time, joint('larm'), joint('rarm'), speed, turn / Math.max(dt, 0.001), wind, wet);
     }
   }
   camera(camera: T.Camera, forward: T.Vector3, dt: number) {
     const eye = this.walker.eye,
       from = eye.clone();
     from.y += this.airborne;
-    for (const mesh of this.actor.meshes) if (mesh.name.endsWith(':rebound')) mesh.visible = !this.first;
+    this.actor.showHead(!this.first);
     if (this.first) {
       camera.position.copy(from).addScaledVector(new V(forward.x, 0, forward.z).normalize(), 0.115);
       this.actor.root.visible = true;
       return;
     }
-    from.y -= 0.47;
+    from.y += 0.03 - 0.5 * T.MathUtils.smoothstep(this.distance, 0.52, 2.25);
     // Retract immediately at obstructions. Ease back out to avoid a hard cut at doorways.
     let limit = this.distance;
     const point = new V();
@@ -285,7 +226,7 @@ export class Traveller {
       }
     }
     this.boom = Math.min(limit, T.MathUtils.damp(this.boom, limit, 6, dt));
-    this.actor.root.visible = this.boom > 0.64;
+    this.actor.root.visible = this.boom > 0.44;
     if (this.actor.root.visible) camera.position.copy(from).addScaledVector(forward, -this.boom);
     else camera.position.copy(eye).add(new V(0, this.airborne, 0));
   }

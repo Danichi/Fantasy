@@ -253,6 +253,11 @@ export async function lane() {
     eye.set(-0.7, 1.64, 11.6);
     yaw = 0.41;
     pitch = -0.147;
+    if (params.has('portrait')) {
+      yaw = 3.48;
+      pitch = -0.035;
+      hero.zoom(-10000);
+    }
     canvas.onwheel = (e) => {
       e.preventDefault();
       hero.zoom(e.deltaY);
