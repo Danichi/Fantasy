@@ -1,3 +1,4 @@
+import { grassLightVertex, grassLightFragment } from './grassLight';
 import {cover} from './woodlot';
 import {grassScale} from './habitat';
 import * as T from 'three';
@@ -2577,7 +2578,7 @@ export async function makeValley(renderer, fast) {
     section = 8;
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
   const meadowUniforms = { ...common, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
-  const grassVertex =
+  const grassVertex = grassLightVertex +
     windGL +
     `
 uniform mat4 mat;
@@ -2687,7 +2688,9 @@ void main(){
  // Filter the same irradiance map as distant clumps and the ground.
  float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
  vec2 fieldUV=(root+768.)/vec2(3456.,1408.);
- float shelter=county*(1.-texture2D(tCountry,fieldUV).a);
+ float openness=texture2D(tCountry,fieldUV).a;
+ grassLight(world,openness);
+ float shelter=county*(1.-openness);
  colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
  colour*=1.-.3*press;
  colour*=mix(1.,cloudLight(root,clock),light);
@@ -2696,14 +2699,15 @@ void main(){
  bladeColour=mix(colour,vec3(.638,.683,.715)*(1.-night*.71),fog+.17*rain*smoothstep(7.,42.,range));
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`;
-  const grassFragment = `varying vec3 bladeColour;
-void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
+  const grassFragment = grassLightFragment + `varying vec3 bladeColour;
+void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),1.));
  #include <colorspace_fragment>
  }`;
   function pastureMaterial(defines) {
     return new T.ShaderMaterial({
       defines,
-      uniforms: meadowUniforms,
+      lights: true,
+      uniforms: { ...T.UniformsUtils.clone(T.UniformsLib.lights), ...meadowUniforms },
       vertexShader: grassVertex,
       fragmentShader: grassFragment,
       side: T.DoubleSide,
@@ -2901,6 +2905,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       hypot(section * 0.7072 + 1.55, (high - low) * 0.5 + 1.21),
     );
     let mesh = new T.Mesh(g, material);
+    mesh.receiveShadow = true;
     mesh.renderOrder = 3 + level;
     meadowGroup.add(mesh);
     return mesh;

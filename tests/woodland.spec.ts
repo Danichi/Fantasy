@@ -41,14 +41,26 @@ test('Hazelwood has a clear walk, deterministic edges and streamed tree collisio
     const distance = Math.hypot(p.x - tree.x, p.z - tree.z);
     contacts.update(p.set(1600, 4, 800));
     function density() {
+      let patches = 0;
+      const matrix = new T.Matrix4();
       let sprays = 0,
         triangles = 0;
       root.traverse((mesh: any) => {
+        if (mesh.name === 'Understory') {
+          patches += mesh.count;
+          for (let i = 0; i < mesh.count; i++) {
+            mesh.getMatrixAt(i, matrix);
+            const [x, y, z] = matrix.elements.slice(12);
+            if (!matrix.elements.every(Number.isFinite) || Math.abs(x - P.woodPath(z)) < 1.35 || P.cover(x, z) < 0.21)
+              throw Error('Misplaced ground cover');
+            if (Math.abs(y - F.countrySoil(x, z, H.surveyHeightAt)[0]) > 0.012) throw Error('Floating ground cover');
+          }
+        }
         if (mesh.name !== 'Folded leaf sprays') return;
         sprays += mesh.count;
         triangles += (mesh.count * mesh.geometry.index.count) / 3;
       });
-      return { sprays, triangles };
+      return { sprays, triangles, patches };
     }
     const near = density();
     update(p.set(500, 40, 200), 0.5, 0);
@@ -74,6 +86,8 @@ test('Hazelwood has a clear walk, deterministic edges and streamed tree collisio
     };
   });
   console.log('Hazelwood survey', data);
+  expect(data.near.patches).toBeGreaterThan(100);
+  expect(data.far.patches).toBe(0);
   expect(data.near.sprays).toBeGreaterThan(4000);
   expect(data.far.sprays).toBe(data.near.sprays);
   expect(data.far.triangles).toBeLessThan(data.near.triangles * 0.2);

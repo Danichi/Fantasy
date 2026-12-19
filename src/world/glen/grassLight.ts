@@ -1,0 +1,33 @@
+// Both grass layers use the terrain's moving directional shadow. The village
+// also has a separate cached depth pass, which contains no woodland meshes.
+export const grassLightVertex = `
+#include <shadowmap_pars_vertex>
+varying float woodlandWeight;
+void grassLight(vec3 p, float openness){
+ woodlandWeight = (1.-smoothstep(.78,1.,length((p.xz-vec2(242.,-33.))/vec2(66.,105.))))
+                 *smoothstep(.01,.25,1.-openness);
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+ vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(p+vec3(0.,directionalLightShadows[0].shadowNormalBias,0.),1.);
+ #endif
+}
+`;
+
+export const grassLightFragment = `
+#include <common>
+#include <packing>
+#include <shadowmap_pars_fragment>
+varying float woodlandWeight;
+vec3 filterGrass(vec3 c){
+ float direct=1.;
+ #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+ DirectionalLightShadow s=directionalLightShadows[0];
+ direct=getShadow(directionalShadowMap[0],s.shadowMapSize,s.shadowIntensity,s.shadowBias,s.shadowRadius,vDirectionalShadowCoord[0]);
+ #endif
+ // In shade, skylight replaces the warm transmitted light at the blade tips.
+ float shade=1.-direct;
+ float luma=dot(c,vec3(.21,.72,.07));
+ vec3 muted=mix(c,vec3(luma),.18+.12*shade);
+ vec3 understory=muted*mix(vec3(.41,.46,.54),vec3(.78,.77,.84),direct);
+ return mix(c*mix(vec3(.55,.61,.73),vec3(1.),direct),understory,woodlandWeight);
+}
+`;

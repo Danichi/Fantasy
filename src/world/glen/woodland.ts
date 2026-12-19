@@ -196,6 +196,149 @@ function moving(m: T.Material, wind: { value: number }, leaf = false) {
   };
   return m;
 }
+// Small patches follow the ground plane. Share the meshes across the wood
+// and stream only nearby instances, tapering them into the ground at distance.
+function undergrowth(group: T.Group, material: T.Material) {
+  const rand = mulberry32(90174);
+  const batches = Array.from({ length: 6 }, (_, variant) => {
+    const s = new Surface();
+    if (variant < 2) {
+      // Overlapping irregular moss cushions, shaded at the base.
+      for (let j = 0; j < 6; j++) {
+        const base = point(j * 2.4, j * 0.067, -0.025);
+        const radius = 0.12 + rand() * 0.19;
+        const moss = new T.Color(variant ? 0x75813b : 0x586736).multiplyScalar(0.89 + 0.57 * rand());
+        const start = s.flex.length;
+        for (let ring = 0; ring < 3; ring++)
+          for (let i = 0; i < 9; i++) {
+            const a = (i * PI * 2) / 9;
+            const d = radius * [1, 0.74, 0.32][ring] * (0.75 + 0.45 * rand());
+            const p = base.clone().add(point(a, d, radius * ([-0.08, 0.16, 0.29][ring] + rand() * 0.115)));
+            p.z *= 0.74;
+            const tone = moss.clone().multiplyScalar([0.26, 0.79, 1.22][ring] * (0.72 + 0.49 * rand()));
+            const k = s.add(p, 0, 0, tone),
+              n = i === 8 ? k - 8 : k + 1;
+            if (ring) s.faces.push(k - 9, k, n - 9, n - 9, k, n);
+            if (ring === 2 && i > 1) s.faces.push(start + 18, k, k - 1);
+          }
+        for (let i = 0; i < 12; i++) {
+          const a = i * 2.4;
+          const p = base.clone().add(point(a, radius * 0.82 * rand(), radius * 0.21));
+          p.z *= 0.74;
+          s.leaf(p, point(a, 0.04, 0.017 + rand() * 0.029), point(a + 1.57, 0.012, 0), moss, 0.022);
+        }
+      }
+      for (let i = 0; i < s.flex.length; i++) {
+        s.uv[i * 2] = s.p[i * 3] * 2.43;
+        s.uv[i * 2 + 1] = -s.p[i * 3 + 2] * 2.43;
+      }
+    } else if (variant < 4) {
+      // Woodrush and fine, bent straw emerge from tight, dark crowns.
+      for (let i = 0; i < 60; i++) {
+        const a = i * 2.4,
+          h = (0.06 + 0.19 * rand()) * (variant === 2 ? 1 : 0.63);
+        const p = point(a, 0.205 * rand(), -0.014);
+        const tone = new T.Color(variant === 2 ? 0x657636 : 0xa78550).multiplyScalar(0.51 + 0.69 * rand());
+        s.leaf(p, point(a, 0.06 + rand() * 0.17, h * 0.49), point(a + 1.57, 0.006 + rand() * 0.009, 0), tone, h * 0.62);
+      }
+    } else {
+      // Loose drifts of curled leaves with seedlings breaking through.
+      for (let i = 0; i < 26; i++) {
+        const a = rand() * 6.28;
+        const p = point(i * 2.4, 0.42 * rand(), 0.008 + rand() * 0.025);
+        s.fallen(
+          p,
+          point(a, 0.09 + rand() * 0.12, 0.014),
+          point(a + 1.57, 0.045, 0.008),
+          new T.Color([0x956538, 0x71432b, 0x543721, 0xaf7b42][i % 4]),
+          0.025,
+        );
+      }
+      if (variant === 5)
+        for (let i = 0; i < 7; i++) {
+          const p = point(i * 2.4, 0.36 * rand(), 0);
+          for (let j = 0; j < 7; j++) {
+            const a = j * 2.4 + i;
+            s.leaf(
+              p,
+              point(a, 0.07 + 0.105 * rand(), 0.04 + 0.12 * rand()),
+              point(a + 1.57, 0.038, 0.008),
+              new T.Color(0x66833c),
+              0.045,
+            );
+          }
+        }
+    }
+    return { geometry: s.build(), spots: [] as T.Matrix4[] };
+  });
+  // Scatter in colonies with open seams between them. Restrict to the shaded
+  // part of the wood and leave the worn track and its shoulders unobstructed.
+  for (let i = 0; i < (expanded ? 6600 : 3300); i++) {
+    const x = 181 + 122 * rand(),
+      z = expanded ? -125 + 178 * rand() : -68 + 119 * rand();
+    if (cover(x, z) < 0.24 + 0.64 * rand()) continue;
+    const damp = sin(x * 0.47 + cos(z * 0.58)) + cos(z * 0.36 + x * 0.23);
+    const family = damp > 0.42 ? 0 : damp < -0.53 ? 4 : 2;
+    for (let j = 0; j < 5; j++) {
+      const a = rand() * 6.28,
+        r = 1.48 * rand();
+      const u = x + r * cos(a),
+        v = z + r * sin(a);
+      if (abs(u - woodPath(v)) < 1.36 || cover(u, v) < 0.22) continue;
+      const [y, dx, dz, wear] = countrySoil(u, v, surveyHeightAt);
+      if (wear > 0.22) continue;
+      const size = 0.49 + rand() * 0.87;
+      const matrix = new T.Matrix4().makeRotationY(rand() * 6.28);
+      // Shear the patch into the terrain tangent plane.
+      const e = matrix.elements;
+      e[1] = dx * e[0] + dz * e[2];
+      e[9] = dx * e[8] + dz * e[10];
+      matrix.scale(new V(size, size, size)).setPosition(u, y + 0.008, v);
+      const id = rand() < 0.26 ? Math.floor(rand() * 6) : family + Math.floor(rand() * 2);
+      batches[id].spots.push(matrix);
+    }
+  }
+  const cushion = new T.MeshStandardMaterial({
+    map: scan('grass'),
+    normalMap: scan('grass', true),
+    normalScale: new T.Vector2(0.44, 0.44),
+    roughness: 0.96,
+    vertexColors: true,
+    side: T.DoubleSide,
+    color: new T.Color(5.6, 6.8, 9),
+  });
+  const layers = batches.map(({ geometry, spots }, index) => {
+    const mesh = new T.InstancedMesh(geometry, index < 2 ? cushion : material, spots.length);
+    mesh.name = 'Understory';
+    mesh.count = 0;
+    mesh.receiveShadow = true;
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.boundingSphere = new T.Sphere(new V(242, 22, -33), 124);
+    group.add(mesh);
+    return { mesh, spots };
+  });
+  const last = new V(Infinity, 0, 0),
+    m = new T.Matrix4(),
+    scale = new V();
+  return (eye: T.Vector3) => {
+    if (last.distanceToSquared(eye) < 0.64) return;
+    last.copy(eye);
+    for (const { mesh, spots } of layers) {
+      mesh.count = 0;
+      if (abs(eye.x - 242) < 102 && abs(eye.z + 33) < 142)
+        for (const spot of spots) {
+          const e = spot.elements;
+          const d = (eye.x - e[12]) ** 2 + (eye.z - e[14]) ** 2;
+          if (d >= 1024) continue;
+          const fade = 1 - T.MathUtils.smoothstep(d, 324, 1024);
+          mesh.setMatrixAt(mesh.count++, m.copy(spot).scale(scale.setScalar(fade)));
+        }
+      mesh.visible = mesh.count > 0;
+      if (mesh.visible) mesh.instanceMatrix.needsUpdate = true;
+    }
+  };
+}
+
 export function makeWood(
   root: T.Group,
   contacts: RockContacts,
@@ -532,6 +675,7 @@ export function makeWood(
   litter.name = 'Forest floor';
   litter.receiveShadow = true;
   group.add(litter);
+  const updateFloor = undergrowth(group, ferns.material);
   // Journey mode bypasses the player controller. Slide around the same stems and logs on foot.
   function slide(p: T.Vector3) {
     if (Math.abs(p.x - 242) > 65 || Math.abs(p.z + 33) > 105) return;
@@ -557,6 +701,7 @@ export function makeWood(
     const d = hypot(eye.x - 242, eye.z + 8);
     group.visible = d < 1050;
     if (group.visible) canopy(eye);
+    updateFloor(eye);
     wind.value = 0.63 + 0.52 * gust + 0.27 * wet;
     bark.roughness = 0.92 - 0.36 * wet;
     ferns.visible = litter.visible = d < 207;

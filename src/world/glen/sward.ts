@@ -1,3 +1,4 @@
+import { grassLightVertex, grassLightFragment } from './grassLight';
 import { cover } from './woodlot';
 import { grassScale } from './habitat';
 // Beyond individual near-field blades, render clumps with a common wind phase
@@ -14,7 +15,9 @@ export function distantGrass(root: T.Group, fast: boolean) {
   const radius = fast ? 125 : 177,
     step = 32;
   const mat = new T.ShaderMaterial({
+    lights: true,
     uniforms: {
+      ...T.UniformsUtils.clone(T.UniformsLib.lights),
       clock: fieldTime,
       night: fieldNight,
       tCountry: fieldMap,
@@ -23,7 +26,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
     },
     side: T.DoubleSide,
     vertexShader:
-      windGL +
+      grassLightVertex + windGL +
       `
  attribute vec4 seed;
  attribute vec4 bank;
@@ -55,11 +58,12 @@ export function distantGrass(root: T.Group, fast: boolean) {
  colour=tint*(.61+.5*u)*(.71+.33*light)*cloudLight(base,clock)*(.54+.46*plot.a);
  colour=mix(colour,vec3(.565,.64,.675),smoothstep(60.,340.,d));
  colour*=mix(vec3(1.),vec3(.29,.38,.56),night);
+ grassLight(p,plot.a);
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
-    fragmentShader: `varying vec3 colour;
+    fragmentShader: grassLightFragment + `varying vec3 colour;
  void main(){
- gl_FragColor=sRGBTransferEOTF(vec4(colour,1.));
+ gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(colour),1.));
  #include <colorspace_fragment>
  }`,
   });
@@ -102,6 +106,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
       ? new T.Sphere(new T.Vector3((i + 0.5) * step, (hi + lo) / 2, (j + 0.5) * step), Math.hypot(24, (hi - lo) / 2) + 2)
       : new T.Sphere();
     const mesh = new T.Mesh(geo, mat);
+    mesh.receiveShadow = true;
     mesh.name = 'Meadow clumps';
     mesh.visible = !!points.length;
     root.add(mesh);
