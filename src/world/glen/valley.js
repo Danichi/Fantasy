@@ -1,3 +1,4 @@
+import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { trackGL, trackUniforms } from './tracks';
 import { grassLightVertex, grassLightFragment } from './grassLight';
@@ -2511,6 +2512,7 @@ export async function makeValley(renderer, fast) {
       if (j === 1) fox(X, Z, r(0.36, 0.73));
     }
   }
+  const planters = [];
   for (let [x, z] of [
     [-9, -9],
     [-9, 9],
@@ -2524,6 +2526,7 @@ export async function makeValley(renderer, fast) {
     if (blocked(x, z, 0.85) || road(x, z) < 0) continue;
     let y = height(x, z);
     block(x, z, 1.09, 1.09);
+    planters.push(new V(x,y,z));
     turned(
       [
         [0.33, -0.14],
@@ -2581,9 +2584,9 @@ export async function makeValley(renderer, fast) {
     patches = new Map(),
     section = 8;
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const meadowUniforms = { snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex = trackGL + grassLightVertex +
-    windGL +
+    windGL + grassSnowGL +
     `
 uniform mat4 mat;
 uniform sampler2D depth;
@@ -2639,7 +2642,8 @@ void main(){
  vec2 bend=tilt*curvature;
  float tip=high*along;
  float loft=high*(1.-(1.-curvature)*along)*(1.-.74*press)*(1.-rain*.23);
- float lift=h*fade;
+ float load=drift(base);
+ float lift=h*fade*(1.-.58*load);
  float width=(1.+.014*min(25.,range))*(1.+.21*low);
  width*=mix(.45,1.,smoothstep(2.,16.,range))+.31*(1.-step(25.,growth.z));
  vec2 view=walker.xz-base;
@@ -2699,6 +2703,7 @@ void main(){
  grassLight(world,openness);
  float shelter=county*(1.-openness);
  colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
+ colour=frosted(colour,load,along,light);
  colour*=1.-.3*press;
  colour*=mix(1.,.94,light);
  colour*=mix(vec3(1.),vec3(.27,.395,.59),night);
@@ -2707,7 +2712,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`;
   const grassFragment = grassLightFragment + `varying vec3 bladeColour;
-void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),1.));
+void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),0.));
  #include <colorspace_fragment>
  }`;
   function pastureMaterial(defines) {
@@ -3181,6 +3186,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   }
   group.name = 'Elder Glen';
   group.userData.lampSites = lampSites;
+  group.userData.planters = planters;
   const viewport = new T.Vector2();
   mats.water.uniforms.reflectedView = val(tex('sky'));
   mats.water.uniforms.screen = val(viewport);

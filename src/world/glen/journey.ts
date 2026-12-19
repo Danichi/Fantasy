@@ -91,6 +91,8 @@ export async function journey() {
   // Optional settled conditions for visual review, without touching saves.
   if(params.has('settled'))for(let i=0;i<125;i++)weather.update(1,'cresha',time.hour);
   if (params.has('wet')) weather.p.wet = 1;
+  if (params.has('thaw')) weather.p.pack = .94;
+  if (params.has('puddles')) weather.p.wet = weather.p.pools = 1;
   let index = 0,
     ground = false,
     yaw = 0,
@@ -285,6 +287,14 @@ export async function journey() {
   if (params.has('skyview')) skyView();
   else if ([5,6,7].includes(detail)) terrainView(detail);
   else visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));
+  const planter = world.valley.group.userData.planters?.[0];
+  if (params.has('planter') && planter) {
+    eye.copy(planter).multiplyScalar(.62);
+    eye.y = walkHeightAt(eye.x,eye.z)+1.71;
+    yaw = Math.atan2(eye.x-planter.x,eye.z-planter.z);
+    pitch = Math.atan2(planter.y-eye.y,Math.hypot(eye.x-planter.x,eye.z-planter.z));
+    terrain.warm(eye);
+  }
   function tick(t: number) {
     const dt = Math.min(0.08, (t - previous) * 0.001);
     previous = t;

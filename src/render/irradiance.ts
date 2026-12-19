@@ -18,13 +18,28 @@ uniform mat4 roofVP;
 uniform float roofReady;
 uniform vec4 lamps[4];
 uniform vec3 glow[4];
-float exposed(vec3 p){
+float exposed(vec3 p,out float branches){
+ branches=0.;
  if(roofReady<.5)return 1.;
  vec3 uv=(roofVP*vec4(p,1.)).xyz*.5+.5;
  float edge=max(abs(uv.x-.5),abs(uv.y-.5));
  if(edge>.499)return 1.;
- float blocker=(uv.z-texture2D(roofDepth,uv.xy).r)*128.;
- return 1.-(1.-smoothstep(.38,.5,edge))*smoothstep(.35,1.35,blocker);
+ // Compare depths before filtering. A gap between branches admits a fraction
+ // of snowfall rather than punching one square hole in the shelter mask.
+ vec2 size=vec2(textureSize(roofDepth,0));
+ vec2 xy=uv.xy*size-.5;
+ float blocked=0.,weight=0.;
+ for(int y=-1;y<=2;y++)for(int x=-1;x<=2;x++){
+   vec2 cell=floor(xy)+vec2(x,y);
+   vec2 delta=cell-xy;
+   float w=pow(max(0.,1.-dot(delta,delta)*.25),2.);
+   float h=(uv.z-texture2D(roofDepth,(cell+.5)/size).r)*128.;
+   branches+=w*smoothstep(5.,10.,h);
+   blocked+=w*smoothstep(.36,1.4,h);
+   weight+=w;
+ }
+ branches/=weight;
+ return 1.-(1.-smoothstep(.38,.5,edge))*smoothstep(.06,.94,blocked/weight);
 }
 vec3 indirectAt(vec3 p){
  vec3 local=p-lightOrigin-.5;
@@ -199,9 +214,13 @@ export class Irradiance {
     // A small overhead capture keeps off-camera light sources in the grid and
     // doubles as a precipitation shelter map. Avoid rendering the shadow pass twice.
     if (delta > 7 || this.elapsed > 3) {
+      // Align to the shelter texel grid so leaves stay registered during travel.
       view.position.copy(eye);
+      const pitch = (view.right-view.left)/this.roof.width;
+      view.position.x = Math.round(eye.x/pitch)*pitch;
+      view.position.z = Math.round(eye.z/pitch)*pitch;
       view.position.y += 64;
-      view.lookAt(eye);
+      view.lookAt(view.position.x,eye.y,view.position.z);
       view.updateMatrixWorld();
       u.roofVP.value.multiplyMatrices(view.projectionMatrix, view.matrixWorldInverse);
       const shadows = r.shadowMap.needsUpdate,

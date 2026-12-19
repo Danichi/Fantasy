@@ -226,7 +226,11 @@ const FINAL_FRAG = /* glsl */ `
     bool sky = depth >= 0.99999;
     float dist = sky ? 3000.0 : length(wp - uCamPos);
 
-    vec3 normal=cross(dFdx(wp),dFdy(wp));
+    // Measure depth continuity in view space, before diverging at the skyline.
+    vec3 dx=dFdx(vp),dy=dFdy(vp);
+    float footprint=max(.00001,-vp.z*uTexel.y*uProjInv[1][1]*2.);
+    float continuity=1.-smoothstep(4.,14.,max(abs(dx.z),abs(dy.z))/footprint);
+    vec3 normal=mat3(uCamWorld)*cross(dx,dy);
     normal*=inversesqrt(max(dot(normal,normal),1e-18));
     if (!sky && uAO > 0.0 && dist < 140.0) {
       // Sample on the receiving side, away from the surface's own voxel.
@@ -254,7 +258,7 @@ const FINAL_FRAG = /* glsl */ `
     }
 
     if(!sky){
-      col=surfaceWeather(col,wp,ray,normal,dist);
+      col=surfaceWeather(col,wp,ray,normal,dist,continuity,texture2D(tColor,vUv).a);
       for(int i=0;i<4;i++){
         vec3 v=lamps[i].xyz-wp;
         float r=length(v);

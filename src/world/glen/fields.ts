@@ -1,3 +1,5 @@
+import { fieldMap } from '../../render/grassSnow';
+export { fieldMap };
 import { columns, rows, landCell } from './environment';
 import { tread, woodland, cover } from './woodlot';
 import * as T from 'three';
@@ -72,8 +74,7 @@ function bakeSurvey() {
   t.needsUpdate = true;
   surveyMap.value = t;
 }
-export const fieldMap = { value: null as T.DataTexture | null },
-  fieldTime = { value: 0 };
+export const fieldTime = { value: 0 };
 let pixels: Uint8ClampedArray;
 // Wet ground must stay clear of blades even when the casting tree is removed.
 // Preserve the separate channel mask before tree and building shade is baked.

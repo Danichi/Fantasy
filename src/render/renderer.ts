@@ -1,3 +1,4 @@
+import { grassSnow } from './grassSnow';
 import { renderRiverMirror } from './riverMirror';
 import * as THREE from 'three';
 import { Q } from '../core/settings';
@@ -119,6 +120,7 @@ export class Renderer {
       this.post.water.uniforms.waterRain.value = w.rain;
       const u = this.post.finalMat.uniforms;
       this.post.indirect.lanterns=THREE.MathUtils.smoothstep(s.night,.03,.67);
+      grassSnow.value = this.post.outdoors ? w.pack ?? 0 : 0;
       u.reservoirs.value.set(w.wet,w.pack??0,w.pools??0,w.ice??0);
       u.windStrength.value=w.wind;u.dew.value=w.dew??0;
       const haze = (u.uHazeColor.value as THREE.Color).copy(s.haze);
