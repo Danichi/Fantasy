@@ -1,8 +1,7 @@
 // CPU-only land cover. Metres in, ecological choices out. The rules do not
 // own a renderer, a mesh or a random sequence shared between map patches.
-import { bounds, channel, bankWidth, roadZ, ease, inCountry } from './country';
-import { landscapeWaterAt } from '../landscape/layout';
-import { surveyHeightAt } from '../terrainHeight';
+import { bounds, ease, inCountry } from './country';
+import { landCell, landAt } from './environment';
 
 export const habitats = {
   meadow: { grass: 1, trees: 0.085, ferns: 0.18, stone: 0.14 },
@@ -60,16 +59,16 @@ export function habitatAt(x: number, z: number): Habitat {
   if (cells[id]) return cells[id]!;
   const a = bounds.x + i * step + 4,
     b = bounds.z + j * step + 4;
-  const h = surveyHeightAt(a, b);
-  const slope = Math.hypot(surveyHeightAt(a + 4, b) - h, surveyHeightAt(a, b + 4) - h) / 4;
-  const river = landscapeWaterAt(a, b, true);
-  const shore = Math.min(Math.abs(a - channel(b)) - bankWidth(b), river ? river.distance - river.half : Infinity);
-
-  return (cells[id] = classify(a, b, h, slope, shore, Math.abs(roadZ(a) - b)));
+  const cell = landCell(i, j);
+  return (cells[id] = classify(a, b, cell.height, cell.slope, cell.shore, cell.road));
 }
 function lengthAt(x: number, z: number) {
   const cover = habitatAt(x, z);
-  return habitats[cover === 'water' ? 'bank' : cover].grass;
+  const site = landAt(x, z);
+  return (
+    habitats[cover === 'water' ? 'bank' : cover].grass *
+    (0.91 + 0.36 * site.moisture - 0.13 * site.exposure - 0.29 * site.erosion)
+  );
 }
 export function grassScale(x: number, z: number, slope: number, wear: number, sun = 1) {
   // Blend the four surrounding samples so borders never expose the cell grid.

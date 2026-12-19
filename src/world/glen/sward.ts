@@ -1,3 +1,4 @@
+import { shoreGrowth } from './environment';
 import { grassLightVertex, grassLightFragment } from './grassLight';
 import { cover } from './woodlot';
 import { grassScale } from './habitat';
@@ -92,8 +93,10 @@ export function distantGrass(root: T.Group, fast: boolean) {
       const crop = grainAt(fieldIndex(x, z)), seed=r();
       const shade=crop||village?0:cover(x,z);
       if(seed<T.MathUtils.smoothstep(shade,.13,.87))continue;
+      const growth = crop || village ? 1 : shoreGrowth(x,z);
+      if (seed >= growth) continue;
       points.push(x,y,z,seed);
-      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path, sun)*(1-.73*shade));
+      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path, sun)*(1-.73*shade)*(.18+.82*growth));
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
     }

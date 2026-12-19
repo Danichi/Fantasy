@@ -1,3 +1,4 @@
+import { roadZ } from './country';
 import { forest,expanded,woodPath } from './woodlot';
 import { cameraWaterLevel } from '../waterLevel';
 import { lanternLight } from './lanternLight';
@@ -74,6 +75,7 @@ export async function journey() {
   const time = new WorldTime(),
     weather = new Weather();
   time.skipTo(16.1);
+  if (params.has('wet')) weather.p.wet = 1;
   let index = 0,
     ground = false,
     yaw = 0,
@@ -89,7 +91,7 @@ export async function journey() {
   ui.hidden = clean;
   const help = route.querySelector('aside')!;
   const slide = scene.getObjectByName('Elder Glen to Port Aurelle')?.userData.woodWalk;
-  const defaultHelp = help.textContent;
+  const defaultHelp = '5 ruts　·　6 bank　·　7 verge　·　R wet　·　T time　·　F walk / fly　·　WASD move　·　Drag to look';
   function updateHelp() {
     help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　4 floor　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　R wet　·　H hide' : index === 5
       ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
@@ -113,6 +115,20 @@ export async function journey() {
       landscape.warm(eye);
     } while (landscape.stats.chunks !== previousCount);
     ready = true;
+  }
+  function terrainView(n: number) {
+    visit(n === 6 ? 5 : 0);
+    const x = n === 6 ? 989 : n === 7 ? 473 : 327;
+    const z = n === 6 ? 365 : roadZ(x) + (n === 7 ? 5.55 : 1.4);
+    eye.set(x, walkHeightAt(x, z) + 1.59, z);
+    ground = true;
+    pitch = n === 5 ? -0.57 : n === 6 ? -0.24 : -0.37;
+    yaw = n === 6 ? 1.29 : Math.atan2(-1, roadZ(x) - roadZ(x + 1)) + (n === 7 ? 0.28 : 0);
+    route.querySelector('span')!.textContent =
+      n === 6 ? 'Lantern Mere' : n === 7 ? 'The meadow verge' : 'The carriageway';
+    help.textContent = defaultHelp;
+    terrain.warm(eye);
+    landscape.warm(eye);
   }
   route.querySelectorAll('button').forEach((el, i) => (el.onclick = () => visit(index + 2 * i - 1)));
   canvas.onpointerdown = (e) => {
@@ -149,6 +165,7 @@ export async function journey() {
       }
       terrain.warm(eye);
     }
+    if (['Digit5','Digit6','Digit7'].includes(e.code)) terrainView(Number(e.code.slice(-1)));
     if (e.code === 'KeyK' || e.code === 'KeyL') {
       visit(5);
       const high = e.code === 'KeyL';
@@ -229,7 +246,9 @@ export async function journey() {
     r.render(dt,level);
   }
   const { sin, cos } = Math;
-  visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));
+  const detail = Number(params.get('detail'));
+  if ([5,6,7].includes(detail)) terrainView(detail);
+  else visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));
   function tick(t: number) {
     const dt = Math.min(0.08, (t - previous) * 0.001);
     previous = t;

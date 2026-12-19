@@ -1,7 +1,8 @@
+import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
 import { groundLayers, groundGL, simpleGround } from './groundLayers';
-import { apronGL, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
+import { apronGL, surveyMap, fieldNight, fieldMap, fieldTime, countryGL } from './glen/fields';
 import { markClimbable } from '../player/traversalSurfaces';
 import * as THREE from 'three';
 import { MEADOW_FIELD_GLSL } from '../render/palette';
@@ -79,7 +80,7 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
   aggregate.anisotropy=aniso;
   const uniforms = {
     tAggregate: { value: aggregate },
-    tSplat: { value: splat }, tCountry: fieldMap, countryNight: fieldNight, countryTime: fieldTime,
+    ...trackUniforms, tSplat: { value: splat }, tCountry: fieldMap, tSurvey: surveyMap, countryNight: fieldNight, countryTime: fieldTime,
     uSize: { value: WORLD_SIZE },
     tNoise: { value: worldNoise() },
     tSurfaces: layers.uniform,
@@ -125,6 +126,9 @@ vFlooded=flooded; vWN = normal;`);
         uniform float countryTime, countryNight;
         vec2 gritNormal=vec2(0.);
         float roadGloss=0.;
+        ${trackGL}
+        uniform sampler2D tSurvey;
+        float drainage=.45;
         float poolFilm=0.;
         vec3 stoneNormal=vec3(0.);
         ${apronGL}
@@ -370,10 +374,12 @@ vFlooded=flooded; vWN = normal;`);
         // Rain collects in shallow dips. Preserve the dry mineral detail
         // at the rim while flattening the normal beneath a continuous film.
         if(uWet>.08 && wn.y>.98 && dist<95. && snowW<.4){
-          float hollow=.61*pastureNoise(vWPos.xz*.44)+.29*patchN.r+.1*fineN.g;
-          poolFilm=smoothstep(.69,.79,hollow+.22*uWet)*smoothstep(.98,.999,wn.y)
-             *smoothstep(.08,.76,uWet)*(1.-smoothstep(50.,95.,dist));
-          col*=1.-.45*poolFilm;
+          float hollow=.49*pastureNoise(vWPos.xz*.44)+.29*patchN.r+.1*fineN.g
+             +.12*pastureNoise(vWPos.xz*2.8+fineN.gr);
+          poolFilm=max(poolFilm,smoothstep(.69,.79,hollow+.22*uWet+.34*(drainage-.45))*smoothstep(.98,.999,wn.y)
+             *smoothstep(.08,.76,uWet)*(1.-smoothstep(50.,95.,dist)));
+          col*=1.-.34*poolFilm;
+          col+=poolFilm*vec3(.022,.032,.042)*(1.-countryNight*.88);
         }
         // Below the waterline (only where the map has sea): pale sand shelving to darker seabed.
         vec2 ec = (vWPos.xz - uWorld.xy) / 60.0 - 0.5;

@@ -1,3 +1,4 @@
+import { columns, rows, landCell } from './environment';
 import { tread, woodland, cover } from './woodlot';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
@@ -53,6 +54,24 @@ function holdings() {
   return plots;
 }
 export const plots = holdings();
+export const surveyMap = { value: null as T.DataTexture | null };
+function bakeSurvey() {
+  if (surveyMap.value) return;
+  const data = new Uint8ClampedArray(columns * rows * 4);
+  for (let j = 0; j < rows; j++)
+    for (let i = 0; i < columns; i++) {
+      const cell = landCell(i, j);
+      const k = 4 * (j * columns + i);
+      data[k] = 255 * cell.moisture;
+      data[k + 1] = 255 * cell.retention;
+      data[k + 2] = 255 * cell.erosion;
+      data[k + 3] = (255 * (cell.shore + 16)) / 32;
+    }
+  const t = new T.DataTexture(new Uint8Array(data.buffer), columns, rows);
+  t.minFilter = t.magFilter = T.LinearFilter;
+  t.needsUpdate = true;
+  surveyMap.value = t;
+}
 export const fieldMap = { value: null as T.DataTexture | null },
   fieldTime = { value: 0 };
 let pixels: Uint8ClampedArray;
@@ -188,6 +207,7 @@ export function prepareFields() {
       texture.generateMipmaps = true;
       texture.needsUpdate = true;
       fieldMap.value = texture;
+      bakeSurvey();
     },
   };
 }
@@ -197,6 +217,8 @@ export const countryGL = `
  if(all(greaterThan(regional,vec2(0.)))&&all(lessThan(regional,vec2(1.)))){
  vec2 m=vWPos.xz;
  vec4 land=texture2D(tCountry,regional);
+ vec4 survey=texture2D(tSurvey,regional);
+ drainage=survey.g;
  float dither=fineN.g-.5;
  float wheat=smoothstep(.32,.71,land.r+.24*dither);
  float row=sin(m.y*4.5+2.*sin(m.x*.076)+1.5*sin(m.y*.08));
@@ -238,27 +260,78 @@ export const countryGL = `
    vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
    float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*m.x+side));
    float track=abs(centre-1.935)-1.031;
-   float crumbling=smoothstep(.2,.73,ripple*.55+gravel.b*.55+.1*dither);
+   float crumbling=smoothstep(.2,.73,patchN.r*.55+gravel.b*.55+.1*dither);
    float rutLine=1.-smoothstep(.031,.117,seam);
    float crush=1.-smoothstep(.045,.41,seam);
-   float drift=smoothstep(.42,.81,.53*ripple+.29*patchN.g+.18*fines.b);
+   float roadNoise=pastureNoise(m*vec2(.36,.88));
+   float drift=smoothstep(.42,.81,.53*roadNoise+.29*patchN.g+.18*fines.b);
    float fill=clamp(.56*drift+.58*hard+.39*(1.-smoothstep(.15,.6,centre))-.44*crush,.0,1.);
    float grit=(gravel.b-.35)*1.51+(fines.b-.35)*.8+(gravel.a-.25)*(.91+1.55*fill);
    grit+=.52*(fines.a-.26);
-   float tone=.76+.46*streaks+.23*dither+.41*(patchN.g-.52)+grit-(.135*crush+.098*rutLine)*(.48+.79*crumbling);
+   float tone=.76+.46*roadNoise+.23*dither+.41*(patchN.g-.52)+grit-(.135*crush+.098*rutLine)*(.48+.79*crumbling);
    tone+=.068*sign(track)*crush*(1.-rutLine)-.14*fill*drift;
    // Worn clay and damp grit meet in an uneven lip outside the wheel line.
-   tone*=1.-.16*hard*(.45+ripple);
+   tone*=1.-.16*hard*(.45+roadNoise);
    tone+=.074*sin(centre*37.+2.*gravel.a+sin(m.x*.88))*(crush+.23);
    highway=mix(vec3(.371,.275,.19),vec3(.5,.445,.373),fill)*clamp(tone,.22,2.5);
-   highway=mix(highway,highway*vec3(.62,.58,.56),smoothstep(.58,.81,ripple+.23*dither)*crush*(.38+.58*uWet));
-   roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-ripple);
+   highway=mix(highway,highway*vec3(.62,.58,.56),smoothstep(.58,.81,roadNoise+.23*dither)*crush*(.38+.58*uWet));
+   roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-roadNoise);
    gritNormal=bed*((gravel.rg-.5)*1.75+(fines.rg-.5)*.63)*mix(1.,.43,crush);
+   // Ruts share the cart wheel gauge. Unequal lips drain into the verge.
+   float lip=track+.056*sin(.38*m.x+side)+.056*(fines.a-.3)+.08*(roadNoise-.5);
+   float groove=exp(-57.*lip*lip);
+   float gutter=exp(-8.*(centre-4.18)*(centre-4.18));
+   float gritDepth=clamp(.34+.48*gravel.b+.43*dither+.34*roadNoise,.18,1.);
+   float trench=(groove+.74*gutter)*gritDepth;
+   // Staggered pairs of worn horseshoe marks inside each team lane.
+   float rowSide=centre-1.935;
+   float hoofLane=abs(rowSide)-.53;
+   float stride=m.x*1.36+.24*sin(m.x*.6)+sign(rowSide)*.24+sign(side)*.32;
+   float jitter=fract(sin(floor(stride)*17.7+sign(side)*2.8)*236.43);
+   vec2 hoof=vec2((fract(stride)-.5)*.735,hoofLane+.16*(jitter-.5));
+   float arc=length(hoof*vec2(.8,1.));
+   float printMask=(1.-smoothstep(.008,.021,abs(arc-.062)))*smoothstep(-.07,-.03,hoof.x)
+     *smoothstep(.25,.68,jitter)*(1.-smoothstep(7.,17.,dist));
+   float trapped=clamp(trench+.41*printMask,0.,1.);
+   // Small changes in grade break a wet wheel line into separate pools.
+   float runout=pastureNoise(vec2(.74*m.x,side*1.8)+.28*fines.rg);
+   float level=.45*uWet+.19*survey.g+.29*trapped+.15*drift+.31*(runout-.5)-.19*gravel.a;
+   float film=smoothstep(.675,.797,level)
+     *smoothstep(.15,.81,uWet)*smoothstep(.98,.999,normalize(vWN).y);
+   poolFilm=max(poolFilm,film*bed);
+   highway*=1.-.21*trench-.34*printMask-.24*film;
+   highway=mix(highway,vec3(.11,.094,.076)+vec3(.045,.064,.082)*(.5+.5*clouds),film*.68);
+   gritNormal.y+=sign(side)*(sign(rowSide)*lip*groove*4.7+(centre-4.18)*gutter*.58);
+   gritNormal+=printMask*normalize(hoof+vec2(.0001))*.33;
  }
  road=mix(road,highway,smoothstep(160.,214.,m.x));
  float fringe=smoothstep(.12,.8,worn+.33*dither+.39*(streaks-.5)+.31*(ripple-.5));
  float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
  natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
+ // Signed shore distance is interpolated between survey centres. Break the
+ // margin with stationary aggregate so the bank never moves with the wind.
+ float bankDistance=survey.a*32.-16.;
+ float shoreBlend=(1.-smoothstep(.45,5.6,bankDistance+2.6*dither+1.4*(broad-.5)))*(1.-wheat);
+ float scoured=smoothstep(.14,.73,survey.b+.38*dither+.17*(broad-.5));
+ float groundWet=clamp(.45*survey.r+uWet*(.36+.65*survey.g),0.,1.);
+ if(shoreBlend+scoured>.005){
+   vec4 chips=texture2D(tAggregate,mat2(.32,-.19,.19,.32)*m);
+   float gravelMix=smoothstep(.12,.69,scoured+.42*chips.a+.37*patchN.g+.23*dither);
+   vec3 mud=mix(vec3(.38,.267,.154),vec3(.146,.118,.085),groundWet);
+   if(dist<12. && shoreBlend>.06 && uWet<.91){
+     float cracks=clayCracks(m*6.2+.12*chips.rg)*smoothstep(.16,.62,patchN.r+.26*dither)
+        *(1.-smoothstep(4.,12.,dist))*(1.-smoothstep(.12,.91,uWet));
+     mud*=1.-.48*cracks;
+   }
+   vec3 stones=mix(vec3(.27,.249,.203),vec3(.456,.343,.229),coastal);
+   vec3 sediment=mix(mud,stones,gravelMix)*clamp(.39+1.18*chips.b+1.11*chips.a,.31,1.76);
+   float weight=max(shoreBlend,scoured*.72)*(1.-smoothstep(.2,.65,worn));
+   natural=mix(natural,sediment,weight);
+   gritNormal+=weight*(chips.rg-.5)*1.38;
+   roadGloss=max(roadGloss,weight*groundWet*.82);
+ }
+ natural*=1.-.15*groundWet*(1.-wheat);
+ road*=1.-compression(m)*(.075+.18*uWet);
  natural=mix(natural,road,fringe);
  if(abs(m.x-242.)<66.&&abs(m.y+33.)<105.){
    float local=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
@@ -327,6 +400,19 @@ float pastureNoise(vec2 p){
  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(pastureHash(i),pastureHash(i+vec2(1.,0.)),f.x),
  mix(pastureHash(i+vec2(0.,1.)),pastureHash(i+1.),f.x),f.y);
+}
+// Two nearest clay cells define the fine cracks left by a drying bank.
+float clayCracks(vec2 p){
+ vec2 cell=floor(p),f=fract(p);
+ vec2 best=vec2(8.);
+ for(int x=-1;x<=1;x++)for(int z=-1;z<=1;z++){
+   vec2 off=vec2(float(x),float(z));
+   vec2 jitter=vec2(pastureHash(cell+off),pastureHash(cell+off+39.));
+   vec2 delta=off+.16+.68*jitter-f;
+   float d=dot(delta,delta);
+   best=vec2(min(best.x,d),min(best.y,max(best.x,d)));
+ }
+ return 1.-smoothstep(.007,.042,best.y-best.x);
 }
 float apron(vec2 p) {
  vec2 edge=abs(p-vec2(2.,19.5))-vec2(175.,163.5);

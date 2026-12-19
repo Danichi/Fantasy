@@ -1,3 +1,5 @@
+import { grainAt,fieldIndex } from './fields';
+import { siteAt } from './environment';
 import { solidScan } from './solidScan';
 import { weatherScan } from './limestone';
 import type { RockContacts } from './rockCollision';
@@ -32,6 +34,51 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
         new V(w * 0.46, h * 0.49, d * 0.46),
         new T.Quaternion().setFromAxisAngle(new V(0, 1, 0), yaw),
       );
+  }
+  // Keep the buried rim inside the hillside, with a broken apron at its toe.
+  // The scan is normalized to [0,1] vertically. Fit it to local relief.
+  const talus=mulberry32(97119);
+  function shelf(
+    key: string,
+    x: number,
+    z: number,
+    w: number,
+    h: number,
+    d: number,
+    yaw: number,
+    base: number,
+    lean: number,
+  ) {
+    const y = ground(x, z);
+    const dx = ground(x + 5, z) - ground(x - 5, z),
+      dz = ground(x, z + 5) - ground(x, z - 5);
+    const slope = Math.hypot(dx, dz);
+    if (slope < 2.4 || grainAt(fieldIndex(x, z))) return;
+    const u = dx / slope,
+      v = dz / slope;
+    const rear = ground(x + u * 9, z + v * 9),
+      toe = ground(x - u * 8, z - v * 8);
+    const left = ground(x + v * 9 + u * 5, z - u * 9 + v * 5),
+      right = ground(x - v * 9 + u * 5, z + u * 9 + v * 5);
+    const support = Math.min(rear, 0.5 * (left + right) + 1.8);
+    if (support < y + 0.55 || y - toe < 1.35) return;
+    const width = Math.min(w, 11 + 1.6 * (support - toe));
+    const top = Math.min(base + h, support + 0.56, y + 7);
+    if (top < y + 0.25) return;
+    const depth = Math.min(d, 6 + 0.65 * (support - toe));
+    const bottom = Math.min(toe - 1.5, top - h * 0.64);
+    const angle = Math.atan2(u, v);
+    set(key, x, z, width, top - bottom, depth, angle + Math.sin(yaw) * 0.09, bottom, lean * 0.4);
+    for (let k = 0; k < 10; k++) {
+      const run = depth * 0.4 + talus() * 6,
+        across = (talus() - 0.5) * width;
+      const a = x - u * run + v * across,
+        b = z - v * run - u * across;
+      const site = siteAt(a, b);
+      if (site.shore < 1 || site.road < 8 || grainAt(fieldIndex(a, b)) || site.slope < 0.13) continue;
+      const size = (0.35 + talus() ** 2 * 3.6) * Math.max(0.25, 1.3 - run * 0.083);
+      set('rock_face_02', a, b, size, size * 0.7, size * 0.84, angle + talus() * 0.9, ground(a, b) - 0.34 * size);
+    }
   }
   // Sorted cobbles and low submerged slabs downstream of the bridge.
   // Small stones share the rock scans and are bedded below swimming height.
@@ -95,7 +142,7 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
         y = ground(x, z);
       if (y - ground(x, z - side * 10) < 3.5) continue;
       const w = 17 + 30 * rng();
-      set(
+      shelf(
         i % 4 ? 'namaqualand_cliff_02' : 'coastal_cliff_01',
         x,
         z,
@@ -131,7 +178,7 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
       side = j % 2 ? -1 : 1,
       x = 820 + Math.max(0, 60 - z) * 0.29 + side * (25 + 22 * rng());
     const y = ground(x, z);
-    set(
+    shelf(
       'namaqualand_cliff_02',
       x,
       z,

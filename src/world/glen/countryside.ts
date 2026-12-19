@@ -1,3 +1,6 @@
+import { tracks } from './tracks';
+import { margins } from './margins';
+import { landAt, siteAt } from './environment';
 import { makeWood } from './woodland';
 import { woodland, tread } from './woodlot';
 import { RockContacts } from './rockCollision';
@@ -145,7 +148,9 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const cover = habitatAt(x, z);
     if (chance >= habitats[cover].trees) continue;
     const kind = cover === 'heath' ? 7 : cover === 'bank' ? 2 : species < 0.12 ? 2 : species < 0.65 ? 0 : 1;
-    plant(x, z, (cover === 'grove' ? 8 : 5) + height * (kind === 7 ? 6 : 8), kind);
+    const site = siteAt(x,z);
+    const vigor = .93 + .24*site.moisture - .16*site.exposure;
+    plant(x, z, ((cover === 'grove' ? 8 : 5) + height * (kind === 7 ? 6 : 8))*vigor, kind);
   }
   function outcrop(x: number, z: number, w: number, h: number, d: number, yaw: number, wall = false) {
     if (!allowed(x, z, Math.max(w, d) * 0.58)) return;
@@ -166,6 +171,16 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       d *= 0.81;
       const band = sin(y * 0.42 + x * 0.021 + z * 0.046);
       tint = band > 0.6 ? 0x827968 : band < -0.45 ? 0x545758 : 0x68675d;
+    }
+    if (!wall) {
+      const site=landAt(x,z);
+      if(site.geology==='slate') tint=0x686d75;
+      if(site.geology==='sandstone') tint=0xb88c6a;
+      if(w>4 && !ledge) {
+        const relief=site.erosion;
+        const scale=.38+.62*relief;
+        w*=scale; d*=scale; h*=scale*(.6+.4*relief);
+      }
     }
     const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
     // Keep three batches per cell, alternating between nine profiles.
@@ -418,6 +433,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   const traffic = freight(root);
   const sward = distantGrass(root, fast);
+  const banks = margins(root, film, fast);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
@@ -432,6 +448,9 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     wood(p, gust, moisture);
     contacts.update(p);
     sward(p);
+    banks(p);
+    if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
+      tracks.press(p.x,p.z,.49,.89);
     traffic(dt, p);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;
     wasX = p.x;

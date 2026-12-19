@@ -1,3 +1,4 @@
+import { tracks } from './tracks';
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -325,6 +326,12 @@ export function freight(root: T.Group) {
       visible = true;
       for (const w of wheels) w.rotation.x += (speed * dt) / 0.677;
       for (const m of mixers) m.update((dt * speed) / 1.6);
+      if(near<27){
+        for(const sign of [-1,1]){
+          tracks.press(dx+az*sign*1.068,dz-ax*sign*1.068,.21,1);
+          tracks.press(dx+4.18*ax+az*sign*.526,dz+4.18*az-ax*sign*.526,.28,.86);
+        }
+      }
       if (near < 36) {
         target.set(0, 1, 1.66).applyQuaternion(rig.quaternion).add(rig.position);
         if (!solid) solid = physics.addBox(target, new V(1.09, 1, 3.49), rig.quaternion);

@@ -1,3 +1,5 @@
+import { shoreGrowth } from './environment';
+import { trackGL, trackUniforms } from './tracks';
 import { grassLightVertex, grassLightFragment } from './grassLight';
 import {cover} from './woodlot';
 import {grassScale} from './habitat';
@@ -2577,8 +2579,8 @@ export async function makeValley(renderer, fast) {
     patches = new Map(),
     section = 8;
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { ...common, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
-  const grassVertex = grassLightVertex +
+  const meadowUniforms = { ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const grassVertex = trackGL + grassLightVertex +
     windGL +
     `
 uniform mat4 mat;
@@ -2626,12 +2628,15 @@ void main(){
     if(contact>press){press=contact;away=offset/max(.06,radius);}
    }
  }
+ float trailPressure=compression(base);
+ if(trailPressure>press)away=normalize(forward+.001);
+ press=max(press,trailPressure);
  tilt=mix(tilt,away*1.44,press);
  float lean=dot(tilt,tilt);
  float curvature=inversesqrt(1.+lean*1.23);
  vec2 bend=tilt*curvature;
  float tip=high*along;
- float loft=high*(1.-(1.-curvature)*along)*(1.-.58*press);
+ float loft=high*(1.-(1.-curvature)*along)*(1.-.74*press)*(1.-rain*.23);
  float lift=h*fade;
  float width=(1.+.014*min(25.,range))*(1.+.21*low);
  width*=mix(.45,1.,smoothstep(2.,16.,range))+.31*(1.-step(25.,growth.z));
@@ -2864,6 +2869,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       const shadeDensity = town || cereal ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
+      const bankGrowth = town || cereal ? 1 : shoreGrowth(X, Z);
+      if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
         patch = noise(X * 0.351, Z * 0.351),
@@ -2873,7 +2880,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
       let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
       if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity);
+        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
         let cut = town ? upkeep(X, Z) : 0;
         h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       }
@@ -2941,7 +2948,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       stepTime = 0;
     }
     for (let j = 1; j <= 5; j++) footTrail[j].z = max(0, footTrail[j].z - dt * 1.29);
-    prev.set(x, z, 1);
+    prev.set(x, z, p.y-heightAt(x,z)<2.65 ? 1 : 0);
     let a = Math.floor(x / 2),
       b = Math.floor(z / 2),
       key = (a * 1000 + b) * 2 + Number(fast);
