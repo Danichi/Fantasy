@@ -1,3 +1,4 @@
+import { cover } from './woodlot';
 import { grassScale } from './habitat';
 // Beyond individual near-field blades, render clumps with a common wind phase
 // and the same metre-scale field map as the ground. Cells are stable in world space.
@@ -84,9 +85,11 @@ export function distantGrass(root: T.Group, fast: boolean) {
       if (village && (Math.hypot(x, z) < 103 || valleyRoad(x, z) < 0.4 || Math.abs(x - valleyRiver(z)) < 12)) continue;
       const [y, dx, dz, path, sun] = countrySoil(x, z, heightAt);
       if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
-      points.push(x, y, z, r());
-      const crop = grainAt(fieldIndex(x, z));
-      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path, sun));
+      const crop = grainAt(fieldIndex(x, z)), seed=r();
+      const shade=crop||village?0:cover(x,z);
+      if(seed<T.MathUtils.smoothstep(shade,.13,.87))continue;
+      points.push(x,y,z,seed);
+      slope.push(dx, dz, crop ? 1 : 0, crop || village ? 1 : grassScale(x, z, Math.hypot(dx, dz), path, sun)*(1-.73*shade));
       lo = Math.min(lo, y);
       hi = Math.max(hi, y);
     }

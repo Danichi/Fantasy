@@ -1,4 +1,4 @@
-import { tread, woodland } from './woodlot';
+import { tread, woodland, cover } from './woodlot';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
@@ -174,11 +174,13 @@ export function prepareFields() {
   return {
     shade,
     finish() {
-      for (let z = -84; z <= 80; z++) for (let x = 182; x < 303; x++) {
+      for (let z = -142; z <= 80; z++) for (let x = 176; x < 310; x++) {
         const i = fieldIndex(x, z);
         const wear = tread(x + .5, z + .5) * (.9 + .1 * Math.cos(z * 1.91 + x * 2.5));
         pixels[i + 2] = Math.max(pixels[i + 2], Math.round(255 * wear));
-        pixels[i + 3] = Math.min(pixels[i + 3], 255 - 101 * woodland(x + .5, z + .5));
+        const canopy=cover(x+.5,z+.5);
+        if(canopy>0) pixels[i+1]=Math.round(22+233*canopy);
+        pixels[i + 3] = Math.min(pixels[i + 3], 255 - 75 * woodland(x + .5, z + .5) - 49*canopy);
       }
       const texture = new T.DataTexture(new Uint8Array(pixels.buffer), b.w, b.h);
       texture.magFilter = T.LinearFilter;
@@ -258,9 +260,17 @@ export const countryGL = `
  float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
  natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
  natural=mix(natural,road,fringe);
- if(abs(m.x-242.)<60.&&abs(m.y+8.)<88.){
-   float local=1.-smoothstep(.75,1.,length((m-vec2(242.,-8.))/vec2(57.,81.)));
-   float leafBed=local*(1.-smoothstep(.44,.84,land.a+.16*dither));
+ if(abs(m.x-242.)<66.&&abs(m.y+33.)<105.){
+   float local=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
+   float closure=local*clamp((land.g-.10)*1.12,0.,1.);
+   float bedMix=smoothstep(.13,.76,closure+.19*dither+.11*(ripple-.5));
+   vec4 grit=texture2D(tAggregate,m*.39);
+   vec3 soil=mix(vec3(.189,.108,.054),vec3(.087,.107,.041),smoothstep(.53,.84,patchN.r+.34*dither+.14*streaks));
+   soil*=clamp(.52+.65*grit.b+1.31*grit.a,.52,1.61)*clamp(forestLitter,.35,2.24);
+   gritNormal+=bedMix*(grit.rg-.5)*.95;
+   natural=mix(natural,soil,bedMix);
+   roadGloss*=1.-local;
+   float leafBed=(1.-bedMix)*local*(1.-smoothstep(.44,.84,land.a+.16*dither));
    vec3 loam=vec3(.186,.114,.061)*forestLitter*(.72+.45*foot.r+.51*dither);
    natural=mix(natural,loam,leafBed*.93);
    natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*local);

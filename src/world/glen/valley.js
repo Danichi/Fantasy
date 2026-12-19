@@ -1,3 +1,4 @@
+import {cover} from './woodlot';
 import {grassScale} from './habitat';
 import * as T from 'three';
 import { inCountry } from './country';
@@ -2856,6 +2857,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
       let [y, u, v, trail, sunlight] = ground;
+      const shadeDensity = town || cereal ? 0 : cover(X,Z);
+      if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
@@ -2866,7 +2869,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(max(bladeColour,vec3(0.)),1.));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
       let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
       if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight);
+        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity);
         let cut = town ? upkeep(X, Z) : 0;
         h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       }

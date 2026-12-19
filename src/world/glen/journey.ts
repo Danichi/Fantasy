@@ -1,3 +1,4 @@
+import { forest,expanded,woodPath } from './woodlot';
 import { cameraWaterLevel } from '../waterLevel';
 import { lanternLight } from './lanternLight';
 // A free camera over the live overworld. No save reads, writes, combat or quest triggers.
@@ -32,7 +33,7 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
   ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
   ['The coast road', 2415, 148, 15, 2500, 8, 178],
-  ['Hazelwood', 247, 29, 1.71, 249, 8.6, 12],
+  [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
 ];
 export async function journey() {
   const params = new URLSearchParams(location.search),
@@ -90,7 +91,7 @@ export async function journey() {
   const slide = scene.getObjectByName('Elder Glen to Port Aurelle')?.userData.woodWalk;
   const defaultHelp = help.textContent;
   function updateHelp() {
-    help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　R wet　·　H hide' : index === 5
+    help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　4 floor　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　R wet　·　H hide' : index === 5
       ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
       : defaultHelp;
   }
@@ -128,7 +129,7 @@ export async function journey() {
   window.addEventListener('keydown', (e) => {
     keys.add(e.code);
     if (e.repeat) return;
-    if (['Digit1', 'Digit2', 'Digit3'].includes(e.code)) {
+    if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(e.code)) {
       visit(12);
       if (e.code === 'Digit2') {
         eye.set(242, 10, -4);
@@ -137,9 +138,14 @@ export async function journey() {
       }
       if (e.code === 'Digit3') {
         ground = false;
-        eye.set(285, 46, 72);
+        eye.set(288, expanded?84:46, 72);
         yaw = .51;
-        pitch = -.36;
+        pitch = expanded?-.58:-.36;
+      }
+      if (e.code === 'Digit4') {
+        eye.set(woodPath(-32),12,-32);
+        yaw = 1.24;
+        pitch = -.49;
       }
       terrain.warm(eye);
     }
