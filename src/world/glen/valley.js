@@ -278,7 +278,7 @@ export async function makeValley(renderer, fast) {
  #endif
  vec3 ambient=vec3(.697,.708,.753)*(.83+.25*n.y);
  col*=ambient+vec3(.98,.846,.606)*sh*direct;
- if(!inside)col*=mix(1.,cloudLight(P.xz,clock),sh);
+ if(!inside)col*=mix(1.,.94,sh);
  #ifdef LEAF
  float face=abs(dot(n,sun));
  float amber=pow(max(0.,dot(ray,sun)),3.);
@@ -2698,7 +2698,7 @@ void main(){
  float shelter=county*(1.-openness);
  colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
  colour*=1.-.3*press;
- colour*=mix(1.,cloudLight(root,clock),light);
+ colour*=mix(1.,.94,light);
  colour*=mix(vec3(1.),vec3(.27,.395,.59),night);
  float fog=1.-exp(-.00153*range);
  bladeColour=mix(colour,vec3(.638,.683,.715)*(1.-night*.71),fog+.17*rain*smoothstep(7.,42.,range));

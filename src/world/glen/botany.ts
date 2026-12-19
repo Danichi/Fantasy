@@ -168,9 +168,9 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  }
  float light=max(0.,dot(n,sun));
  float direct=.75+.48*light+.13*n.y;
- float cloud=.83+.17*sin(.018*V.x-.013*V.z+1.51*sin(.013*V.x+.037*V.z)-clock*.072);
+
  if(abs(aux.y-1.)>.1)direct*=1.16;
- color*=direct*cloud*max(.46,aux.x);
+ color*=direct*.9*max(.46,aux.x);
  color*=mix(vec3(1.),vec3(.34,.42,.59),night);
  color*=1.-rain*.18;
  color=mix(color,vec3(.64,.742,.815)*(1.-.74*night),1.-exp(-distanceToEye*(.00019+distanceToEye*.00000026+rain*.0016)));

@@ -1,3 +1,4 @@
+import {airUniforms,densityGL} from './atmosphere';
 import { WaterOptics, waterGL } from './waterOptics';
 import * as THREE from 'three';
 
@@ -112,7 +113,7 @@ const LUM_FRAG = /* glsl */ `
 // eaves, wall feet and the ground under things. A depth-aware blur smooths
 // the jitter before the final pass applies it.
 const AO_FRAG = /* glsl */ `
-  uniform sampler2D tDepth;
+  uniform sampler2D tDepth, tRadiance;
   uniform mat4 uProjInv;
   uniform vec2 uTexel; uniform float uProjScale;
   varying vec2 vUv;
@@ -123,7 +124,7 @@ const AO_FRAG = /* glsl */ `
   }
   void main() {
     float depth = texture2D(tDepth, vUv).r;
-    if (depth >= 0.99999) { gl_FragColor = vec4(1.0); return; }
+    if (depth >= 0.99999) { gl_FragColor = vec4(1.,0.,0.,0.); return; }
     vec3 p = viewPos(vUv, depth);
     // Normal from the nearer neighbour on each axis (not dFdx, which straddles
     // 2x2 quads): flat ground seen at a low angle stays flat, with no stripes.
@@ -135,9 +136,10 @@ const AO_FRAG = /* glsl */ `
     vec3 dy = abs(pu.z - p.z) < abs(p.z - pd.z) ? pu - p : p - pd;
     vec3 n = normalize(cross(dx, dy));
     float ssR = min(AO_R * uProjScale / max(-p.z, 0.1), 60.0);
-    if (ssR < 1.5 || -p.z > 140.0) { gl_FragColor = vec4(1.0); return; }
+    if (ssR < 1.5 || -p.z > 140.0) { gl_FragColor = vec4(1.,0.,0.,0.); return; }
     float ang0 = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) * 6.2832;
     float sum = 0.0;
+    vec3 indirect = vec3(0.);
     for (int i = 0; i < 8; i++) {
       float a = (float(i) + 0.5) / 8.0;
       float ang = ang0 + a * 13.0;
@@ -147,28 +149,43 @@ const AO_FRAG = /* glsl */ `
       float vv = dot(v, v);
       float vn = dot(v, n) + p.z * 0.003 - 0.03; // a small bias that grows with distance (depth precision)
       float f = max(AO_R * AO_R - vv, 0.0);
-      sum += f * f * f * max(vn / (vv + 0.02), 0.0);
+      float weight=f*f*f*max(vn/(vv+.02),0.);
+      sum+=weight;
+      // Reuse the hemisphere taps to estimate a single diffuse bounce.
+      // Reject the screen border, sky and extreme HDR emitters.
+      if(weight>0. && all(greaterThan(suv,vec2(0.))) && all(lessThan(suv,vec2(1.)))){
+        vec3 source=texture2D(tRadiance,suv).rgb;
+        if(!any(isnan(source))&&!any(isinf(source)))
+          indirect+=clamp(source,0.,2.)*min(weight,.45);
+      }
     }
     float ao = max(0.0, 1.0 - sum * (6.0 / pow(AO_R, 6.0)) / 8.0);
-    gl_FragColor = vec4(ao, -p.z, 0.0, 1.0);
+    gl_FragColor = vec4(ao, indirect*.105);
   }`;
 
 /** 3x3 blur that ignores taps across depth edges (keeps silhouettes crisp). */
 const AO_BLUR_FRAG = /* glsl */ `
-  uniform sampler2D tAO; uniform vec2 uTexel;
+  uniform sampler2D tAO,tDepth; uniform vec2 uTexel;
+  uniform mat4 uProjInv;
+  float linearDepth(vec2 uv){
+    vec4 p=uProjInv*vec4(uv*2.-1.,texture2D(tDepth,uv).r*2.-1.,1.);
+    return -p.z/p.w;
+  }
   varying vec2 vUv;
   void main() {
-    vec2 c = texture2D(tAO, vUv).rg;
-    float sum = 0.0, wsum = 0.0;
+    float z=linearDepth(vUv);
+    vec4 sum=vec4(0.);float wsum=0.;
     for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-      vec2 s = texture2D(tAO, vUv + vec2(float(x), float(y)) * uTexel).rg;
-      float w = 1.0 / (1.0 + abs(s.g - c.g) * 4.0);
-      sum += s.r * w; wsum += w;
+      vec2 uv=vUv+vec2(float(x),float(y))*uTexel;
+      vec4 s=texture2D(tAO,uv);
+      float w = 1.0 / (1.0 + abs(linearDepth(uv)-z)*12.);
+      sum += s * w; wsum += w;
     }
-    gl_FragColor = vec4(sum / wsum, c.g, 0.0, 1.0);
+    gl_FragColor = sum/wsum;
   }`;
 
 const FINAL_FRAG = /* glsl */ `
+  ${densityGL}
   uniform sampler2D tColor, tDepth, tBloom, tNoise;
   uniform mat4 uProjInv, uCamWorld;
   uniform vec3 uCamPos, uSunDir, uSunColor, uHazeColor;
@@ -205,20 +222,25 @@ const FINAL_FRAG = /* glsl */ `
     float dist = sky ? 3000.0 : length(wp - uCamPos);
 
     if (!sky && uAO > 0.0 && dist < 140.0) {
-      float ao = texture2D(tAO, vUv).r;
+      vec4 contact=texture2D(tAO,vUv);
+      float ao=contact.r;
       // Soft and cool, never black: occlusion tints toward a shaded blue-green.
       float k = uAO * (1.0 - smoothstep(70.0, 140.0, dist));
       // (The grounded grade keeps occlusion darker and less blue.)
       vec3 aoTint = mix(vec3(0.42, 0.46, 0.55), vec3(0.3, 0.29, 0.29), uReal);
       col *= mix(vec3(1.0), mix(aoTint, vec3(1.0), ao), k);
+      col+=contact.gba*sqrt(clamp(col,0.,1.))*k*(1.-smoothstep(12.,42.,dist));
     }
 
     // Drifting cloud shadows on anything lit (ground, buildings, characters).
     if (!sky && uClouds > 0.0) {
-      vec2 cp = wp.xz * 0.0045 + vec2(uTime * 0.006, uTime * 0.0025);
-      float c = noise2(cp) * 0.65 + noise2(cp * 2.3 + 0.37) * 0.35;
-      float shade = smoothstep(0.48, 0.72, c);
-      col *= mix(1.0, 0.78, shade * uClouds);
+      float shade=cloudShade(wp,uSunDir);
+      // Warm the grass and foliage at grazing sun angles. Their custom
+      // materials otherwise retain midday chroma during twilight.
+      float dusk=(1.-smoothstep(.18,.48,uSunDir.y))*uClouds;
+      float green=smoothstep(.01,.18,col.g-max(col.b,col.r*.77));
+      col*=mix(vec3(1.),vec3(1.03,.65,.61),dusk*green);
+      col*=mix(vec3(1.),vec3(.715,.766,.844),shade*uClouds);
     }
 
     // Aerial perspective: exponential haze thinning with altitude, warmer
@@ -237,6 +259,16 @@ const FINAL_FRAG = /* glsl */ `
       // Keep nearby architecture clear in fair weather; storms and the Dark
       // retain close fog. The distant silhouettes still form blue layers.
       float nearClear = mix(smoothstep(12.0, 80.0, dist), 1.0, clamp((uHaze - 0.003) / 0.006 + uMist, 0.0, 1.0));
+      // Integrate a broken low blanket of mist along the visible segment.
+      if(valleyMist>.01 && dist>3.){
+        float segment=min(340.,dist)/6.;
+        for(int i=0;i<6;i++){
+          vec3 p=uCamPos+ray*(float(i)+.5)*segment;
+          float wisps=noise2((p.xz-vec2(airDrift,.32*airDrift)*.35)*.0027);
+          float height=exp(-max(0.,p.y-2.)*.087);
+          amount+=height*valleyMist*segment*.009*smoothstep(.18,.79,wisps);
+        }
+      }
       float f = 1.0 - exp(-max(amount, 0.0) * nearClear);
       // Distant land loses saturation and turns blue long before the haze
       // swallows it: hills stack in pale layers (aerial perspective).
@@ -252,6 +284,23 @@ const FINAL_FRAG = /* glsl */ `
       col = mix(col, haze, uMist);
     }
 
+    // Short-range, world-space scattering through gaps in foliage and arches.
+    // The directional depth map is shared with the submerged light pass.
+    #ifdef WATER_SHADOW
+    if(waterLight>.02 && uCamPos.y>=waterLevel && dist>1.){
+      float span=min(dist,36.);
+      float stepSize=span/8.;
+      float lit=0.;
+      float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+      for(int i=0;i<8;i++){
+        vec3 p=uCamPos+ray*((float(i)+jitter)*stepSize);
+        lit+=litWater(p)*exp(-.028*max(0.,p.y-8.));
+      }
+      float phase=.24+.76*pow(max(0.,dot(ray,uSunDir)),4.);
+      float strength=waterLight*(.0015+.006*valleyMist)*(1.-.84*overcast);
+      col+=uSunColor*phase*lit*stepSize*strength;
+    }
+    #endif
     col += texture2D(tBloom, vUv).rgb * (12. * uBloom);
     // Sun shafts: light in the air, cut by whatever stands in front of the sun.
     col += texture2D(tShafts, vUv).r * mix(uShaftColor, uSunColor, 0.6) * uShafts;
@@ -383,9 +432,9 @@ export class Post {
     this.lumMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: LUM_FRAG, uniforms: { tColor: { value: null }, tPrev: { value: null }, uRate: { value: 0.05 } } });
     this.aoMat = new THREE.ShaderMaterial({
       vertexShader: FS_VERT, fragmentShader: AO_FRAG,
-      uniforms: { tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2(1, 1) }, uProjScale: { value: 300 } },
+      uniforms: { tRadiance:{value:null}, tDepth: { value: null }, uProjInv: { value: new THREE.Matrix4() }, uTexel: { value: new THREE.Vector2(1, 1) }, uProjScale: { value: 300 } },
     });
-    this.aoBlurMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: AO_BLUR_FRAG, uniforms: { tAO: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) } } });
+    this.aoBlurMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: AO_BLUR_FRAG, uniforms: { tDepth:this.aoMat.uniforms.tDepth, uProjInv:this.aoMat.uniforms.uProjInv, tAO: { value: null }, uTexel: { value: new THREE.Vector2(1, 1) } } });
     this.brightMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: BRIGHT_FRAG, uniforms: { tColor: { value: null }, uThreshold: { value: 1.6 } } });
     this.blurMat = new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: BLUR_FRAG, uniforms: { tIn: { value: null }, uDir: { value: new THREE.Vector2() } } });
     this.finalMat = new THREE.ShaderMaterial({
@@ -393,7 +442,7 @@ export class Post {
       fragmentShader: FINAL_FRAG,
       uniforms: {
         ...this.water.uniforms,
-        tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tNoise: { value: noiseTexture() },
+        ...airUniforms(), tColor: { value: null }, tDepth: { value: null }, tBloom: { value: null }, tNoise: { value: noiseTexture() },
         uProjInv: { value: new THREE.Matrix4() }, uCamWorld: { value: new THREE.Matrix4() },
         uCamPos: { value: new THREE.Vector3() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
         uSunColor: { value: new THREE.Color(1.0, 0.93, 0.78) }, uHazeColor: { value: new THREE.Color(0.72, 0.86, 0.96) },
@@ -469,6 +518,7 @@ export class Post {
     if (this.finalMat.uniforms.uAO.value > 0) {
       const a = this.aoMat.uniforms;
       a.tDepth.value = this.scene.depthTexture;
+      a.tRadiance.value = this.scene.texture;
       (a.uProjInv.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
       a.uProjScale.value = this.aoA.height / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2));
       this.pass(this.aoMat, this.aoA);
@@ -483,7 +533,7 @@ export class Post {
     const sunUv = new THREE.Vector2(this.sunScreen.x * 0.5 + 0.5, this.sunScreen.y * 0.5 + 0.5);
     const onScreen = Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sunUv.x - 0.5), Math.abs(sunUv.y - 0.5)) - 0.5) * 1.6);
     const shafts = GRADE.shafts.value * Math.max(0, facing) * onScreen * THREE.MathUtils.smoothstep(sunDir.y, -0.02, 0.08);
-    u.uShafts.value = shafts * 0.45;
+    u.uShafts.value = shafts * 0.45 * (1 - .9 * u.overcast.value);
     if (shafts > 0.01) {
       const m = this.shaftMaskMat.uniforms;
       m.tColor.value = this.scene.texture;

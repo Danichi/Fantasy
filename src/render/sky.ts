@@ -1,3 +1,5 @@
+import { airUniforms, densityGL, skyVolumeGL } from './atmosphere';
+import { quality } from '../core/settings';
 import * as THREE from 'three';
 import { skyGL } from '../world/glen/air.js';
 
@@ -16,7 +18,11 @@ export class Sky {
   private pmrem?: THREE.PMREMGenerator;
   private target?: THREE.WebGLRenderTarget;
   private panorama = new THREE.TextureLoader().loadAsync('/assets/elder-glen/sky.webp');
+  readonly air = airUniforms();
+  private speed = 1.4;
   private uniforms = {
+    ...this.air,
+    cloudSteps: { value: quality === 'high' ? 28 : quality === 'medium' ? 20 : quality === 'balanced' ? 14 : 8 },
     sky: { value: new THREE.Texture() },
     night: { value: 0 },
     rain: { value: 0 },
@@ -24,7 +30,6 @@ export class Sky {
     sun: { value: new THREE.Vector3() },
     moon: { value: new THREE.Vector3() },
     moonPhase: { value: 0 },
-    clock: { value: 0 },
   };
   constructor(sunDir: THREE.Vector3) {
     this.uniforms.sun.value.copy(sunDir);
@@ -42,8 +47,10 @@ export class Sky {
         skyGL +
         `
       varying vec3 dir;
-      uniform float flash,moonPhase,clock;
+      uniform float flash,moonPhase;
       uniform vec3 sun,moon;
+      ${densityGL}
+      ${skyVolumeGL}
       // Beyond the playable hills, a pair of ridgelines against the northern sky.
       // Their angular position is fixed in the world, never attached to a camera turn.
       float ridgeNoise(float x){
@@ -85,21 +92,20 @@ export class Sky {
 
       void main(){
         vec3 d=normalize(dir);
-        float angle=.006*sin(clock*.017);
-        vec3 q=vec3(d.x+angle*d.z,d.y,d.z-angle*d.x);
-        vec3 skyColor=atmosphere(q);
-        float glow=pow(max(0.,dot(d,sun)),190.);
-        float disc=1.-smoothstep(.014,.017,length(d-moon));
-        skyColor+=vec3(1.,.83,.58)*glow*.41*(1.-night)*(1.-rain);
-        skyColor+=vec3(.77,.84,1.)*disc*night*(.2+.8*moonPhase)*(1.-rain);
-        gl_FragColor=sRGBTransferEOTF(vec4(highlands(skyColor,d)+flash*.33,1.));
+        vec3 clearSky=firmament(d);
+        // Retain a hint of the original high cloud and its palette.
+        vec3 veil=sRGBTransferEOTF(vec4(atmosphere(d),1.)).rgb;
+        clearSky=mix(clearSky,veil,.17*(1.-night)*(1.-rain));
+        vec3 col=cloudSky(d,clearSky);
+        vec3 display=sRGBTransferOETF(vec4(max(col,vec3(0.)),1.)).rgb;
+        gl_FragColor=sRGBTransferEOTF(vec4(highlands(display,d)+flash*.33,1.));
         #include <colorspace_fragment>
       }`,
     });
     const shell = new THREE.SphereGeometry(800, 48, 28);
     this.mesh = new THREE.Mesh(shell, mat);
     this.mesh.frustumCulled = false;
-    this.mesh.renderOrder = -10;
+    this.mesh.renderOrder = 1000;
     this.capture.add(new THREE.Mesh(shell, mat));
   }
   async load() {
@@ -107,13 +113,40 @@ export class Sky {
     texture.wrapS = THREE.RepeatWrapping;
     this.uniforms.sky.value = texture;
   }
-  environment(renderer: THREE.WebGLRenderer) {
+  environment(renderer: THREE.WebGLRenderer, position = new THREE.Vector3()) {
     this.pmrem ??= new THREE.PMREMGenerator(renderer);
     this.target?.dispose();
-    this.target = this.pmrem.fromScene(this.capture, 0.06, 1, 2000);
+    const steps = this.uniforms.cloudSteps;
+    const count = steps.value;
+    steps.value = 8;
+    this.capture.children[0].position.copy(position);
+    try {
+      this.target = this.pmrem.fromScene(this.capture, 0.06, 1, 2000, {
+        position,
+        size: quality === 'high' ? 128 : 64,
+      });
+    } finally {
+      steps.value = count;
+    }
     return this.target.texture;
   }
-  setState(sun: THREE.Vector3, moon: THREE.Vector3, night: number, cloud: number, flash: number, phase: number) {
+  setState(
+    sun: THREE.Vector3,
+    moon: THREE.Vector3,
+    night: number,
+    cloud: number,
+    flash: number,
+    phase: number,
+    wind = 0.25,
+    fog = 0,
+    wet = 0,
+  ) {
+    this.air.overcast.value = cloud;
+    this.speed = 0.45 + wind * 6;
+    this.air.valleyMist.value = Math.min(
+      1,
+      fog + 0.32 * wet + 0.31 * (1 - THREE.MathUtils.smoothstep(Math.abs(sun.y), 0.015, 0.24)) * (1 - night),
+    );
     const u = this.uniforms;
     u.sun.value.copy(sun);
     u.moon.value.copy(moon);
@@ -123,7 +156,7 @@ export class Sky {
     u.moonPhase.value = phase;
   }
   update(dt: number, camera: THREE.Camera) {
-    this.uniforms.clock.value += dt;
+    this.air.airDrift.value += dt * this.speed;
     this.mesh.position.copy(camera.position);
   }
 }

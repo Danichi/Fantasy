@@ -56,7 +56,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
  tint=mix(tint,tint*vec3(.88,.86,1.24),moor);
  tint=mix(tint,vec3(.494,.264,.461),heather*u);
  tint=mix(tint,vec3(.836,.652,.307),wheat);
- colour=tint*(.61+.5*u)*(.71+.33*light)*cloudLight(base,clock)*(.54+.46*plot.a);
+ colour=tint*(.61+.5*u)*(.71+.33*light)*.94*(.54+.46*plot.a);
  colour=mix(colour,vec3(.565,.64,.675),smoothstep(60.,340.,d));
  colour*=mix(vec3(1.),vec3(.29,.38,.56),night);
  grassLight(p,plot.a);

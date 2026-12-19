@@ -9,11 +9,6 @@ vec3 breeze(vec2 p,float t){
  float crossWind=.24*sin(.43*p.x-.37*side-1.47*t)+.13*sin(.68*side+1.22*t);
  return vec3(.17+.081*swell+.47*gust,crossWind+.16*gust,gust);
 }
-float cloudLight(vec2 p,float t){
- p-=vec2(1.1,.36)*t;
- float a=sin(.052*p.x+.074*p.y+.31*cos(.067*p.x))+.58*sin(.168*p.x-.083*p.y)+.26*cos(.235*p.y+.19*p.x);
- return 1.-.235*smoothstep(.29,1.54,a);
-}
 float sward(vec2 p){
  return .51+.22*sin(.32*p.x+.46*sin(p.y*.53)+.15*p.y)+.16*cos(.51*p.y-.29*p.x)+.11*sin(1.8*p.x+1.44*p.y);
 }

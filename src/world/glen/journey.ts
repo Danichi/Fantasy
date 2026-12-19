@@ -1,3 +1,5 @@
+import { Precipitation } from '../precipitation';
+import { STYLE } from '../../render/stylize';
 import { roadZ } from './country';
 import { forest,expanded,woodPath } from './woodlot';
 import { cameraWaterLevel } from '../waterLevel';
@@ -43,7 +45,7 @@ export async function journey() {
   ui.innerHTML = `<style>
  #route {position:fixed;inset:0;pointer-events:none;display:flex;align-items:center;justify-content:center;z-index:9999;color:#fff8da;font-family:Georgia,serif;text-align:center}
  #route header{padding:28px 40px;background:#15261fea;border:1px solid #baa367;border-radius:4px;box-shadow:0 18px 55px #0005}
- #route small{font:11px Georgia;letter-spacing:4px;color:#edcc83}
+ #route small{font:11px Georgia;letter-spacing:2px;color:#edcc83}
  #route nav{pointer-events:auto;background:linear-gradient(95deg,#171e18eb,#272a1aea,#141d1aeb);border:1px solid #e9c3749c;display:flex;align-items:center;justify-content:center;position:absolute;bottom:24px;padding:10px 6px;border-radius:6px;box-shadow:0 6px 32px #0005;max-width:96vw}
  #route nav div{min-width:min(290px,62vw);font:21px Georgia;line-height:1.3}
  #route button{background:none;font:26px Georgia;color:#ffe5ac;border:none;padding:4px 16px;cursor:pointer}
@@ -74,7 +76,18 @@ export async function journey() {
   const landscape = new Landscape({ scene, flags: {}, toast: () => {}, save: () => {} });
   const time = new WorldTime(),
     weather = new Weather();
-  time.skipTo(16.1);
+  const hour=Number(params.get('hour')??16.1);
+  time.skipTo(hour>=0 && hour<24?hour:16.1);
+  const precip=new Precipitation(scene);
+  const skies=['clear','cloudy','fog','rain','storm','snow'] as const;
+  weather.forced=weather.forced??'clear';
+  weather.onLightning=strength=>r.lightning(strength);
+  function forecast(){
+    const hour=Math.round(time.hour*60);
+    const clock=String(Math.floor(hour/60)).padStart(2,'0')+':'+String(hour%60).padStart(2,'0');
+    const label = route.querySelector('small')!;
+    label.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
+  }
   if (params.has('wet')) weather.p.wet = 1;
   let index = 0,
     ground = false,
@@ -91,16 +104,16 @@ export async function journey() {
   ui.hidden = clean;
   const help = route.querySelector('aside')!;
   const slide = scene.getObjectByName('Elder Glen to Port Aurelle')?.userData.woodWalk;
-  const defaultHelp = '5 ruts　·　6 bank　·　7 verge　·　R wet　·　T time　·　F walk / fly　·　WASD move　·　Drag to look';
+  const defaultHelp = '5 ruts　·　6 bank　·　7 verge　·　R wet　·　T time　·　C weather　·　Y sky　·　F walk / fly　·　WASD move　·　Drag to look';
   function updateHelp() {
-    help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　4 floor　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　R wet　·　H hide' : index === 5
-      ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　WASD move　·　H hide'
+    help.textContent = index === 12 ? '1 path　·　2 glade　·　3 overlook　·　4 floor　·　Drag to look　·　WASD move　·　F walk / fly　·　T time　·　C weather　·　Y sky　·　R wet　·　H hide' : index === 5
+      ? 'J rocks　·　M lake　·　K cliffs　·　L gorge　·　R wet stone　·　B bridge　·　V shallows　·　U dive　·　G light ' + (lanternLight.value ? 'on' : 'off') + '　·　T time　·　C weather　·　Y sky　·　WASD move　·　H hide'
       : defaultHelp;
   }
   function visit(k: number) {
     index = (k + stops.length) % stops.length;
     const [name, x, z, dy, tx, ty, tz] = stops[index];
-    route.querySelector('small')!.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length;
+    forecast();
     route.querySelector('span')!.textContent = name;
     updateHelp();
     ground = index === 12;
@@ -115,6 +128,13 @@ export async function journey() {
       landscape.warm(eye);
     } while (landscape.stats.chunks !== previousCount);
     ready = true;
+  }
+  function skyView() {
+    visit(3);
+    eye.y = walkHeightAt(eye.x, eye.z) + 32;
+    yaw = 1.66;
+    pitch = 0.115;
+    route.querySelector('span')!.textContent = 'Above the wind meadow';
   }
   function terrainView(n: number) {
     visit(n === 6 ? 5 : 0);
@@ -212,8 +232,17 @@ export async function journey() {
     if (e.code === 'KeyH') ui.hidden = !ui.hidden;
     if (e.code === 'ArrowRight') visit(index + 1);
     if (e.code === 'ArrowLeft') visit(index - 1);
+    if (e.code === 'KeyY') skyView();
     if (e.code === 'KeyF') ground = !ground;
-    if (e.code === 'KeyT') time.skipTo(time.hour > 19 ? 8 : time.hour > 12 ? 21 : 16);
+    if(e.code==='KeyT'){
+      time.skipTo([6.2,9,13,16.1,19.6,22].find(h=>h>time.hour+.01)??6.2);
+      forecast();
+    }
+    if(e.code==='KeyC'){
+      const i=skies.findIndex(kind=>kind===weather.forced);
+      weather.forced=skies[(i+1)%skies.length];
+      forecast();
+    }
   });
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
@@ -233,6 +262,10 @@ export async function journey() {
     const floor = ground ? walkHeightAt(eye.x,eye.z)+1.71 : heightAt(eye.x,eye.z)+(level===null ? 1.71 : .25);
     eye.y = ground ? floor : T.MathUtils.clamp(eye.y, floor, 490);
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
+    weather.update(dt,'cresha');
+    precip.update(dt,eye,weather.p);
+    ocean.setConditions(weather.p.wind,time.state.zenith,time.state.horizon,weather.p.cloud,time.state.night);
+    STYLE.wet.value=weather.p.wet;
     terrain.setWet(weather.p.wet);
     terrain.update(eye, eye);
     landscape.update(dt, eye, true);
@@ -247,7 +280,8 @@ export async function journey() {
   }
   const { sin, cos } = Math;
   const detail = Number(params.get('detail'));
-  if ([5,6,7].includes(detail)) terrainView(detail);
+  if (params.has('skyview')) skyView();
+  else if ([5,6,7].includes(detail)) terrainView(detail);
   else visit(Math.max(0, Math.floor(Number(params.get('stop')) || 1) - 1));
   function tick(t: number) {
     const dt = Math.min(0.08, (t - previous) * 0.001);

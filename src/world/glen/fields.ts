@@ -223,7 +223,7 @@ export const countryGL = `
  float wheat=smoothstep(.32,.71,land.r+.24*dither);
  float row=sin(m.y*4.5+2.*sin(m.x*.076)+1.5*sin(m.y*.08));
  float broad=texture2D(tNoise,m*.00094).g;
- float clouds=.77+.22*sin(.018*m.x-.013*m.y+1.51*sin(.013*m.x+.037*m.y)-countryTime*.072);
+ // Broad moving shade is now applied once, from reconstructed world position.
  float lush=clamp(.08+land.g*.45+patchN.g*.5+.37*dither,0.,1.);
  vec3 natural=mix(vec3(.074,.125,.038),vec3(.37,.418,.091),lush);
  natural=mix(natural,vec3(.52,.302,.073)*(.9+land.g*.43+.084*row),wheat);
@@ -300,7 +300,7 @@ export const countryGL = `
      *smoothstep(.15,.81,uWet)*smoothstep(.98,.999,normalize(vWN).y);
    poolFilm=max(poolFilm,film*bed);
    highway*=1.-.21*trench-.34*printMask-.24*film;
-   highway=mix(highway,vec3(.11,.094,.076)+vec3(.045,.064,.082)*(.5+.5*clouds),film*.68);
+   highway=mix(highway,vec3(.11,.094,.076)+vec3(.045,.064,.082)*.92,film*.68);
    gritNormal.y+=sign(side)*(sign(rowSide)*lip*groove*4.7+(centre-4.18)*gutter*.58);
    gritNormal+=printMask*normalize(hoof+vec2(.0001))*.33;
  }
@@ -352,7 +352,7 @@ export const countryGL = `
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
  float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;
  col=mix(col,natural,influence);
- col*=mix(1.,(.3+.7*land.a)*clouds,edge);
+ col*=mix(1.,(.3+.7*land.a)*.84,edge);
  }`;
 
 // Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.

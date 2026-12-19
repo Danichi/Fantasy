@@ -69,10 +69,11 @@ export class Renderer {
   /** Elder Glen panorama and its ambient capture for every overworld region. */
   async useValleySky() {
     this.sky = new Sky(SUN_DIR);
+    if(this.post)Object.assign(this.post.finalMat.uniforms,this.sky.air);
     await this.sky.load();
     this.scene.add(this.sky.mesh);
     this.scene.background = null;
-    this.scene.environment = this.sky.environment(this.renderer);
+    this.scene.environment = this.sky.environment(this.renderer,this.camera.position);
     this.scene.environmentIntensity = 0.42;
     if (this.post) {
       const u = this.post.finalMat.uniforms;
@@ -82,6 +83,8 @@ export class Renderer {
   }
 
   private envT = 0;
+  private readonly capturedSun=new THREE.Vector3();
+  private capturedCloud=0;
   private flash = 0;
   /** Lightning: a brief flash of sky and light. */
   lightning(strength: number) {
@@ -110,7 +113,7 @@ export class Renderer {
     const low = 1 - THREE.MathUtils.clamp(s.lightDir.y, 0, 1);
     this.sun.shadow.normalBias = 0.05 + low * low * 0.16;
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
-    this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase);
+    this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase,w.wind,w.fog,w.wet);
     if (this.post) {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
       this.post.water.uniforms.waterRain.value = w.rain;
@@ -132,9 +135,11 @@ export class Renderer {
     this.renderer.toneMappingExposure = 1.06 * s.exposure;
     // Refresh the image-based ambient light now and then as the sky changes.
     this.envT -= dt;
-    if (this.envT <= 0 && this.sky) {
+    if (this.sky && (this.envT<=0 || this.capturedSun.distanceToSquared(s.sunDir)>.06 || Math.abs(w.cloud-this.capturedCloud)>.35)) {
+      this.capturedSun.copy(s.sunDir);
+      this.capturedCloud=w.cloud;
       this.envT = 20;
-      this.scene.environment = this.sky.environment(this.renderer);
+      this.scene.environment = this.sky.environment(this.renderer,this.camera.position);
     }
   }
 
