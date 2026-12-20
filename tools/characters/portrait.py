@@ -107,13 +107,192 @@ link(mix.outputs[0], undercoat.inputs[1])
 link(undercoat.outputs[0], p["Base Color"])
 p["Subsurface Weight"].default_value = 0.07
 p["Subsurface Scale"].default_value = 1.6
-grain(skin, 660, 0.34, 0.18)
+grain(skin, 660, 0.24, 0.14)
 
 
 # Shared unrigged hm08 and macro targets only. Work in mm relative to orbital centers.
+def register(vertices):
+    """Regularized multi-view fit in millimetres using annotated feature centers."""
+    # Source cage XYZ, front uv, profile uv, three-quarter uv. Image coordinates
+    # use a top-left origin. Bilateral pairs share the visible side's measurements.
+    marks = [
+        ((0, -27, 20), (635, 407), (143, 310), (1160, 309)),
+        ((0, -25, 0), (635, 526), (155, 371), (1160, 375)),
+        ((0, -36, -21), (642, 635), (114, 438), (1134, 439)),
+        ((0, -44, -40), (646, 750), (73, 504), (1115, 511)),
+        ((0, -39, -49), (644, 800), (110, 543), (1159, 553)),
+        ((16, -32, -44), (738, 754), (182, 512), (1244, 520)),
+        ((0, -34, -68), (642, 884), (119, 600), (1167, 604)),
+        ((0, -34, -71), (643, 905), (135, 615), (1176, 619)),
+        ((0, -32, -78), (644, 941), (125, 638), (1170, 636)),
+        ((26, -23, -70), (795, 904), (210, 616), (1295, 619)),
+        ((0, -33, -103), (641, 1100), (115, 742), (1114, 745)),
+        ((0, -16, -117), (640, 1170), (173, 792), (1170, 793)),
+        ((41, -7, -94), (878, 1044), (250, 779), (1380, 762)),
+        ((61, 44, -83), (963, 980), (473, 688), (1497, 689)),
+        ((67, 15, -30), (1003, 672), (328, 482), (1467, 487)),
+        ((51, -13, -26), (920, 657), (259, 470), (1374, 468)),
+        ((47, -16, 39), (900, 304), (207, 223), (1368, 219)),
+        ((84, 83, -48), (1073, 801), (529, 550), (1568, 552)),
+    ]
+    # Approximate weak-perspective cameras calibrated to the orbital plane.
+    proj = np.array(
+        [[1, 0, 0], [0, 0, -1], [0, 1, 0], [0, 0, -1], [0.81, 0.586, 0], [0, 0, -1]]
+    )
+    origin = np.array([635, 516, 231, 368, 1238, 368])
+    scale = np.array([5.54, 5.54, 3.66, 3.66, 3.66, 3.66])
+    anchors = []
+    offsets = []
+    for source, *views in marks:
+        target = (np.ravel(views) - origin) / scale
+        # Soft constraint on the authored base to absorb inconsistent projections.
+        delta = np.linalg.solve(
+            proj.T @ proj + 0.48 * np.eye(3), proj.T @ (target - proj @ source)
+        )
+        if source[0] == 0:
+            delta[0] = 0
+        for sign in ([1, -1] if source[0] else [1]):
+            anchors.append(np.array(source) * [sign, 1, 1])
+            offsets.append(np.clip(delta, -6, 6) * [sign, 1, 1])
+    for x in (-46, -32, -18, 18, 32, 46):
+        anchors.append((x, -17, -2))
+        offsets.append((0, 0, 0))
+    anchors = np.array(anchors)
+
+    def basis(x):
+        dist = np.sum((x[:, None, :] - anchors) ** 2, axis=2)
+        return np.exp(-dist / (2 * 22**2))
+
+    weights = np.linalg.solve(basis(anchors) + 0.16 * np.eye(len(anchors)), offsets)
+    # Preserve eyelid contact, bring the angle up and free the under-chin plane.
+    v = np.array(vertices)
+    x, y, z = v.T
+    lids = np.exp(
+        -(((abs(x) - 32) / 18) ** 4) - ((z + 2) / 12) ** 4 - ((y + 17) / 20) ** 4
+    )
+    v += basis(v) @ weights * (1 - lids[:, None])
+    v[:, 0] *= 1 - 0.10 * np.exp(-(((z + 113) / 26) ** 2) - ((y - 57) / 36) ** 2)
+    v[:, 2] += 5 * np.exp(-(((z + 106) / 18) ** 2) - ((y - 44) / 46) ** 2)
+    # Keep the tip slightly raised and soften the dorsal hump.
+    nose = np.exp(-((x / 17) ** 2) - ((z + 36) / 19) ** 2) * np.clip(
+        (-y - 21) / 15, 0, 1
+    )
+    v[:, 1] += 3.2 * nose
+    v[:, 2] += 2.5 * nose
+    return v.tolist()
+
+
+def bake_skin(o, loops, front_uv):
+    """Blend bilateral profile and frontal projections into the native seam layout."""
+    m = o.data
+    atlas = m.uv_layers.new(name="Head")
+    front = m.uv_layers.new(name="Front")
+    side = m.uv_layers.new(name="Profile")
+    oblique = m.uv_layers.new(name="Oblique")
+    temple = m.attributes.new("Temple", "FLOAT", "POINT")
+    for v in m.vertices:
+        x, y, z = v.co
+        temple.data[v.index].value = (
+            clamp((abs(x) - 51) / 10)
+            * clamp((49 - y) / 25)
+            * clamp((y + 10) / 17)
+            * clamp((z + 46) / 32)
+            * clamp((47 - z) / 26)
+        )
+    atlas, front, side, oblique = list(m.uv_layers)
+    for l in m.loops:
+        i = l.vertex_index
+        x, y, z = m.vertices[i].co
+        atlas.data[l.index].uv = loops[l.index]
+        front.data[l.index].uv = front_uv[i]
+        # The oblique reference gives continuous detail from the lateral orbit
+        # to the sideburn. Blend out before reaching the mirrored brow scar.
+        oblique.data[l.index].uv = (
+            (1238 + 3.66 * (0.81 * abs(x) + 0.586 * y)) / 1774,
+            1 - (368 - 3.66 * z) / 887,
+        )
+        # Keep the profile eye and brow out of the temple projection.
+        shift = clamp((54 - y) / 54) * g(z - 4, 22) * 93
+        side.data[l.index].uv = (
+            (231 + 3.66 * y + shift) / 1774,
+            1 - (368 - 3.66 * z) / 887,
+        )
+    m.uv_layers.active_index = 0
+    atlas.active_render = True
+    new, link, p = shader(skin)
+    nodes = skin.node_tree.nodes
+
+    def project(image, name):
+        coord = new("ShaderNodeUVMap")
+        coord.uv_map = name
+        link(coord.outputs[0], image.inputs[0])
+
+    project(tex, "Front")
+    lateral = new("ShaderNodeTexImage")
+    lateral.image = B.data.images.load(
+        str(root / "assets-src/characters/portrait/angles.png")
+    )
+    project(lateral, "Profile")
+    blend = new("ShaderNodeMixRGB")
+    weight = new("ShaderNodeAttribute")
+    weight.attribute_name = "Side"
+    link(weight.outputs["Fac"], blend.inputs[0])
+    link(mix.outputs[0], blend.inputs[1])
+    link(lateral.outputs[0], blend.inputs[2])
+    quarter = new("ShaderNodeTexImage")
+    quarter.image = lateral.image
+    project(quarter, "Oblique")
+    edge = new("ShaderNodeMixRGB")
+    mask = new("ShaderNodeAttribute")
+    mask.attribute_name = "Temple"
+    link(mask.outputs["Fac"], edge.inputs[0])
+    link(blend.outputs[0], edge.inputs[1])
+    link(quarter.outputs[0], edge.inputs[2])
+    # Bake only diffuse pigment. Keep root tint, bump and light response live.
+    output = nodes.get("Material Output")
+    emit = new("ShaderNodeEmission")
+    link(edge.outputs[0], emit.inputs[0])
+    link(emit.outputs[0], output.inputs[0])
+    target = new("ShaderNodeTexImage")
+    target.image = B.data.images.new("Wayfarer skin", 3072, 3072, alpha=False)
+    target.image.generated_color = (0.43, 0.19, 0.10, 1)
+    nodes.active = target
+    o.select_set(True)
+    B.context.view_layer.objects.active = o
+    scene.render.bake.use_clear = False
+    scene.render.bake.margin_type = "EXTEND"
+    scene.cycles.samples = 2
+    B.ops.object.bake(type="EMIT", margin=12)
+    scene.cycles.samples = samples
+    target.image.pack()
+    link(target.outputs[0], undercoat.inputs[1])
+    link(nodes.get("Principled BSDF").outputs[0], output.inputs[0])
+    # Remove temporary projection nodes and images from the shipped scene.
+    keep = set()
+
+    def walk(n):
+        keep.add(n)
+        for inp in n.inputs:
+            for edge in inp.links:
+                walk(edge.from_node)
+
+    walk(output)
+    for node in list(nodes):
+        if node not in keep:
+            nodes.remove(node)
+    for image in list(B.data.images):
+        if image.name in ("angles.png", "complexion.png"):
+            B.data.images.remove(image)
+    for name in ("Oblique", "Profile", "Front"):
+        m.uv_layers.remove(m.uv_layers[name])
+    target.location = (-680, 360)
+
+
 def anatomy():
     src = root / "assets-src/characters"
     v = []
+    native = []
+    corners = []
     faces = []
     group = ""
     for line in open(src / "dora/base.obj"):
@@ -122,9 +301,12 @@ def anatomy():
             continue
         if a[0] == "v":
             v.append(list(map(float, a[1:4])))
+        if a[0] == "vt":
+            native.append(tuple(map(float, a[1:3])))
         if a[0] == "g":
             group = a[1]
         if group == "body" and a[0] == "f":
+            corners.append([native[int(t.split("/")[1]) - 1] for t in a[1:]])
             faces.append([int(t.split("/")[0]) - 1 for t in a[1:]])
     v = np.array(v)
     for name, w in [
@@ -137,6 +319,9 @@ def anatomy():
     body = v[np.unique(faces)]
     v[:, 1] -= body[:, 1].min()
     v = v * (1840 / np.ptp(body[:, 1])) - [0, 1725, 136]
+    loops = [
+        uv for f, corner in zip(faces, corners) if min(v[f, 1]) > -166 for uv in corner
+    ]
     faces = [f for f in faces if min(v[f, 1]) > -166]
     indices = sorted(set(sum(faces, [])))
     idx = {i: j for j, i in enumerate(indices)}
@@ -144,6 +329,7 @@ def anatomy():
     uv = []
     coverage = []
     root_mask = []
+    profile = []
     for x, z, d in v[indices]:
         a = abs(x)
         front = clamp((d + 67) / 60)
@@ -164,7 +350,15 @@ def anatomy():
             * clamp((548 - abs(u - 635)) / 76)
         )
         root_mask.append(
-            max(clamp((z - 67) / 18), clamp((-d - 105) / 25) * clamp((z + 77) / 23))
+            max(clamp((z - 67) / 18), clamp((-d - 105) / 25) * clamp((z + 50) / 23))
+        )
+        # Crossfade below the cheekbone before frontal texels run parallel to the skin.
+        profile.append(
+            clamp((a - 39) / 19)
+            * clamp((10 - d) / 24)
+            * clamp((d + 107) / 21)
+            * clamp((46 - z) / 29)
+            * clamp((z + 115) / 28)
         )
         cheek = g(z + 28, 24) * g(a - 45, 17)
         # Carry the mandible from the broad chin to a high corner below each ear.
@@ -204,23 +398,23 @@ def anatomy():
             + front
             * (
                 smile * (4.35 + 0.084 * x)
-                + eye * (z + 2) * (-0.135)
+                + eye * (z + 2) * (-0.19)
                 + 1.9 * g(z - 11, 12) * g(x - 28, 15)
             )
         )
         verts.append((X, -D, Z))
+    verts = register(verts)
     o = mesh(
         "Wayfarer | facial planes", verts, [[idx[i] for i in f] for f in faces], skin
     )
-    lay = o.data.uv_layers.new()
-    for l in o.data.loops:
-        lay.data[l.index].uv = uv[l.vertex_index]
+    o.data.attributes.new("Side", "FLOAT", "POINT").data.foreach_set("value", profile)
     o.data.attributes.new("Coverage", "FLOAT", "POINT").data.foreach_set(
         "value", coverage
     )
     o.data.attributes.new("Roots", "FLOAT", "POINT").data.foreach_set(
         "value", root_mask
     )
+    bake_skin(o, loops, uv)
     smooth(o)
     return o
 
@@ -310,9 +504,9 @@ def light(name, loc, w, s, color):
 
 
 catch = light("Eye light", (-92, -405, 80), 0.087, 27, (1, 0.97, 0.9))
-key = light("Window", (-340, -440, 380), 5.7, 290, (1, 0.86, 0.74))
-rim = light("Sun", (270, 140, 220), 4.8, 235, (1, 0.65, 0.34))
-fill = light("Bounce", (300, -350, 45), 1.15, 133, (0.72, 0.86, 1))
+key = light("Window", (-240, -490, 315), 5.6, 340, (1, 0.86, 0.74))
+rim = light("Sun", (135, 270, 295), 4.4, 250, (1, 0.65, 0.34))
+fill = light("Bounce", (380, -270, 90), 2.5, 275, (0.72, 0.86, 1))
 cam = obj("Portrait", B.data.cameras.new("85mm"))
 cam.data.lens = 85
 cam.data.clip_end = 4000
@@ -415,7 +609,7 @@ for sign in [-1, 1]:
             13,
         )
     for j in range(16):
-        y = 39 + j * 7
+        y = 55 + j * 6
         x = 82 - 34 * ((y - 70) / 100) ** 2
         z = U(68, 99) - max(0, y - 100) * 0.68
         end = U(-88, -56) if y > 74 else U(-38, -13)
@@ -507,7 +701,7 @@ for s in [-1, 1]:
         hit, n, _, _ = tree.ray_cast((s * x, -100, z), (0, 1, 0))
         if hit is None or hit.y > 48 or n.z > 0.33:
             continue
-        length = U(2, 6) if lip else U(1.7, 7)
+        length = U(2, 6) if lip else U(1.4, 5)
         tangent = Vector((s * (0.69 if lip else U(-0.5, 0.45)), U(-0.1, 0.35), -1))
         tangent -= n * n.dot(tangent)
         strand(
@@ -519,11 +713,11 @@ for s in [-1, 1]:
                 + Vector((sin(t * 7) * 0.36, 0, 0))
                 for t in (0, 0.25, 0.5, 0.75, 1)
             ],
-            U(0.04, 0.089),
+            U(0.037, 0.073),
         )
-    for i in range(510):
+    for i in range(260):
         x = U(11, 57)
-        z = 10 + 5 * sin((x - 11) / 44 * pi) + U(-4, 4)
+        z = 10 + 5 * sin((x - 11) / 44 * pi) + U(-3, 3)
         if s == 1 and abs(x - 42 - 0.24 * (z - 14)) < 1.8:
             continue
         hit, n, _, _ = tree.ray_cast((s * x, -100, z), (0, 1, 0))
@@ -721,7 +915,7 @@ for side in (-1, 1):
             6,
         )
     for j in range(7):
-        y = 35 + j * 14
+        y = 48 + j * 14
         lock(
             [
                 (side * 66, y, 55),
@@ -739,7 +933,7 @@ for side in (-1, 1):
 for side in (-1, 1):
     for i in range(13):
         u = i / 12
-        y = 85 + 96 * u
+        y = 110 + 71 * u
         x = side * (78 - 38 * u**2)
         z = U(-94, -56) - 25 * u
         length = U(13, 25)
@@ -776,6 +970,29 @@ for side in (-1, 1):
             6,
         )
 
+# Part strands around the helix and vary the phase of neighbouring waves.
+for d in hair:
+    for spline in d.splines:
+        if len(spline.points) < 20:
+            continue
+        for pt in spline.points:
+            p = pt.co
+            fall = g(p.y - 84, 38) * g(p.z + 24, 46) * clamp((abs(p.x) - 58) / 12)
+            p.z += 34 * fall
+            p.y += 14 * fall
+            p.x += (
+                copysign(1, p.x)
+                * clamp((abs(p.x) - 44) / 27)
+                * 4
+                * sin(0.12 * p.y + 0.135 * p.z)
+            )
+            p.y += clamp((p.z - 32) / 40) * clamp((28 - p.y) / 36) * 11
+            temple = clamp((abs(p.x) - 41) / 32) * g(p.y - 13, 42) * g(p.z - 15, 38)
+            p.z += 20 * temple
+            p.y += 19 * temple
+            p.x *= 1 - 0.068 * temple
+            p.x += 5 * sin(0.119 * p.z + 0.046 * p.y) * clamp((p.y - 93) / 70)
+            p.z += 4 * sin(0.131 * p.x + 0.021 * p.y) * clamp((p.y - 137) / 44)
 scene.world.use_nodes = True
 nodes = scene.world.node_tree
 bg = nodes.nodes.get("Background")
@@ -792,18 +1009,15 @@ def render(name, angle):
     B.ops.render.render(write_still=True)
 
 
-aim(cam, (-243.5, -677.44, 4), (0, 72, -9))
+aim(cam, (788 * sin(radians(36)), 72 - 788 * cos(radians(36)), 4), (0, 72, -9))
 B.ops.file.pack_all()
 scene.render.filepath = "//wayfarer.png"
 B.ops.wm.save_as_mainfile(filepath=str(dest / "Wayfarer.blend"), compress=True)
-render("Portrait", -18)
-scene.render.resolution_x = scene.render.resolution_y = round(size * 0.78)
-scene.cycles.samples = max(6, samples // 2)
+render("Portrait", 36)
+scene.render.resolution_x = scene.render.resolution_y = round(size * 0.86)
+scene.cycles.samples = max(6, round(samples * 0.65))
 render("Front", 0)
-key.data.energy = 2.3e6
-fill.data.energy = 4.5e6
-rim.data.color = (1, 0.85, 0.74)
-render("Profile", 83)
+render("Profile", 90)
 aim(key, (310, 420, 380), (0, 85, 0))
 key.data.energy = 6e6
 aim(fill, (-250, 390, 110), (0, 130, 0))

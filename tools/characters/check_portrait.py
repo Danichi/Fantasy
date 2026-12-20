@@ -8,7 +8,13 @@ face = scene.objects["Wayfarer | facial planes"]
 assert face.data.uv_layers.active
 assert len(face.data.attributes["Coverage"].data) == len(face.data.vertices)
 assert scene.camera and scene.render.engine == "CYCLES"
-assert bpy.data.images["complexion.png"].packed_file
+atlas = bpy.data.images["Wayfarer skin"]
+assert atlas.packed_file and tuple(atlas.size) == (3072, 3072)
+assert [u.name for u in face.data.uv_layers] == ["Head"]
+assert len(face.data.attributes["Side"].data) == len(face.data.vertices)
+assert max(v.value for v in face.data.attributes["Side"].data) > 0.95
+assert face.data.uv_layers.active.active_render
+
 assert not any(o.type == "ARMATURE" for o in scene.objects)
 for part in ("Iris", "Pupil", "Globe"):
     assert len([o for o in scene.objects if o.name.startswith(part)]) == 2
