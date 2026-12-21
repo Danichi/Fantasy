@@ -33,6 +33,7 @@ import { CombatTelegraphs } from './combat/telegraphs';
 import { CombatDebug } from './combat/debugOverlay';
 import { WeaponTrail } from './fx/weaponTrail';
 import { STYLE } from './render/stylize';
+import { CreativeMode } from './ui/creative';
 import { initCompressedGltf } from './core/gltf';
 import './ui/fantasyTheme.css';
 import { loadGameFonts } from './ui/typography';
@@ -3061,6 +3062,40 @@ async function boot() {
     slowT = Math.max(slowT, sec);
   });
 
+  // ---- Creative mode (F8): fly in first person, set the time and the weather (ui/creative.ts) ----
+  let creativeWasInvulnerable = false;
+  const creative = new CreativeMode({
+    camera: r.camera,
+    canvas: r.renderer.domElement,
+    time,
+    weather,
+    playerPos: () => player.pos,
+    land: (at) => {
+      terrain.warm(at);
+      landscape.warm(at);
+      terrainDressing.warm(at);
+      player.teleport(at);
+      cam.snapTo(at);
+    },
+    onToggle: (on) => {
+      const ui = document.getElementById('ui');
+      if (ui) ui.style.visibility = on ? 'hidden' : '';
+      player.char.root.visible = !on;
+      if (on) creativeWasInvulnerable = player.invulnerable;
+      player.invulnerable = on || creativeWasInvulnerable;
+      input.releaseAll();
+      player.clearCombatInput();
+      input.uiMode = on;
+      if (on) input.exitLock();
+      else input.requestLock();
+    },
+    canOpen: () => realm.mode === 'overworld' && !realm.interior && !realm.busy && !sailing.aboard && !story.director.active && !player.dead,
+    toast: (t) => hud.toast(t),
+  });
+  if (new URLSearchParams(location.search).has('creative')) setTimeout(() => creative.toggle(true), 1200);
+  /** where the world streams around: you, or the ground under the creative camera */
+  const streamPos = () => (creative.active ? creative.focus : player.pos);
+
   let acc = 0;
   let last = performance.now();
   let asleep = false;
@@ -3100,14 +3135,14 @@ async function boot() {
     techniques.update(STEP, !sailing.atHelm);
     if(!sailing.atHelm && !player.swimming) slotActions.forEach((a, i) => input.wasPressed(a) && useHotbar(i));
     if (realm.mode === 'overworld') { updateSea(STEP,sailing.current?.pos??player.pos,weather.p); sailing.preStep(STEP); }
-    player.update(STEP, input, cam);
+    if (!creative.active) player.update(STEP, input, cam);
     darkJourney?.update(STEP);
     // The Dark keeps the Lost Lanterns that were hung in it (relit, they hold the tether).
     if (realm.mode === 'dark') lanterns.update(STEP, player.pos, player.center, !player.dead);
     combat.tick(STEP); // posture, poise and wind-ups of everything that fights (combat/core.ts)
     mtn.update(STEP, realm.mode === 'overworld' && !realm.interior); // the White Mountains, and the Iron Kettle's passage
-    landscape.update(STEP, player.pos, realm.mode === 'overworld' && !realm.interior);
-    terrainDressing.update(STEP, player.pos, realm.mode === 'overworld' && !realm.interior);
+    landscape.update(STEP, streamPos(), realm.mode === 'overworld' && !realm.interior);
+    terrainDressing.update(STEP, streamPos(), realm.mode === 'overworld' && !realm.interior);
     archipelagos.update(STEP, realm.mode === 'overworld' && !realm.interior);
     elves.update(STEP, realm.mode === 'overworld' && !realm.interior);
     fieldLife?.update(STEP, realm.mode === 'overworld' && !realm.interior && story.darkness < .5);
@@ -3270,6 +3305,7 @@ async function boot() {
     if (!paused && realm.mode === 'overworld') wilds?.present(alpha, overlayUp || worldMap.open ? 0 : simDt, player);
     if (!paused) reagentDrops.update(dt, player.pos);
     cam.update(dt, renderPos, player.sprinting);
+    creative.update(dt); // creative mode takes the camera after the game's own
     creatureView.camera = r.camera.position;
     creatureView.player = player;
     creatureView.night = time.hour < 5.5 || time.hour > 20.5;
@@ -3294,7 +3330,7 @@ async function boot() {
     updateSnare(player);
     r.camera.getWorldDirection(player.aimDir);
     if (realm.mode === 'overworld') ground.update(r.camera.position);
-    grass.update(dt, r.camera.position, renderPos);
+    grass.update(dt, r.camera.position, creative.active ? creative.focus : renderPos);
     ambient.update(dt, r.camera.position, now / 1000);
     // Sea simulation advances on the fixed step; rendering reads the same clock.
     ocean.update(dt, r.camera.position);
@@ -3321,7 +3357,7 @@ async function boot() {
       world.village.lanternMat.emissiveIntensity = 0.6 + ts.night * 2.6;
       npcs.raining = wp.rain > 0.45;
       if (worldRunning) npcs.update(dt, player.pos, r.camera.position, ts.night);
-      valley.update(worldRunning ? dt : 0, player.pos, ts.night, wp.rain, SUN_DIR, wp.wind, wp.wet);
+      valley.update(worldRunning ? dt : 0, streamPos(), ts.night, wp.rain, SUN_DIR, wp.wind, wp.wet);
       if (worldRunning) fauna.update(dt, player.pos, ts.night);
       farmLife.update(worldRunning ? dt : 0);
       livestock.update(player.pos);
@@ -3393,9 +3429,9 @@ async function boot() {
     }
     worldMap.setRegionLabel(`${regionName} · ${time.label.split(', ')[1]} ${time.moonGlyph}`);
     flowers.update(dt, r.camera.position);
-    if (realm.mode === 'overworld' || realm.mode === 'dark') terrain.update(r.camera.position, player.pos);
+    if (realm.mode === 'overworld' || realm.mode === 'dark') terrain.update(r.camera.position, streamPos());
     foliage?.update(dt, r.camera.position);
-    if (realm.mode === 'overworld' || realm.mode === 'dark') stylizedNature.update(dt, r.camera.position, player.pos);
+    if (realm.mode === 'overworld' || realm.mode === 'dark') stylizedNature.update(dt, r.camera.position, streamPos());
     input.endFrame();
     hud.update(dt, player.lock?.id ?? null);
     sailing.frame(dt);
@@ -3419,7 +3455,7 @@ async function boot() {
     if (realm.mode === 'overworld') trouble.update(dt);
     physDebug?.update();
     origins.frame(paused ? 0 : dt); // ---- Origins (feat/origins) ----
-    r.followShadow(renderPos);
+    r.followShadow(creative.active ? creative.focus : renderPos);
     if (!CATCH_UP || now - lastDraw > 250) {
       lastDraw = now;
       const eye = r.camera.position;
@@ -3539,7 +3575,7 @@ async function boot() {
       events.emit('progressChanged', {});
     };
     (window as any).__game = {
-      resetForTest, techniques, techniqueLibrary, traversalView, darkJourney,
+      resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
       THREE, r, input, player, cam, physics, fx, social, folkTalk, trouble, requests, repPanel, story, mainStory: main, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, town, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, npcs, time, weather, fauna, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, horses, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, ambience, mainQuest, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, academy, lowerCity, riverLife, book, doors: DOORS, inside, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, sellFish, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
