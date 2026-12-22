@@ -111,7 +111,7 @@ test('Act I: trust, the wheel wakes and carries you, the crypt and the Wheelbrea
     // ---- Lights on the Hill.
     h.talk('rook');
     // (The crypt stands under the Scar now; meet everyone on its forecourt.)
-    const cz = g.crypt.door.z, cx = g.crypt.door.x;
+    const { x: cx, z: cz } = g.world.crypt.door;
     await h.tp(cx, cz + 11);
     await h.tick(10);
     out.wardens = S.allies.length;

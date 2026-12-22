@@ -336,6 +336,7 @@ export async function journey() {
         frame,
         world,
         scene,
+        renderer,
         camera,
         terrain,
         physics,
