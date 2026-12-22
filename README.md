@@ -3,12 +3,14 @@
 A third-person, Souls-like fantasy action game that runs in the browser. It is
 built with three.js for rendering and Rapier for physics.
 
-**Between questlines.** The first cast of townsfolk and the first questline have
-been removed so both can be rebuilt. Until then towns are empty, nobody teaches
+**Between questlines.** The first cast of townsfolk, the first questline and the
+peaceful animals (livestock, pets, wildlife, horses) have been removed so they can
+be rebuilt. Until then towns are empty, there is nothing to ride, nobody teaches
 classes, and the ways a quest used to unlock are open to everyone. Raids, road
 encounters, road events, caravans and festivals are kept but switched off; turn
 each one back on in `src/world/parked.ts`. The old code is in git history, just
-before the commit that removed it (`git log -- src/npc/npcManager.ts`).
+before the commits that removed it (`git log -- src/npc/npcManager.ts` and
+`git log -- src/world/fauna.ts`).
 
 ## Run it
 
