@@ -17,10 +17,14 @@ class Timber extends Form {
     return g;
   }
 }
-/** lod 0 distant, 1 middle, 2 beside the path. */
+/** lod -1 far silhouette, 0 distant, 1 middle, 2 beside the path. */
 function dead(kind: number, lod: number) {
   const f = new Timber(kind), r = mulberry32(3100 + kind * 71);
-  const sides = [4, 6, 10][lod], depth = [1, 2, 3][lod];
+  const far = lod < 0;
+  lod = Math.max(0, lod);
+  const sides = far ? 3 : [4, 6, 10][lod], depth = [1, 2, 3][lod];
+  // Far twigs are drawn stouter so the crowns do not dissolve into pixels.
+  const stout = [1.7, 1, 1][lod];
   // Roll every branch at every level, and only draw what the level can afford:
   // the skeleton then stays put when the detail changes.
   function branch(from: T.Vector3, dir: T.Vector3, length: number, radius: number, order: number, droop: number) {
@@ -28,7 +32,7 @@ function dead(kind: number, lod: number) {
     let p = from.clone(), d = dir.clone().normalize(), w = radius;
     for (let i = 0; i < steps; i++) {
       const q = p.clone().addScaledVector(d, length / steps), next = w * (order === 0 ? 0.8 : 0.62);
-      if (order <= depth) f.limb(p, q, w, next, Math.max(3, sides - order * 2));
+      if (order <= depth) f.limb(p, q, w * (order ? stout : 1), next * (order ? stout : 1), Math.max(3, sides - order * 2));
       const kink = new V(r() - 0.5, (r() - 0.5) * 0.7 - droop, r() - 0.5).multiplyScalar(order === 0 ? 0.24 : 0.85);
       const bend = d.clone().add(kink).normalize();
       if (order < 3 && (order === 0 ? i > 1 : true)) {
@@ -71,7 +75,7 @@ function dead(kind: number, lod: number) {
     branch(new V(0.02, 0.28, 0), new V(0.9, 0.32, 0.3), 0.34, 0.024, 1, 0.1);
   }
   const root = kind === 21 ? 0.09 : 0.17;
-  for (let i = 0; i < (lod ? 8 : 5); i++) {
+  for (let i = 0; i < (far ? 0 : lod ? 8 : 5); i++) {
     const a = i * 2.4 + kind, knee = new V(root * 0.42 * cos(a), 0.024, root * 0.42 * sin(a));
     const foot = kind === 20 || kind === 21 ? 0.018 : 0.03;
     f.limb(up.clone().multiplyScalar(0.075), knee, foot, foot * 0.7, lod ? 5 : 3);
@@ -111,6 +115,6 @@ function distant(kind: Species) {
 }
 /** tier 0 far silhouette, then the specimen's own three levels. */
 export function woodModel(kind: TreeKind, tier: number) {
-  if (kind >= 19) return dead(kind, Math.max(0, tier - 1));
+  if (kind >= 19) return dead(kind, tier - 1);
   return tier === 0 ? distant(kind as Species) : living(kind as Species, tier - 1);
 }

@@ -796,10 +796,12 @@ export function shapeLandscape(x: number, z: number, base: Height) {
   // below it: the heightfield must never become an invisible dam.
   for (const c of CROSSINGS) {
     const { along, across } = crossingCoordinates(c, x, z);
-    const approach = c.id === 'northspring-bridge' ? 14 : 80;
+    // These three already have graded roads running up to them.
+    const graded = c.id === 'northspring-bridge' || c.id === 'greybeck-bridge' || c.id === 'fenwater-bridge';
+    const approach = graded ? 14 : 80;
     if (Math.abs(along) < c.half || Math.abs(along) > c.half + approach || Math.abs(across) > c.width * 0.5 + 10) continue;
     const t = (Math.abs(along) - c.half) / approach;
-    const target = (c.level - 0.2) * (1 - t) + (c.id === 'northspring-bridge' ? h : base(x, z)) * t;
+    const target = (c.level - 0.2) * (1 - t) + (graded ? h : base(x, z)) * t;
     h += (target - h) * (1 - smooth(c.width * 0.5 + 2, c.width * 0.5 + 10, Math.abs(across)));
   }
   return h;

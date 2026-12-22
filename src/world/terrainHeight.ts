@@ -58,7 +58,7 @@ export const DROWNED_MERE = { x: -1100, z: -1460, r: 40, water: 3.2, tower: { x:
  * half extents; the gate is in the north wall, where the trail arrives.
  */
 export const GRAVEWOOD = new THREE.Vector2(-340, 330);
-export const GRAVEWOOD_R = 115;
+export const GRAVEWOOD_R = 190;
 export const GRAVEYARD = { hx: 20, hz: 16 };
 /** Signed distance (m) from the graveyard's inner wall line: negative inside. */
 export function graveyardDist(x: number, z: number) {
@@ -231,7 +231,9 @@ export function worldHeightFn(x: number, z: number) {
   const h=blendHeight(x,z,outerHeight);
   if (inValley(x,z)) return h;
   const bank=riverBed(x,z,h);
-  const floor = beckMouth(x, z, h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14));
+  const floor = beckMouth(x, z, h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14) *
+    // The Meadow Lane keeps its own even grade down to Fenwater Bridge.
+    (z > 184 && z < 420 ? THREE.MathUtils.smoothstep(x, 1, 32) : 1));
   // Cut the confluence after the two terrain blends, so neither can refill the beck.
   if (x > 70 && x < 237 && z > -257 && z < -170) {
     const w = landscapeWaterAt(x, z, false, 'northspring');

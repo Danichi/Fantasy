@@ -386,7 +386,7 @@ export const countryGL = `
    gritNormal+=chalk*(waste.rg-.5)*1.1;
  }
  float hazel=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
- float local=max(hazel,(1.-smoothstep(.02,.05,land.r))*(1.-smoothstep(.2,.6,land.b))*smoothstep(.1,.24,land.g));
+ float local=max(hazel,(1.-smoothstep(.02,.05,land.r))*(1.-smoothstep(.2,.6,land.b))*smoothstep(.2,.66,land.g+.3*dither+.12*(ripple-.5)));
  if(local>.004){
    float closure=local*clamp((land.g-.10)*1.12,0.,1.);
    float bedMix=smoothstep(.13,.76,closure+.19*dither+.11*(ripple-.5));

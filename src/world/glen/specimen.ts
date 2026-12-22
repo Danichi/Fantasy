@@ -220,8 +220,8 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  if(speciesCode>18.5){
   // Sun-silvered heartwood, black where the bark has rotted, a little lichen.
   float split=texture2D(scan,vec2((V.x+V.z)*2.3,V.y*.42)).g;
-  wood=mix(vec3(.335,.318,.292),vec3(.15,.128,.112),smoothstep(.3,.66,split+.24*lines));
-  wood=mix(wood,vec3(.36,.39,.27),smoothstep(.6,.86,texture2D(scan,V.zy*.31+.4).r)*.4);
+  wood=mix(vec3(.61,.585,.54),vec3(.225,.195,.172),smoothstep(.34,.72,split+.24*lines));
+  wood=mix(wood,vec3(.46,.5,.35),smoothstep(.6,.86,texture2D(scan,V.zy*.31+.4).r)*.4);
  }
  color=wood*(.37+bark*1.79);
  float moss=(1.-smoothstep(.01,.17,relativeHeight+.065*lines))*(.43+.3*rain);
@@ -260,6 +260,7 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  float direct=.75+.48*light+.13*n.y;
  float cloud=.83+.17*sin(.018*V.x-.013*V.z+1.51*sin(.013*V.x+.037*V.z)-clock*.072);
  if(abs(aux.y-1.)>.1)direct*=1.16;
+ if(speciesCode>18.5) color*=mix(.82,1.25,fenWeight);
  color=filterGrass(color); color*=direct*cloud*max(.46,aux.x);
  color*=mix(vec3(1.),vec3(.34,.42,.59),night);
  color*=1.-rain*.18;

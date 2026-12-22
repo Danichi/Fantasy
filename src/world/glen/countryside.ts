@@ -201,11 +201,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         w*=scale; d*=scale; h*=scale*(.6+.4*relief);
       }
     }
+    // The Scar is pale limestone; elsewhere the older tones stay.
+    if (!wall && glenlandWeight(x, z) > 0.3) tint = [0xbccbd2, 0xb0bec4, 0xc9d0cc][floor(abs(sin(y * 0.42 + x * 0.021)) * 2.99)];
+    const pale = !wall && glenlandWeight(x, z) > 0.3 ? 1.75 : 1;
     const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
     // Keep three batches per cell, alternating between nine profiles.
     const family = ((floor(x / span) + 2 * floor(z / span)) % 3 + 3) % 3;
     const kind = (family === 0 ? 4 : family === 1 ? 8 : 11) + floor(r() * 3);
     const cell = add(kind, x, base, z, w, h, d, yaw, tint);
+    cell.items.get(kind)!.at(-1)!.colour.multiplyScalar(pale);
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
     contacts.add(models[kind][2], cell.items.get(kind)!.at(-1)!.matrix);
   }

@@ -284,7 +284,7 @@ export const quarryDrift: P[] = [[-3, -225], [-49, -223], [-91, -238], [-124, -2
 export const orcPaths: P[][] = [
   [[-112, -420], [-150, -402], [-184, -384], [-212, -372]],
   [[-52.8, -569.9], [-66, -544], [-66, -512]],
-  [[-66.6, -589], [-114, -589], [-164, -566], [-206, -528]],
+  [[-71, -596], [-98, -612], [-138, -612], [-172, -590], [-190, -558], [-206, -528]],
   [[-212, -372], [-206, -336], [-196, -296], [-180, -262]],
 ];
 const ways: Way[] = [
@@ -292,7 +292,7 @@ const ways: Way[] = [
   { id: 'forest', line: road('forest').slice(0, 9), half: 5, grade: 0.12, side: 0.34 },
   { id: 'west', line: road('west'), half: 5, grade: 0.1, side: 0.26 },
   { id: 'capital', line: road('capital').slice(0, 4), half: 6.5, grade: 0.1, side: 0.27 },
-  { id: 'south', line: road('south').slice(0, 7), half: 5, grade: 0.12, side: 0.28 },
+  { id: 'south', line: road('south').slice(0, 7), half: 5, grade: 0.29, side: 0.28 },
   { id: 'gravewood', line: road('gravewood'), half: 2.6, grade: 0.2, side: 0.4 },
   { id: 'quarry-drift', line: quarryDrift, half: 3, grade: 0.4, side: 0.75 },
   ...orcPaths.map((line, i) => ({ id: 'orc-' + i, line, half: 1.8, grade: 0.42, side: 0.7 })),
@@ -337,6 +337,8 @@ function grade(outer: Height) {
       for (const b of beckBridges) if (hypot(pts[i][0] - b.at[0], pts[i][1] - b.at[1]) < b.half + 5) pin.set(i, b.level - 0.18);
       for (const c of campShelves) if (hypot(pts[i][0] - c.x, pts[i][1] - c.z) < c.r) pin.set(i, c.y);
       if (hypot(pts[i][0] - CRYPT_AT[0], pts[i][1] - CRYPT_AT[1] - 14) < 11) pin.set(i, 28);
+      // The lane leaves the village's south terrace, which is its own fixed ground.
+      if (way.id === 'south' && pts[i][1] < 190) pin.set(i, 39.2);
       if (hypot(pts[i][0] - YARD.x, pts[i][1] - YARD.z) < 13) pin.set(i, YARD.level);
       if (hypot(pts[i][0] - stonesAt[0], pts[i][1] - stonesAt[1]) < 9) pin.set(i, 62);
     }

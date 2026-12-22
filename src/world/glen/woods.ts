@@ -93,7 +93,7 @@ export function planWoods(allowed: (x: number, z: number, pad: number) => boolea
   };
   // The Gravewood: close, dead, and closest where the trail goes in.
   const g = mulberry32(90210);
-  for (const [tries, lo, hi, gap] of [[1500, 10, 14.5, 7], [15000, 6, 11, 4.9], [9000, 2.6, 6, 4.4]] as const)
+  for (const [tries, lo, hi, gap] of [[2400, 10, 15, 6.2], [24000, 6, 11, 4.1], [20000, 2.6, 6, 3.3]] as const)
     for (let i = 0; i < tries; i++) {
       const x = -340 + (g() - 0.5) * 460, z = 330 + (g() - 0.5) * 440, n = g(), k = g(), seed = g();
       const d = deadwoodAt(x, z);
