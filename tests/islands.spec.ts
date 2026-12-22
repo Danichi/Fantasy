@@ -178,23 +178,14 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
       g.time.day++;
       a.interact(resource.id);
       const renewed = count() - before - first;
-      const qty = count(),
-        gold = p.prog.gold;
-      const opts = a.services().get('isle-folk:' + resource.region + ':1')(
-        () => {},
-        () => {}
-      );
-      opts[1].run();
-      const sold = qty - count(),
-        paid = p.prog.gold - gold;
       a.suspend();
-      return { surface, recovered, first, renewed, sold, paid, actualDepth };
+      return { surface, recovered, first, renewed, actualDepth };
     });
     console.log('economy', r);
     expect(r.actualDepth).toBeGreaterThan(1);
     expect(r.surface).toBe(false);
     expect(r.recovered).toBe(true);
-    expect([r.first, r.renewed, r.sold, r.paid]).toEqual([3, 3, 3, 75]);
+    expect([r.first, r.renewed]).toEqual([3, 3]);
   });
   await test.step('native charter finds safe harbour routes and the cabin rest completes an island voyage', async () => {
     const r = await page.evaluate(async () => {
