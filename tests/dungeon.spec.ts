@@ -26,7 +26,7 @@ test('enter the crypt from the overworld and leave again', async ({ page }) => {
     const inside = { mode: g.realm.mode, x: g.player.pos.x, grounded: g.player.grounded, map: !document.querySelector('.dmap-mini')!.classList.contains('hidden') };
     await g.realm.leave();
     await new Promise((r) => setTimeout(r, 300));
-    return { prompt, inside, after: { mode: g.realm.mode, x: g.player.pos.x } };
+    return { prompt, inside, after: { mode: g.realm.mode, x: g.player.pos.x - door.x } }; // (back out at the door)
   });
   expect(res.prompt).toContain('Enter the crypt');
   expect(res.inside.mode).toBe('dungeon');
