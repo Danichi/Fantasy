@@ -102,7 +102,6 @@ an isolated approval model; the cast retains the existing style until approval.
   - drifting pollen and leaves
   - wind streaks on gusts
   - birds
-  - butterflies over flowers
   - chimney smoke
   - fireflies at dusk
 - **Post-processing:** soft bloom on sky and highlights; a bright, slightly washed-out grade, warm in the light, with shade lifted toward a soft sky blue (never black); a subtle vignette. No chromatic aberration, no heavy sharpening, no outlines, no painterly filters. (The old `?look=` test switch is gone: this is the only look.)

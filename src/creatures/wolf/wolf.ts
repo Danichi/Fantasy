@@ -19,8 +19,8 @@ import { extraFoes, playerFoe, type Foe } from '../foes';
 // ring. Parry a bite and the wolf yelps and reels, open to a riposte; kill
 // the leader and the rest lose their nerve.
 //
-// Raiders (raid/raids.ts) also go for the watch and the livestock, and make
-// for an objective (a gate, a pen) when nothing is in reach.
+// Raiders (raid/raids.ts) also go for the watch, and make for an
+// objective (a gate) when nothing is in reach.
 
 const BASE: CreatureBase = { name: 'Grey Wolf', hp: 52, damage: 12, radius: 0.34, halfHeight: 0.2 };
 

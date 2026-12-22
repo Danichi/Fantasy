@@ -106,8 +106,7 @@ body.book-open .bossbar { display: none; }
 @keyframes levelup { 0% { opacity: 0; transform: translateX(-50%) scale(1.25); } 12% { opacity: 1; transform: translateX(-50%) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; } }
 
 /* ---------- npcs & dialogue ---------- */
-.npc-tag { position: absolute; transform: translate(-50%, -100%); text-align: center; font: 700 13px/1.1 var(--serif); letter-spacing: 0.06em; color: var(--gold-bright); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0, 0, 0, 0.7); white-space: nowrap; display: none; }
-.npc-tag small { display: block; font: 500 10px/1.3 var(--sans); letter-spacing: 0.08em; color: var(--ink-dim); }
+
 .dialogue { position: absolute; left: 50%; bottom: 40px; transform: translateX(-50%); width: min(760px, calc(100vw - 32px)); padding: 18px 22px 16px;
   background: linear-gradient(180deg, rgba(22, 18, 13, 0.95), rgba(12, 10, 8, 0.96)); border: 1px solid var(--panel-edge); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.7); pointer-events: auto; z-index: 14; }
 .dialogue.hidden { display: none; }
@@ -574,10 +573,6 @@ body.book-open .bossbar { display: none; }
   border: 1px solid rgba(240,210,138,.42);
   box-shadow: 0 22px 60px rgba(0,0,0,.8), inset 0 1px 0 rgba(255,255,255,.04);
 }
-.npc-tag {
-  padding: 4px 10px; background: rgba(4,10,9,.78);
-  border:1px solid rgba(220,189,112,.24);
-}
 
 /* Dungeon map closes cleanly and visually separates itself from gameplay. */
 .dmap-editor {
@@ -767,9 +762,6 @@ body.book-open .bossbar { display: none; }
 .journal nav { overflow-y: auto; padding: 12px; border-right: 1px solid rgba(213,177,88,.18); display: flex; flex-direction: column; gap: 6px; }
 .journal section { overflow-y: auto; padding: 22px 28px; }
 .journal h2 { margin: 0 0 6px; font: 700 26px/1.1 var(--serif); letter-spacing: .06em; color: #f4d88c; }
-.journal .j-region { font: 600 10px/1 var(--sans); letter-spacing: .22em; color: rgba(143, 211, 255, .75); margin-bottom: 16px; }
-.journal .j-summary { font: 400 15px/1.6 var(--sans); color: #eae3cf; margin: 0 0 18px; }
-.journal .j-empty { color: rgba(233,227,207,.55); font: 400 13px/1.5 var(--sans); }
 .journal footer { padding: 8px 20px; border-top: 1px solid rgba(213,177,88,.18); font: 500 11px/1 var(--sans); letter-spacing: .1em; color: rgba(233,227,207,.45); }
 
 /* ---- Horses: stamina bar while riding, naming dialog ---- */

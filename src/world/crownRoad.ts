@@ -20,7 +20,6 @@ import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import type { Interactable } from '../dungeon/instance';
 import type { Look } from '../npc/charBuilder';
-import type { Range, Species } from './fauna';
 
 // The Crown Road (Elder Glen to the Royal Capital, ~3 km): what lies along it.
 // Past the Crown checkpoint and its outpost, the road runs by a wayside shrine
@@ -68,9 +67,6 @@ export interface CrownRoadHooks {
 export interface CrownRoad {
   clearings: [number, number, number][];
   interactables: Interactable[];
-  herds: { species: Species; count: number; range: Range }[];
-  /** the inn's stable yard (horses, coaches) */
-  stableYard: THREE.Vector3;
   threats: CrownThreats;
   update(dt: number, player: Player, night: number): void;
 }
@@ -279,7 +275,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
 
   // ---- Thornfield: a farming hamlet astride the road -------------------------------------------
   const thorn = crownSite('thornfield');
-  const herds: CrownRoad['herds'] = [];
   {
     const S = CROWN_SITES.thornfield.s;
     const lots: [number, number, HouseSpec, Partial<Door>][] = [
@@ -340,9 +335,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     const corner = (u: number, v2: number): [number, number] => [pas.x + v2 * c + u * s, pas.z - v2 * s + u * c];
     const cs = [corner(-half, -half), corner(-half, half), corner(half, half), corner(half, -half)];
     for (let k = 0; k < 4; k++) fence(...cs[k], ...cs[(k + 1) % 4]);
-    herds.push({ species: 'sheep', count: 7, range: { center: new THREE.Vector3(pas.x, 0, pas.z), radius: half - 2, half: new THREE.Vector2(half - 1.5, half - 1.5), yaw: pas.yaw } });
-    const cowAt = crownAt(S + 70, 44);
-    herds.push({ species: 'cow', count: 3, range: { center: new THREE.Vector3(cowAt.x, 0, cowAt.z), radius: 12 } });
     for (let k = 0; k < 6; k++) {
       const p = crownAt(S - 60 + rnd() * 120, (rnd() < 0.5 ? -1 : 1) * (28 + rnd() * 12));
       add(new THREE.CylinderGeometry(0.75, 0.8, 1.2, 12).rotateZ(Math.PI / 2), col(0xd8b860), p.x, p.y + 0.7, p.z, rnd() * 3);
@@ -456,7 +448,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
   }
 
   // ---- The Kingsmile: a waystation inn half-way to the capital -------------------------------------
-  let stableYard = new THREE.Vector3();
   {
     const S = CROWN_SITES.kingsmile.s, L = CROWN_SITES.kingsmile.lat;
     const p = crownAt(S, L);
@@ -481,8 +472,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     const corner = (u: number, v2: number): [number, number] => [pd.x + v2 * c + u * sn, pd.z - v2 * sn + u * c];
     const cs = [corner(-9, -8), corner(-9, 8), corner(9, 8), corner(9, -8)];
     for (let k = 0; k < 4; k++) fence(...cs[k], ...cs[(k + 1) % 4]);
-    herds.push({ species: 'horse', count: 3, range: { center: new THREE.Vector3(pd.x, 0, pd.z), radius: 7, half: new THREE.Vector2(7.5, 6.5), yaw: pd.yaw } });
-    stableYard = new THREE.Vector3(st.x - p.side.x * 6, 0, st.z - p.side.y * 6);
     // A well, a caravan yard with a resting wagon's goods, a bonfire for travellers.
     const w = crownAt(S - 20, L - 6);
     add(new THREE.CylinderGeometry(0.9, 1, 0.9, 12, 1, true), m.stone, w.x, w.y + 0.45, w.z);
@@ -641,7 +630,7 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
   const threats = new CrownThreats(scene, fx, beasts, new Bolts(scene), hooks, tower, orcAt, barrow, den);
   let t = 0;
   return {
-    clearings, interactables, herds, stableYard, threats,
+    clearings, interactables, threats,
     update(dt: number, player: Player, night: number) {
       t += dt;
       const p = player.pos;

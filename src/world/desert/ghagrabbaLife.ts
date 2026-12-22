@@ -1,44 +1,24 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../core/math';
 import { physics } from '../../physics/physics';
-import { heightAt } from '../terrainHeight';
-import { sunspireY, SCAV_CAMPS, SUNSPIRE, campFloor } from './desertLayout';
+import { sunspireY, SUNSPIRE } from './desertLayout';
 import { cellWorld, cellTop, isStreet, cityDoors } from './cityGrid';
 import {
-  COURT_CENTER, GREAT_WELL, SUN_SHRINE, BAZAAR, ARTISANS, EAST_GATE, MAIN_STREET_J, AVENUE_J, RUST_MARKET, WAYSTOP,
+  GREAT_WELL, SUN_SHRINE, BAZAAR, MAIN_STREET_J, AVENUE_J,
   cityGround, tavernDoor, type XZ,
 } from './ghagrabbaPlaces';
 import * as P from './ghagrabbaProps';
 import { desertAudio } from './desertAudio';
 import type { Interactable } from '../../dungeon/instance';
-import type { Species, Range } from '../fauna';
 import type { GhagrabbaDeps } from './ghagrabbaTypes';
 
 // Ghagrabba's street furniture: awnings, jars, rugs, lanterns, stalls, carts,
-// camels, the Great Well and the bazaar fountain, a notice wall, a seer's
+// the Great Well and the bazaar fountain, a notice wall, a seer's
 // tent, date palms and the Sun Disc's shrine, with braziers and lanterns lit
 // after dark.
 
 const cw = (i: number, j: number): XZ => cellWorld(i, j);
 const v3 = (p: XZ, y = 0) => new THREE.Vector3(p[0], y, p[1]);
-/** Fauna herds for Ghagrabba's squares (main.ts adds them to the Fauna system). */
-export function ghagrabbaHerds(): { species: Species; count: number; range: Range }[] {
-  const r = (p: XZ, radius: number): Range => ({ center: v3(p), radius });
-  return [
-    { species: 'pigeon', count: 10, range: r(COURT_CENTER, 12) },
-    { species: 'pigeon', count: 8, range: r([BAZAAR[0] + 3, BAZAAR[1] - 2], 8) },
-    { species: 'pigeon', count: 6, range: r(ARTISANS, 7) },
-    { species: 'cat', count: 3, range: r(BAZAAR, 14) },
-    { species: 'cat', count: 2, range: r(ARTISANS, 10) },
-    { species: 'cat', count: 2, range: r(cw(199, 92), 18) },
-    { species: 'donkey', count: 2, range: r([EAST_GATE[0] + 18, EAST_GATE[1] - 22], 8) },
-    { species: 'chicken', count: 5, range: r(cw(140, 88), 8) },
-    { species: 'dog', count: 1, range: r(RUST_MARKET, 18) },
-    { species: 'donkey', count: 1, range: r(RUST_MARKET, 12) },
-    { species: 'chicken', count: 4, range: r(WAYSTOP, 10) },
-  ];
-}
-
 export class GhagrabbaLife {
   readonly interactables: Interactable[] = [];
   readonly group = new THREE.Group();
@@ -47,7 +27,6 @@ export class GhagrabbaLife {
   private flames: THREE.InstancedMesh | null = null;
   private flameSpots: THREE.Vector3[] = [];
   private lanternMat = new THREE.MeshStandardMaterial({ color: 0xffd090, emissive: 0xffa040, emissiveIntensity: 0, roughness: 0.4, metalness: 0.3 });
-  private camels: { neck: THREE.Object3D; tail: THREE.Object3D; seed: number; at: THREE.Vector3 }[] = [];
   private fountainAt = new THREE.Vector3();
   private t = 0;
 
@@ -191,31 +170,6 @@ export class GhagrabbaLife {
     disc.rotation.set(0, Math.PI / 2, Math.PI / 2);
     this.group.add(disc);
     this.group.add(P.bake(props, 'gh-props'));
-
-    // Camels: kneeling and standing, at the caravanserai outside the east gate, the Rust Market and the Waystop.
-    const herd: [number, number, boolean, number][] = [
-      [EAST_GATE[0] + 16, EAST_GATE[1] - 18, true, 0.3], [EAST_GATE[0] + 21, EAST_GATE[1] - 21, false, 1.2], [EAST_GATE[0] + 26, EAST_GATE[1] - 16, true, 2.4],
-      [EAST_GATE[0] + 14, EAST_GATE[1] + 20, false, -0.4], [EAST_GATE[0] + 20, EAST_GATE[1] + 24, true, 0.9],
-      [RUST_MARKET[0] + 12, RUST_MARKET[1] + 6, true, 1.9], [RUST_MARKET[0] + 9, RUST_MARKET[1] - 11, false, 3.1], [RUST_MARKET[0] - 13, RUST_MARKET[1] + 4, true, 0.2],
-      [WAYSTOP[0] + 10, WAYSTOP[1] + 8, false, 2.2], [WAYSTOP[0] + 13, WAYSTOP[1] + 4, true, 1.1],
-    ];
-    herd.forEach(([x, z, kneel, yaw], k) => {
-      const c = P.camel(kneel, [0xc49a62, 0xb08050, 0xd8b07a][k % 3], [0x8a2a2a, 0x1f7a7a, 0x5a2a7a][k % 3]);
-      const camp = SCAV_CAMPS.find(([cx, cz, r]) => Math.hypot(x - cx, z - cz) < r + 20);
-      const y = camp ? campFloor(camp[0], camp[1]) : heightAt(x, z);
-      c.group.position.set(x, y, z);
-      c.group.rotation.y = yaw;
-      // The body bakes; the neck and tail stay loose to move.
-      c.group.remove(c.neck, c.tail);
-      c.group.updateMatrixWorld(true);
-      const body = P.bake([c.group], 'camel');
-      const holder = new THREE.Group();
-      holder.position.copy(c.group.position);
-      holder.rotation.y = yaw;
-      holder.add(c.neck, c.tail);
-      this.group.add(body, holder);
-      this.camels.push({ neck: c.neck, tail: c.tail, seed: k, at: c.group.position.clone() });
-    });
   }
 
   /** Where the notice wall stands: a street cell on the bazaar's edge. */
@@ -312,13 +266,6 @@ export class GhagrabbaLife {
       }
     }
     this.lanternMat.emissiveIntensity = lit ? 1.6 + Math.sin(this.t * 3) * 0.1 : 0;
-    // Camels chew and swish.
-    for (const c of this.camels) {
-      if (c.at.distanceToSquared(p) > 200 * 200) continue;
-      c.neck.rotation.x = Math.sin(this.t * 0.4 + c.seed) * 0.12 + Math.max(0, Math.sin(this.t * 0.13 + c.seed * 2)) * 0.25;
-      c.neck.rotation.y = Math.sin(this.t * 0.23 + c.seed) * 0.2;
-      c.tail.rotation.z = Math.sin(this.t * 2.2 + c.seed) * 0.25;
-    }
     // The fountain plays.
     if (this.fountainAt.distanceToSquared(p) < 60 * 60 && Math.random() < dt * 30) {
       const a = Math.random() * Math.PI * 2;

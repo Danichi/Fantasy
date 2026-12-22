@@ -75,11 +75,6 @@ export const SCRAP_TOWNS: { name: string; x: number; z: number; r: number; frien
   { name: 'Gearwater', x: -5600, z: 2450, r: 32, friendly: true },
 ];
 
-/** The caravan road from the Crown Road (before its gate) to Ghagrabba's east gate. */
-export const CARAVAN_ROAD: [number, number][] = [
-  [-700, 60], [-1050, 150], [-1500, 260], [-2000, 380], [-2600, 480], [-3200, 560], [-3800, 620], [-4400, 660], [-4900, 690], [-5250, 684], [-5390, 679],
-];
-
 // ---- dunes ----------------------------------------------------------------------------------------------
 
 let tile: Float32Array | null = null;

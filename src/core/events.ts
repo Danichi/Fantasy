@@ -20,7 +20,7 @@ export interface GameEvents {
   enemyDied: { at: Vector3; enemyId: number; kind: string; level?: number };
   /** a night raid: the horn sounded / it was beaten back or ran its course */
   raidStarted: { kind: string; front: string };
-  raidEnded: { kind: string; won: boolean; lost: number };
+  raidEnded: { kind: string; won: boolean };
   /** field bosses: first seen, and killed */
   bossFound: { id: string };
   bossSlain: { id: string; first: boolean };

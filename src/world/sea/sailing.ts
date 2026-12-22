@@ -20,7 +20,7 @@ import { QUAY_X, PORT_BERTHS, PORT_LANDING, quayAt, portOwnedBerth } from '../po
 import { buildCharacter, type BuiltCharacter } from '../../npc/charBuilder';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
 import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
-import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, brewStorm, type StormCell } from './seaState';
+import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, type StormCell } from './seaState';
 import { seaPerks, canBuy, type SeaPerks } from './seamanship';
 import { FISH, type FishingSpot } from '../fishing';
 import { Gunnery, SHOT_NAMES, type ShotKind, type DeckFoe } from './gunnery';
@@ -149,7 +149,6 @@ export interface SailingHooks {
   openMap?(): void;
   wants?(id: string): boolean;
   shake(n: number): void;
-  dismount(): void;
   enterCabin?(ship:Ship):void;
   fish?(spot:FishingSpot):void;
 }
@@ -1111,7 +1110,6 @@ export class Sailing {
 
   /** Step aboard a ship: big ships put you on deck, a skiff at the tiller. */
   board(ship: Ship) {
-    this.hooks.dismount();
     if (this.current && this.current !== ship) this.current.disableDeck();
     this.inCabin=false;
     this.current = ship;
@@ -2602,7 +2600,7 @@ export class Sailing {
     const ev = this.event;
     if (ev) {
       ev.update(dt, ship, this.eventCtx());
-      if (ev.done || (ship === null && ev.id !== 'whale')) {
+      if (ev.done || ship === null) {
         ev.dispose();
         this.event = null;
       }
@@ -2618,8 +2616,6 @@ export class Sailing {
     const hour = this.hooks.hours() % 24;
     const night = hour > 20.5 || hour < 5;
     const weights: [SeaEventId, number][] = [
-      ['dolphins', danger < 3.5 && storm < 0.3 ? 3 : 0],
-      ['whale', danger >= 1.2 ? 2 : 0],
       ['flotsam', 2.5],
       ['bottle', 1.2],
       ['waterspout', storm > 0.3 || danger >= 2.5 ? 1.5 : 0],
@@ -2666,12 +2662,6 @@ export class Sailing {
         const d = Math.hypot(t.x - near.x, t.z - near.z);
         const b = Math.round(((Math.atan2(t.x - near.x, -(t.z - near.z)) * 180) / Math.PI + 360) % 360);
         this.hooks.toast(`The map marks ${t.kind === 'dig' ? 'a beach' : 'a spot on the seabed'} ${(d / 1000).toFixed(1)} km away, bearing ${b}°. It's on your chart now.`);
-      },
-      angered: () => {
-        const s = this.current;
-        if (s) brewStorm(s.pos.x, s.pos.z, 700, 0.9);
-        for (const c of this.crew) c.morale = Math.max(0, c.morale - 0.15);
-        this.hooks.toast('The crew go pale. "You don\'t harm them, Captain. The sea remembers." The sky darkens fast.');
       },
       bigGame: this.perks.bigGame,
       shoalSight: this.perks.shoalSight,

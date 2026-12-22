@@ -9,7 +9,6 @@ import type { WorldMats } from '../buildings';
 import type { FX } from '../../fx/particles';
 import type { Player } from '../../player/player';
 import type { Interactable } from '../../dungeon/instance';
-import type { Range, Species } from '../fauna';
 import type { RoadLifeHooks, Renown } from './types';
 
 // The wayside places on the roads into the capital:
@@ -54,7 +53,6 @@ const yawTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from
 export interface Wayside {
   clearings: [number, number, number][];
   interactables: Interactable[];
-  herds: { species: Species; count: number; range: Range }[];
   /** where travellers rest at each stop: seats round a fire, or standing room */
   rest: Record<string, { seats: THREE.Vector3[]; look: THREE.Vector3 }>;
   frame(dt: number, player: Player, night: number): void;
@@ -65,7 +63,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
   const kit = new Kit(scene, m, fx);
   const rnd = kit.rnd;
   const interactables: Interactable[] = [];
-  const herds: Wayside['herds'] = [];
   const rest: Wayside['rest'] = {};
   const flags = () => hooks.flags;
   const isMarketDay = () => hooks.day() % 3 === 0;
@@ -358,11 +355,8 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.campfire(fire.x, fire.z, 1.3);
     const seats = kit.benches(fire.x, fire.z, 8, 3.1);
     // A hurdle fold for the sheep.
-    const fold = f.at(5, -18);
     const corners = [[-6, -6], [6, -6], [6, 6], [-6, 6]].map(([a, b]) => f.at(5 + a, -18 + b));
     for (let k = 0; k < 4; k++) kit.fence(corners[k].x, corners[k].z, corners[(k + 1) % 4].x, corners[(k + 1) % 4].z, kit.col(0x8a6a44));
-    herds.push({ species: 'sheep', count: 5, range: { center: new THREE.Vector3(fold.x, 0, fold.z), radius: 4.5 } });
-    herds.push({ species: 'dog', count: 1, range: { center: new THREE.Vector3(fire.x, 0, fire.z), radius: 8 } });
     const rail = f.at(-14, -4);
     kit.put(new THREE.BoxGeometry(0.1, 0.1, 4), m.timber, rail.x, 1.05, rail.z, f.along);
     for (const s of [-1.9, 1.9]) kit.put(new THREE.BoxGeometry(0.14, 1.2, 0.14), m.timber, rail.x + f.dx * s, 0.6, rail.z + f.dz * s);
@@ -625,8 +619,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     for (const [u, w] of [[-1.5, -1.2], [1.5, -1.2], [-1.5, 1.2], [1.5, 1.2]]) kit.put(new THREE.BoxGeometry(0.1, 2.4, 0.1), m.timber, aw.x + u * f.dx + w * -f.dz, 1.2, aw.z + u * f.dz + w * f.dx);
     kit.put(new THREE.BoxGeometry(3.4, 0.05, 2.8), kit.cloth(0xc9922a), aw.x, 2.45, aw.z, f.along);
     for (let k = 0; k < 8; k++) kit.crate(aw.x + (rnd() - 0.5) * 4, aw.z + (rnd() - 0.5) * 4);
-    const pen = f.at(-4, 16);
-    herds.push({ species: 'donkey', count: 2, range: { center: new THREE.Vector3(pen.x, 0, pen.z), radius: 5 } });
     kit.sign(['THE COPPER KETTLE', 'Caravans welcome · Water · Fire'], f.at(-12, -8).x, f.at(-12, -8).z, f.toRoad, 1.8);
     kit.clearings.push([c.x, c.z, 20]);
     rest.kettle = { seats, look: c.clone() };
@@ -637,7 +629,7 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
   // ---- per frame ----------------------------------------------------------------------------------------
   let wadeT = 0;
   return {
-    clearings: kit.clearings, interactables, herds, rest,
+    clearings: kit.clearings, interactables, rest,
     frame(dt, p, nightAmt) {
       player = p;
       kit.update(dt, p.pos, nightAmt);

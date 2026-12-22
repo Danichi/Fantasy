@@ -54,13 +54,11 @@ import { InventoryUI, buildOverlays } from './ui/inventory';
 import { Music } from './audio/music';
 import { Ambient } from './world/ambient';
 import { WorldTime } from './world/worldTime';
-import { Fauna } from './world/fauna';
 import { FarmLife } from './world/farmLife';
 import { buildRoadFurniture } from './world/roadNetwork';
 import { Foraging } from './world/foraging';
 import { buildKingsRoad } from './world/kingsRoad';
 import { buildTiles, prefetchTiles } from './world/tilePool';
-import { Horses } from './world/horses';
 import { Encounters } from './world/encounters';
 import { Caravans } from './world/caravans';
 import { buildPortAurelle, PORT_SPOTS } from './world/portAurelle';
@@ -70,7 +68,6 @@ import { DOORS, type Door, type InteriorKind } from './world/doors';
 import { guildHook, type Interior } from './world/interior';
 import type { Interactable } from './dungeon/instance';
 import { Boats } from './world/boats';
-import { RiverLife } from './world/riverLife';
 import { RIVER_LEVEL, DROWNED_MERE, SINKHOLE, roadDist, TOWN_R } from './world/terrainHeight';
 import { GearRuntime } from './items/catalog/gearRuntime';
 import { Locks } from './items/catalog/locks';
@@ -85,7 +82,7 @@ import { linkGuildContracts } from './quests/guildContracts';
 import { GoldenExpanse } from './world/desert/goldenExpanse';
 import { Wilds, WILDS_CLEARINGS } from './world/wilds/wilds';
 import { inCity } from './world/desert/cityGrid';
-import { GhagrabbaLife, ghagrabbaHerds } from './world/desert/ghagrabbaLife';
+import { GhagrabbaLife } from './world/desert/ghagrabbaLife';
 import { ScrapTowns } from './world/desert/scrapTowns';
 import type { GhagrabbaDeps } from './world/desert/ghagrabbaTypes';
 import { SUNSPIRE } from './world/desert/desertLayout';
@@ -398,7 +395,7 @@ async function boot() {
   stylizedNature.warm(spawn, spawn);
   mark('stylizedNature');
   const flowers = new Flowers(r.scene, ground);
-  const ambient = new Ambient(r.scene, world.village.flowerSpots);
+  const ambient = new Ambient(r.scene);
   const ocean = new Ocean(r.scene, SUN_DIR);
   // Living world: clock, weather, rain and snow, ambience.
   const time = new WorldTime();
@@ -422,43 +419,6 @@ async function boot() {
   let wilds: Wilds | null = null;
   /** Systems built after the realm that hide with the overworld. */
   const hideHooks: ((hidden: boolean) => void)[] = [];
-  // Livestock in their pens and pastures; wild deer and foxes stream per tile.
-  const fauna = new Fauna(r.scene);
-  fauna.addHerd('cow', 7, farm.ranges.cows);
-  fauna.addHerd('bull', 1, farm.ranges.cows);
-  fauna.addHerd('sheep', 12, farm.ranges.sheep);
-  fauna.addHerd('alpaca', 2, farm.ranges.sheep);
-  for (const h of crownRoad.herds) fauna.addHerd(h.species, h.count, h.range);
-  for (const h of roadLife.herds) fauna.addHerd(h.species, h.count, h.range);
-  for (const h of ghagrabbaHerds()) fauna.addHerd(h.species, h.count, h.range);
-  fauna.addHerd('horse', 3, farm.ranges.horses);
-  fauna.addHerd('horse_white', 1, farm.ranges.horses);
-  fauna.addHerd('donkey', 1, farm.ranges.horses);
-  fauna.addHerd('pig', 5, farm.ranges.pigs);
-  fauna.addHerd('chicken', 7, farm.ranges.chickens);
-  fauna.addHerd('chick', 4, farm.ranges.chickens);
-  fauna.addHerd('dog', 2, farm.ranges.dogs);
-  fauna.addHerd('shiba', 1, farm.ranges.dogs);
-  fauna.addHerd('horse', 3, kingsRoad.paddock);
-  fauna.addHerd('horse_white', 1, kingsRoad.paddock);
-  fauna.addHerd('sheep', 6, kingsRoad.flock);
-  fauna.addHerd('sheep', 6, { center: new THREE.Vector3(600, 0, 34), radius: 22 });
-  fauna.addHerd('cat', 3, { center: new THREE.Vector3(0, 0, -4), radius: 45 });
-  fauna.addHerd('pigeon', 8, { center: new THREE.Vector3(0, 0, -4), radius: 14 });
-  // A busier village and countryside: hens scratching in the lanes, pigeons on
-  // the market, farm dogs in the fields, a sheepdog with the flock, deer
-  // grazing at the edge of the wheat.
-  fauna.addHerd('pigeon', 6, { center: new THREE.Vector3(0, 0, 6), radius: 10 });
-  fauna.addHerd('chicken', 5, { center: new THREE.Vector3(-30, 0, 40), radius: 9 });
-  fauna.addHerd('chicken', 4, { center: new THREE.Vector3(12, 0, 130), radius: 7 });
-  fauna.addHerd('chick', 3, { center: new THREE.Vector3(12, 0, 130), radius: 5 });
-  fauna.addHerd('cat', 2, { center: new THREE.Vector3(-20, 0, 20), radius: 30 });
-  fauna.addHerd('dog', 1, { center: new THREE.Vector3(0, 0, 165), radius: 45 });
-  fauna.addHerd('husky', 1, farm.ranges.sheep);
-  fauna.addHerd('cow', 3, farm.ranges.cows);
-  fauna.addHerd('pig', 2, farm.ranges.pigs);
-  fauna.addHerd('deer', 3, { center: new THREE.Vector3(-120, 0, 235), radius: 22 });
-  fauna.addHerd('deer', 2, { center: new THREE.Vector3(140, 0, -200), radius: 20 });
   void ocean;
   mark('flowers');
   const rewards = new Rewards(r.scene, player.prog);
@@ -543,12 +503,9 @@ async function boot() {
       ambient.setVisible(!h);
       ocean.setVisible(!h);
       precip.setVisible(!h);
-      fauna.setVisible(!h);
       questUI?.setVisible(!h);
       foraging?.setVisible(!h);
       arms.gathering.setVisible(!h); // Arms and Crafting: ore veins and timber
-      horses?.setVisible(!h);
-      riverLife?.setVisible(!h);
       caravans?.setVisible(!h);
       desert?.setVisible(!h);
       wilds?.setVisible(!h);
@@ -623,9 +580,8 @@ async function boot() {
     events.emit('equipmentChanged', {});
   };
   const gameHours = () => time.day * 24 + time.hour;
-  const farmLife = new FarmLife(r.scene, player, time, fauna, fx, (m) => hud.toast(m), world.mats, orchards,
+  const farmLife = new FarmLife(r.scene, player, time, fx, (m) => hud.toast(m), world.mats, orchards,
     [[4, 150, 72, 38], [-48, 211, 72, 46], [145, 208, 76, 44]]);
-  const livestock = farmLife.livestockInteractable();
   const landmarks = buildGlenLandmarks(r.scene, world.mats, giveItem, gameHours);
   guild.inventory = { count: countItem, take: takeItem };
   // ---- The road network and foraging (phase 4) ----------------------------------------
@@ -693,7 +649,6 @@ async function boot() {
     quests.signal('fish-caught');
     save();
   };
-  fishing.onToggle = (on) => { if (on && player.mounted) horses.dismount(); };
   const riverSpots: FishingSpot[] = [-150, -60, 60, 200, 300].map((z) => {
     const rx = riverX(z);
     return { pos: new THREE.Vector3(rx - 9, heightAt(rx - 9, z), z), water: new THREE.Vector3(rx - 2, RIVER_LEVEL, z), kind: 'river' as const, name: 'The Elder Glen river' };
@@ -710,7 +665,6 @@ async function boot() {
   const ringAt = PORT_SPOTS.academyRing.clone().setY(heightAt(PORT_SPOTS.academyRing.x, PORT_SPOTS.academyRing.z));
   /** A sparring bout in the Academy ring; `onWin` runs if the player wins. */
   const bout = (spec: Omit<DuelSpec, 'ring' | 'radius'>, onWin: () => void) => {
-    if (player.mounted) horses.dismount();
     duelWin = onWin;
     duel.start({ ...spec, ring: ringAt, radius: 9 });
     hud.toast(`${spec.name}: "Blades up. Begin!"`);
@@ -742,7 +696,6 @@ async function boot() {
       mtn.kettle.sail('north');
     },
   });
-  const riverLife = new RiverLife(r.scene, fx);
   const boats = new Boats(r.scene, player);
   // Ships: owned, hired and crewed; the helm, the deck, pirates and serpents.
   const sailing = new Sailing(r.scene, fx, player, input, cam, {
@@ -772,7 +725,6 @@ async function boot() {
     },
     openMap: () => book.show('map'),
     wants: (id) => quests.wants(id),
-    dismount: () => { if (player.mounted) horses.dismount(); },
     fish: spot => fishing.start(spot),
     enterCabin: ship => {
       const door:Door={pos:ship.pos.clone(),yaw:ship.yaw,kind:'cabin',shipTrophies:[...sailing.trophies].map(id=>({kraken:'The Kraken',crab:'The Crab Colossus',sirens:'The Siren Choir',wyrm:'The Storm Wyrm',oldTeeth:'Old Teeth',leviathan:'The Leviathan'} as Record<string,string>)[id]??id),name:`Cabin of the ${ship.name}`,spec:{w:10,d:12,floors:1,roof:'tile',seed:4152},returnTo:()=>{sailing.leaveCabin();return{pos:player.pos.clone(),yaw:ship.yaw};}};
@@ -785,10 +737,6 @@ async function boot() {
   boats.onLaunch = (at,yaw)=>sailing.launchRowboat(at,yaw);
   boats.onFish = (spot) => fishing.start(spot);
   realm.overworldInteractables.push(...boats.interactables);
-  // ---- Horses -------------------------------------------------------------
-  const horses = new Horses(r.scene, player, (m) => hud.toast(m));
-  horses.fromJSON(saveData?.world?.horses, new THREE.Vector3(52, 0, -34));
-  horses.onChange = () => save();
   Object.assign(crownHooks, {
     toast: (m: string) => hud.toast(m),
     bossBar: (t: { hp: number; maxHp: number; alive: boolean } | null, name?: string) => hud.bossBar(t, name),
@@ -822,7 +770,7 @@ async function boot() {
   realm.overworldInteractables.push(...roadLife.interactables);
   realm.overworldInteractables.push(...arms.interactables);
   realm.overworldInteractables.push(encounters.interactable);
-  realm.overworldInteractables.push(horses.interactable, ...roads.interactables, foraging.interactable, ...farmLife.interactables, livestock, ...landmarks.interactables);
+  realm.overworldInteractables.push(...roads.interactables, foraging.interactable, ...farmLife.interactables, ...landmarks.interactables);
 
   // ---- Buildings you can walk into ----------------------------------------------------
   // Every placed house registered its doorstep (world/doors.ts). Stepping through
@@ -928,7 +876,7 @@ async function boot() {
   questUI.attachScene(r.scene);
   // ---- Night raids (raid/raids.ts): the horn, the watch, the waves --------------------
   const raids = new Raids({
-    scene: r.scene, fx, fauna,
+    scene: r.scene, fx,
     toast: (m) => hud.toast(m),
     addGold: (n) => player.prog.addGold(n),
     give: (id, n) => giveItem(id, n),
@@ -1273,7 +1221,6 @@ async function boot() {
     flags: worldFlags,
     give: (id, n) => giveItem(id, n),
     save: () => save(),
-    trade: (name) => showShop(name, 'Caravan Trader', 'From the coast, from the capital, from the deep dunes: whatever the turtle can carry.', [['greaterHealthPotion', 66], ['greaterManaPotion', 70], ['sunSilk', 120], ['khopesh', 250], ['sunGuardShield', 200], ['honeycomb', 12]], { wants: [['sharkTooth', 42], ['duneGlass', 36], ['scrapMetal', 8]], buyRate: { default: 0.4 } }),
   }, () => time.hour);
   realm.overworldInteractables.push(...desert.interactables);
   // Ghagrabba's houses, shops, taverns and the palace open once the city has streamed in.
@@ -1381,7 +1328,6 @@ async function boot() {
     show: (who, title, text, opts) => dialogue.show(who, title, text, opts),
     close: () => dialogue.close(),
     teleport: (to) => {
-      if (player.mounted) horses.dismount();
       player.teleport(to);
       cam.snapTo(to);
     },
@@ -1504,7 +1450,6 @@ async function boot() {
     bless: (b) => { arms.runtime.buffs.set(b.id, { id: b.id, label: b.label, left: b.sec, m: b.m }); hud.toast(`${b.label} for ${Math.round(b.sec / 60)} min`); },
     shop: (name, title, intro, stock) => showShop(name, title, intro, stock),
     bout: (spec, ring, onWin, onLose) => {
-      if (player.mounted) horses.dismount();
       duelWin = onWin;
       duelLose = onLose;
       duel.start({ ...spec, ring, radius: 9 });
@@ -1752,7 +1697,7 @@ async function boot() {
     darkJourney?.sync();
     const at = darkJourney?.saveAnchor ?? (realm.interior ? realm.interior.door.pos : realm.mode === 'overworld' ? player.pos : null);
     const pos = at ? ([+at.x.toFixed(2), +at.y.toFixed(2), +at.z.toFixed(2)] as [number, number, number]) : saveData?.world?.pos;
-    writeSave(player, realm.seed, realm.maps, realm.progress, guild.toJSON(), { discovery: discovery.toJSON(), flags: worldFlags, pos, time: time.toJSON(), weather: weather.toJSON(), quests: quests.toJSON(), herbalism: herbalism.toJSON(), farm: farmLife.toJSON(), landmarks: landmarks.toJSON(), forage: foraging.toJSON(), wilds: population.toJSON(), raids: raids.toJSON(), bosses: bosses.toJSON(), sites: sites.toJSON(), horses: horses.toJSON(), fishing: fishing.toJSON(), sailing: sailing.toJSON(), arms: arms.toJSON() }, realm.mineProgress);
+    writeSave(player, realm.seed, realm.maps, realm.progress, guild.toJSON(), { discovery: discovery.toJSON(), flags: worldFlags, pos, time: time.toJSON(), weather: weather.toJSON(), quests: quests.toJSON(), herbalism: herbalism.toJSON(), farm: farmLife.toJSON(), landmarks: landmarks.toJSON(), forage: foraging.toJSON(), wilds: population.toJSON(), raids: raids.toJSON(), bosses: bosses.toJSON(), sites: sites.toJSON(), horses: saveData?.world?.horses, fishing: fishing.toJSON(), sailing: sailing.toJSON(), arms: arms.toJSON() }, realm.mineProgress);
   };
   if (saveData) guild.fromJSON(saveData.guild);
   hud.guildRank = guild.guildRank;
@@ -1805,7 +1750,6 @@ async function boot() {
     if (!arrived && !RETURNING_FROM_SANDBOX && saveData && !TEST_MODE && loadInto() === 'ghagrabba' && realm.mode === 'overworld' && !realm.interior) {
       const [gx, gz] = EAST_GATE;
       const at = new THREE.Vector3(gx + 6, heightAt(gx + 6, gz) + 0.5, gz);
-      if (player.mounted) horses.dismount();
       player.teleport(at);
       player.yaw = -Math.PI / 2; // facing the gate (west)
       cam.yaw = -Math.PI / 2;
@@ -2381,7 +2325,7 @@ async function boot() {
     r.camera.getWorldDirection(player.aimDir);
     if (realm.mode === 'overworld') ground.update(r.camera.position);
     grass.update(dt, r.camera.position, creative.active ? creative.focus : renderPos);
-    ambient.update(dt, r.camera.position, now / 1000);
+    ambient.update(r.camera.position);
     // Sea simulation advances on the fixed step; rendering reads the same clock.
     ocean.update(dt, r.camera.position);
     // Time of day and weather drive the sky, light, water, grass and sound.
@@ -2406,13 +2350,10 @@ async function boot() {
       world.mats.windowLit instanceof THREE.MeshStandardMaterial && (world.mats.windowLit.emissiveIntensity = 0.28 + ts.night * 2.4 * shutters);
       world.village.lanternMat.emissiveIntensity = 0.6 + ts.night * 2.6;
       valley.update(worldRunning ? dt : 0, streamPos(), ts.night, wp.rain, SUN_DIR, wp.wind, wp.wet);
-      if (worldRunning) fauna.update(dt, player.pos, ts.night);
       farmLife.update(worldRunning ? dt : 0);
-      livestock.update(player.pos);
       landmarks.update(dt, ts.night, gameHours());
       foraging.update(dt, player.pos);
       kingsRoad.update(dt, ts.night);
-      horses.update(dt);
       if (PARKED.caravans) caravans.update(dt, player.pos);
       if (worldRunning) roadLife.update(dt, player, ts.night);
       meadow.update(dt);
@@ -2433,7 +2374,6 @@ async function boot() {
       portLife.update(dt,worldRunning);
       capital.update(dt, player.pos, ts.night);
       boats.update(dt);
-      if (worldRunning) riverLife.update(dt, player.pos, player.sprinting, ts.night);
       fishing.update(dt);
       if (worldRunning) {
         quests.update(dt, player.pos);
@@ -2540,7 +2480,6 @@ async function boot() {
       if (questUI.open) questUI.toggle(false);
       duel.stop();
       fishing.stop();
-      if (player.mounted) horses.dismount();
       player.vehicle = null;
       population.clear();
       raids.clear();
@@ -2593,7 +2532,7 @@ async function boot() {
     (window as any).__game = {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
-      THREE, r, input, player, cam, physics, fx, wheels, showShop, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, fauna, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, horses, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, ambience, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, riverLife, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, input, player, cam, physics, fx, wheels, showShop, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, ambience, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay

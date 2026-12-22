@@ -1,11 +1,19 @@
 import type * as THREE from 'three';
-import type { Range } from './fauna';
 
-// What the valley's working farms hand to the fauna, the townsfolk and the quests (built by glen/district.ts).
+/** A fenced pen or open pasture. */
+export interface Range {
+  center: THREE.Vector3;
+  radius: number;
+  /** rectangle pens: half extents and yaw */
+  half?: THREE.Vector2;
+  yaw?: number;
+}
+
+// What the valley's working farms hand to the rest of the world (built by glen/district.ts).
 
 export interface Farmstead {
-  /** pastures and pens for the fauna system */
-  ranges: Record<'cows' | 'sheep' | 'horses' | 'pigs' | 'chickens' | 'dogs', Range>;
+  /** pastures and pens (empty until the animals are rebuilt; raids gather round them) */
+  ranges: Record<'cows' | 'sheep' | 'horses' | 'pigs', Range>;
   /** no trees or bushes inside these (x, z, radius) */
   clearings: [number, number, number][];
   /** named NPC work spots */

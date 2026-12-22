@@ -46,8 +46,8 @@ export interface WorldSave {
   sites?: Record<string, import('./world/sites/types').SiteState>;
   /** cleared creature dens (id -> game day) until they fill again */
   wilds?: { dens?: Record<string, number> };
-  /** owned horses and where the active one stands */
-  horses?: import('./world/horses').HorseSave;
+  /** horses owned before riding was taken out: carried along untouched for when mounts return */
+  horses?: unknown;
   /** trophies and unsold catch */
   fishing?: { trophies?: Record<string, number>; held?: Record<string, number> };
   /** ships, crew, rentals, wrecks and Seamanship */

@@ -46,12 +46,10 @@ const v = (x: number, z: number, dy = 0) => new THREE.Vector3(x, heightAt(x, z) 
 interface Fire { pos: THREE.Vector3; light: THREE.PointLight | null; night?: boolean }
 
 export interface KingsRoad {
-  /** paddock for the Wayfarer's Rest horses (fauna range) */
+  /** the Wayfarer's Rest paddock (a raid front) */
   paddock: { center: THREE.Vector3; radius: number; half: THREE.Vector2; yaw: number };
-  /** Old Garth's flock: the fenced pasture south of Millbrook (fauna range) */
+  /** the fenced pasture south of Millbrook (a raid front) */
   flock: { center: THREE.Vector3; radius: number };
-  /** hitching spot where bought horses are brought round */
-  stableYard: THREE.Vector3;
   /** the inn's bed: rest here */
   innDoor: THREE.Vector3;
   clearings: [number, number, number][];
@@ -278,7 +276,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     GRASS_MASKS.push({ x: W.x, z: W.z + 2, hx: 28, hz: 16, amount: 0.7 });
   }
   clearings.push([W.x, W.z + 4, 30]);
-  const stableYard = v(W.x - 20, W.z + 6);
   const innDoor = v(W.x, W.z - 6 + inn.half.z + 1.4);
 
   // ---- The Lantern Camp ----------------------------------------------------------------------
@@ -462,7 +459,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
   return {
     paddock,
     flock,
-    stableYard,
     innDoor,
     clearings,
     update(dt: number, night: number) {

@@ -10,8 +10,7 @@ import type { Player } from '../player/player';
 
 // The Golden Expanse's sea life, gone to sand: sharks that swim under the
 // dunes with only a fin showing and leap out to bite, rays that lie buried
-// in ambush, dolphin pods arcing through the sand, and whales that breach
-// in a fountain of dust. Every body is built here from a lathe profile and
+// in ambush. Every body is built here from a lathe profile and
 // fins merged into one mesh; the tail swings in the vertex shader.
 
 const SAND = 0xd9b77a, SAND_DARK = 0xa8854f;
@@ -32,10 +31,7 @@ export interface BodySpec {
   finGlow?: number;
   dorsal?: { at: number; h: number; sweep: number };
   pectorals?: { at: number; span: number };
-  /** tail fluke: vertical (sharks) or horizontal (dolphins, whales) */
-  fluke: 'vertical' | 'horizontal';
   plates?: number;
-  /** whale throat grooves / dolphin beak etc. are just profile shapes */
   eyes: number;
   eyeAt: number;
 }
@@ -109,12 +105,11 @@ function buildBody(spec: BodySpec) {
   }
   // Tail fluke.
   {
-    const h = L * (spec.fluke === 'vertical' ? 0.26 : 0.2);
+    const h = L * 0.26;
     for (const s of [-1, 1]) {
       const g = finGeometry(h, h * 0.65, -h * 0.55, Math.max(0.02, L * 0.012));
       g.rotateY(Math.PI / 2);
-      if (spec.fluke === 'horizontal') g.rotateZ(s * Math.PI / 2);
-      else if (s < 0) g.rotateZ(Math.PI * 0.82);
+      if (s < 0) g.rotateZ(Math.PI * 0.82);
       g.translate(0, 0, -0.5 * L + L * 0.03);
       parts.push(colorize(clean(g), finColor));
     }
@@ -158,23 +153,12 @@ function swimMaterial(length: number, vertical: boolean, glow = 0) {
 const SHARK: BodySpec = {
   length: 4.2, squash: 0.9, back: 0x7a5a36, belly: 0xeedbb0, fin: 0xd8782a, finGlow: 0xff6a2a,
   profile: [[0, 0.015], [0.12, 0.05], [0.32, 0.1], [0.55, 0.13], [0.75, 0.12], [0.9, 0.08], [0.98, 0.03], [1, 0]],
-  dorsal: { at: 0.58, h: 0.26, sweep: 0.12 }, pectorals: { at: 0.62, span: 0.2 }, fluke: 'vertical', plates: 4, eyes: 0xffb020, eyeAt: 0.9,
+  dorsal: { at: 0.58, h: 0.26, sweep: 0.12 }, pectorals: { at: 0.62, span: 0.2 }, plates: 4, eyes: 0xffb020, eyeAt: 0.9,
 };
 export const RAY: BodySpec = {
   length: 2.2, squash: 0.22, widen: 3.2, back: 0xc8a36a, belly: 0xf2e2bc, fin: 0x8a6a3a,
-  profile: [[0, 0.01], [0.25, 0.06], [0.5, 0.17], [0.7, 0.2], [0.88, 0.14], [1, 0]], fluke: 'vertical', eyes: 0x60ffd0, eyeAt: 0.82,
+  profile: [[0, 0.01], [0.25, 0.06], [0.5, 0.17], [0.7, 0.2], [0.88, 0.14], [1, 0]], eyes: 0x60ffd0, eyeAt: 0.82,
 };
-const DOLPHIN: BodySpec = {
-  length: 2.4, squash: 0.95, back: 0xc79b5a, belly: 0xfaecc8, fin: 0xb08040,
-  profile: [[0, 0.015], [0.15, 0.06], [0.4, 0.12], [0.62, 0.13], [0.82, 0.1], [0.9, 0.05], [0.97, 0.035], [1, 0.02]],
-  dorsal: { at: 0.5, h: 0.14, sweep: 0.1 }, pectorals: { at: 0.68, span: 0.11 }, fluke: 'horizontal', eyes: 0x221810, eyeAt: 0.86,
-};
-const WHALE: BodySpec = {
-  length: 26, squash: 0.85, back: 0x8a6d4a, belly: 0xe2cfa4, fin: 0x6e5436,
-  profile: [[0, 0.01], [0.1, 0.04], [0.3, 0.1], [0.55, 0.14], [0.78, 0.14], [0.92, 0.11], [1, 0.05]],
-  dorsal: { at: 0.32, h: 0.04, sweep: 0.03 }, pectorals: { at: 0.72, span: 0.14 }, fluke: 'horizontal', plates: 7, eyes: 0x2a1c10, eyeAt: 0.86,
-};
-
 const geoCache = new Map<BodySpec, THREE.BufferGeometry>();
 const bodyGeo = (s: BodySpec) => {
   let g = geoCache.get(s);
@@ -606,100 +590,5 @@ export class SandRay implements Target {
     targets.delete(this);
     if (!this.dead) this.body.dispose(this.scene);
     this.dead = true;
-  }
-}
-
-// ---- ambient: dolphin pods and sand whales ----------------------------------------------------------
-
-/** A pod of sand dolphins porpoising round a loop: harmless, just alive. */
-export class DolphinPod {
-  private swimmers: { s: Swimmer; off: number; lane: number }[] = [];
-  private t = Math.random() * 100;
-  constructor(readonly center: THREE.Vector3, private radius: number, n: number, private scene: THREE.Scene, private fx: FX) {
-    for (let i = 0; i < n; i++) {
-      const s = new Swimmer(DOLPHIN, 0.9 + Math.random() * 0.25, true);
-      scene.add(s.group);
-      this.swimmers.push({ s, off: i * 0.22 + Math.random() * 0.1, lane: (Math.random() - 0.5) * 6 });
-    }
-  }
-  update(dt: number) {
-    this.t += dt;
-    for (const d of this.swimmers) {
-      // Round a wide loop, each leaping on its own beat.
-      const a = (this.t * 0.11) + d.off;
-      const r = this.radius + d.lane;
-      const x = this.center.x + Math.sin(a) * r, z = this.center.z + Math.cos(a) * r;
-      const g = heightAt(x, z);
-      const beat = (this.t * 0.55 + d.off * 3.1) % 1;
-      const up = Math.sin(Math.PI * beat);
-      const y = g - 0.9 + up * 3.4;
-      const yaw = a + Math.PI / 2;
-      d.s.group.position.set(x, y, z);
-      d.s.group.rotation.set(0, 0, 0);
-      d.s.group.rotateY(yaw);
-      d.s.group.rotateX(-Math.cos(Math.PI * beat) * 0.7);
-      d.s.stroke(dt, 9, 0.12);
-      // Puffs where they break the surface.
-      if ((beat < 0.08 || beat > 0.92) && Math.random() < dt * 25) sandSpray(this.fx, new THREE.Vector3(x, g, z), 3, 0.5);
-    }
-  }
-  dispose() {
-    for (const d of this.swimmers) d.s.dispose(this.scene);
-    this.swimmers = [];
-  }
-}
-
-/** A sand whale: vast, slow, mostly under the dunes; now and then it breaches in a fountain of sand. */
-export class SandWhale {
-  private s: Swimmer;
-  private t = Math.random() * 30;
-  private a = Math.random() * 6.28;
-  private nextBreach = 8 + Math.random() * 10;
-  private breaching = -1;
-  onBreach?: (at: THREE.Vector3) => void;
-  constructor(readonly center: THREE.Vector3, private radius: number, private scene: THREE.Scene, private fx: FX) {
-    this.s = new Swimmer(WHALE, 1, true);
-    scene.add(this.s.group);
-  }
-  get position() {
-    return this.s.group.position;
-  }
-  update(dt: number) {
-    this.t += dt;
-    this.a += dt * (4 / this.radius);
-    const x = this.center.x + Math.sin(this.a) * this.radius, z = this.center.z + Math.cos(this.a) * this.radius;
-    const g = heightAt(x, z);
-    let y = g - 6.5; // just the ridge of its back breaking the sand
-    let pitch = 0;
-    if (this.breaching < 0 && this.t > this.nextBreach) {
-      this.breaching = 0;
-      this.onBreach?.(new THREE.Vector3(x, g, z));
-    }
-    if (this.breaching >= 0) {
-      this.breaching += dt;
-      const b = Math.min(1, this.breaching / 5);
-      y = g - 6.5 + Math.sin(Math.PI * b) * 15;
-      pitch = -Math.cos(Math.PI * b) * 0.55;
-      if (Math.random() < dt * 40) sandSpray(this.fx, new THREE.Vector3(x + (Math.random() - 0.5) * 10, g, z + (Math.random() - 0.5) * 10), 6, 2.4);
-      if (b >= 1) {
-        this.breaching = -1;
-        this.t = 0;
-        this.nextBreach = 18 + Math.random() * 20;
-      }
-    } else if (Math.random() < dt * 2) {
-      // The spout: a plume of sand from the blowhole.
-      if (Math.sin(this.t * 0.3) > 0.96) this.fx.add.spawn({ pos: new THREE.Vector3(x, g + 0.5, z), vel: new THREE.Vector3(0, 9, 0), spread: 1.2, count: 8, life: [1.2, 2.2], size: [1.2, 0.3], color: SAND, color2: SAND_DARK, gravity: 4, alpha: 0.6 });
-    }
-    this.s.group.position.set(x, y, z);
-    this.s.group.rotation.set(0, 0, 0);
-    this.s.group.rotateY(this.a + Math.PI / 2);
-    this.s.group.rotateX(pitch);
-    this.s.stroke(dt, 1.2, 0.06);
-  }
-  setVisible(v: boolean) {
-    this.s.group.visible = v;
-  }
-  dispose() {
-    this.s.dispose(this.scene);
   }
 }

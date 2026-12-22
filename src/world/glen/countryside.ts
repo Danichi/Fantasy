@@ -8,7 +8,6 @@ import { habitats, habitatAt } from './habitat';
 import { roadside } from './roadside';
 import { dressTradeRoute } from './wayside';
 import { scan } from './masonry';
-import { freight } from './freight';
 import { distantGrass } from './sward';
 import * as T from 'three';
 import { physics } from '../../physics/physics';
@@ -431,7 +430,6 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     }
     cell.items.clear();
   }
-  const traffic = freight(root);
   const sward = distantGrass(root, fast);
   const banks = margins(root, film, fast);
   const foam = fallSpray(root, r, night);
@@ -451,7 +449,6 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     banks(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);
-    traffic(dt, p);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;
     wasX = p.x;
     wasZ = p.z;

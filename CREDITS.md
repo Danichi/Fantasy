@@ -39,13 +39,12 @@ The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools
 - Character skeletons: Quaternius, [Modular Character Outfits – Fantasy](https://quaternius.com/packs/modularcharacteroutfitsfantasy.html), reduced to their rigs by `tools/strip-rigs.mjs`. Bodies and clothes are sculpted in code (`src/npc/sculpt.ts`).
 - NPC idle, talk, walk and sit clips: Quaternius [Universal Animation Library](https://quaternius.com/packs/universalanimationlibrary.html), via the Drawcall Market mirror.
 
-## Animals (CC0)
+## Wild beasts (CC0)
 
-- Farm animals, pets and wildlife (cow, bull, sheep, pig, chicken, chick, horse, donkey, alpaca, dog, husky, shiba, cat, deer, stag, fox, pigeon): Quaternius animated animals, CC0 1.0, via [Poly Pizza](https://poly.pizza/u/Quaternius). Converted by `tools/prep-animals.mjs`.
+- Hostile wild beasts (the bases for the fox, boar, aurochs and wisp hound): Quaternius animated animals, CC0 1.0, via [Poly Pizza](https://poly.pizza/u/Quaternius).
 
 ## King’s Road materials and models (CC0)
 
-- The animated draught horse derives from the existing Quaternius horse in this project. The harness, mane, team colours and cart fittings are local additions. See `tools/saddlery.py`.
 - Poly Haven [CC0](https://polyhaven.com/license) geometry and textures, reduced and packed locally by `tools/prepare-road.mjs`
   - [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01), [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02), [Rock Face 01](https://polyhaven.com/a/rock_face_01), [Rock Face 02](https://polyhaven.com/a/rock_face_02), [Fern 02](https://polyhaven.com/a/fern_02), [Shrub 03](https://polyhaven.com/a/shrub_03)
   - [Gravel Road](https://polyhaven.com/a/gravel_road), [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path), [Rough Linen](https://polyhaven.com/a/rough_linen), [Rustic Stone Wall 02](https://polyhaven.com/a/rustic_stone_wall_02), [Mossy Stone Wall](https://polyhaven.com/a/mossy_stone_wall), [Rock Face 04](https://polyhaven.com/a/rock_face_04)

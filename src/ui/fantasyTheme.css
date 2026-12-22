@@ -501,17 +501,7 @@
 #ui .bark.hostile { color: #8e1b12; }
 #ui .bark.friend { color: #2f6a3a; }
 /* NPC nameplates: a small parchment label rather than a dark box. */
-#ui .npc-tag {
-  padding: 4px 11px 5px;
-  color: var(--ink-red) !important;
-  font: 700 12px/1.1 var(--serif); letter-spacing: .08em;
-  text-shadow: none !important;
-  background: linear-gradient(180deg, var(--parch-hi), var(--parch-lo));
-  border: 1px solid #8a6431;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(47, 28, 14, .55), 0 4px 10px rgba(0, 0, 0, .35);
-}
-#ui .npc-tag small { color: var(--ink-mid) !important; font: italic 400 12px/1.1 var(--fell); letter-spacing: 0; text-shadow: none !important; }
+
 
 /* ==========================================================================
    Shops and the journal: parchment pages in the same oak frame
@@ -610,48 +600,12 @@
 #ui .journal header { font: 700 20px/1 var(--serif); letter-spacing: .3em; }
 #ui .journal nav { border-right: 1px solid rgba(122, 90, 46, .35); }
 #ui .journal h2 { color: var(--ink-red); text-shadow: 0 1px 0 rgba(255, 245, 215, .7); padding-bottom: 12px; background: var(--flourish) no-repeat left bottom / 260px 18px; }
-#ui .journal .j-region { color: var(--ink-mid); font: italic 400 14px/1 var(--fell); letter-spacing: .02em; text-transform: none; }
-#ui .journal .j-summary { color: var(--ink-dark); font: 400 17px/1.55 var(--fell); }
-#ui .journal .j-empty { color: var(--ink-mid); font: italic 400 15px/1.5 var(--fell); }
 #ui .journal .j-away { color: #4a3416; background: rgba(169, 135, 79, .18); border-left-color: var(--ink-red); font: italic 400 15px/1.45 var(--fell); }
-body.book-open #ui .npc-tag { display: none !important; }
 
 /* ---- The People page (P): standing with towns and factions, and everyone you know ---- */
-#ui .journal.reputation .rep-tabs { display: flex; gap: 8px; padding: 12px 26px 0; }
-#ui .journal.reputation .rep-tabs button {
-  padding: 7px 14px; border-radius: 3px; cursor: pointer;
-  color: var(--ink-mid); font: 400 15px/1 var(--fell);
-  border: 1px solid rgba(122, 90, 46, .35); background: rgba(255, 252, 238, .4);
-}
-#ui .journal.reputation .rep-tabs button.on { color: var(--ink-red); border-color: var(--ink-red); background: rgba(255, 248, 225, .9); }
-#ui .journal.reputation .rep-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 26px 18px; }
+
 #ui .journal.reputation section { padding: 0; overflow: visible; }
 #ui .journal.reputation h3 { margin: 22px 0 8px; color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .2em; text-transform: uppercase; }
-#ui .rep-row { margin-bottom: 12px; }
-#ui .rep-name { display: flex; align-items: baseline; gap: 10px; color: var(--ink-dark); font: 400 17px/1.2 var(--fell); margin-bottom: 5px; }
-#ui .rep-tier { font: 700 10px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-mid); }
-#ui .rep-tier.tier-hated { color: #8e1b12; }
-#ui .rep-tier.tier-distrusted { color: #b5651d; }
-#ui .rep-tier.tier-liked, #ui .rep-tier.tier-respected { color: #3f7a2a; }
-#ui .rep-tier.tier-honoured { color: #1f6a7a; }
-#ui .rep-bounty { margin-left: auto; padding: 2px 7px; border-radius: 3px; color: #fff8e8; background: #9b2218; font: 700 10px/1.2 var(--sans); letter-spacing: .08em; }
-#ui .rep-bar { position: relative; height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid rgba(122, 90, 46, .45);
-  background: linear-gradient(90deg, rgba(160, 50, 30, .25), rgba(255, 252, 238, .5) 50%, rgba(60, 130, 70, .25)); }
-#ui .rep-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(122, 90, 46, .35), rgba(122, 90, 46, .6)); }
-#ui .rep-bar b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: rgba(46, 33, 18, .5); }
-#ui .rep-said { margin: 0; padding-left: 18px; color: var(--ink-dark); font: 400 15px/1.5 var(--fell); }
-#ui .rep-said li.bad { color: #8e2a18; }
-#ui .rep-said small { color: var(--ink-mid); font-style: italic; }
-#ui .rep-help { margin-top: 20px; color: var(--ink-mid); font: italic 400 14px/1.5 var(--fell); }
-#ui .rep-person { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 9px 12px; margin-bottom: 7px;
-  border: 1px solid rgba(122, 90, 46, .3); border-radius: 3px; background: rgba(255, 252, 238, .5); }
-#ui .rep-person b { display: block; color: var(--ink-dark); font: 700 15px/1.2 var(--serif); }
-#ui .rep-person small { color: var(--ink-mid); font: italic 400 13px/1.3 var(--fell); }
-#ui .rep-person p { grid-column: 1 / -1; margin: 0; color: var(--ink-mid); font: 400 13px/1.4 var(--fell); }
-#ui .rep-person .mood { padding: 3px 9px 4px; border-radius: 10px; border: 1px solid currentColor; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
-#ui .rep-person .mood-hostile { color: #8e1b12; } #ui .rep-person .mood-cold { color: #9a3a1c; } #ui .rep-person .mood-wary { color: #8a6418; }
-#ui .rep-person .mood-neutral { color: #6b5a40; } #ui .rep-person .mood-warm { color: #4f7a2a; } #ui .rep-person .mood-friend { color: #2f7a4a; }
-#ui .rep-person .mood-devoted { color: #1f6a7a; } #ui .rep-person .mood-afraid { color: #6a3a8a; }
 
 /* The decisions you made and the extra things you did (the dynamic main quest). */
 #ui .journal .j-choices { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid rgba(122, 31, 18, .25); border-radius: 4px; background: rgba(122, 90, 46, .06); }
@@ -670,24 +624,6 @@ body.book-open #ui .npc-tag { display: none !important; }
   transition: opacity .2s;
 }
 #ui .lesson-panel.waiting { opacity: .7; }
-#ui .lesson-panel .lp-head {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding-bottom: 6px; margin-bottom: 7px; border-bottom: 1px solid rgba(122, 90, 46, .35);
-  color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .12em; text-transform: uppercase;
-}
-#ui .lesson-panel .lp-dots { display: flex; gap: 5px; }
-#ui .lesson-panel .lp-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(122, 90, 46, .22); }
-#ui .lesson-panel .lp-dots i.done { background: #5f8a3a; }
-#ui .lesson-panel .lp-dots i.on { background: var(--ink-red); box-shadow: 0 0 0 2px rgba(142, 27, 18, .2); }
-#ui .lesson-panel .lp-task { font: 400 18px/1.35 var(--fell); }
-#ui .lesson-panel .lp-task b { margin-left: 6px; color: var(--ink-red); font: 700 14px/1 var(--sans); }
-#ui .lesson-panel .lp-keys {
-  display: inline-block; margin-top: 6px; padding: 3px 8px;
-  color: #3a2810; background: linear-gradient(180deg, var(--brass-hi), #c9a259);
-  border: 1px solid #8a6431; border-bottom-width: 2px; border-radius: 3px; font: 700 11px/1.3 var(--sans);
-}
-#ui .lesson-panel .lp-praise { font: italic 400 17px/1.35 var(--fell); color: #3d5a24; }
-#ui .lesson-panel .lp-skip { margin-top: 8px; color: var(--ink-mid); font: italic 400 12px/1 var(--fell); opacity: .8; }
 /* With a book window open (bag, skills, a station), the lesson waits in the corner, out of its way. */
 body.book-open #ui .lesson-panel, #ui .lesson-panel.corner { top: auto; bottom: 18px; left: 18px; transform: none; width: min(380px, calc(100vw - 36px)); }
 

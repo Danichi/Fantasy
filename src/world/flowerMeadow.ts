@@ -104,13 +104,6 @@ export class FlowerMeadow {
     const mesh = new THREE.Mesh(flower, this.flowerMat);
     mesh.receiveShadow = true;
     this.group.add(mesh);
-    // A ring of butterflies over the meadow, drifting all day.
-    for (let i = 0; i < 18; i++) {
-      const b = new THREE.Mesh(new THREE.PlaneGeometry(0.16, 0.1), new THREE.MeshBasicMaterial({ color: PETALS[i % PETALS.length], side: THREE.DoubleSide }));
-      b.userData.seed = i * 1.7;
-      b.name = 'butterfly';
-      this.group.add(b);
-    }
   }
 
   private buildCottage(mats: WorldMats) {
@@ -153,13 +146,6 @@ export class FlowerMeadow {
     const p = this.player.pos;
     this.group.visible = this.shown && Math.hypot(p.x - MEADOW.x, p.z - MEADOW.z) < 400;
     if (!this.group.visible) return;
-    for (const o of this.group.children) {
-      if (o.name !== 'butterfly') continue;
-      const s = o.userData.seed as number, tt = this.t * 0.4 + s;
-      const x = MEADOW.x + Math.sin(tt * 0.7 + s) * (8 + (s % 9)), z = MEADOW.z + Math.cos(tt * 0.5 + s * 2) * (8 + (s % 7));
-      o.position.set(x, heightAt(x, z) + 0.6 + Math.sin(tt * 6) * 0.15, z);
-      o.rotation.set(Math.sin(this.t * 20 + s) * 0.9, tt, 0);
-    }
     this.keyMesh.visible = this.keyHere();
     if (this.keyMesh.visible) {
       this.keyMesh.rotation.y += dt * 1.5;

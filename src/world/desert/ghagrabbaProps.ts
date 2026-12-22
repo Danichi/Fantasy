@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 // Builders for Ghagrabba's street furniture and story props: palms, stalls,
-// carts, camels, the Great Well and the bazaar fountain, the seer's tent, the
+// carts, the Great Well and the bazaar fountain, the seer's tent, the
 // dice table, the Sun Disc shrine, the Queen's palanquin, and the landmarks
 // out in the dunes (the Glass Spire, star-stones, Amaunet's stelae). Small
 // repeated things come back as single geometries for instancing.
@@ -176,50 +176,6 @@ export function cart(rnd: () => number) {
     g.add(sack);
   }
   return shadows(g);
-}
-
-/** A camel (standing, or kneeling with its legs folded). Returns parts for a little idle animation. */
-export function camel(kneeling: boolean, color = 0xc49a62, saddle = 0x8a2a2a) {
-  const g = new THREE.Group();
-  const hide = std(color, 0.95);
-  const dark = std(new THREE.Color(color).multiplyScalar(0.7).getHex(), 0.95);
-  const lift = kneeling ? 0.55 : 1.45;
-  const body = M(new THREE.Mesh(new THREE.SphereGeometry(0.6, 12, 10), hide), 0, lift + 0.35, 0);
-  body.scale.set(0.85, 0.8, 1.5);
-  const hump = M(new THREE.Mesh(new THREE.SphereGeometry(0.42, 10, 8), hide), 0, lift + 0.85, -0.05);
-  hump.scale.set(0.9, 0.9, 1.1);
-  g.add(body, hump);
-  // Neck and head on a pivot so it can bob and chew.
-  const neckPivot = new THREE.Group();
-  neckPivot.position.set(0, lift + 0.45, 0.75);
-  const neck = M(new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.2, 1.1, 8), hide), 0, 0.45, 0.25, 0.6);
-  const head = new THREE.Group();
-  head.position.set(0, 0.95, 0.6);
-  const skull = M(new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.26, 0.55), hide), 0, 0, 0.18);
-  const jaw = M(new THREE.Mesh(new THREE.BoxGeometry(0.2, 0.09, 0.4), dark), 0, -0.13, 0.22);
-  for (const s of [-1, 1]) head.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.05, 0.12, 5), dark), s * 0.11, 0.16, -0.02));
-  head.add(skull, jaw);
-  neckPivot.add(neck, head);
-  g.add(neckPivot);
-  // Legs.
-  const legs: THREE.Mesh[] = [];
-  for (const [x, z] of [[-0.3, 0.6], [0.3, 0.6], [-0.3, -0.6], [0.3, -0.6]]) {
-    if (kneeling) {
-      const fold = M(new THREE.Mesh(new THREE.CapsuleGeometry(0.1, 0.7, 4, 6), dark), x * 1.1, 0.18, z, Math.PI / 2);
-      g.add(fold);
-    } else {
-      const leg = M(new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 1.25, 4, 6), hide), x, 0.72, z);
-      legs.push(leg);
-      g.add(leg);
-    }
-  }
-  // A saddle blanket and a tassel.
-  const blanket = M(new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.05, 0.9), cloth(saddle)), 0, lift + 0.78, 0.45, 0.12);
-  g.add(blanket);
-  const tail = M(new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.05, 0.6, 5), dark), 0, lift + 0.25, -0.95, -0.3);
-  g.add(tail);
-  shadows(g);
-  return { group: g, neck: neckPivot, jaw, tail };
 }
 
 /** The Great Well of the Court of the Sun: a wide stone drum, a gilded windlass, a bucket on a rope. */

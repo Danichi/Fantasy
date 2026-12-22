@@ -31,7 +31,7 @@ test('a raid: the horn, the watch turns out, waves and a leader, beaten back for
     const gold0 = g.player.prog.gold;
     R.start('wolves', 'sheep');
     g.stepSim(2);
-    const warned = { state: R.state, watch: R.watch.length, mark: g.questUI?.urgent?.label ?? null, stock: R.stock.length };
+    const warned = { state: R.state, watch: R.watch.length, mark: g.questUI?.urgent?.label ?? null };
     let leaderName = '', maxWave = 0, sawWaves = false;
     for (let i = 0; i < 6000 && R.state !== 'idle'; i++) {
       g.stepSim(1);
@@ -51,7 +51,6 @@ test('a raid: the horn, the watch turns out, waves and a leader, beaten back for
   expect(res.warned.state).toBe('warning');
   expect(res.warned.watch).toBe(5);
   expect(res.warned.mark).toContain('sheep');
-  expect(res.warned.stock).toBeGreaterThan(3);
   expect(res.toasts[0]).toMatch(/horn from the north gate/i);
   expect(res.sawWaves).toBe(true);
   expect(res.maxWave).toBe(3);
@@ -133,7 +132,7 @@ test('a smaller raid at the Wayfarer\'s Rest: the stablefolk turn out, two waves
     R.fromJSON({});
     R.start('gloam', 'rest'); // road stops only ever see wolves
     g.stepSim(2);
-    const warned = { kind: R.kind, watch: R.watch.map((w: any) => w.name), stock: R.stock.length };
+    const warned = { kind: R.kind, watch: R.watch.map((w: any) => w.name) };
     let maxWave = 0;
     for (let i = 0; i < 6000 && R.state !== 'idle'; i++) {
       g.stepSim(1);
@@ -149,7 +148,6 @@ test('a smaller raid at the Wayfarer\'s Rest: the stablefolk turn out, two waves
   });
   expect(res.warned.kind).toBe('wolves');
   expect(res.warned.watch).toEqual(['Sergeant Tove', 'Col Dunmore', 'Stablehand Pell']);
-  expect(res.warned.stock).toBeGreaterThan(1);
   expect(res.toasts[0]).toMatch(/Wayfarer's Rest/);
   expect(res.maxWave).toBe(2);
   expect(res.ended?.won).toBe(true);
@@ -161,19 +159,18 @@ test('a smaller raid at the Wayfarer\'s Rest: the stablefolk turn out, two waves
   expect(errors).toEqual([]);
 });
 
-test('Millbrook has a flock, and a raid there goes for it', async ({ game }) => {
+test('a raid at Millbrook turns out its own watch', async ({ game }) => {
   const { page, errors } = game;
   await night(page, [575, 150]);
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, R = g.raids;
     R.start('wolves', 'millbrook');
     g.stepSim(2);
-    const out = { watch: R.watch.length, stock: R.stock.length, mark: g.questUI?.urgent?.label ?? null };
+    const out = { watch: R.watch.length, mark: g.questUI?.urgent?.label ?? null };
     R.clear();
     return out;
   });
   expect(res.watch).toBe(3);
-  expect(res.stock).toBeGreaterThanOrEqual(4);
   expect(res.mark).toContain('Garth');
   expect(errors).toEqual([]);
 });

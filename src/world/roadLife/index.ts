@@ -22,7 +22,7 @@ import type { Interactable } from '../../dungeon/instance';
 export { ROAD_LIFE_ITEMS } from './roadItems';
 export { stubHooks, type RoadLifeHooks } from './types';
 
-export interface RoadLife extends Pick<Wayside, 'clearings' | 'interactables' | 'herds'> {
+export interface RoadLife extends Pick<Wayside, 'clearings' | 'interactables'> {
   interactables: Interactable[];
   /** start a road event ahead of the player (tests) */
   forceEvent: RoadEvents['force'];
@@ -41,7 +41,6 @@ export function buildRoadLife(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: R
   return {
     clearings: wayside.clearings,
     interactables: [...wayside.interactables, ...(PARKED.roadEvents ? [events.interactable] : [])],
-    herds: wayside.herds,
     forceEvent: (kind) => events.force(kind),
     step(dt, player) {
       if (PARKED.roadEvents) events.step(dt, player);

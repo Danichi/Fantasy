@@ -1,10 +1,4 @@
-import { tracks } from './tracks';
 import * as T from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { clone } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { road, distanceAlong, pointAlong } from '../roadNetwork';
-import { roadZ } from './country';
-import { walkHeightAt } from '../landscape/surfaces';
 import { block, finish } from './masonry';
 import { StaticBatch } from '../cityKit';
 import { physics } from '../../physics/physics';
@@ -41,7 +35,7 @@ function wheel() {
   g.add(hub);
   return batchOf(g);
 }
-function body(covered: boolean, hitched = true) {
+function body(covered: boolean) {
   const g = new T.Group(),
     timber = finish('w', 0xe1ac71),
     oak = finish('o', 0xbb8858),
@@ -150,18 +144,9 @@ function body(covered: boolean, hitched = true) {
       );
     }
   }
-  if (hitched)
-    for (const side of [-1, 1]) {
-      const x = side * 0.526;
-      for (const k of [-1, 1]) {
-        tube(g, [new V(x + k * 0.24, 0.92, 1.73), new V(x + k * 0.38, 0.865, 3), new V(x + k * 0.38, 1.03, 4.7)], 0.026, hide);
-      }
-      // Long reins above the draught traces, slack between the brass terrets.
-      tube(g, [new V(x * 0.5, 1.61, 1.42), new V(x, 1.38, 3.33), new V(x + 0.29 * side, 1.46, 4.79)], 0.012, hide);
-    }
   return batchOf(g);
 }
-// Soft contact in the penumbra below the axles and the two animals.
+// Soft contact in the penumbra below the axles.
 // The ordinary sun shadow still tracks the wheel spokes on higher settings.
 const occlusion = new T.ShaderMaterial({
   transparent: true,
@@ -172,7 +157,7 @@ const occlusion = new T.ShaderMaterial({
   fragmentShader: `varying vec2 p;void main(){float a=1.-smoothstep(.1,1.,dot(p,p));gl_FragColor=vec4(.023,.013,.008,.46*a);}`,
 });
 const footprint = new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
-function undercarriage(rig: T.Group, hitched: boolean) {
+function undercarriage(rig: T.Group) {
   function shadow(x: number, z: number, w: number, d: number) {
     const m = new T.Mesh(footprint, occlusion);
     m.position.set(x, 0.036, z);
@@ -181,12 +166,11 @@ function undercarriage(rig: T.Group, hitched: boolean) {
   }
   shadow(0, 0, 3.68, 5.92);
   for (const s of [-1, 1]) {
-    if (hitched) shadow(s * 0.52, 4.04, 1.72, 3.23);
     for (const e of [-1, 1]) shadow(s * 1.05, e * 1.23, 0.67, 1.11);
   }
 }
 export function parkedWagon(parent: T.Object3D, x: number, y: number, z: number, yaw: number, covered = true) {
-  const rig = body(covered, false),
+  const rig = body(covered),
     rim = wheel();
   for (const s of [-1, 1])
     for (const j of [-1, 1]) {
@@ -194,170 +178,9 @@ export function parkedWagon(parent: T.Object3D, x: number, y: number, z: number,
       w.position.set(s * 1.068, 0.677, j * 1.23);
       rig.add(w);
     }
-  undercarriage(rig, false);
+  undercarriage(rig);
   rig.position.set(x, y, z);
   rig.rotation.y = yaw;
   parent.add(rig);
   physics.addBox(new V(x, y + 1, z), new V(1.1, 1, 1.81), rig.quaternion);
-}
-export function freight(root: T.Group) {
-  const route = road('kings'),
-    at = (x: number) => distanceAlong(route, x, roadZ(x));
-  const start = at(203),
-    end = at(2564),
-    rim = wheel(),
-    hood = body(true),
-    dray = body(false);
-  const horses = new GLTFLoader().loadAsync('/assets/kings-road/draught.glb');
-  function make(x: number, dir: number, covered: boolean) {
-    const rig = new T.Group(),
-      wheels: T.Group[] = [],
-      mixers: T.AnimationMixer[] = [];
-    rig.name = covered ? 'Covered freight wagon' : 'Cooper’s dray';
-    rig.add((covered ? hood : dray).clone());
-    for (const s of [-1, 1])
-      for (const j of [-1, 1]) {
-        const w = rim.clone();
-        w.position.set(s * 1.068, 0.677, j * 1.23);
-        rig.add(w);
-        wheels.push(w);
-      }
-    root.add(rig);
-    rig.visible = false;
-    let ready = false;
-    void horses
-      .then((model) => {
-        const scale = 0.414;
-        for (const s of [-1, 1]) {
-          const h = clone(model.scene);
-          h.scale.setScalar(scale);
-          h.position.set(s * 0.526, 0.009, 4.18);
-          h.traverse((o) => {
-            if (o instanceof T.Mesh) {
-              const base = o.material as T.MeshStandardMaterial;
-              if (base.name.startsWith('Main')) {
-                const hide = base.clone();
-                hide.color.setHex(s < 0 ? (covered ? 0x996044 : 0x56392c) : covered ? 0x4b3129 : 0xb5825a);
-                hide.roughness = 0.67;
-                hide.onBeforeCompile = (shader) => {
-                  shader.vertexShader =
-                    'varying vec3 coat;\n' +
-                    shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n coat=position*40.;');
-                  shader.fragmentShader =
-                    'varying vec3 coat;\n' +
-                    shader.fragmentShader.replace(
-                      '#include <color_fragment>',
-                      `#include <color_fragment>
-                    float hair=fract(sin(dot(floor(coat*vec3(530.,422.,110.)),vec3(49.,12.,7.)))*2191.);
-                    float dapple=sin(coat.x*74.+1.9*sin(coat.z*52.))*sin(coat.y*61.+3.*sin(coat.z*28.));
-                    diffuseColor.rgb*=.79+.32*hair+.087*dapple;
-                    float y=abs(coat.y);
-                    diffuseColor.rgb*=.38+.62*smoothstep(.12,.64,y);
-                    if(y>1.44&&abs(coat.z)>1.22)diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.66,.57,.46),1.-smoothstep(.008,.032,abs(coat.x+.005*dapple)));`,
-                    );
-                };
-                o.material = hide;
-              }
-              o.frustumCulled = false;
-              o.castShadow = true;
-              o.receiveShadow = true;
-            }
-          });
-          rig.add(h);
-          const mixer = new T.AnimationMixer(h),
-            clip = model.animations.find((a) => a.name === 'Walk');
-          if (clip) {
-            const walk = mixer.clipAction(clip);
-            walk.play();
-            walk.time = s === 1 ? 0.24 : 0;
-          }
-          mixers.push(mixer);
-        }
-        undercarriage(rig, true);
-        ready = true;
-      })
-      .catch(() => {
-        rig.visible = false;
-      });
-    let distance = at(x),
-      speed = 1.64,
-      visible = false;
-    let solid: ReturnType<typeof physics.addBox> | undefined;
-    const target = new V(),
-      orientation = new T.Quaternion(),
-      up = new V(0, 1, 0);
-    return (dt: number, p: T.Vector3) => {
-      const sample = pointAlong(route, distance);
-      // Average the tangent through a bend to avoid stepping sideways at polyline joints.
-      const behind = pointAlong(route, distance - 4.5),
-        ahead = pointAlong(route, distance + 4.5);
-      sample.dir.set(ahead.x - behind.x, ahead.z - behind.z).normalize();
-      const dx = sample.x + dir * sample.dir.y * 1.94,
-        dz = sample.z - dir * sample.dir.x * 1.94;
-      const near = Math.hypot(p.x - dx, p.z - dz),
-        long = dir * ((p.x - dx) * sample.dir.x + (p.z - dz) * sample.dir.y);
-      const stop =
-        long > 0 &&
-        long < 8.4 &&
-        Math.abs((p.x - dx) * sample.dir.y - (p.z - dz) * sample.dir.x) < 1.77 &&
-        Math.abs(p.y - rig.position.y) < 3;
-      speed = T.MathUtils.damp(speed, stop ? 0 : 1.64, 5, dt);
-      distance += dir * speed * dt;
-      if (distance > end) distance = start;
-      if (distance < start) distance = end;
-      rig.visible = ready && near < 335;
-      if (solid && (!rig.visible || near > 42)) {
-        physics.removeStatic(solid);
-        solid = undefined;
-      }
-      if (!rig.visible) {
-        visible = false;
-        return;
-      }
-      const h = walkHeightAt(dx, dz),
-        ax = sample.dir.x * dir,
-        az = sample.dir.y * dir;
-      const fore = walkHeightAt(dx + ax * 3, dz + az * 3),
-        aft = walkHeightAt(dx - ax * 1.25, dz - az * 1.25);
-      rig.position.set(dx, h + 0.015, dz);
-      orientation.setFromAxisAngle(up, Math.atan2(ax, az));
-      orientation.multiply(new T.Quaternion().setFromAxisAngle(new V(1, 0, 0), -Math.atan2(fore - aft, 4.25)));
-      rig.quaternion.slerp(orientation, visible ? 1 - Math.exp(-10 * dt) : 1);
-      visible = true;
-      for (const w of wheels) w.rotation.x += (speed * dt) / 0.677;
-      for (const m of mixers) m.update((dt * speed) / 1.6);
-      if(near<27){
-        for(const sign of [-1,1]){
-          tracks.press(dx+az*sign*1.068,dz-ax*sign*1.068,.21,1);
-          tracks.press(dx+4.18*ax+az*sign*.526,dz+4.18*az-ax*sign*.526,.28,.86);
-        }
-      }
-      if (near < 36) {
-        target.set(0, 1, 1.66).applyQuaternion(rig.quaternion).add(rig.position);
-        if (!solid) solid = physics.addBox(target, new V(1.09, 1, 3.49), rig.quaternion);
-        else {
-          solid.parent()?.setTranslation(target, false);
-          solid.parent()?.setRotation(rig.quaternion, false);
-        }
-      }
-    };
-  }
-  const train = [
-    make(299, 1, true),
-    make(305, -1, false),
-    make(567, -1, true),
-    make(808, 1, true),
-    make(852, -1, false),
-    make(1058, 1, true),
-    make(1398, -1, true),
-    make(1460, 1, false),
-    make(1728, -1, true),
-    make(1992, 1, true),
-    make(2140, -1, false),
-    make(2312, 1, true),
-    make(2470, -1, true),
-  ];
-  return (dt: number, p: T.Vector3) => {
-    for (const tick of train) tick(dt, p);
-  };
 }

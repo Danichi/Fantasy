@@ -9,17 +9,15 @@ import type { Ship } from './ship';
 import type { FX } from '../../fx/particles';
 
 // Life on the open sea (docs/design/boating.md §11): every minute or two of
-// sailing, something: a pod of dolphins riding the bow wave, a whale blowing
-// and sounding, floating cargo, a bottle with a treasure map in it, a
+// sailing, something: floating cargo, a bottle with a treasure map in it, a
 // waterspout to steer clear of, the sea glowing blue at night, survivors on
 // a raft, a boiling shoal with a great fish in it for the harpoon, a
-// merchantman passing on her way. Hurt the dolphins or the whales and the
-// sea takes it badly.
+// merchantman passing on her way.
 
 const surface = (x: number, z: number) => SEA_LEVEL + waveAt(x, z).y;
 const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...extra });
 
-export type SeaEventId = 'dolphins' | 'whale' | 'flotsam' | 'bottle' | 'waterspout' | 'bloom' | 'survivors' | 'shoal' | 'merchant';
+export type SeaEventId = 'flotsam' | 'bottle' | 'waterspout' | 'bloom' | 'survivors' | 'shoal' | 'merchant';
 
 /** What an event can do (Sailing supplies it). */
 export interface EventCtx {
@@ -34,8 +32,6 @@ export interface EventCtx {
   rescue(): string;
   /** a bottle's treasure: a dig or dive site somewhere near */
   treasure(near: THREE.Vector3): void;
-  /** the sea is angered (a dolphin or whale was hurt) */
-  angered(): void;
   bigGame: boolean;
   shoalSight: boolean;
 }
@@ -46,9 +42,8 @@ export abstract class SeaEvent {
   pos = new THREE.Vector3();
   t = 0;
   done = false;
-  /** gun targets (a great fish), and creatures that anger the sea if struck */
+  /** gun targets (a great fish) */
   parts: Part[] = [];
-  protected angry = false;
   private said = false;
   /** Announce the event, once. */
   protected once(ctx: EventCtx, msg: string, xp = 0) {
@@ -76,101 +71,6 @@ export abstract class SeaEvent {
   /** Is the ship close and slow enough to haul something aboard? */
   protected alongside(ship: Ship | null, r = 12) {
     return !!ship && Math.hypot(ship.pos.x - this.pos.x, ship.pos.z - this.pos.z) < ship.length * 0.5 + r && Math.abs(ship.speed) < 4.5;
-  }
-}
-
-// ---- dolphins at the bow ---------------------------------------------------------------------
-
-class Dolphins extends SeaEvent {
-  readonly id = 'dolphins' as const;
-  private pod: { m: THREE.Group; off: THREE.Vector3; ph: number; part: Part }[] = [];
-  constructor(scene: THREE.Scene, fx: FX, at: THREE.Vector3) {
-    super(scene, fx, at);
-    const skin = mat(0x6a7a8a, { roughness: 0.35 });
-    const belly = mat(0xd8dde0);
-    for (let i = 0; i < 5; i++) {
-      const m = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.SphereGeometry(0.5, 12, 8), skin);
-      body.scale.set(0.8, 0.8, 2.6);
-      const under = new THREE.Mesh(new THREE.SphereGeometry(0.46, 10, 6, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), belly);
-      under.scale.set(0.8, 0.8, 2.5);
-      const fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.6, 4), skin);
-      fin.position.set(0, 0.5, -0.1);
-      fin.rotation.x = -0.4;
-      const beak = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.6, 6), skin);
-      beak.rotation.x = Math.PI / 2;
-      beak.position.z = 1.45;
-      const fluke = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.06, 0.4), skin);
-      fluke.position.z = -1.4;
-      m.add(body, under, fin, beak, fluke);
-      this.group.add(m);
-      const part = new Part('dolphin', 60, 0.8, 0.5);
-      part.lockable = false;
-      part.onHit = () => { this.angry = true; };
-      this.parts.push(part);
-      this.pod.push({ m, off: new THREE.Vector3((i % 2 ? 1 : -1) * (3 + i), 0, 6 + i * 3), ph: i * 1.3, part });
-    }
-  }
-  update(dt: number, ship: Ship | null, ctx: EventCtx) {
-    this.t += dt;
-    if (this.angry) { ctx.angered(); this.done = true; return; }
-    if (!ship || this.t > 40) { this.done = true; return; }
-    if (this.t > 0.3) this.once(ctx, 'A pod of dolphins races to ride your bow wave, leaping and chattering!', 10);
-    const heading = new THREE.Vector3(Math.sin(ship.yaw), 0, Math.cos(ship.yaw));
-    const port = new THREE.Vector3(Math.cos(ship.yaw), 0, -Math.sin(ship.yaw));
-    for (const d of this.pod) {
-      const leap = Math.max(0, Math.sin(this.t * 2.2 + d.ph));
-      const p = ship.pos.clone().addScaledVector(heading, ship.length * 0.5 + d.off.z * 0.6).addScaledVector(port, d.off.x);
-      p.y = surface(p.x, p.z) - 0.5 + leap * 1.6;
-      d.m.position.copy(p);
-      d.m.rotation.set(-Math.cos(this.t * 2.2 + d.ph) * 0.6, ship.yaw, 0);
-      d.part.center.copy(p);
-      if (leap > 0.9 && seaRandom() < dt * 4) this.fx.alpha.spawn({ pos: p.clone().setY(SEA_LEVEL + 0.2), vel: new THREE.Vector3(0, 2, 0), spread: 0.6, count: 4, life: [0.4, 0.8], size: [0.3, 0.1], color: 0xeaf6fa, alpha: 0.7, gravity: 8 });
-    }
-    this.pos.copy(ship.pos);
-  }
-}
-
-// ---- a whale ------------------------------------------------------------------------------
-
-class Whale extends SeaEvent {
-  readonly id = 'whale' as const;
-  private body = new THREE.Group();
-  private tail: THREE.Mesh;
-  yaw = seaRandom() * 6;
-  private part: Part;
-  constructor(scene: THREE.Scene, fx: FX, at: THREE.Vector3) {
-    super(scene, fx, at);
-    const skin = mat(0x2a3a4a, { roughness: 0.6 });
-    const pale = mat(0x9aa8b0);
-    const b = new THREE.Mesh(new THREE.SphereGeometry(2.4, 16, 10), skin);
-    b.scale.set(1, 0.8, 4.2);
-    const chin = new THREE.Mesh(new THREE.SphereGeometry(2.2, 14, 8, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), pale);
-    chin.scale.set(1, 0.8, 4);
-    this.tail = new THREE.Mesh(new THREE.BoxGeometry(6, 0.3, 1.8), skin);
-    this.tail.position.set(0, 0.6, -10.5);
-    this.body.add(b, chin, this.tail);
-    this.group.add(this.body);
-    this.part = new Part('whale', 400, 3, 2);
-    this.part.lockable = false;
-    this.part.onHit = () => { this.angry = true; };
-    this.parts.push(this.part);
-  }
-  update(dt: number, ship: Ship | null, ctx: EventCtx) {
-    this.t += dt;
-    if (this.angry) { ctx.angered(); this.done = true; return; }
-    if (this.t > 45) { this.done = true; return; }
-    if (ship && this.t > 0.3) this.once(ctx, 'A whale breaks the surface off your beam and blows: a fountain twice the height of your mast!', 15);
-    this.pos.x += Math.sin(this.yaw) * 3 * dt;
-    this.pos.z += Math.cos(this.yaw) * 3 * dt;
-    // It surfaces, blows, rolls and sounds, tail high.
-    const cycle = this.t % 15;
-    const y = cycle < 9 ? -1.4 + Math.sin(cycle * 0.35) * 0.3 : cycle < 12 ? -1.4 - (cycle - 9) * 1.5 : -6;
-    this.body.position.copy(this.pos).setY(surface(this.pos.x, this.pos.z) + y);
-    this.body.rotation.set(cycle > 9 && cycle < 12 ? 0.35 : 0, this.yaw, 0);
-    this.tail.rotation.x = cycle > 9 && cycle < 12 ? -0.8 : Math.sin(this.t) * 0.1;
-    if (cycle > 2 && cycle < 3.2 && seaRandom() < dt * 30) this.fx.alpha.spawn({ pos: this.pos.clone().setY(SEA_LEVEL + 1.5), vel: new THREE.Vector3(0, 12, 0), spread: 1.2, count: 6, life: [0.8, 1.5], size: [0.8, 0.3], color: 0xf4fafc, alpha: 0.75, gravity: 6 });
-    this.part.center.copy(this.body.position);
   }
 }
 
@@ -419,8 +319,6 @@ class Merchant extends SeaEvent {
 export function makeSeaEvent(id: SeaEventId, scene: THREE.Scene, fx: FX, ship: Ship, bigGame: boolean, makeShip: () => Ship, forcedAt?:THREE.Vector3): SeaEvent {
   const ahead = (d: number, side = 0) => forcedAt?.clone()??ship.pos.clone().add(new THREE.Vector3(Math.sin(ship.yaw) * d + Math.cos(ship.yaw) * side, 0, Math.cos(ship.yaw) * d - Math.sin(ship.yaw) * side));
   switch (id) {
-    case 'dolphins': return new Dolphins(scene, fx, forcedAt?.clone()??ship.pos.clone());
-    case 'whale': return new Whale(scene, fx, ahead(60, (seaRandom() < 0.5 ? -1 : 1) * 70));
     case 'flotsam': return new Flotsam(scene, fx, ahead(110, (seaRandom() - 0.5) * 60), false);
     case 'bottle': return new Flotsam(scene, fx, ahead(90, (seaRandom() - 0.5) * 40), true);
     case 'waterspout': return new Waterspout(scene, fx, ahead(220, (seaRandom() - 0.5) * 120));

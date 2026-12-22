@@ -7,12 +7,12 @@ import { heightAt, roadDist } from '../terrainHeight';
 import { sandWeight } from '../worldMap';
 import { WAYSTONES } from '../kingsRoad';
 import { sfx } from '../../audio/sfx';
-import { SUNSPIRE, SUNSPIRE_HALF, SUNSPIRE_GATE_Z, SCAV_CAMPS, CAMP_INFO, CARAVAN_ROAD, WEST_GATE, SUNKEN_GATE, sunspirePad, sunspireY, campFloor, panAt } from './desertLayout';
+import { SUNSPIRE, SUNSPIRE_HALF, SUNSPIRE_GATE_Z, SCAV_CAMPS, CAMP_INFO, WEST_GATE, SUNKEN_GATE, sunspirePad, sunspireY, campFloor, panAt } from './desertLayout';
 import { MODEL, cellWorld, streetCells, worldCell, cellTop, cityDoors } from './cityGrid';
 import { registerDoor, type Door } from '../doors';
 import { SandGolem } from '../../enemies/sandGolem';
-import { SandEel, SandCrab, DuneJelly, RaySkimmer, CaravanTurtle, type SandCreature } from '../../enemies/sandCreatures2';
-import { SandShark, SandRay, DolphinPod, SandWhale } from '../../enemies/sandCreatures';
+import { SandEel, SandCrab, DuneJelly, RaySkimmer, type SandCreature } from '../../enemies/sandCreatures2';
+import { SandShark, SandRay } from '../../enemies/sandCreatures';
 import { Bandit, Bolts } from '../../enemies/bandit';
 import type { FX } from '../../fx/particles';
 import type { Player } from '../../player/player';
@@ -22,8 +22,8 @@ import type { Look } from '../../npc/charBuilder';
 // The Golden Expanse (the map's desert, west-south-west of Elder Glen):
 // Ghagrabba, the walled gold city of the Sunborn, streamed in as the player
 // nears it; scavenger camps of scrap and tarp in the dunes around it, some
-// friendly and some raiders; and the sand-sea's creatures — sharks, rays,
-// dolphin pods, whales, and Old Sawtooth in his basin.
+// friendly and some raiders; and the sand-sea's creatures: sharks, rays,
+// eels, crabs, jellyfish, and Old Sawtooth in his basin.
 
 /** Ghagrabba's waystones: at the east gate and at the Waystop. */
 const GATE_X = SUNSPIRE.x + SUNSPIRE_HALF.x + 30;
@@ -77,8 +77,6 @@ export interface DesertHooks {
   flags: Record<string, boolean | number | string>;
   give(item: string, n: number): void;
   save(): void;
-  /** trade with a passing caravan (by its trader's name) */
-  trade?(name: string): void;
 }
 
 const std = (color: number, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
@@ -95,11 +93,8 @@ export class GoldenExpanse {
   private raiders: { camp: number; list: Bandit[]; clearedAt: number }[] = HOSTILE_CAMPS.map((camp) => ({ camp, list: [], clearedAt: -1e9 }));
   private sharks = new Map<number, SandShark>();
   private rays = new Map<number, SandRay>();
-  private pods = new Map<number, DolphinPod>();
-  private whales: SandWhale[] = [];
   private sharkHomes: THREE.Vector3[] = [];
   private rayHomes: THREE.Vector3[] = [];
-  private podHomes: THREE.Vector3[] = [];
   private respawn = new Map<string, number>();
   private boss: SandShark | null = null;
   private bossShown = false;
@@ -108,7 +103,6 @@ export class GoldenExpanse {
   private fires: { at: THREE.Vector3; flame: THREE.Mesh }[] = [];
   private visible = true;
   private doorsPlaced = false;
-  private digCount = 0;
   private cityLoadedAt = 0;
   /** the city's doors, once placed (main.ts makes them enterable) */
   onDoors?: (doors: Door[]) => void;
@@ -117,8 +111,6 @@ export class GoldenExpanse {
   private creatures: Stream[] = [];
   private riders: Stream;
   private loose: Bandit[] = [];
-  private caravans: CaravanTurtle[] = [];
-  private nearCaravan: CaravanTurtle | null = null;
   // The sandstorm: 0 calm .. 1 blind.
   storm = 0;
   private stormLeft = 0;
@@ -138,16 +130,6 @@ export class GoldenExpanse {
       if (sandWeight(x, z) < 0.55 || sheltered(x, z)) continue;
       if (this.sharkHomes.length < 46 && rnd() < 0.5) this.sharkHomes.push(new THREE.Vector3(x, 0, z));
       else if (this.rayHomes.length < 60) this.rayHomes.push(new THREE.Vector3(x, 0, z));
-    }
-    // Dolphin pods play beside the road; whales cruise the open sand.
-    // (Only on deep sand: the desert's edges are grassland on the map.)
-    for (const [x, z] of [[-3600, 760], [-4100, 540], [-4500, 820], [-5050, 560], [-4800, 1000], [-6300, 600]]) if (sandWeight(x, z) > 0.6) this.podHomes.push(new THREE.Vector3(x, 0, z));
-    for (const [x, z, r] of [[-4300, 1350, 320], [-6900, 400, 260], [-6400, 1300, 300], [-5200, 1900, 280]]) {
-      if (sandWeight(x, z) < 0.6 || sandWeight(x + r, z) < 0.5 || sandWeight(x - r, z) < 0.5 || sandWeight(x, z + r) < 0.5 || sandWeight(x, z - r) < 0.5) continue;
-      const w = new SandWhale(new THREE.Vector3(x, 0, z), r, scene, fx);
-      w.onBreach = (at) => this.breachShake(at);
-      w.setVisible(false);
-      this.whales.push(w);
     }
     // Eels in burrows, crabs under the crests, jellyfish drifting over the flat pans.
     const homes = (n: number, ok: (x: number, z: number) => boolean, seed: number) => {
@@ -171,19 +153,6 @@ export class GoldenExpanse {
       r.onDismount = (at) => this.dismount(at, i);
       return r;
     });
-    // Trader caravans on great sand turtles plod the Caravan Way.
-    const road = CARAVAN_ROAD.filter(([x]) => x <= -2600);
-    this.caravans.push(
-      new CaravanTurtle(road, 0, scene, fx, { body: 'male', outfit: 'peasant', hood: true, hair: 'buzzed', beard: true, hairColor: 0x2a1a10, skin: 0x8a5a3a, cloth: 0x1f7a7a, linen: 0xe8dcc0, height: 1.74 }, 'Caravan Master Amenhir'),
-      new CaravanTurtle([...road].reverse(), 2, scene, fx, { body: 'female', outfit: 'peasant', hood: true, hair: 'long', hairColor: 0x120c08, skin: 0xa8744e, cloth: 0xb8402e, linen: 0xf0e4c8, height: 1.66 }, 'Trader Satiah'),
-    );
-    for (const c of this.caravans) c.setVisible(false);
-    this.interactables.push({
-      pos: new THREE.Vector3(0, -999, 0), radius: 6,
-      label: () => `Trade with ${this.nearCaravan?.name ?? 'the caravan'}`,
-      enabled: () => !!this.nearCaravan,
-      action: () => this.nearCaravan && this.hooks.trade?.(this.nearCaravan.name),
-    });
     // The storm overlay: blowing sand across the whole screen.
     this.stormOverlay = document.createElement('div');
     this.stormOverlay.className = 'sandstorm';
@@ -204,11 +173,6 @@ export class GoldenExpanse {
   /** Near enough to the Expanse that its world needs to exist? */
   private near(p: THREE.Vector3, d: number) {
     return p.x < -1800 && Math.hypot(p.x - SUNSPIRE.x, p.z - SUNSPIRE.z) < d;
-  }
-
-  private breachShake(at: THREE.Vector3) {
-    sfx.rumble(4, 0.6);
-    void at;
   }
 
   // ---- Ghagrabba --------------------------------------------------------------------------------------
@@ -544,7 +508,6 @@ export class GoldenExpanse {
         this.camps[k].add(heap);
       }
     }
-    this.digCount = heaps.length;
     heaps.forEach((p, i) => {
       this.interactables.push({
         pos: p, radius: 2.2,
@@ -632,30 +595,11 @@ export class GoldenExpanse {
       }
     });
     for (const r of this.rays.values()) r.update(dt, player, this.sheltered);
-    this.podHomes.forEach((h, i) => {
-      const d = Math.hypot(p.x - h.x, p.z - h.z);
-      let pod = this.pods.get(i);
-      if (!pod && d < 420) this.pods.set(i, (pod = new DolphinPod(h.clone(), 34 + i * 4, 4 + (i % 3), this.scene, this.fx)));
-      if (pod && d > 560) {
-        pod.dispose();
-        this.pods.delete(i);
-      }
-    });
-    for (const pod of this.pods.values()) pod.update(dt);
     for (const c of this.creatures) c.update(dt, player, this.time, this.sheltered);
     this.riders.update(dt, player, this.time, this.sheltered);
     for (const b of this.loose) b.update(dt, player);
     for (const b of this.loose.filter((b) => b.dead)) b.dispose();
     this.loose = this.loose.filter((b) => !b.dead && b.position.distanceTo(p) < 300);
-    // Trader caravans.
-    this.nearCaravan = null;
-    for (const c of this.caravans) {
-      const d = c.pos.distanceTo(p);
-      c.setVisible(d < 900);
-      if (d < 900) c.update(dt, p);
-      if (d < 9) this.nearCaravan = c;
-    }
-    if (this.nearCaravan) this.interactables[this.interactables.length - 1 - this.digCount].pos.copy(this.nearCaravan.pos);
     // The Warden: asleep under the southern sand until you walk over it.
     if (!this.hooks.flags.wardenDead) {
       const d = Math.hypot(p.x - WARDEN_AT.x, p.z - WARDEN_AT.z);
@@ -690,11 +634,6 @@ export class GoldenExpanse {
         this.warden.dispose();
         this.warden = null;
       }
-    }
-    for (const w of this.whales) {
-      const d = Math.hypot(p.x - w.center.x, p.z - w.center.z);
-      w.setVisible(d < 1800);
-      if (d < 1800) w.update(dt);
     }
     // Old Sawtooth.
     if (!this.hooks.flags.sawtoothDead) {
@@ -812,16 +751,12 @@ export class GoldenExpanse {
 
   setVisible(v: boolean) {
     this.visible = v;
-    for (const c of this.caravans) c.setVisible(v && false);
     this.group.visible = v;
-    for (const w of this.whales) w.setVisible(v && false);
     if (!v) {
       for (const s of this.sharks.values()) s.dispose();
       this.sharks.clear();
       for (const r of this.rays.values()) r.dispose();
       this.rays.clear();
-      for (const pod of this.pods.values()) pod.dispose();
-      this.pods.clear();
       this.boss?.dispose();
       this.boss = null;
       this.hooks.bossBar(null);
@@ -847,7 +782,7 @@ export class GoldenExpanse {
   }
   get creatureCounts() {
     return {
-      sharks: this.sharks.size, rays: this.rays.size, pods: this.pods.size, boss: !!this.boss, raiders: this.raiders.reduce((n, r) => n + r.list.length, 0),
+      sharks: this.sharks.size, rays: this.rays.size, boss: !!this.boss, raiders: this.raiders.reduce((n, r) => n + r.list.length, 0),
       eels: this.creatures[0].live.size, crabs: this.creatures[1].live.size, jellies: this.creatures[2].live.size, riders: this.riders.live.size, warden: this.warden ? (this.warden.awake ? 'awake' : 'asleep') : 'none', doors: this.doorsPlaced,
     };
   }

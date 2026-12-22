@@ -360,7 +360,6 @@ export class FrontierRegion {
         action: () => this.gather(h),
       });
     }
-    // (Horses are bought and ridden through world/horses.ts now.)
   }
 
   private gather(h: HerbSpot) {

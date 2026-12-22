@@ -569,7 +569,7 @@ test('life on the sea: events, a treasure map, pearl beds, the storm log and the
     await wait(300);
     // Every event announces itself once.
     const told: Record<string, number> = {};
-    for (const id of ['dolphins', 'whale', 'waterspout', 'bloom', 'shoal', 'merchant']) {
+    for (const id of ['waterspout', 'bloom', 'shoal', 'merchant']) {
       const t0 = toasts.length;
       sl.startEvent(id);
       await wait(1200);

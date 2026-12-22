@@ -22,20 +22,16 @@ Drag to look. Use the left and right arrows for stops, WASD to move, Shift to mo
 - `glen/country.ts` contains the regional terrain functions shared by the terrain worker and the main thread. `terrainHeight.ts` cuts the main river and confluence after the village blend. Keep bridge deck heights separate from the bed used for swimming. Terrain revision 4 uses the existing save migration path.
 - `glen/fields.ts` rasterizes the shared crop, pasture, road and shade map. Under the road, the pasture channel stores lateral distance for the wheel tracks. Close grass follows the terrain triangles. The clumps in `glen/sward.ts` overlap the blades and fade into the wind pattern on the terrain.
 - `glen/countryside.ts` batches scenery in 72 m cells. Tree crowns persist as the density of individual leaves changes. The distant northern peaks belong to the sky. The closer ridges and cascades are world geometry.
-- `glen/freight.ts` drives ambient trade traffic independently of the resident system. The teams use the existing horse walk animation and slow for the player. Wagon drivers and trading interactions are outside this pass.
 - `glen/masonry.ts` builds the streamed bridge. `glen/wayside.ts` places road furniture and dresses the existing inn. The customs house is an exterior landmark.
 
-Run `npm run build` and `npx playwright test tests/greaterValley.spec.ts tests/landscape.spec.ts tests/landscapePhysics.spec.ts tests/landscapeWater.spec.ts tests/freight.spec.ts tests/valleyPost.spec.ts --workers=1`. Inspect the river, bridge ramps and inn at ground level as well as from the overlooks.
+Run `npm run build` and `npx playwright test tests/greaterValley.spec.ts tests/landscape.spec.ts tests/landscapePhysics.spec.ts tests/landscapeWater.spec.ts tests/valleyPost.spec.ts --workers=1`. Inspect the river, bridge ramps and inn at ground level as well as from the overlooks.
 
 ## Close views along the road
 
-The draught teams use a separate skinned mesh so the mounts in saved games retain their original rig. In Blender 4.3.2, run `blender -b --factory-startup -P tools/saddlery.py` from the project root to rebuild the horse. Only the Walk animation is exported. A team stops by slowing its animation clock along with its wheels.
-
-All seven shipped GLBs passed the Blender skill’s Three.js checks for format, triangles, texture resolution, missing textures and transfer size. The counts below are per asset. The game shares the meshes across instances.
+All six shipped GLBs passed the Blender skill’s Three.js checks for format, triangles, texture resolution, missing textures and transfer size. The counts below are per asset. The game shares the meshes across instances.
 
 | Asset | Source triangles | Shipped triangles | Texture limit |
 | --- | ---: | ---: | --- |
-| Quaternius horse with new tack | 2,182 | 22,304 | Shader coat colours |
 | Coastal Cliff 01 | 461,824 | 10,495 | 1,024 px |
 | Namaqualand Cliff 02 | 194,080 | 7,100 | 1,024 px |
 | Rock Face 01 | 20,174 | 3,200 | 1,024 px |

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../terrainHeight';
 import { Bandit, Bolts } from '../../enemies/bandit';
-import { Figure, Animal, Cart, BarkLayer, type Prop } from './actors';
+import { Figure, Cart, BarkLayer, type Prop } from './actors';
 import { CHAINS, STOPS, chainAt, chainProject, isBusy, type Chain, type ChainId } from './paths';
 import type { WorldMats } from '../buildings';
 import type { FX } from '../../fx/particles';
@@ -14,17 +14,16 @@ import type { Wayside } from './wayside';
 
 // Road events: small happenings that find you as you travel the roads into
 // the capital. A wagon with a wheel off, a merchant held up by the Red Hand,
-// a child lost from their family, a runaway horse and its unhorsed rider, a
-// royal herald with the news, the tourney criers, a funeral procession, a
+// a child lost from their family, a royal herald with the news, the tourney criers, a funeral procession, a
 // farm cart bogged in the mud. One at a time, ahead of you on the road and
 // away from towns and camps; each pays in coin, goods or the road's good
 // opinion.
 
-export type EventKind = 'brokenWagon' | 'robbery' | 'lostChild' | 'runawayHorse' | 'herald' | 'tourney' | 'funeral' | 'stuckCart';
+export type EventKind = 'brokenWagon' | 'robbery' | 'lostChild' | 'herald' | 'tourney' | 'funeral' | 'stuckCart';
 
 const WEIGHTS: Record<EventKind, [number, number]> = {
   // [day, night]
-  brokenWagon: [2, 0.8], robbery: [1.6, 2.2], lostChild: [1.2, 0.5], runawayHorse: [1.2, 0.6],
+  brokenWagon: [2, 0.8], robbery: [1.6, 2.2], lostChild: [1.2, 0.5],
   herald: [1.3, 0], tourney: [0.7, 0], funeral: [0.8, 0], stuckCart: [1.4, 0.4],
 };
 
@@ -38,7 +37,6 @@ interface RoadEvent {
   phase: 'wait' | 'active' | 'done' | 'leaving';
   t: number;
   figures: Figure[];
-  animals: Animal[];
   cart: Cart | null;
   bandits: Bandit[];
   extras: THREE.Object3D[];
@@ -120,12 +118,12 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
     s = Math.max(40, Math.min(c.len - 40, s));
     const center = at(c, s);
     if (isBusy(center.x, center.z)) return null;
-    const e: RoadEvent = { kind, chain: c, s, dir: (-fwd) as 1 | -1, center, phase: 'wait', t: 0, figures: [], animals: [], cart: null, bandits: [], extras: [], n: 0, names: [], rewarded: false };
+    const e: RoadEvent = { kind, chain: c, s, dir: (-fwd) as 1 | -1, center, phase: 'wait', t: 0, figures: [], cart: null, bandits: [], extras: [], n: 0, names: [], rewarded: false };
     const side = Math.random() < 0.5 ? 1 : -1;
     const along = heading(c, s, 1);
     switch (kind) {
       case 'brokenWagon': {
-        const cart = new Cart(scene, m, { animal: Math.random() < 0.5 ? 'donkey' : 'horse', coat: pick(['bay', 'dun', 'chestnut']), cargo: pick(['barrels', 'wool', 'hay', 'cabbages']) as never, hood: Math.random() < 0.5 ? 0xd8c8a0 : undefined });
+        const cart = new Cart(scene, m, { cargo: pick(['barrels', 'wool', 'hay', 'cabbages']) as never, hood: Math.random() < 0.5 ? 0xd8c8a0 : undefined });
         cart.pos.copy(at(c, s, side * 4.4));
         cart.yaw = along + (Math.random() < 0.5 ? 0 : Math.PI);
         cart.setBroken(true);
@@ -139,7 +137,7 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
         break;
       }
       case 'stuckCart': {
-        const cart = new Cart(scene, m, { animal: Math.random() < 0.5 ? 'bull' : 'donkey', cargo: pick(['cabbages', 'hay', 'barrels']) as never });
+        const cart = new Cart(scene, m, { cargo: pick(['cabbages', 'hay', 'barrels']) as never });
         cart.pos.copy(at(c, s, side * 3.2));
         cart.yaw = along + (fwd < 0 ? 0 : Math.PI);
         cart.setStuck(0.32);
@@ -163,10 +161,6 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
         const merchant = fig(e, P(false, 0x1f1a17, pick([0xa8744e, 0xe0b894]), 0xe8c8c0, pick([0x2f7f86, 0x7a2a6a, 0xc9922a])), p, along + Math.PI / 2);
         merchant.play('crouch');
         e.names.push(someone());
-        const d = new Animal(scene, 'donkey', { packs: true });
-        d.pos.copy(at(c, s + 2.5, side * 6.5));
-        d.yaw = along;
-        e.animals.push(d);
         const roles: ('sword' | 'crossbow')[] = ['sword', 'sword', 'crossbow'];
         roles.forEach((role, k) => {
           const q = at(c, s + (k - 1) * 3.2, side * (k === 2 ? 11 : 2.2 + k * 1.2));
@@ -197,30 +191,11 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
         fig(e, P(true, pick([0x6a4428, 0x3a2618]), pick([0xe0b894, 0xfff0e6]), 0xc9dbe8, 0x6a7f3a), e.target, 0).play('idle');
         break;
       }
-      case 'runawayHorse': {
-        const h = new Animal(scene, 'horse', { coat: pick(['bay', 'grey', 'chestnut', 'black']), saddle: pick([0x24467e, 0xb8402e, 0x3d7a45]) });
-        h.pos.copy(at(c, s, side * rnd(22, 30)));
-        h.yaw = Math.random() * 6.28;
-        e.animals.push(h);
-        e.target = h.pos.clone();
-        e.names.push(someone());
-        const look: Look = { body: Math.random() < 0.5 ? 'female' : 'male', outfit: 'ranger', hair: 'buns', hairColor: 0x3a2618, skin: 0xe0b894, cloth: pick([0x8a3a2a, 0x3d7a45, 0x7a5a3a]), height: 1.76 };
-        // The rider is somewhere behind you on the road, on foot and limping after it.
-        const o = fig(e, look, at(c, s - fwd * 120, 1.5), heading(c, s, fwd));
-        o.play('walk');
-        break;
-      }
       case 'herald':
       case 'tourney': {
-        const h = new Animal(scene, 'horse', { coat: kind === 'tourney' ? 'white' : 'grey', saddle: kind === 'tourney' ? 0xc9d6e6 : 0x24467e });
-        h.pos.copy(at(c, s, -1.6 * fwd));
-        h.yaw = heading(c, s, -fwd);
-        e.animals.push(h);
-        const herald = fig(e, { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0x6a4428, skin: 0xfff0e6, linen: 0xf0e0a8, cloth: 0x24467e, height: 1.78 }, h.pos, h.yaw);
-        herald.ride = 1;
-        herald.lift = 0.5;
-        fig(e, kind === 'tourney' ? { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0xd2b26a, skin: 0xfff0e6, cloth: 0xc9d6e6, pauldron: true, height: 1.72 } : P(false, 0x3a2618, 0xe0b894, 0xf0e0a8, 0x24467e), at(c, s - fwd * 2.4, 2.4 * fwd), h.yaw, 'banner', kind === 'tourney' ? 0xc9d6e6 : 0x24467e);
-        if (kind === 'tourney') fig(e, { body: 'male', outfit: 'peasant', hair: 'buzzed', hairColor: 0x8a3f22, skin: 0xe0b894, linen: 0xe8dcb8, cloth: 0xc9d6e6, height: 1.5 }, at(c, s - fwd * 4.6, 1.2 * fwd), h.yaw, 'banner', 0xb8402e);
+        const herald = fig(e, { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0x6a4428, skin: 0xfff0e6, linen: 0xf0e0a8, cloth: 0x24467e, height: 1.78 }, at(c, s, -1.6 * fwd), heading(c, s, -fwd));
+        fig(e, kind === 'tourney' ? { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0xd2b26a, skin: 0xfff0e6, cloth: 0xc9d6e6, pauldron: true, height: 1.72 } : P(false, 0x3a2618, 0xe0b894, 0xf0e0a8, 0x24467e), at(c, s - fwd * 2.4, 2.4 * fwd), herald.yaw, 'banner', kind === 'tourney' ? 0xc9d6e6 : 0x24467e);
+        if (kind === 'tourney') fig(e, { body: 'male', outfit: 'peasant', hair: 'buzzed', hairColor: 0x8a3f22, skin: 0xe0b894, linen: 0xe8dcb8, cloth: 0xc9d6e6, height: 1.5 }, at(c, s - fwd * 4.6, 1.2 * fwd), herald.yaw, 'banner', 0xb8402e);
         e.names.push(kind === 'tourney' ? 'Crier of the Tourney' : 'A Royal Herald');
         break;
       }
@@ -228,7 +203,7 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
         const yaw = heading(c, s, -fwd);
         const priest = fig(e, { body: 'male', outfit: 'peasant', hair: 'buzzed', hairColor: 0xe6e2da, skin: 0xe0b894, linen: 0xfff4dc, cloth: 0xe8c060, height: 1.72 }, at(c, s, -fwd * 1.4), yaw, 'bell');
         priest.play('walk');
-        const cart = new Cart(scene, m, { animal: 'donkey', cargo: 'coffin' });
+        const cart = new Cart(scene, m, { cargo: 'coffin' });
         cart.pos.copy(at(c, s - -fwd * 6, -fwd * 1.4));
         cart.yaw = yaw;
         e.cart = cart;
@@ -242,7 +217,6 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
 
   function dispose(e: RoadEvent) {
     for (const f of e.figures) f.dispose();
-    for (const a of e.animals) a.dispose();
     e.cart?.dispose();
     for (const b of e.bandits) b.dispose();
     for (const x of e.extras) x.removeFromParent();
@@ -367,26 +341,6 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
         };
         return null;
       }
-      case 'runawayHorse': {
-        const h = e.animals[0];
-        if (e.phase === 'wait' && h.pos.distanceTo(p) < 3.4) return { at: h.pos, label: 'Catch the runaway horse', run: () => { e.phase = 'active'; hooks.toast('You catch the trailing reins. The horse snorts, rolls an eye at you, and decides you’ll do.'); } };
-        const o = e.figures[0];
-        if (e.phase === 'done' && !e.rewarded) return {
-          at: o.pos, label: `Talk to ${e.names[0]}`,
-          run: () => {
-            const show = (t: string, opts: DialogueOption[]) => talk(e.names[0], 'Rider, unhorsed', t, opts);
-            const done = () => {
-              hooks.close();
-              finish(e, 22, 2, `${e.names[0]} takes the reins back gratefully.`);
-              e.phase = 'leaving';
-              e.t = 0;
-            };
-            const back = () => show('There she is! I’ve been walking an hour after her. Thank you, thank you.', [{ label: 'Ride safe.', run: done }]);
-            back();
-          },
-        };
-        return null;
-      }
       case 'herald':
       case 'tourney': {
         if (e.phase !== 'active') return null;
@@ -456,7 +410,7 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
 
   // ---- per frame ----------------------------------------------------------------------------------------
   /** Move along the road at `speed`, easing sideways onto lane `lat` (to the right of the direction of travel). */
-  function walkAlong(f: Figure | Animal | Cart, e: RoadEvent, speed: number, lat: number, dt: number) {
+  function walkAlong(f: Figure | Cart, e: RoadEvent, speed: number, lat: number, dt: number) {
     const pr = chainProject(e.chain, f.pos.x, f.pos.z);
     const p0 = chainAt(e.chain, pr.s);
     const cur = (f.pos.x - p0.x) * -p0.dz + (f.pos.z - p0.z) * p0.dx;
@@ -467,7 +421,7 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
     f.yaw = Math.atan2(p.dx * e.dir, p.dz * e.dir);
   }
 
-  function follow(f: Figure | Animal, target: THREE.Vector3, keep: number, dt: number) {
+  function follow(f: Figure, target: THREE.Vector3, keep: number, dt: number) {
     const dx = target.x - f.pos.x, dz = target.z - f.pos.z, d = Math.hypot(dx, dz);
     if (d <= keep) return 0;
     const sp = d > 10 ? 4.6 : 1.7;
@@ -547,15 +501,6 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
           if (e.phase === 'leaving') {
             walkAlong(m0, e, 1.4, 2, dt);
             m0.play('walk');
-            const d0 = e.animals[0];
-            const k = chainAt(e.chain, chainProject(e.chain, m0.pos.x, m0.pos.z).s - e.dir * 2.4, 2.8 * e.dir);
-            d0.pos.set(k.x, heightAt(k.x, k.z), k.z);
-            d0.yaw = m0.yaw;
-            d0.speed = 1.4;
-          }
-          for (const a of e.animals) {
-            a.gait(e.phase !== 'leaving');
-            a.update(dt);
           }
           break;
         }
@@ -578,50 +523,10 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
           e.center.copy(kid.pos);
           break;
         }
-        case 'runawayHorse': {
-          const h = e.animals[0], o = e.figures[0];
-          if (e.phase === 'wait') {
-            // Skittish: wanders about, trots off if you run at it.
-            if (!e.target || h.pos.distanceTo(e.target) < 1 || Math.random() < dt * 0.15) e.target = h.pos.clone().add(new THREE.Vector3(rnd(-14, 14), 0, rnd(-14, 14)));
-            const run = p.sprinting && h.pos.distanceTo(p.pos) < 9;
-            const dx = e.target.x - h.pos.x, dz = e.target.z - h.pos.z, d = Math.hypot(dx, dz) || 1;
-            const sp = run ? 4.5 : 1.1;
-            h.pos.x += (dx / d) * sp * dt;
-            h.pos.z += (dz / d) * sp * dt;
-            h.pos.y = heightAt(h.pos.x, h.pos.z);
-            h.yaw = Math.atan2(dx, dz);
-            h.speed = sp;
-            if (e.t > 3 && Math.random() < dt * 0.06) say(o, 'Has anyone seen a horse?!');
-          } else if (e.phase === 'active') {
-            h.speed = follow(h, p.pos, 3, dt);
-            if (h.speed > 0 && p.mounted) h.speed = follow(h, p.pos, 3, dt * 2);
-          } else if (e.phase === 'done') h.speed = 0;
-          // The rider makes for the horse.
-          if (e.phase !== 'leaving') {
-            const sp = follow(o, h.pos, 2.6, dt * (o.pos.distanceTo(h.pos) > 30 ? 1.6 : 1));
-            o.play(sp > 3 ? 'jog' : sp > 0 ? 'walk' : e.phase === 'done' ? 'talk' : 'idle');
-            if (e.phase === 'active' && o.pos.distanceTo(h.pos) < 6) {
-              e.phase = 'done';
-              say(o, 'My horse! You caught her!');
-            }
-          } else {
-            o.ride = 1;
-            o.lift = 0.5;
-            walkAlong(h, e, 7, 1.8, dt);
-            h.speed = 7;
-            o.pos.copy(h.pos);
-            o.yaw = h.yaw;
-            o.play('idle');
-          }
-          h.gait(e.phase === 'done');
-          h.update(dt);
-          e.center.copy(h.pos);
-          break;
-        }
         case 'herald':
         case 'tourney': {
-          const h = e.animals[0], herald = e.figures[0];
-          const close = h.pos.distanceTo(p.pos) < 14;
+          const herald = e.figures[0];
+          const close = herald.pos.distanceTo(p.pos) < 14;
           if (e.phase === 'wait' && close) {
             e.phase = 'active';
             e.t = 0;
@@ -633,28 +538,21 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
           const moving = e.phase === 'wait' || (e.phase === 'active' && e.t > 26) || e.phase === 'leaving';
           if (e.phase === 'active' && e.t > 26) e.phase = 'leaving';
           if (moving) {
-            walkAlong(h, e, 1.5, 1.6, dt);
-            h.speed = 1.5;
-            herald.pos.copy(h.pos);
-            herald.yaw = h.yaw;
+            walkAlong(herald, e, 1.5, 1.6, dt);
             e.figures.slice(1).forEach((f, k) => {
-              const q = chainAt(e.chain, chainProject(e.chain, h.pos.x, h.pos.z).s - e.dir * (2.6 + k * 2.2), (2.6 - k * 1.4) * e.dir);
+              const q = chainAt(e.chain, chainProject(e.chain, herald.pos.x, herald.pos.z).s - e.dir * (2.6 + k * 2.2), (2.6 - k * 1.4) * e.dir);
               f.pos.set(q.x, heightAt(q.x, q.z), q.z);
-              f.yaw = h.yaw;
+              f.yaw = herald.yaw;
               f.play('walk', 1.2);
             });
           } else {
-            h.speed = 0;
-            herald.yaw = h.yaw;
             e.figures.slice(1).forEach((f) => {
               f.play('idle');
               f.yaw = Math.atan2(p.pos.x - f.pos.x, p.pos.z - f.pos.z);
             });
           }
-          herald.play(e.phase === 'active' ? 'talk' : 'idle');
-          h.gait();
-          h.update(dt);
-          e.center.copy(h.pos);
+          herald.play(moving ? 'walk' : 'talk');
+          e.center.copy(herald.pos);
           break;
         }
         case 'funeral': {
@@ -698,7 +596,6 @@ export function buildRoadEvents(scene: THREE.Scene, m: WorldMats, fx: FX, hooks:
       visible = v;
       if (!ev) return;
       for (const f of ev.figures) f.visible = v;
-      for (const a of ev.animals) a.root.visible = v;
       if (ev.cart) ev.cart.root.visible = v;
       for (const x of ev.extras) x.visible = v;
       if (!v) proclaim.hide();

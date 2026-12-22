@@ -1,12 +1,12 @@
 import * as THREE from 'three';
 import { col, rockGeo } from './kit';
 import { loot } from './batch1';
-import { Figure, Animal } from '../roadLife/actors';
+import { Figure } from '../roadLife/actors';
 import { Undead } from '../../enemies/undead';
 import { Bandit, Bolts } from '../../enemies/bandit';
 import { heightAt } from '../terrainHeight';
 import type { Look } from '../../npc/charBuilder';
-import type { SiteAction, SiteCtx, SiteFoe, SiteType } from './types';
+import type { SiteCtx, SiteFoe, SiteType } from './types';
 
 // The fourth batch: smugglers' caches, the sealed vault and its three keys,
 // lookouts with spyglasses, shepherds' huts, charcoal burners, the travelling
@@ -237,23 +237,15 @@ export const LOOKOUT: SiteType = {
 
 // ---- Shepherd's hut ---------------------------------------------------------------------------
 
-const SHEPHERDS: { name: string; look: Look }[] = [
-  { name: 'Wat the Shepherd', look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x5a4a3a, skin: 0xd8a882, cloth: 0x6a6a4a, linen: 0xb8b098, height: 1.72 } },
-  { name: 'Hester Fold', look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x8a6a4a, skin: 0xe0b894, cloth: 0x5a6a7a, linen: 0xc8c0a8, height: 1.64 } },
-  { name: 'Young Tam', look: { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0xc8a050, skin: 0xe8c0a0, cloth: 0x7a4a2a, linen: 0xd0c8b0, height: 1.58 } },
-];
-
 /**
- * A stone hut on the high pasture, a fold of hurdles, a dozen sheep and a
- * dog. The shepherd will let you rest by the hut, and has lost a ewe.
+ * A stone hut on the high pasture and a fold of hurdles, both empty. You can
+ * rest by the hut.
  */
 export const SHEPHERD: SiteType = {
   kind: 'shepherd', label: "Shepherd's Hut", glyph: '⌂', color: '#e8e8d0', count: 5, clear: 16,
   habitats: ['hills', 'meadow'],
   build(c) {
-    const k = c.kit, m = k.m, r = c.rnd;
-    const st = c.state;
-    const who = SHEPHERDS[c.site.n % SHEPHERDS.length];
+    const k = c.kit, m = k.m;
     // The hut: round stone walls, a thatched cone.
     k.add(new THREE.CylinderGeometry(2.0, 2.1, 2.2, 14), m.stone, -5, 1.0, -3);
     k.add(new THREE.ConeGeometry(2.6, 2.0, 14), m.thatch, -5, 3.0, -3, 0, 0, 0, 2);
@@ -266,79 +258,7 @@ export const SHEPHERD: SiteType = {
       const a = (i / 14) * Math.PI * 2;
       k.add(new THREE.BoxGeometry(2.2, 1.0, 0.08), hurdle, 5 + Math.cos(a) * 5, 0.5, 2 + Math.sin(a) * 5, Math.PI / 2 - a);
     }
-    // The flock and the dog.
-    const flock: Animal[] = [];
-    for (let i = 0; i < 9; i++) {
-      const s = new Animal(c.hooks.scene, 'sheep');
-      s.pos.copy(k.at(5 + (r() - 0.5) * 7, 2 + (r() - 0.5) * 7));
-      s.yaw = r() * Math.PI * 2;
-      s.play('Idle_Eating');
-      flock.push(s);
-    }
-    const dog = new Animal(c.hooks.scene, 'dog');
-    dog.pos.copy(k.at(-2, 1));
-    dog.yaw = c.site.yaw;
-    const fig = new Figure(c.hooks.scene, who.look, 'staff', 0x6a5a3a);
-    fig.pos.copy(k.at(-2.6, 0));
-    fig.yaw = c.site.yaw + 0.4;
-    fig.play('idle');
-    // The lost ewe, out on the hill.
-    const kv = (st.k ??= {});
-    const lostAt = k.at(-50, 40);
-    let ewe: Animal | null = null;
-    if (!kv.ewe) {
-      ewe = new Animal(c.hooks.scene, 'sheep');
-      ewe.pos.copy(lostAt);
-      ewe.play('Idle_Eating');
-    }
-    const actions: SiteAction[] = [
-      { at: k.at(-5, -0.4), radius: 2.4, label: () => 'Rest by the hut a while', act: () => c.hooks.rest() },
-      {
-        at: fig.pos.clone(), radius: 2.4, label: () => `Talk to ${who.name}`,
-        act: () => {
-          if (kv.ewe === 'home') {
-            kv.ewe = 'paid';
-            c.hooks.give('wool', 4);
-            c.hooks.gold(40);
-            c.hooks.xp(80);
-            c.finish();
-            return c.hooks.talk(who.name, 'Shepherd', '"There she is! Daft old thing. Here: wool, and a bit for your trouble."', [{ label: 'Glad she\'s safe.', run: () => {} }]);
-          }
-          if (kv.ewe === 'paid') return c.hooks.talk(who.name, 'Shepherd', '"Fine weather for it. Rest by the hut whenever you like."', [{ label: 'Thank you.', run: () => {} }]);
-          kv.asked = true;
-          c.hooks.talk(who.name, 'Shepherd', `"I'm one short. A ewe with a torn ear, she wanders. Last I saw her she was up the hill to the ${compass(lostAt.x - c.site.x, lostAt.z - c.site.z)}. If you see her, bring her down?"`, [{ label: 'I\'ll look.', run: () => {} }]);
-        },
-      },
-    ];
-    if (ewe) {
-      const e = ewe;
-      actions.push({
-        at: e.pos, radius: 2.4, label: () => 'Lead the ewe home',
-        enabled: () => !kv.ewe,
-        act: () => {
-          kv.ewe = 'home';
-          e.pos.copy(k.at(4, 3));
-          c.hooks.toast('The ewe follows you down the hill, complaining all the way.');
-        },
-      });
-    }
-    let t = 0;
-    return {
-      actions,
-      update: (dt) => {
-        t += dt;
-        for (const s of flock) s.update(dt);
-        ewe?.update(dt);
-        dog.update(dt);
-        fig.update(dt);
-      },
-      dispose: () => {
-        for (const s of flock) s.dispose();
-        ewe?.dispose();
-        dog.dispose();
-        fig.dispose();
-      },
-    };
+    return { actions: [{ at: k.at(-5, -0.4), radius: 2.4, label: () => 'Rest by the hut a while', act: () => { c.finish(); c.hooks.rest(); } }] };
   },
 };
 

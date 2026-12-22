@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import type { ItemDef } from './itemDefs';
 
 // Farm produce, seeds and raw materials (World Expansion phase 3): what the
-// fields, orchards, livestock and the old quarry yield. Each has a small
+// fields, orchards, barn and the old quarry yield. Each has a small
 // painted model so the inventory icon reads at a glance.
 
 const std = (color: number, rough = 0.8, extra: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness: rough, ...extra });
