@@ -55,7 +55,8 @@ export const ROAD_SPECS: RoadSpec[] = [
   },
   {
     id: 'crypt', name: 'The Road to Riches', kind: 'lane',
-    pts: [[0, -TOWN_R + 6], [6, -150], [-8, -225], [0, -300]],
+    // Leaves the river road at the fork, then climbs the coombe to the crypt under the Scar.
+    pts: [[0, -TOWN_R + 6], [6, -150], [-4, -225], [2, -296], [-26, -334], [-66, -366], [-98, -394], [-112, -422]],
   },
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',
@@ -95,7 +96,8 @@ export const ROAD_SPECS: RoadSpec[] = [
   {
     // The northern forest road toward the elven woods.
     id: 'forest', name: 'The Greenwood Road', kind: 'lane',
-    pts: [[0, -300], [-20, -380], [-70, -520], [-160, -700], [-300, -900], [-520, -1150], [-900, -1500], [-940, -1730], [-1730, -2290], [-2842, -2931]],
+    // Follows the river through its gap in the Scar.
+    pts: [[2, -296], [22, -346], [6, -398], [-22, -446], [-32, -510], [-50, -566], [-96, -630], [-160, -700], [-300, -900], [-520, -1150], [-900, -1500], [-940, -1730], [-1730, -2290], [-2842, -2931]],
     gate: { at: [-160, -700], reason: 'An elven marker stone stands across the road: none pass into the Verdant Woods without a guide.' },
   },
   {

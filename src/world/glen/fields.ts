@@ -2,6 +2,8 @@ import { fieldMap } from '../../render/grassSnow';
 export { fieldMap };
 import { columns, rows, landCell } from './environment';
 import { tread, woodland, cover } from './woodlot';
+import { deadwoodAt, woodAt } from './woods';
+import { CRYPT_AT, campShelves, greyBeck, orcPaths } from './glenlands';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
@@ -45,15 +47,32 @@ function holdings() {
       [-185, 201],
       [-81, 187],
       [-39, 208],
-      [-43, 253],
-      [-124, 267],
-      [-184, 245],
+      [-46, 229],
+      [-124, 226],
+      [-184, 238],
     ],
     grain: true,
     tone: 0.56,
     orchard: false,
   });
-  return plots;
+  // In-bye land on the level ground north and east of the village.
+  const inbye: [edge: [number, number][], grain: boolean, tone: number][] = [
+    [[[-176, -195], [-124, -198], [-121, -153], [-173, -149]], false, 0.44],
+    [[[-97, -197], [-44, -194], [-42, -152], [-94, -149]], true, 0.66],
+    [[[184, -137], [237, -134], [239, -92], [186, -89]], false, 0.31],
+    [[[264, -117], [318, -113], [316, -71], [262, -69]], true, 0.57],
+    [[[183, -77], [239, -75], [236, -32], [185, -30]], false, 0.72],
+  ];
+  for (const [edge, grain, tone] of inbye) plots.push({ edge, grain, tone, orchard: false });
+  // Nobody ploughs a wood, a stream bed or the steep side of the Downs. Filter
+  // after the rolls so the holdings elsewhere keep their shapes.
+  return plots.filter(({ edge }) => {
+    for (const [x, z] of edge) {
+      if (deadwoodAt(x, z) > 0 || woodAt(x, z) > 0.2) return false;
+      if (x < -300 && x > -470 && greyBeck.some((k) => Math.hypot(k[0] - x, k[1] - z) < 24)) return false;
+    }
+    return true;
+  }).map((plot) => (plot.edge.some(([x]) => x < -430) ? { ...plot, grain: false } : plot));
 }
 export const plots = holdings();
 export const surveyMap = { value: null as T.DataTexture | null };
@@ -112,6 +131,21 @@ export function prepareFields() {
     g.strokeStyle = '#0019c5';
     g.lineWidth = 3;
     g.stroke();
+  }
+  // Paths beaten by the warbands, and the ground they live on.
+  for (const line of orcPaths) {
+    path(line);
+    g.strokeStyle = '#0019b4';
+    g.lineWidth = 2.6;
+    g.stroke();
+  }
+  const court = [CRYPT_AT[0], CRYPT_AT[1] + 12, 8.5] as const;
+  for (const [x, z, r] of [...campShelves.map((c) => [c.x, c.z, c.r * 0.82] as const), court]) {
+    const worn = g.createRadialGradient(x, z, r * 0.45, x, z, r);
+    worn.addColorStop(0, 'rgba(0,25,188,1)');
+    worn.addColorStop(1, 'rgba(0,25,188,0)');
+    g.fillStyle = worn;
+    g.fillRect(x - r, z - r, 2 * r, 2 * r);
   }
   // Paint the carriageway last so the shoulders of side streets never cut across it.
   for (const r of [...ROAD_SPECS].sort((a, b) => Number(a.id === 'kings') - Number(b.id === 'kings'))) {
@@ -200,6 +234,18 @@ export function prepareFields() {
         const canopy=cover(x+.5,z+.5);
         if(canopy>0) pixels[i+1]=Math.round(22+233*canopy);
         pixels[i + 3] = Math.min(pixels[i + 3], 255 - 75 * woodland(x + .5, z + .5) - 49*canopy);
+      }
+      // The district's woods share one canopy survey. Red stays empty under
+      // trees, which is how the shaders tell closure from crop tone.
+      for (let z = b.z; z < 640; z++) for (let x = b.x; x < 310; x++) {
+        if (x >= 176 && z >= -142 && z <= 80) continue;
+        const shut = cover(x + .5, z + .5);
+        if (shut < .02) continue;
+        const i = fieldIndex(x, z);
+        if (pixels[i] > 143) continue;
+        if (shut > .12) pixels[i] = 0;
+        if (pixels[i] === 0) pixels[i + 1] = Math.round(22 + 233 * shut);
+        pixels[i + 3] = Math.min(pixels[i + 3], 255 - 96 * shut);
       }
       const texture = new T.DataTexture(new Uint8Array(pixels.buffer), b.w, b.h);
       texture.magFilter = T.LinearFilter;
@@ -333,12 +379,28 @@ export const countryGL = `
  natural*=1.-.15*groundWet*(1.-wheat);
  road*=1.-compression(m)*(.075+.18*uWet);
  natural=mix(natural,road,fringe);
- if(abs(m.x-242.)<66.&&abs(m.y+33.)<105.){
-   float local=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
+ // Sour black peat under the dead wood; pale waste round the quarry.
+ float fen=1.-smoothstep(150.,214.,length((m-vec2(-340.,330.))*vec2(.96,1.05))+38.*dither+30.*(broad-.5));
+ if(fen>.004){
+   vec3 peat=mix(vec3(.071,.053,.041),vec3(.168,.133,.079),patchN.r+.3*dither);
+   natural=mix(natural,peat*(.55+.7*streaks+.4*dither+.5*foot.g),fen*.9*(1.-fringe*.6));
+   natural=mix(natural,natural*vec3(.66,.67,.7),fen*fringe);
+   roadGloss=max(roadGloss,fen*smoothstep(.6,.85,survey.r+.4*dither)*(.25+.5*uWet));
+ }
+ float chalk=1.-smoothstep(41.,68.,length(m-vec2(-212.,-288.))+9.*dither);
+ if(chalk>.004){
+   vec4 waste=texture2D(tAggregate,m*.23);
+   natural=mix(natural,vec3(.36,.343,.293)*clamp(.5+.62*waste.b+.8*waste.a+.35*dither,.4,1.6),chalk*.84);
+   gritNormal+=chalk*(waste.rg-.5)*1.1;
+ }
+ float hazel=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
+ float local=max(hazel,(1.-smoothstep(.02,.05,land.r))*(1.-smoothstep(.2,.6,land.b))*smoothstep(.2,.66,land.g+.3*dither+.12*(ripple-.5)));
+ if(local>.004){
    float closure=local*clamp((land.g-.10)*1.12,0.,1.);
    float bedMix=smoothstep(.13,.76,closure+.19*dither+.11*(ripple-.5));
    vec4 grit=texture2D(tAggregate,m*.39);
    vec3 soil=mix(vec3(.189,.108,.054),vec3(.087,.107,.041),smoothstep(.53,.84,patchN.r+.34*dither+.14*streaks));
+   soil=mix(soil,vec3(.092,.07,.053)*(.8+.7*patchN.g),fen*.8);
    soil*=clamp(.52+.65*grit.b+1.31*grit.a,.52,1.61)*clamp(forestLitter,.35,2.24);
    gritNormal+=bedMix*(grit.rg-.5)*.95;
    natural=mix(natural,soil,bedMix);
@@ -346,11 +408,11 @@ export const countryGL = `
    float leafBed=(1.-bedMix)*local*(1.-smoothstep(.44,.84,land.a+.16*dither));
    vec3 loam=vec3(.186,.114,.061)*forestLitter*(.72+.45*foot.r+.51*dither);
    natural=mix(natural,loam,leafBed*.93);
-   natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*local);
+   natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*hazel);
  }
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
- float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;
+ float influence=edge*max(smoothstep(-.1,1.9,vWPos.y),fen)*rockWeight;
  col=mix(col,natural,influence);
  col*=mix(1.,(.3+.7*land.a)*.84,edge);
  }`;

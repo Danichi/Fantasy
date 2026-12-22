@@ -5,6 +5,7 @@ import { landscapeWaterAt } from '../landscape/layout';
 import { rockNoise } from '../landscape/geology';
 import { surveyHeightAt } from '../terrainHeight';
 import { cover } from './woodlot';
+import { wayGap } from './woods';
 export const spacing = 8,
   columns = bounds.w / spacing,
   rows = bounds.h / spacing;
@@ -40,7 +41,8 @@ function survey(i: number, j: number) {
   const hollow = (l + r + n + s) * 0.25 - h;
   const water = shoreline(x, z),
     shore = min(160, water.distance);
-  const road = x > 176 && x < 2550 ? abs(roadSide(x, z)) : Infinity;
+  // West of the village the other roads own the verge.
+  const road = x > 176 && x < 2550 ? abs(roadSide(x, z)) : 4.25 + wayGap(x, z);
   const coast = ease(1740, 2410, x),
     high = ease(30, 110, h);
   const exposure = unit(0.42 + high * 0.45 + coast * 0.27 - 0.21 * hollow + 0.28 * dx);

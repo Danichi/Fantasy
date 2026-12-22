@@ -197,8 +197,8 @@ test('walking uphill keeps its pace, and standing on a slope does not slide', as
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, T = g.THREE, W = (window as any).W;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    // The crypt road climbs north at a 30-40% grade around here.
-    g.player.teleport(new T.Vector3(-7, heightAt(-7, -222) + 0.3, -222));
+    // The Meadow Lane climbs north to the village at about 29% here.
+    g.player.teleport(new T.Vector3(-11, heightAt(-11, 262) + 0.3, 262));
     g.cam.yaw = Math.PI; // looking north: W walks uphill
     await W(40);
     g.input.press('KeyW');
@@ -208,7 +208,7 @@ test('walking uphill keeps its pace, and standing on a slope does not slide', as
     const c = g.player.pos.clone();
     g.input.release('KeyW');
     // Standing still on the slope.
-    g.player.teleport(new T.Vector3(-6, heightAt(-6, -240) + 0.3, -240));
+    g.player.teleport(new T.Vector3(-12, heightAt(-12, 244) + 0.3, 244));
     await W(60);
     const s0 = g.player.pos.clone();
     await W(120);

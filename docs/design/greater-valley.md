@@ -70,3 +70,27 @@ Run `npx playwright test tests/groundCoverage.spec.ts tests/habitats.spec.ts tes
 The limestone mesh adds intermediate corners at close range. Both detail levels keep the same bedding planes and faults. Project the cliff and moss scans in world metres to preserve surface scale across instance sizes. The stone material receives standard sunlight, shadows and haze.
 
 Lantern Beck tests a rippled reflection ray against the front and back arch profiles. The bridge builder and reflection share the span count, radius ratio, crown depth and surveyed crossing. This approximation covers the masonry silhouette. Passing freight and individual parapet details are outside that reflection model.
+
+## Elder Glen's own country
+
+`src/world/glen/glenlands.ts` is the ground west of the river, within about 700 m of the village. It is a pure height function that the main thread and the tile worker share. The order matters:
+
+1. `land`: the Scar and its coombes to the north, the Downs to the west, the Gravewood basin to the south-west and Barrow Hill to the south.
+2. `pads`: level ground for the crypt court, camp shelves, Sunwheel Stones and quarry.
+3. `corridors`: roads and paths. Each way gets a smoothed profile held to its own maximum grade, then opens the ground beside it like a valley. Side paths go first, so a road keeps its level at a junction.
+4. `waterworn`: the Grey Beck, three fen pools and the flooded quarry floor.
+
+| Place | At | Notes |
+| --- | --- | --- |
+| The Old Crypt | -112, -438 | Carved front and wing walls under the Scar. `CRYPT` follows `CRYPT_AT`. |
+| Coombe Warcamp | -212, -372 | Six orcs and Vrask Halftusk. Palisade, tents, cage. |
+| Gap Watch | -66, -512 | Three orcs and a lookout over Greenwood Road. |
+| Backslope Camp | -206, -528 | Four orcs behind the Scar. |
+| The Old Quarry | -180, -262 | Dry yard with ore, benches, a flooded floor at -228, -300. |
+| The Gravewood | -340, 330 | `GRAVEWOOD_R` is 190 (it was 115). |
+
+`woods.ts` names the woods and plants every stem, living and dead, from one plan. `groves.ts` draws them: far silhouettes in fixed 96 m blocks, near trees instanced by detail. `forestFloor.ts` streams litter and undergrowth under any canopy, and the ground, grass and trees read the same canopy survey. To add a wood, add an entry to `woods`. To keep a site clear, add it to `reserved`.
+
+`orcCamps.ts` builds the camps and fills each one when the player comes within 135 m. `survey()` runs the fires and smoke without a player, which the flythrough uses. The water in `narrows.ts` (`brookGL`) covers every beck and pool that is not Lantern Narrows, and turns to black peat water inside the Gravewood.
+
+Stops 14 to 27 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second checks who is in each camp.

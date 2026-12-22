@@ -1,5 +1,6 @@
 import { mulberry32 } from '../../core/math';
 import { ease } from './country';
+import { canopy } from './woods';
 const { sin, cos, hypot, abs } = Math;
 export type Forest = 'hazelwood' | 'deep' | 'birch';
 const params = new URLSearchParams(typeof location === 'undefined' ? '' : location.search);
@@ -116,5 +117,7 @@ export function coverMap(trees: Stem[], profile: Forest = forest) {
 }
 export let cover: (x: number, z: number) => number = () => 0;
 export function setCover(trees: Stem[]) {
-  cover = coverMap(trees);
+  // One shade survey for every planting: Hazelwood's own, then the district's.
+  const hazel = coverMap(trees);
+  cover = (x, z) => Math.max(hazel(x, z), canopy(x, z));
 }

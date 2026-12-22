@@ -388,5 +388,8 @@ export function blendHeight(x, z, otherwise) {
   const edge = Math.max(-174 - x, x - 178, -145 - z, z - 184);
   if (edge >= 68) return otherwise(x, z);
   if (edge <= 0) return valleyHeight(x, z);
-  return plan.lerp(valleyHeight(x, z), otherwise(x, z), plan.sm(0, 68, edge));
+  // The village ground climbs away to the south. The Meadow Lane leaves it for
+  // the open hillside sooner, so it can descend evenly from the terrace.
+  const lane = z > 184 ? 1 - plan.sm(9, 52, Math.abs(x + 11)) : 0;
+  return plan.lerp(valleyHeight(x, z), otherwise(x, z), plan.sm(0, 68 - 50 * lane, edge));
 }

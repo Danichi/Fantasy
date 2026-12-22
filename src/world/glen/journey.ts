@@ -1,3 +1,6 @@
+import { Gravewood } from '../gravewood';
+import { buildGlenLandmarks } from '../glenLandmarks';
+import { OrcCamps } from './orcCamps';
 import { Precipitation } from '../precipitation';
 import { STYLE } from '../../render/stylize';
 import { roadZ } from './country';
@@ -37,7 +40,23 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
   ['The coast road', 2415, 148, 15, 2500, 8, 178],
   [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
+  // The Glen's own country. Heights here are metres above the ground looked at.
+  ['Under the Scar', -16, -262, 9, -112, 12, -438],
+  ['The Old Crypt', -109, -402, 2.1, -112, 4, -437],
+  ['Coombe Warcamp', -186, -345, 9, -212, 1, -372],
+  ['Gap Watch', -40, -492, 7, -66, 3, -512],
+  ['The Old Quarry', -166, -247, 9, -226, 1, -306],
+  ['The Sunwheel Stones', -284, -330, 2.8, -300, 3, -350],
+  ['Scar Hanger', -372, -248, 1.8, -398, 6, -268],
+  ['Grey Beck', -421, 34, 3, -396, 1, 70],
+  ['The Crown Road', -430, 90, 7, -590, 12, 92],
+  ['The Gravewood Trail', -296, 214, 2, -330, 4, 288],
+  ['The Deadwood', -404, 330, 1.8, -372, 5, 306],
+  ['The Walled Graveyard', -338, 296, 7, -340, 1, 332],
+  ['Black Lyn', -216, 280, 2.2, -240, 1, 298],
+  ['Barrow Hill and the Meadow Lane', -4, 214, 9, -30, 4, 330],
 ];
+const HOME = 13;
 export async function journey() {
   const params = new URLSearchParams(location.search),
     clean = params.has('clean');
@@ -66,6 +85,10 @@ export async function journey() {
     fx = new FX(scene, heightAt);
   const world = await buildWorld(scene, renderer, fx);
   await tiles;
+  const landmarks = buildGlenLandmarks(scene, world.mats, () => {}, () => 0);
+  const camps = new OrcCamps(scene, world.mats, fx, { bossBar() {} });
+  const gravewood = new Gravewood(scene, world.mats, fx, { flags: {}, save() {}, card() {}, toast() {}, bossBar() {} });
+  await gravewood.ready;
   ui.querySelector('p')!.textContent = 'Following the road to Port Aurelle…';
   const kings = buildKingsRoad(scene, world.mats, fx);
 
@@ -86,7 +109,7 @@ export async function journey() {
     const hour=Math.round(time.hour*60);
     const clock=String(Math.floor(hour/60)).padStart(2,'0')+':'+String(hour%60).padStart(2,'0');
     const label = route.querySelector('small')!;
-    label.textContent = 'KING’S ROAD　' + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
+    label.textContent = (index >= HOME ? 'ELDER GLEN　' : 'KING’S ROAD　') + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
   }
   // Optional settled conditions for visual review, without touching saves.
   if(params.has('settled'))for(let i=0;i<125;i++)weather.update(1,'cresha',time.hour);
@@ -123,7 +146,7 @@ export async function journey() {
     ground = index === 12;
     eye.set(x, walkHeightAt(x, z) + dy, z);
     yaw = Math.atan2(x - tx, z - tz);
-    pitch = Math.atan2(ty - eye.y, Math.hypot(x - tx, z - tz));
+    pitch = Math.atan2((index >= HOME ? walkHeightAt(tx, tz) : 0) + ty - eye.y, Math.hypot(x - tx, z - tz));
     terrain.warm(eye);
     // Show all local stream sections on the first frame after jumping to a stop.
     let previousCount;
@@ -276,6 +299,11 @@ export async function journey() {
     r.applyTime(dt, time.state, weather.p);
     world.valley.update(dt, eye, time.state.night, weather.p.rain, SUN_DIR, weather.p.wind, weather.p.wet);
     world.update(dt);
+    world.crypt.update(dt);
+    landmarks.update(dt, time.state.night, time.hour);
+    camps.survey(dt, eye, time.state.night);
+    gravewood.survey(dt, camera);
+    gravewood.atmosphere(r, eye);
     r.followShadow(eye);
     ocean.update(dt, eye);
     kings.update(dt, time.state.night);
@@ -308,11 +336,23 @@ export async function journey() {
         frame,
         world,
         scene,
+        renderer,
         camera,
         terrain,
         physics,
         heightAt,
         walkHeightAt,
+        // Any viewpoint, for terrain reviews: metres, height above ground, target.
+        shoot: (x: number, z: number, dy: number, tx: number, tz: number, ty: number, frames = 3) => {
+          eye.set(x, walkHeightAt(x, z) + dy, z);
+          ground = false;
+          yaw = Math.atan2(x - tx, z - tz);
+          pitch = Math.atan2(walkHeightAt(tx, tz) + ty - eye.y, Math.hypot(x - tx, z - tz));
+          terrain.warm(eye);
+          landscape.warm(eye);
+          for (let i = 0; i < frames; i++) frame(0.016);
+          return canvas.toDataURL('image/jpeg', 0.9);
+        },
         render: (i: number) => {
           visit(i);
           frame(0.016);
