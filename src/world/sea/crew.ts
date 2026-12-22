@@ -117,7 +117,6 @@ export function crewEffects(crew: CrewMember[], rough: number) {
     wages: crew.filter((c) => c.hire === 'permanent' && c.status !== 'lost').reduce((a, c) => a + c.wage, 0),
   };
 }
-export type CrewEffects = ReturnType<typeof crewEffects>;
 
 /** Experience for a voyage: levels come every 100 xp, to 5. */
 export function crewXp(c: CrewMember, xp: number) {

@@ -284,6 +284,3 @@ export const GHAGRABBA_ITEMS: Record<string, ItemDef> = {
     stats: { maxHp: 20, poise: 4 }, build: scarab,
   },
 };
-
-/** Sweets and tea the Date Palm Kitchen adds to its counter once Baket has her feast (for DESERT_STOCK). */
-export const GHAGRABBA_FOOD_STOCK: [string, number][] = [['dates', 5], ['dateCake', 26], ['spicedTea', 20]];

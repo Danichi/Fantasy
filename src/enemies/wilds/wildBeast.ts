@@ -285,10 +285,6 @@ export class WildBeast implements Target {
     this.active = next;
   }
 
-  protected clipLen(name: string, fallback = 0.9) {
-    return this.actions.get(name)?.getClip().duration ?? fallback;
-  }
-
   // ---- damage ------------------------------------------------------------------------------
 
   readonly ownPoise = true;

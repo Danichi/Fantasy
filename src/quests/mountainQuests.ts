@@ -1,5 +1,5 @@
 import type { QuestDef } from './questLog';
-import { COPPERBROOK, STONEGATE, FROSTPEAK, LIFT, COLD_VEIN, CAIRNS } from '../world/mountains/mountainLayout';
+import { STONEGATE, FROSTPEAK, LIFT, COLD_VEIN, CAIRNS } from '../world/mountains/mountainLayout';
 
 // The White Mountains' first chapters (docs/design/mountains.md §9 and the
 // open-world plan's phase 3). The Iron Kettle lands you in Kettle Cove; the
@@ -8,7 +8,6 @@ import { COPPERBROOK, STONEGATE, FROSTPEAK, LIFT, COLD_VEIN, CAIRNS } from '../w
 // (Cold Iron) in the Cold Vein, chapter 2 (The King's Audience) at Frostpeak,
 // where the Lorekeeper reads you a name the Temple never sings.
 
-const C: [number, number] = [COPPERBROOK.x, COPPERBROOK.z];
 const F: [number, number] = [FROSTPEAK.x, FROSTPEAK.z];
 
 export const MOUNTAIN_QUESTS: QuestDef[] = [
@@ -149,6 +148,3 @@ export const MOUNTAIN_QUESTS: QuestDef[] = [
     rewards: { gold: 60, xp: 300, items: [['highlandFurs_chest', 1], ['highlandFurs_head', 1]] },
   },
 ];
-
-/** Where each quest's places are (for tests and the map). */
-export const MOUNTAIN_SPOTS = { copperbrook: C, frostpeak: F, stonegate: [STONEGATE.x, STONEGATE.z] as [number, number], coldVein: COLD_VEIN.at };

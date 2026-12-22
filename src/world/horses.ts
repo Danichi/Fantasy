@@ -260,10 +260,6 @@ export class Horses {
     this.bar.classList.add('hidden');
   }
 
-  get mountedHorse() {
-    return this.riding?.horse ?? null;
-  }
-
   update(dt: number) {
     this.interactable.update();
     const b = this.breed;

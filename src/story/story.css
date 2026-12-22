@@ -93,7 +93,6 @@
 @keyframes dreadPulse { 0%, 100% { filter: brightness(.8); } 12% { filter: brightness(1.6); } 24% { filter: brightness(.9); } 36% { filter: brightness(1.35); } }
 
 /* Choices that matter: a gold edge on the reply. */
-#ui .dialogue .opts button.story-choice { border-color: #b98a2e !important; box-shadow: inset 3px 0 0 #c99a3a; }
 
 /* Powers & Champions (the People page's third tab). */
 #ui .codex-power { margin-bottom: 12px; padding: 10px 14px; border-left: 4px solid var(--pc); background: rgba(255, 252, 238, .5); border-radius: 3px; }

@@ -84,8 +84,3 @@ export function solveTwoBone(k: TwoBone, target: THREE.Vector3, bend: THREE.Vect
   aim(k.b, k.restBC, k.restBend, _t, _pp);
   return want - dist;
 }
-
-/** Set a bone's local rotation from Euler angles (radians) about creature axes at rest. */
-export function rot(bone: THREE.Object3D, x: number, y = 0, z = 0) {
-  bone.rotation.set(x, y, z);
-}

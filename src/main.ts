@@ -180,7 +180,6 @@ import { buildWorld } from './world/props';
 import { FrontierRegion } from './world/frontier';
 import { Grass } from './world/grass';
 import { River } from './world/water';
-import { Foliage } from './world/foliage';
 import { StylizedNature } from './world/stylizedNature';
 import { DarkRealm } from './world/darkRealm';
 import { DarkJourney } from './world/dark/journey';
@@ -445,8 +444,6 @@ async function boot() {
   await stylizedNature.ready;
   mark('natureLoad');
   stylizedNature.warm(spawn, spawn);
-  const foliage = stylizedNature.loaded ? null : new Foliage(r.scene, r.renderer);
-  mark('foliage');
   mark('stylizedNature');
   const flowers = new Flowers(r.scene, ground);
   const ambient = new Ambient(r.scene, world.village.flowerSpots);
@@ -636,7 +633,6 @@ async function boot() {
       encounters?.setVisible(!h);
       flowers.mesh.visible = !h;
       river.mesh.visible = !h;
-      foliage?.setVisible(!h);
       stylizedNature.setVisible(!h && stylizedNature.loaded);
       gravewood.setVisible(!h);
       microDiscoveries?.setVisible(!h);
@@ -2220,7 +2216,6 @@ async function boot() {
       arms.gathering.setVisible(!h);
       herbFolk.setVisible(!h);
       flowers.mesh.visible = !h;
-      foliage?.setVisible(!h);
       stylizedNature.setVisible(!h && stylizedNature.loaded);
       town.setVisible(!h);
     },
@@ -2759,19 +2754,6 @@ async function boot() {
   input.onLockFailed = () => hud.toast('Mouse not captured: click the game to capture it');
   if (TEST_MODE || SANDBOX_MODE) overlays.start.classList.add('hidden');
   if (SANDBOX_MODE) overlays.lockOrigin();
-  overlays.addPauseAction(SANDBOX_MODE ? 'Sandbox controls' : 'Enter Sandbox', () => {
-    if (SANDBOX_MODE) sandbox?.openControls();
-    else {
-      save();
-      travelToSandbox(true);
-    }
-  });
-  if (SANDBOX_MODE)
-    overlays.addPauseAction('Save Sandbox & return to adventure', () => {
-      save();
-      travelToSandbox(false);
-    });
-
   {
     const row = overlays.start.querySelector('.desk-row');
     const b = document.createElement('button');
@@ -3430,7 +3412,6 @@ async function boot() {
     worldMap.setRegionLabel(`${regionName} · ${time.label.split(', ')[1]} ${time.moonGlyph}`);
     flowers.update(dt, r.camera.position);
     if (realm.mode === 'overworld' || realm.mode === 'dark') terrain.update(r.camera.position, streamPos());
-    foliage?.update(dt, r.camera.position);
     if (realm.mode === 'overworld' || realm.mode === 'dark') stylizedNature.update(dt, r.camera.position, streamPos());
     input.endFrame();
     hud.update(dt, player.lock?.id ?? null);

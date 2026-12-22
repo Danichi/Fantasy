@@ -8,7 +8,6 @@ export const WEST_GATE: P2 = [2700, 150];
 export const MARKET: P2 = [2792, 172];
 export const QUAY_X = 2946;
 export const CANAL = { x0: 2818, x1: 2968, z: 210, half: 4.2 };
-export const NORTH_TERRACE_Z = 112;
 export const CITADEL: P2 = [2884, 52];
 export const LIGHTHOUSE: P2 = [2960, -18];
 export const CAUSEWAY = { x0: 2560, x1: 2700, z: 150, half: 7 };
@@ -268,28 +267,6 @@ export const CITY_STREETS: P2[][] = [
     [2886, 201],
     [2934, 201],
   ],
-];
-export const CITY_RESERVED: [number, number, number][] = [
-  [2792, 172, 29],
-  [2806, 70, 39],
-  [2822, 84, 23],
-  [2884, 52, 25],
-  [2746, 244, 19],
-  [2784, 252, 14],
-  [2886, 28, 18],
-  [2928, 46, 22],
-  [2912, 308, 24],
-  [2898, 132, 16],
-  [2912, 184, 13],
-  [2740, 70, 16],
-  [2760, 56, 14],
-  [2700, 150, 18],
-  [2880, 300, 11],
-  [2870, 150, 12],
-  [2892, 326, 13],
-  [2842, 224, 11],
-  [2838, 274, 13],
-  [2922, 18, 12],
 ];
 const smooth = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));

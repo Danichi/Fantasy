@@ -63,9 +63,6 @@ export class StoryUI {
   whisper(text: string, sec = 0) {
     this.voiceQueue.push({ text, sec: sec || Math.max(3.2, 1.6 + text.length / 22) });
   }
-  get whispering() {
-    return this.voiceT > 0 || this.voiceQueue.length > 0;
-  }
   dread(level: number, pulse = false) {
     this.dreadEl.style.opacity = String(Math.max(0, Math.min(1, level)));
     this.dreadEl.classList.toggle('pulse', pulse && level > 0.05);

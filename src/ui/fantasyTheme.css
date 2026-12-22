@@ -26,7 +26,6 @@
 /* ---------- shared parchment page ---------- */
 #ui .title-card,
 #ui .guild-quest,
-#ui .adventurer-card,
 #ui .guild-roster-intro {
   color: var(--ink-dark);
   background:
@@ -129,32 +128,8 @@
 }
 #ui .desk-row button:hover,
 #ui .title-card .newgame:hover { background: linear-gradient(180deg, #fff6dc, #e2c98d); border-color: var(--ink-red); }
-#ui .origin-choice {
-  color: var(--ink-dark);
-  background: rgba(255, 248, 225, .45);
-  border: 1px solid rgba(122, 90, 46, .55);
-  border-radius: 4px;
-}
-#ui .origin-choice b { color: var(--ink-red); font-family: var(--serif); letter-spacing: .14em; }
-#ui .origin-choice span { color: var(--ink-mid); font: italic 400 14px/1.3 var(--fell); }
-#ui .origin-choice.selected { background: rgba(122, 31, 18, .1); border-color: var(--ink-red); box-shadow: inset 0 0 0 1px var(--ink-red); }
 /* The pause screen: a small banner above the page and a status line. */
 #ui .overlay.paused .title-card { padding-top: 58px; }
-#ui .overlay.paused .title-card .pause-banner {
-  position: absolute; left: 50%; top: -22px; transform: translateX(-50%);
-  padding: 9px 30px 10px;
-  color: #fbe9c4;
-  font: 700 11px/1 var(--serif); letter-spacing: .4em; white-space: nowrap;
-  background: linear-gradient(180deg, #7d2214, #561107);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 190, 160, .3);
-  clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%);
-}
-#ui .overlay:not(.paused) .pause-banner, #ui .overlay:not(.paused) .pause-status { display: none; }
-#ui .pause-status {
-  display: flex; justify-content: center; gap: 26px; margin: -10px 0 24px;
-  color: var(--ink-mid); font: 400 15px/1 var(--fell);
-}
-#ui .pause-status b { color: var(--ink-red); font: 700 12px/1 var(--serif); letter-spacing: .12em; margin-right: 6px; }
 
 /* ==========================================================================
    Adventurer's Guild hall: an oak frame round a cork notice board
@@ -294,18 +269,9 @@
 }
 #ui .guild-quest.bounty .quest-progress { color: #6e170c; font-style: normal; font-weight: 700; }
 #ui .guild-empty { color: rgba(43, 26, 10, .9); font: italic 400 16px/1.5 var(--fell); padding: 10px 14px; background: rgba(243, 230, 196, .65); display: inline-block; box-shadow: 0 3px 8px rgba(0, 0, 0, .3); }
-#ui .guild-map { border: 0; border-radius: 2px; box-shadow: 0 0 0 6px #2a170a, 0 0 0 8px #8a6431, 0 14px 30px rgba(0, 0, 0, .55); }
 #ui .guild-roster-intro { padding: 16px 20px; box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
 #ui .guild-roster-intro h2 { color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .18em; }
 #ui .guild-roster-intro p { color: var(--ink-mid); font: 400 15px/1.45 var(--fell); }
-#ui .roster-grid { gap: 12px; }
-#ui .adventurer-card { border: 0; border-radius: 1px; box-shadow: 0 6px 12px rgba(40, 20, 5, .4); padding: 12px 13px; }
-#ui .adventurer-card:nth-child(odd) { transform: rotate(-.6deg); }
-#ui .adventurer-card:nth-child(even) { transform: rotate(.5deg); }
-#ui .adventurer-card h3 { color: var(--ink-dark); font: 700 13px/1.2 var(--serif); }
-#ui .adventurer-card p { color: var(--ink-mid); font: italic 400 14px/1 var(--fell); }
-#ui .adventurer-card small { color: var(--ink-mid); font: 400 13px/1.2 var(--fell); }
-#ui .adventurer-card .adv-rank { text-shadow: 0 0 1px rgba(0, 0, 0, .5); font-family: var(--serif); }
 #ui .guild-foot { border-top: 0; padding: 10px 16px 4px; color: rgba(243, 230, 196, .7); font: italic 400 14px/1.3 var(--fell); }
 
 /* ==========================================================================
@@ -643,26 +609,9 @@
 
 #ui .journal header { font: 700 20px/1 var(--serif); letter-spacing: .3em; }
 #ui .journal nav { border-right: 1px solid rgba(122, 90, 46, .35); }
-#ui .journal .j-group { color: var(--ink-red); font: 700 10px/1 var(--serif); letter-spacing: .2em; }
-#ui .journal .j-item { color: var(--ink-dark); border: 1px solid rgba(122, 90, 46, .3); border-radius: 3px; background: rgba(255, 252, 238, .5); }
-#ui .journal .j-item b { color: var(--ink-dark); }
-#ui .journal .j-item small { color: var(--ink-mid); font: italic 400 13px/1.3 var(--fell); }
-#ui .journal .j-item.sel { border-color: var(--ink-red); background: rgba(255, 248, 225, .85); box-shadow: inset 3px 0 0 var(--ink-red); }
-#ui .journal .j-item.tracked b::before { color: var(--ink-red); }
-#ui .journal .j-item.done b { color: rgba(46, 33, 18, .45); }
 #ui .journal h2 { color: var(--ink-red); text-shadow: 0 1px 0 rgba(255, 245, 215, .7); padding-bottom: 12px; background: var(--flourish) no-repeat left bottom / 260px 18px; }
 #ui .journal .j-region { color: var(--ink-mid); font: italic 400 14px/1 var(--fell); letter-spacing: .02em; text-transform: none; }
 #ui .journal .j-summary { color: var(--ink-dark); font: 400 17px/1.55 var(--fell); }
-#ui .journal .j-objs { border: 1px solid rgba(122, 90, 46, .4); border-radius: 3px; background: rgba(255, 252, 238, .55); }
-#ui .journal .j-objs div { color: var(--ink-dark); font: 400 15px/1.35 var(--fell); }
-#ui .journal .j-objs i { color: var(--ink-red); }
-#ui .journal .j-objs div.ok { color: #2f6a24; text-decoration: line-through rgba(47, 106, 36, .4); }
-#ui .journal .j-objs span { color: #6b4a12; }
-#ui .journal .j-log div { color: var(--ink-dark); font: italic 400 15px/1.45 var(--fell); border-left-color: rgba(122, 31, 18, .55); }
-#ui .journal .j-log div.past { color: rgba(46, 33, 18, .45); border-left-color: rgba(122, 90, 46, .25); }
-#ui .journal .j-rewards { color: #6b4a12; font: 700 12px/1 var(--serif); letter-spacing: .08em; }
-#ui .journal .j-track { color: var(--ink-dark); border: 1px solid #8a6431; border-radius: 3px; background: linear-gradient(180deg, rgba(255, 248, 225, .9), rgba(214, 190, 140, .9)); box-shadow: 0 2px 0 rgba(90, 60, 25, .45); font: 700 11px/1 var(--serif); }
-#ui .journal .j-track:hover { color: var(--ink-red); border-color: var(--ink-red); }
 #ui .journal .j-empty { color: var(--ink-mid); font: italic 400 15px/1.5 var(--fell); }
 #ui .journal .j-away { color: #4a3416; background: rgba(169, 135, 79, .18); border-left-color: var(--ink-red); font: italic 400 15px/1.45 var(--fell); }
 body.book-open #ui .npc-tag { display: none !important; }

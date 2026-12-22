@@ -127,5 +127,3 @@ const DEFS: Record<string, Def> = {
 };
 
 for (const [id, d] of Object.entries(DEFS)) ACTIONS[id] = { id, ...d };
-
-export const SKILL_ACTION_IDS = Object.keys(DEFS);

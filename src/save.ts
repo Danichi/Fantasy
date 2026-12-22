@@ -123,10 +123,6 @@ function writeIndex(ix: SlotIndex) {
 /** The slot this boot loaded. Saves always go here, even after another slot is picked for the next boot. */
 const CURRENT = SANDBOX_MODE ? '1' : readIndex().active;
 
-export function currentSlot() {
-  return CURRENT;
-}
-
 /** Every slot with a short summary of its hero (null for a slot with no game yet). */
 export function listSlots() {
   return readIndex().slots.map((s) => {
@@ -179,21 +175,6 @@ export function deleteSlot(id: string) {
   try {
     localStorage.removeItem(keyOf(id));
     if (id === '1') for (const k of LEGACY_KEYS) localStorage.removeItem(k);
-  } catch {}
-}
-
-export function hasSave() {
-  try {
-    return !!(localStorage.getItem(keyOf(CURRENT)) || (CURRENT === '1' && LEGACY_KEYS.some((k) => localStorage.getItem(k))));
-  } catch {
-    return false;
-  }
-}
-
-export function clearSave() {
-  try {
-    localStorage.removeItem(keyOf(CURRENT));
-    if (CURRENT === '1') for (const k of LEGACY_KEYS) localStorage.removeItem(k);
   } catch {}
 }
 

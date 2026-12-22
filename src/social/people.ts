@@ -123,8 +123,4 @@ export class People {
   present(id: string) {
     return !this.rep.dead.has(id) && !this.rep.gone.has(id);
   }
-  /** The first name of someone they're tied to by this bond (for lines like "my sister Wren"). */
-  tieName(id: string) {
-    return this.map.get(id)?.first ?? id;
-  }
 }

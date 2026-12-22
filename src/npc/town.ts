@@ -25,9 +25,7 @@ const SHOPKEEPERS = new Set(['innkeeper', 'apothecary', 'baker', 'tailor', 'carp
 
 export const NPCS: NpcSpec[] = [
   {
-    id: 'kaela', name: 'Kaela Voss', title: 'Gale Mentor', file: 'kaela.glb', height: 1.72, pos: [-13.5, 0.5], yaw: face(-13.5, 0.5),
-    kind: 'rigged', armDrop: 0.95,
-    bones: { upperArmL: 'b_MF_UpperArm_L_023', upperArmR: 'b_MF_UpperArm_R_045', spine: ['b_MF_Spine_01_011', 'B_MF_Spine_02_012', 'b_MF_Spine_03_013'], head: 'b_MF_Head_015' },
+    id: 'kaela', name: 'Kaela Voss', title: 'Gale Mentor', height: 1.72, pos: [-13.5, 0.5], yaw: face(-13.5, 0.5),
     greeting: 'Feet apart. Shoulders loose. You hold that blade like it owes you money.',
     lines: [
       { q: 'Who are you?', a: 'Kaela Voss. I trained the town watch, and now I teach Gale Style to anyone who can keep up.' },
@@ -36,8 +34,7 @@ export const NPCS: NpcSpec[] = [
     ],
   },
   {
-    id: 'froest', name: 'Master Fröst', title: 'Smith & Merchant', file: 'froest.glb', height: 1.78, pos: [27, 19], yaw: face(27, 19, 0, 0),
-    kind: 'clip', clip: 'Shop_Idle',
+    id: 'froest', name: 'Master Fröst', title: 'Smith & Merchant', height: 1.78, pos: [27, 19], yaw: face(27, 19, 0, 0),
     greeting: 'Ah, a customer! A real town needs a real forge, and this town is finally getting one.',
     lines: [
       { q: 'What do you sell?', a: 'Steel, shields and armour. Bring coin and I will turn it into something that keeps you alive.' },
@@ -45,8 +42,7 @@ export const NPCS: NpcSpec[] = [
     ],
   },
   {
-    id: 'magus', name: 'Magus Orren', title: 'Keeper of the Old Arts', file: 'magus.glb', height: 1.82, pos: [36, 25], yaw: face(36, 25),
-    kind: 'statue',
+    id: 'magus', name: 'Magus Orren', title: 'Keeper of the Old Arts', height: 1.82, pos: [36, 25], yaw: face(36, 25),
     greeting: 'The ley lines are restless tonight. This town was built where three old roads of magic meet.',
     lines: [
       { q: 'Tell me about magic.', a: 'Fire and wind are mine to teach, and frost once the wind answers you. Ask for a school and I will start you; the study is yours (Skills, K).' },
@@ -55,8 +51,7 @@ export const NPCS: NpcSpec[] = [
     ],
   },
   {
-    id: 'veyr', name: 'Master Veyr', title: 'Old Duelist', file: 'urukStatue.glb', height: 1.82, pos: [17, 13], yaw: face(17, 13),
-    kind: 'statue',
+    id: 'veyr', name: 'Master Veyr', title: 'Old Duelist', height: 1.82, pos: [17, 13], yaw: face(17, 13),
     greeting: 'A fighter who only knows how to attack is predictable. I was not. Once.',
     lines: [
       { q: 'Who are you?', a: 'Master Veyr. I fought with two blades for thirty years. My knees gave up before my hands did.' },
@@ -64,8 +59,7 @@ export const NPCS: NpcSpec[] = [
     ],
   },
   {
-    id: 'corvin', name: 'Ser Corvin', title: 'Boundary Mentor', file: 'corvin.glb', height: 1.98, pos: [5.5, -69], yaw: face(5.5, -69, 5.5, 0),
-    kind: 'statue',
+    id: 'corvin', name: 'Ser Corvin', title: 'Boundary Mentor', height: 1.98, pos: [5.5, -69], yaw: face(5.5, -69, 5.5, 0),
     greeting: 'You have the look of someone headed north. This town is the last safe roof before the hills.',
     lines: [
       { q: 'Why the black armour?', a: 'I swore an oath to guard this road, and failed it once. The armour remembers, even when the town forgets.' },
@@ -74,44 +68,37 @@ export const NPCS: NpcSpec[] = [
     ],
   },
   {
-    id: 'innkeeper', name: 'Mara Bell', title: 'Innkeeper of the Wayfarer', file: 'kaela.glb', height: 1.75, pos: [-24, 8], yaw: face(-24, 8, -10, 0),
-    kind: 'statue',
+    id: 'innkeeper', name: 'Mara Bell', title: 'Innkeeper of the Wayfarer', height: 1.75, pos: [-24, 8], yaw: face(-24, 8, -10, 0),
     greeting: 'Warm bed, clean water, hot stew. The road can wait until morning.',
     lines: [{ q: 'What does the inn provide?', a: 'A proper rest is worth more than carrying another potion into the dark.' }],
   },
   {
-    id: 'apothecary', name: 'Ilyra Moss', title: 'Apothecary', file: 'magus.glb', height: 1.72, pos: [48, -2], yaw: face(48, -2, 0, 0),
-    kind: 'statue',
+    id: 'apothecary', name: 'Ilyra Moss', title: 'Apothecary', height: 1.72, pos: [48, -2], yaw: face(48, -2, 0, 0),
     greeting: 'Roots, salts, distilled mana and enough bitter tincture to make an orc reconsider life choices.',
     lines: [{ q: 'What do you sell?', a: 'Health and mana draughts. Buy them before you need them.' }],
   },
   {
-    id: 'baker', name: 'Tessa Rowan', title: 'Baker & Provisioner', file: 'froest.glb', height: 1.68, pos: [-5, 23], yaw: face(-5, 23, 0, -4),
-    kind: 'statue',
+    id: 'baker', name: 'Tessa Rowan', title: 'Baker & Provisioner', height: 1.68, pos: [-5, 23], yaw: face(-5, 23, 0, -4),
     greeting: 'Fresh bread! The Guild eats like a small army after a long contract.',
     lines: [{ q: 'Can I buy provisions?', a: 'I keep travel-worthy draughts and simple field supplies by the counter.' }],
   },
   {
-    id: 'tailor', name: 'Vela Thread', title: 'Tailor & Leatherworker', file: 'kaela.glb', height: 1.7, pos: [-48, 1], yaw: face(-48, 1, -20, 0),
-    kind: 'statue',
+    id: 'tailor', name: 'Vela Thread', title: 'Tailor & Leatherworker', height: 1.7, pos: [-48, 1], yaw: face(-48, 1, -20, 0),
     greeting: 'A cloak tells people where you have been. Mine are made for getting back alive.',
     lines: [{ q: 'What can you make?', a: 'Travel cloaks, belts and field leathers. Good gear starts long before the first monster.' }],
   },
   {
-    id: 'carpenter', name: 'Bram Oakhand', title: 'Carpenter & Shieldwright', file: 'corvin.glb', height: 1.85, pos: [-44, 21], yaw: face(-44, 21, 0, 0),
-    kind: 'statue',
+    id: 'carpenter', name: 'Bram Oakhand', title: 'Carpenter & Shieldwright', height: 1.85, pos: [-44, 21], yaw: face(-44, 21, 0, 0),
     greeting: 'Every wall, cart and shield in town has my fingerprints on it.',
     lines: [{ q: 'What do you sell?', a: 'Light shields and practical weapons for new adventurers.' }],
   },
   {
-    id: 'arcanist', name: 'Sera Lumis', title: 'Arcane Merchant', file: 'magus.glb', height: 1.78, pos: [48, 26], yaw: face(48, 26, 0, 0),
-    kind: 'statue',
+    id: 'arcanist', name: 'Sera Lumis', title: 'Arcane Merchant', height: 1.78, pos: [48, 26], yaw: face(48, 26, 0, 0),
     greeting: 'Magic is expensive because mistakes are expensive.',
     lines: [{ q: 'What do you sell?', a: 'Beginner battle magic and a few trinkets for people who would rather glow than die.' }],
   },
   {
-    id: 'stablemaster', name: 'Hobb Reed', title: 'Stablemaster', file: 'froest.glb', height: 1.74, pos: [48, -40], yaw: face(48, -40, 0, 0),
-    kind: 'statue',
+    id: 'stablemaster', name: 'Hobb Reed', title: 'Stablemaster', height: 1.74, pos: [48, -40], yaw: face(48, -40, 0, 0),
     greeting: 'The frontier starts at the gate. A good mount makes the frontier smaller.',
     lines: [{ q: 'Can I restock for travel?', a: 'A little coin here buys the kind of supplies that save a trip back to town.' }],
   },
@@ -205,11 +192,10 @@ export class Town {
       this.guild=new AdventurerGuild(scene,player.prog,dialogue);
       return;
     }
-    // Swap in the stylised cast (src/npc/cast.ts) for every character that has a look.
+    // Dress every named character in their look (src/npc/cast.ts).
     for (const s of NPCS) {
       const look = CAST[s.id];
       if (look) {
-        s.kind = 'built';
         s.look = look;
         s.height = look.body === 'female' ? 1.72 : 1.82;
       }

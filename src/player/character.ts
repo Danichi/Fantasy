@@ -101,7 +101,7 @@ export class Character {
     if (look) {
       // The manifest model is still read for its Mixamo rest pose (the clips' source rig).
       mixamoRest = captureRest(gltf.scene, shortBoneName);
-      const hero = await buildCharacter(look, [], { merge: false });
+      const hero = await buildCharacter(look, [], { bare: true });
       // The hero's own body (player/heroBody.ts) on the kit's skeleton.
       dressHero(hero.model, look);
       this.model = hero.model;
@@ -307,14 +307,4 @@ export class Character {
     return g;
   }
 
-  /** Length of a bone in metres (distance to its first bone child). */
-  boneLength(name: string) {
-    const b = this.bone(name);
-    const child = b?.children.find((c) => (c as THREE.Bone).isBone);
-    if (!b || !child) return 0.25;
-    this.model.updateMatrixWorld(true);
-    const a = b.getWorldPosition(new THREE.Vector3());
-    const c = child.getWorldPosition(new THREE.Vector3());
-    return a.distanceTo(c) / this.root.getWorldScale(new THREE.Vector3()).y;
-  }
 }

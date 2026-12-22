@@ -61,7 +61,6 @@ const LINES: Record<string, NpcRecord['lines']> = {
 };
 
 /** The shared line pools (citizens, guards, scavengers...): the Sunborn plot's ending adds to them. */
-export const CITY_LINES = LINES;
 
 function lookFor(job: string, variant: number): Look {
   const r = mulberry32(job.length * 97 + variant * 13 + job.charCodeAt(0));

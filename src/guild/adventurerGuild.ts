@@ -208,7 +208,6 @@ export class AdventurerGuild {
   // ---- rank ------------------------------------------------------------------------------------
   get guildRank() { return this.rank; }
   get reputation() { return this._rep; }
-  get completedCount() { return this._completed; }
   get marks() { return this._marks; }
   get rankDef() { return RANKS[rankIndex(this.rank)]; }
   get slots() { return this.rankDef.slots; }

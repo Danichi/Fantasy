@@ -212,5 +212,3 @@ export class Allies {
     this.list = [];
   }
 }
-
-export const ALLY_NAMES = Object.fromEntries(Object.entries(LOOK).map(([k, v]) => [k, v.label]));

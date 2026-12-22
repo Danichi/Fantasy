@@ -855,10 +855,6 @@ export class GoldenExpanse {
   get caravanList(): { name: string; pos: THREE.Vector3 }[] {
     return this.caravans.map((c) => ({ name: c.name, pos: c.pos }));
   }
-  /** Seconds left of the current storm (0 when calm). */
-  get stormRemaining() {
-    return Math.max(0, this.stormLeft);
-  }
 
   /** Debug and tests: is the city in? */
   get cityLoaded() {

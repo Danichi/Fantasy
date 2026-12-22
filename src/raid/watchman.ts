@@ -152,12 +152,6 @@ export class Watchman implements Foe {
     }
   }
 
-  /** Walk off home (end of the raid): returns true once there and gone. */
-  goHome(to: THREE.Vector3) {
-    this.post.copy(to);
-    if (this.state !== 'down') this.state = 'home';
-  }
-
   private nearestEnemy() {
     let best: Target | null = null, bd = 16;
     for (const e of this.enemies()) {

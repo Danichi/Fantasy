@@ -23,10 +23,6 @@ export const WENNA_STOCK: [string, number][] = [
   ['chamomile', 7], ['yarrow', 6], ['marigold', 6], ['nettle', 6], ['oakmoss', 9], ['marshmallow', 8],
   ['foxglove', 20], ['glowmoss', 22], ['stoneroot', 22], ['wolfsbane', 48],
 ];
-/** Tools and a few reagents for the apothecaries in town (Elder Glen, Port Aurelle, the capital). */
-export const APOTHECARY_HERB_STOCK: [string, number][] = [
-  ['herbSickle', 70], ['thornGloves', 50], ['chamomile', 8], ['yarrow', 7], ['marigold', 7], ['glowmoss', 24], ['bogbean', 22],
-];
 
 export interface HerbFolkHooks {
   /** open a merchant window: who, title, intro, stock, what they pay */

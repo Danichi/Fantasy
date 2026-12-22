@@ -215,10 +215,6 @@ export class Lessons {
   get active() {
     return !!this.lesson;
   }
-  /** which step (tests) */
-  get stepIndex() {
-    return this.step;
-  }
 
   /** Is there a hands-on lesson for this (mentors offer to go over it again)? */
   has(id: string) {

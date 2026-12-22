@@ -163,5 +163,3 @@ export function setupRequests(social: Social, quests: QuestLog, day: () => numbe
     save: (): RequestSave => state,
   };
 }
-
-export type Requests = ReturnType<typeof setupRequests>;

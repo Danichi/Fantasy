@@ -14,7 +14,6 @@ import { Puppet, LOOKS } from './puppet';
 import { Voices, type VoiceStyle } from './voices';
 import { desertAudio, Murmur, OUD_TUNE, MAQSUM } from './desertAudio';
 import { NOTICES } from '../../quests/ghagrabbaSide';
-import { CITY_LINES } from './sunspireFolk';
 import type { Interactable } from '../../dungeon/instance';
 import type { Look } from '../../npc/charBuilder';
 import type { Species, Range } from '../fauna';
@@ -1240,25 +1239,6 @@ class RustRow extends Act {
       this.talkT = 10 + Math.random() * 6;
       this.life.say(pick(this.puppets.slice(0, 3)).pos, 'Rust Row Trader', pick(['Scrap! Good scrap, sold inside the walls at last!', 'Dune glass, shark teeth — honest prices, the Queen says so!', 'Two hundred years outside. Now look at us. A stall with a ROOF.']));
     }
-  }
-}
-
-/** The scavenger lines grow kinder (or warier) with the ending; called once the ending is known. */
-export function endingLines(ending: string) {
-  const L = CITY_LINES;
-  const add = (job: string, lines: string[]) => {
-    const pool = (L[job] ??= {});
-    pool.any = [...(pool.any ?? []), ...lines.filter((x) => !(pool.any ?? []).includes(x))];
-  };
-  if (ending === 'queen') {
-    add('citizen', ['The sand-folk are gone from the gates. It is very quiet. I do not like how quiet.', 'They made the outlander a lord. Sword of the Sun Throne. I would not want that title.']);
-    add('noble', ['At last the roads are safe and the rabble is gone. The Queen chose her blade well.']);
-    add('guard', ['Orders are: no sand-folk within a mile of the walls. Not that there are many left.']);
-  } else if (ending === 'sand') {
-    add('citizen', ['The Great Well sings again. I dropped a stone in this morning just to hear it.', 'Rust Row is cheaper than the bazaar. Don\'t tell Hassun I said so.', 'The Vizier in chains, sweeping the Court of the Sun with a guard watching him!']);
-    add('scavenger', ['Inside the walls! A stall with a roof! My mother would weep.', 'Ishara walks in the palace now. She still mends legs for nothing.']);
-    add('noble', ['Scavengers in the bazaar. Next they will want seats at the royal table.']);
-    add('guard', ['Orders are: sand-folk through the gates like anyone else. Took some getting used to.']);
   }
 }
 

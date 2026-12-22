@@ -196,7 +196,6 @@ class Flotsam extends SeaEvent {
       }
     }
   }
-  get id2() { return this.bottle ? 'bottle' : 'flotsam'; }
   update(dt: number, ship: Ship | null, ctx: EventCtx) {
     this.t += dt;
     this.group.position.copy(this.pos).setY(surface(this.pos.x, this.pos.z) - 0.1);

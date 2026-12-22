@@ -10,8 +10,6 @@ import { fbm } from '../../core/math';
 
 /** Ghagrabba's centre (the map's city star) and its walled footprint, in metres. */
 export const SUNSPIRE = { x: -5830, z: 700 };
-/** Model units to metres (the Egyptian City model is ~13,600 units across). */
-export const SUNSPIRE_SCALE = 0.06;
 /** The east gate's passage (from the street map): where the caravan road arrives. */
 export const SUNSPIRE_GATE_Z = SUNSPIRE.z - 21.3;
 /** The west gate, cut through both wall rings onto the street at row 129-130. */

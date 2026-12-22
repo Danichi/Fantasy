@@ -50,13 +50,13 @@ URL options:
 
 ## Characters and animation
 
-The hero and every townsperson are assembled from Quaternius' CC0 character
-kits (`src/npc/charBuilder.ts`) and play motion-captured Mixamo clips,
-retargeted onto the kit's skeleton. `public/assets/character/character.glb`
-is kept only for the Mixamo rest pose the clips were recorded on (its textures
-are stripped). To add or replace clips, follow **`tools/mixamo-checklist.md`**
-and run `npm run import:mixamo`. Townsfolk merge their parts into one mesh
-(`src/npc/charMerge.ts`); `?nomerge` builds them in parts to compare.
+The hero and every townsperson are sculpted in code (`src/npc/sculpt.ts`) on
+one of four bare 65-bone rigs (`src/npc/charBuilder.ts`, made by
+`tools/strip-rigs.mjs`), and play motion-captured Mixamo clips retargeted onto
+them. `public/assets/character/character.glb` holds the Mixamo rest pose the
+clips were recorded on, and the skeleton the undead and orcs wear. To add or
+replace clips, follow **`tools/mixamo-checklist.md`** and run
+`npm run import:mixamo`.
 
 ## Port Aurelle: the bright harbour
 

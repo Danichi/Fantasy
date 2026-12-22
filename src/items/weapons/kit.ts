@@ -80,23 +80,6 @@ export function trackPose(track: Track, yaw: Key<number>[], pitch: Key<number>[]
   });
 }
 
-/** Where the second hand goes on a two-handed grip: `off` metres along the weapon from the right fist. */
-export function secondHand(right: HandPose, off: number, slide?: V3): HandPose {
-  const d = right.dir;
-  let k = off;
-  if (slide) {
-    // The front hand stays put and the shaft slides through it (spear thrusts).
-    const rel: V3 = [slide[0] - right.grip[0], slide[1] - right.grip[1], slide[2] - right.grip[2]];
-    k = Math.max(0.22, Math.min(0.95, rel[0] * d[0] + rel[1] * d[1] + rel[2] * d[2]));
-  }
-  return {
-    grip: [right.grip[0] + d[0] * k, right.grip[1] + d[1] * k, right.grip[2] + d[2] * k],
-    dir: d,
-    normal: [-right.normal[0], -right.normal[1], -right.normal[2]],
-    w: right.w,
-  };
-}
-
 export const F = (kind: Flair['kind'], from: number, to: number, amt: number): Flair => ({ kind, from, to, amt });
 
 /** A family action under a base id; the sword's procedural pose stands in if the clip isn't loaded. */

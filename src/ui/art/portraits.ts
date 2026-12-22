@@ -29,7 +29,7 @@ const KINDS: [string, string | null, RegExp][] = [
 
 const FEMALE = /\b(woman|wife|lady|lass|girl|sister|mother|widow|queen|priestess|countess|maid|daughter|grandmother|crone|she)\b/;
 
-const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
 
 /** The portrait for whoever is speaking, or null for a sign, a place, a scroll. */
 export function portraitFor(name: string, title = ''): string | null {
@@ -43,9 +43,6 @@ export function portraitFor(name: string, title = ''): string | null {
   }
   return null;
 }
-
-/** for tests: the slug a named portrait is filed under */
-export const portraitSlug = slug;
 
 const REGION_ART = new Set<string>((ART as { region?: string[] }).region ?? []);
 /** A painted view of a region (art/region/<id>.webp), or null. */

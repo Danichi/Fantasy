@@ -38,15 +38,3 @@ export const CAST: Record<string, Look> = {
   arcanist: { body: 'female', outfit: 'ranger', hood: true, hair: null, cloth: 0x4e62a8, linen: 0xdfe6f5, skin: SKIN.light, garb: { cut: 'robe', accent: 0x33427a, trim: 0xd9c070 } },
   stablemaster: { body: 'male', outfit: 'peasant', hair: 'simpleparted', beard: true, hairColor: HAIR.ginger, cloth: 0x7a8a4a, linen: 0xd8d0b0, skin: SKIN.fair, garb: { hat: 'straw', tallBoots: true } },
 };
-
-/** Generic villagers for crowds and ambient walkers. */
-export const VILLAGERS: Look[] = [
-  { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: HAIR.brown, linen: 0xe8d8b8, skin: SKIN.tan },
-  { body: 'female', outfit: 'peasant', hair: 'long', hairColor: HAIR.blonde, linen: 0xc9dbe8, skin: SKIN.fair },
-  { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: HAIR.black, linen: 0xd8c29a, skin: SKIN.deep },
-  { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: HAIR.dark, linen: 0xe8c8c0, skin: SKIN.brown },
-  { body: 'male', outfit: 'ranger', hair: 'simpleparted', hairColor: HAIR.auburn, cloth: 0x6a7f3a, skin: SKIN.light },
-  { body: 'female', outfit: 'ranger', hair: 'long', hairColor: HAIR.brown, cloth: 0x8a5a3a, skin: SKIN.tan },
-  { body: 'male', outfit: 'peasant', hair: 'simpleparted', beard: true, hairColor: HAIR.grey, linen: 0xb8c4a0, skin: SKIN.fair },
-  { body: 'female', outfit: 'peasant', hair: 'buzzedfemale', hairColor: HAIR.black, linen: 0xf0e0a8, skin: SKIN.deep },
-];

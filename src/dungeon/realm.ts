@@ -273,11 +273,6 @@ export class Realm {
     });
   }
 
-  /** The secrets near a point in the dungeon you're in (seam: Keen Sight, Deep Sense). */
-  secretsNear(pos: THREE.Vector3, r: number) {
-    return this.instance?.secrets.near(pos, r) ?? [];
-  }
-
   private kitHooks(def: KitDungeonDef, floor: number): KitHooks {
     const p = this.player;
     const base = this.hooks();

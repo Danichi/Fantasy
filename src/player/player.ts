@@ -453,12 +453,6 @@ export class Player {
     this.char.root.add(horse);
   }
 
-  toggleMount() {
-    if (this.dead || this.act) return;
-    this.mounted = !this.mounted;
-    this.stamina = Math.min(this.maxStamina, this.stamina + 15);
-  }
-
   /** a boat carrying the player (world/boats.ts) */
   vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean } | null = null;
   /** diving: metres below the surface, held breath 0..1, seconds a full breath lasts */

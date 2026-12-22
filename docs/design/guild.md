@@ -1,7 +1,7 @@
 # The Adventurer's Guild
 
 The guild is the game's main source of side work, and a ladder to climb.
-Code: `src/guild/` (rules), `src/world/guildHall.ts` (the building),
+Code: `src/guild/` (rules), `src/world/glen/district.ts` (the building's place in the valley),
 `src/world/interior.ts` (`guildHall()`, the inside), `src/quests/guildContracts.ts`
 (contracts in the quest log).
 

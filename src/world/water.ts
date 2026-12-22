@@ -1,10 +1,7 @@
 import { waterMaterial } from '../render/waterOptics';
 import { waterDepth } from './waterLevel';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { riverX, RIVER_LEVEL, BRIDGE, heightAt } from './terrain';
-import { physics } from '../physics/physics';
-import { worldUV, type WorldMats } from './buildings';
+import { riverX, RIVER_LEVEL } from './terrain';
 
 // Shared ripple normals for streams, ponds and the harbour.
 export function waveNormalTexture() {
@@ -79,86 +76,4 @@ export class River {
 /** Depth below the local river, pond, canal or sea surface; zero on dry land. */
 export function waterDepthAt(x: number, z: number) {
   return waterDepth(x, z);
-}
-
-/** Stone arch bridge carrying the east road over the river. */
-export function buildBridge(scene: THREE.Scene, m: WorldMats) {
-  const len = 34, width = 5.4, deckY = RIVER_LEVEL + 1.9, hump = 0.7, rampLen = 7;
-  const bankY = heightAt(BRIDGE.x - 24, BRIDGE.y), bankY2 = heightAt(BRIDGE.x + 24, BRIDGE.y);
-  const topAt = (x: number) => {
-    if (x < -len / 2) return THREE.MathUtils.lerp(bankY, deckY, (x + len / 2 + rampLen) / rampLen);
-    if (x > len / 2) return THREE.MathUtils.lerp(deckY, bankY2, (x - len / 2) / rampLen);
-    return deckY + Math.sin(((x + len / 2) / len) * Math.PI) * hump;
-  };
-  // Side elevation: humped deck on top, three arches cut through.
-  const x0 = -len / 2 - rampLen, x1 = len / 2 + rampLen, base = RIVER_LEVEL - 1.6;
-  const shape = new THREE.Shape();
-  shape.moveTo(x0, base);
-  shape.lineTo(x1, base);
-  for (let i = 0; i <= 40; i++) {
-    const x = x1 - (i / 40) * (x1 - x0);
-    shape.lineTo(x, topAt(x));
-  }
-  shape.closePath();
-  for (const cx of [-9, 0, 9]) {
-    // Arches stay below the deck: crown about half a metre under the road.
-    const r = cx === 0 ? 2.8 : 2.3;
-    const spring = RIVER_LEVEL - 0.7;
-    const hole = new THREE.Path();
-    hole.moveTo(cx - r, base + 0.08); // holes must stay inside the outline
-    hole.lineTo(cx - r, spring);
-    hole.absarc(cx, spring, r, Math.PI, 0, true);
-    hole.lineTo(cx + r, base + 0.08);
-    hole.closePath();
-    shape.holes.push(hole);
-  }
-  const body = new THREE.ExtrudeGeometry(shape, { depth: width, bevelEnabled: false, curveSegments: 16 });
-  body.translate(0, 0, -width / 2);
-  const parts: THREE.BufferGeometry[] = [worldUV(body.index ? body.toNonIndexed() : body, 2.2)];
-  // Parapets following the deck line, with a coping stone on top.
-  for (const side of [-1, 1]) {
-    const pshape = new THREE.Shape();
-    const px0 = -len / 2 - rampLen * 0.6, px1 = len / 2 + rampLen * 0.6;
-    pshape.moveTo(px0, topAt(px0));
-    for (let i = 0; i <= 30; i++) {
-      const x = px0 + (i / 30) * (px1 - px0);
-      pshape.lineTo(x, topAt(x));
-    }
-    for (let i = 30; i >= 0; i--) {
-      const x = px0 + (i / 30) * (px1 - px0);
-      pshape.lineTo(x, topAt(x) + 0.95);
-    }
-    pshape.closePath();
-    const wall = new THREE.ExtrudeGeometry(pshape, { depth: 0.4, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.04, bevelSegments: 1 });
-    wall.translate(0, 0, side > 0 ? width / 2 - 0.4 : -width / 2);
-    parts.push(worldUV(wall.index ? wall.toNonIndexed() : wall, 2.2));
-  }
-  const mesh = new THREE.Mesh(mergeGeometries(parts.map((g) => {
-    for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(k)) g.deleteAttribute(k);
-    return g;
-  }))!, m.bridgeStone ?? m.stone);
-  mesh.castShadow = mesh.receiveShadow = true;
-  const g = new THREE.Group();
-  g.add(mesh);
-  g.position.set(BRIDGE.x, 0, BRIDGE.y);
-  g.rotation.y = -0.1;
-  scene.add(g);
-
-  // Collision: the walkable deck as short sloped boxes, plus the parapets.
-  const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, g.rotation.y, 0));
-  const steps = 16;
-  for (let i = 0; i < steps; i++) {
-    const xa = x0 + (i / steps) * (x1 - x0), xb = x0 + ((i + 1) / steps) * (x1 - x0);
-    const ya = topAt(xa), yb = topAt(xb);
-    const L = Math.hypot(xb - xa, yb - ya);
-    const ang = Math.atan2(yb - ya, xb - xa);
-    const rq = q.clone().multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, 0, ang)));
-    const c = new THREE.Vector3((xa + xb) / 2, (ya + yb) / 2 - 0.3, 0).applyQuaternion(q).add(g.position);
-    physics.addBox(c, new THREE.Vector3(L / 2 + 0.05, 0.3, width / 2), rq);
-    for (const s of [-1, 1]) {
-      const p = new THREE.Vector3((xa + xb) / 2, (ya + yb) / 2 + 0.5, s * (width / 2 - 0.2)).applyQuaternion(q).add(g.position);
-      physics.addBox(p, new THREE.Vector3(L / 2 + 0.05, 0.5, 0.2), rq);
-    }
-  }
-  return g;
 }

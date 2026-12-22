@@ -86,7 +86,7 @@ document.querySelector('#wire')!.addEventListener('click', () => {
   document.querySelector('#wire')!.setAttribute('aria-pressed', String(wire));
 });
 try {
-  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/assets/characters/benchmark/dora.glb');
+  const gltf = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync('/assets-src/characters/dora/export/dora.glb');
   let triangles = 0,
     meshes = 0;
   gltf.scene.traverse((o) => {

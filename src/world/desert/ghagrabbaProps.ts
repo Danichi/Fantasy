@@ -417,27 +417,6 @@ export function noticeBoard() {
   return shadows(g);
 }
 
-/** The Glass Spire: a twisted tower of fused lightning glass with a gong at its foot. */
-export function glassSpire() {
-  const g = new THREE.Group();
-  const glass = new THREE.MeshStandardMaterial({ color: 0x9fe8d8, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.78, emissive: 0x2a6a7a, emissiveIntensity: 0.4 });
-  for (let k = 0; k < 7; k++) {
-    const shard = M(new THREE.Mesh(new THREE.ConeGeometry(1.4 - k * 0.15, 4.2, 5), glass), Math.sin(k * 1.3) * 0.5, 1.8 + k * 2.4, Math.cos(k * 1.3) * 0.5, Math.sin(k) * 0.12, k * 0.7, Math.cos(k) * 0.12);
-    g.add(shard);
-  }
-  const tip = M(new THREE.Mesh(new THREE.OctahedronGeometry(0.7), new THREE.MeshStandardMaterial({ color: 0xcff4ff, emissive: 0x6ad0ff, emissiveIntensity: 1.2, roughness: 0.05 })), 0, 18.5, 0);
-  g.add(tip);
-  // The storm-gong, hung between two bone posts.
-  const gong = new THREE.Group();
-  gong.position.set(5, 0, 2);
-  for (const s of [-1, 1]) gong.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.6, 6), std(0xe8dcc0, 0.7)), s * 0.9, 1.3, 0));
-  gong.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 2, 5), std(WOOD)), 0, 2.5, 0, 0, 0, Math.PI / 2));
-  const disc = M(new THREE.Mesh(new THREE.CylinderGeometry(0.65, 0.65, 0.06, 24), std(0xb8863a, 0.3, 0.85)), 0, 1.6, 0, Math.PI / 2);
-  gong.add(disc);
-  g.add(gong);
-  return { group: shadows(g), tip, gong: disc };
-}
-
 /** A star-stone: a short obelisk cut with three stars that glow after dark. */
 export function starStone() {
   const g = new THREE.Group();
@@ -457,35 +436,6 @@ export function stele(seed: number) {
   const drift = M(new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(SAND, 1)), 0, -0.2, 0.3);
   drift.scale.set(1.2, 0.4, 0.9);
   g.add(drift);
-  return shadows(g);
-}
-
-/** A purple-hung tent of the Vizier's diggers. */
-export function vizierTent() {
-  const g = new THREE.Group();
-  const roof = M(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 2.0, 2.2, 4, 1, true), cloth(0x5a2a7a)), 0, 1.6, 0, 0, Math.PI / 4);
-  g.add(roof);
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.9, 5), std(WOOD)), 0, 1.45, 0));
-  return shadows(g);
-}
-
-/** A dig shaft: a timber frame, a windlass with its rope down into the dark, spoil heaps. */
-export function digShaft() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.Mesh(new THREE.CircleGeometry(1.3, 16), new THREE.MeshBasicMaterial({ color: 0x050403 })), 0, 0.05, 0, -Math.PI / 2));
-  g.add(M(new THREE.Mesh(new THREE.TorusGeometry(1.35, 0.18, 5, 16), std(0x7a5a36)), 0, 0.1, 0, Math.PI / 2));
-  for (const s of [-1, 1]) g.add(M(new THREE.Mesh(new THREE.BoxGeometry(0.16, 2.4, 0.16), std(0x6a4a2a)), s * 1.4, 1.2, 0));
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.14, 3.0, 8), std(0x5a3a1a)), 0, 2.2, 0, 0, 0, Math.PI / 2));
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 2.2, 4), std(0xb89a6a)), 0.2, 1.1, 0));
-  for (let k = 0; k < 3; k++) {
-    const heap = M(new THREE.Mesh(new THREE.SphereGeometry(1.1, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), std(0xa88a5a, 1)), Math.cos(k * 2.1) * 3.2, 0, Math.sin(k * 2.1) * 3.2);
-    heap.scale.set(1, 0.5, 1);
-    g.add(heap);
-  }
-  const ban = M(new THREE.Mesh(new THREE.PlaneGeometry(0.9, 1.6), cloth(0x5a2a7a)), -2, 2.6, -1.5);
-  const pole = M(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.05, 3.6, 5), std(WOOD)), -2.45, 1.8, -1.5);
-  const eye = M(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.05, 6, 14), std(GOLD, 0.4, 0.7)), -2, 2.8, -1.48);
-  g.add(ban, pole, eye);
   return shadows(g);
 }
 

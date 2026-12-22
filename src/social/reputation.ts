@@ -196,9 +196,6 @@ export class Reputation {
     for (const x of TIERS) if (s >= x.min) t = x.id;
     return t;
   }
-  tierName(c: string) {
-    return TIERS.find((t) => t.id === this.tierOf(c))!.name;
-  }
   shift(c: string, d: number) {
     const before = this.tierOf(c);
     this.standing[c] = Math.max(-1000, Math.min(1000, this.standingOf(c) + d));

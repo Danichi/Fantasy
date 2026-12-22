@@ -383,9 +383,6 @@ Object.assign(ACTIONS, {
   crossMaster: { ...ACTIONS.sprintAttack, id: 'crossMaster', dur: 1.0, stamina: 18, hit: { from: 0.34, to: 0.62, dmg: 2.1, poise: 68, hand: 'main' }, move: { dist: 1.9, from: 0.04, to: 0.68 }, track: 0.32 },
 });
 
-export const LIGHT_COMBO_START = 'slash1';
-export const OFF_COMBO_START = 'offslash1';
-
 
 
 // ---------------------------------------------------------------------------

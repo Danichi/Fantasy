@@ -288,8 +288,3 @@ export const REGIONS: Record<string, RegionDef> = {
     },
   },
 };
-
-/** Look up a region, falling back to Cresha for anything unmapped on land. */
-export function regionDef(id: string): RegionDef | null {
-  return REGIONS[id] ?? null;
-}

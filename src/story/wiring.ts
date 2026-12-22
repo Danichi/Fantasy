@@ -102,8 +102,6 @@ export function setupMainStory(d: MainStoryDeps) {
   };
 }
 
-export type MainStory = ReturnType<typeof setupMainStory>;
-
 /**
  * Saves from before the Fifth Summon: the chapters that kept their ids gained
  * stages, so a chapter in progress picks up at the nearest new stage; and the

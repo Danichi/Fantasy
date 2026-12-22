@@ -1,5 +1,5 @@
 import { channel, countryBase, riverBed } from "./glen/country";
-import { blendHeight, inValley, valleyStone, valleyRoad, valleyRoutes } from './glen/layout.js';
+import { blendHeight, inValley, valleyStone, valleyRoad } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
 import { macroHeight, macroElevAt, reliefAt, RELIEF, SEA_LEVEL, sandWeight, worldMapReady } from './worldMap';
@@ -28,11 +28,9 @@ import { GLEN_WEAR } from './glenCircuitData';
 // player, or generated on the spot if something asks early.
 // ---------------------------------------------------------------------------
 export const WORLD_SIZE = 1024;
-export const TERRAIN_SIZE = WORLD_SIZE; // alias used by the grass and splat maps
 export const PLAZA_CENTER = new THREE.Vector2(5, 1);
 export const PLAZA_R = 12;
 export const TOWN_R = 110;
-export const PALISADE_R = TOWN_R;
 export const GATES = {
   south: new THREE.Vector2(0, TOWN_R),
   north: new THREE.Vector2(0, -TOWN_R),
@@ -97,9 +95,6 @@ const STREETS: P[][] = [
   [[28, -60], [28, 55]],
   [[-55, 55], [55, 55]],
 ];
-
-/** Elder Glen's streets in world metres (NPC walking graphs). */
-export const STREET_LINES: readonly (readonly [number, number])[][] = [...valleyRoutes, ...STREETS.filter(line=>line.every(([x,z])=>!inValley(x,z)))];
 
 function segDist(px: number, pz: number, a: P, b: P) {
   const vx = b[0] - a[0], vz = b[1] - a[1];
@@ -415,20 +410,6 @@ function tileHeightAt(x: number, z: number) {
   const u = fx - a0, v = fz - b0;
   const p = b0 * TILE_N + a0;
   return (t[p] * (1 - u) + t[p + 1] * u) * (1 - v) + (t[p + TILE_N] * (1 - u) + t[p + TILE_N + 1] * u) * v;
-}
-
-/** Elder Glen's heights as a half-float texture (1 m texels), for the river. */
-let heightTex: THREE.DataTexture | null = null;
-export function heightTexture() {
-  if (heightTex) return heightTex; // shared by grass, flowers and water
-  const N = WORLD_SIZE;
-  const data = new Uint16Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) data[j * N + i] = THREE.DataUtils.toHalfFloat(heightAt(i - N / 2, j - N / 2));
-  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType);
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  heightTex = t;
-  return t;
 }
 
 export function normalAt(x: number, z: number, out = new THREE.Vector3()) {

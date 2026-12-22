@@ -84,7 +84,6 @@ export function fieldIndex(x: number, z: number) {
 }
 export const grainAt = (i: number) => pixels[i] > 143;
 export const roadMask = (i: number) => pixels[i + 2] / 255;
-export const shadeAt = (i: number) => pixels[i + 3] / 255;
 export function prepareFields() {
   const c = document.createElement('canvas');
   c.width = b.w;

@@ -201,7 +201,7 @@ export class CharacterCreator {
     this.ready = (async () => {
       await new Promise((r) => setTimeout(r, 90)); // let a slider settle
       if (token !== this.token) return;
-      const built = await buildCharacter(kitLook(look), ['idle'], { merge: false });
+      const built = await buildCharacter(kitLook(look), ['idle'], { bare: true });
       if (token !== this.token || !this.open) return;
       dressHero(built.model, kitLook(look));
       const bone = (n: string) => built.bones.get(n);

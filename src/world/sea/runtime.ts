@@ -26,17 +26,5 @@ export const defaultSeaSettings = (): SeaSettings => ({
   cameraMotion: 0.35,
 });
 export const headingDegrees = (yaw: number) => (((180 - (yaw * 180) / Math.PI) % 360) + 360) % 360;
-export const compassPoint = (yaw: number) => ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(headingDegrees(yaw) / 45) % 8];
 export const sailName = (amount: number) => (amount < 0.05 ? 'Stopped' : amount < 0.38 ? 'Slow' : amount < 0.8 ? 'Half' : 'Full');
 export const formatDistance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);
-export function segmentDistanceSq(
-  p: { x: number; y: number; z: number },
-  a: { x: number; y: number; z: number },
-  b: { x: number; y: number; z: number },
-) {
-  const x = b.x - a.x,
-    y = b.y - a.y,
-    z = b.z - a.z;
-  const t = Math.max(0, Math.min(1, ((p.x - a.x) * x + (p.y - a.y) * y + (p.z - a.z) * z) / (x * x + y * y + z * z || 1)));
-  return (p.x - a.x - x * t) ** 2 + (p.y - a.y - y * t) ** 2 + (p.z - a.z - z * t) ** 2;
-}

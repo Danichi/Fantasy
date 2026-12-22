@@ -8,7 +8,7 @@ import { MeshoptDecoder } from 'meshoptimizer';
 import sharp from 'sharp';
 
 await MeshoptDecoder.ready;
-const file = 'public/assets/characters/benchmark/dora.glb';
+const file = 'assets-src/characters/dora/export/dora.glb';
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder });
 const document = await io.read(file);
 const report = [];

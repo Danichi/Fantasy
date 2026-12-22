@@ -193,10 +193,6 @@ export class Renderer {
     this.lastDynAdjust = now;
   }
 
-  get resolutionScale() {
-    return this.dynScale;
-  }
-
   render(dt = 1 / 60, surface: number | null = null) {
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);

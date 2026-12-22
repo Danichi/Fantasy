@@ -477,17 +477,6 @@ export class Foraging {
     for (const p of this.plucks) p.mesh.visible = v;
   }
 
-  get nodeCount() {
-    return this.nodes.size;
-  }
-
-  /** Plants within r metres that are there now (for map pins, the almanac, debugging). */
-  plantsNear(p: THREE.Vector3, r: number) {
-    const out: { herb: HerbId; pos: THREE.Vector3 }[] = [];
-    for (const n of this.nodes.values()) if (n.pos.distanceTo(p) < r && this.available(n)) out.push({ herb: n.herb, pos: n.pos });
-    return out;
-  }
-
   /** Times each reagent has been gathered by hand. */
   gatheredCount(item: string) {
     return this.seen.get(item) ?? 0;
