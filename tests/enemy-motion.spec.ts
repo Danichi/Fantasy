@@ -97,7 +97,6 @@ test('the wolf keeps its planted paws still and never snaps a joint, from standi
     w.dispose();
     return { slide, sink, snap, where, fastest, finite, bones: Object.keys(w.bones).length };
   });
-  console.log(r);
   expect(r.finite).toBe(true); expect(r.bones).toBe(35);
   expect(r.slide).toBeLessThan(0.03); expect(r.sink).toBeLessThan(0.05); expect(r.fastest).toBeLessThan(60); expect(r.snap).toBeLessThan(48);
 });

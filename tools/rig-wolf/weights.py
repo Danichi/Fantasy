@@ -49,4 +49,11 @@ def run(c):
     return X
 from multiprocessing import get_context
 with get_context('fork').Pool(3) as pool: A1=np.concatenate(pool.map(run,np.array_split(np.arange(len(NAMES)),3)),1)
-o=np.argsort(-A1,1)[:,:4]; w4=np.take_along_axis(A1,o,1); print('lost to four bones: max',(1-w4.sum(1)).max().round(3)); w4/=w4.sum(1,keepdims=True); np.savez('skin.npz',V=V,T2=T2,vs=vs,twin=twin,J=o.astype(np.uint8),W4=w4.astype(np.float32)); print('done',round(time.time()-t0,1))
+# four bones a point is the limit: take the fifth-strongest share off every bone, so one that drops out has already faded to nothing (a hard cut tears creases where many bones meet)
+np.save('full.npy',A1.astype(np.float32))
+def fade(X): X=np.maximum(X-np.partition(X,-5,1)[:,-5][:,None],0); return X/X.sum(1,keepdims=True)
+for rnd in range(10):   # fade, let the skin settle, fade again: each time less has to go
+    A1=fade(A1)
+    for it in range(30): A1=A1+free*(G@A1-A1)
+A1=fade(A1)
+o=np.argsort(-A1,1)[:,:4]; w4=np.take_along_axis(A1,o,1); print('four bones hold: least',w4.sum(1).min().round(3)); w4/=w4.sum(1,keepdims=True); np.savez('skin.npz',V=V,T2=T2,vs=vs,twin=twin,J=o.astype(np.uint8),W4=w4.astype(np.float32)); print('done',round(time.time()-t0,1))
