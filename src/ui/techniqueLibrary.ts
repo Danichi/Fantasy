@@ -111,7 +111,7 @@ export class TechniqueLibrary {
     this.root.querySelector('.tl-binding')!.textContent = s;
   }
   private keydown(e: KeyboardEvent) {
-    const typing = (e.target as HTMLElement)?.matches('input,textarea,select');
+    const typing = (e.target as HTMLElement | null)?.matches?.('input,textarea,select');
     if (!this.open) {
       if (!typing && !e.repeat && !e.ctrlKey && !e.metaKey && this.model.input.bindings.techniqueLibrary.includes(e.code) && this.allowed()) {
         e.preventDefault();

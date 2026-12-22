@@ -40,6 +40,8 @@ const _d = new THREE.Vector3();
 const _pp = new THREE.Vector3();
 const _pb = new THREE.Vector3();
 const _t = new THREE.Vector3();
+const _hinge = new THREE.Vector3();
+const _up = new THREE.Vector3();
 
 export interface TwoBone {
   a: THREE.Bone;
@@ -78,9 +80,12 @@ export function solveTwoBone(k: TwoBone, target: THREE.Vector3, bend: THREE.Vect
   }
   _pp.normalize();
   _pb.copy(_pa).addScaledVector(_d, cosA * l1).addScaledVector(_pp, sinA * l1);
+  // Both bones turn about the same hinge. (Lining them up with the bend direction itself
+  // would flip a bone over when it folds past a right angle to the limb.)
+  _hinge.crossVectors(_pp, _d);
   _t.subVectors(_pb, _pa);
-  aim(k.a, k.restAB, k.restBend, _t, _pp);
+  aim(k.a, k.restAB, k.restBend, _t, _up.crossVectors(_t, _hinge));
   _t.copy(_pa).addScaledVector(_d, dist).sub(_pb);
-  aim(k.b, k.restBC, k.restBend, _t, _pp);
+  aim(k.b, k.restBC, k.restBend, _t, _up.crossVectors(_t, _hinge));
   return want - dist;
 }

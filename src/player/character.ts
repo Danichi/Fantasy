@@ -2,8 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { RIG_PROFILES, detectRigFamily, type RigFamily, type RigProfile } from './rigProfile';
-import { buildCharacter, type Look } from '../npc/charBuilder';
-import { dressHero } from './heroBody';
+import type { Look } from '../npc/charBuilder';
+import { measureFigure } from '../npc/charParts';
+import { buildHero, isAdventurer } from './heroBody';
+import { setStandIn } from '../render/standIns';
 import { resolveHumanoidBone } from '../anim/humanoid';
 import { captureRest, retargetClip, MIXAMO_TO_UE } from '../anim/retarget';
 
@@ -77,6 +79,8 @@ export class Character {
   hipsHeight = 1;
   /** built from the stylised kits (Mixamo clips are retargeted onto it) */
   built = false;
+  /** wears his own modelled clothes (the Adventurer): worn armour counts, but is not drawn over them */
+  ownClothes = false;
   private hipsTrack = 'mixamorigHips.position';
   /** the built hero's rest pose (bone names of the kit rig), for retargeting extra clips later */
   restPose: ReturnType<typeof captureRest> | null = null;
@@ -101,11 +105,12 @@ export class Character {
     if (look) {
       // The manifest model is still read for its Mixamo rest pose (the clips' source rig).
       mixamoRest = captureRest(gltf.scene, shortBoneName);
-      const hero = await buildCharacter(look, [], { bare: true });
       // The hero's own body (player/heroBody.ts) on the kit's skeleton.
-      dressHero(hero.model, look);
+      const hero = await buildHero(look);
       this.model = hero.model;
       this.built = true;
+      this.ownClothes = isAdventurer(look);
+      setStandIn('hero', hero.model.userData.standIn ?? null);
     } else {
       this.model = SkeletonUtils.clone(gltf.scene);
     }
@@ -113,7 +118,7 @@ export class Character {
       if ((o as THREE.Bone).isBone) this.bones.set(shortBoneName(o.name), o as THREE.Bone);
       const m = o as THREE.SkinnedMesh;
       if (m.isSkinnedMesh || (m as any).isMesh) {
-        m.castShadow = true;
+        m.castShadow = !m.userData.noShadow;
         m.receiveShadow = true;
         m.frustumCulled = false; // skinned bounds are unreliable once animated
         if (m.isSkinnedMesh) this.meshes.push(m);
@@ -142,12 +147,12 @@ export class Character {
     // its rest pose may be a crouch, so its bounds say nothing about its size.
     if (body?.height !== 0) {
       this.model.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(this.model);
+      const box = measureFigure(this.model);
       const h = box.max.y - box.min.y;
       const target = manifest.height ?? 1.8;
       if (h > 0.01) this.model.scale.multiplyScalar(target / h);
       this.model.updateMatrixWorld(true);
-      const box2 = new THREE.Box3().setFromObject(this.model);
+      const box2 = measureFigure(this.model);
       this.model.position.y -= box2.min.y;
     }
 

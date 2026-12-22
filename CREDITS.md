@@ -48,3 +48,7 @@ The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools
 - Poly Haven [CC0](https://polyhaven.com/license) geometry and textures, reduced and packed locally by `tools/prepare-road.mjs`
   - [Coastal Cliff 01](https://polyhaven.com/a/coastal_cliff_01), [Namaqualand Cliff 02](https://polyhaven.com/a/namaqualand_cliff_02), [Rock Face 01](https://polyhaven.com/a/rock_face_01), [Rock Face 02](https://polyhaven.com/a/rock_face_02), [Fern 02](https://polyhaven.com/a/fern_02), [Shrub 03](https://polyhaven.com/a/shrub_03)
   - [Gravel Road](https://polyhaven.com/a/gravel_road), [Stony Dirt Path](https://polyhaven.com/a/stony_dirt_path), [Rough Linen](https://polyhaven.com/a/rough_linen), [Rustic Stone Wall 02](https://polyhaven.com/a/rustic_stone_wall_02), [Mossy Stone Wall](https://polyhaven.com/a/mossy_stone_wall), [Rock Face 04](https://polyhaven.com/a/rock_face_04)
+
+## The adventurer and the wolf
+
+- The main character (`public/assets/characters/adventurer.glb`) and the wolf (`public/assets/creatures/wolf.glb`) are models supplied by the project's owner. Their surfaces and textures are used as they came; `tools/rig-hero/` and `tools/rig-wolf/` added the skeletons, seams and distance copies.

@@ -163,6 +163,7 @@ test('the public arrival, harbour loop and Academy approach can be walked withou
   const result = await game.page.evaluate(async () => {
     const g = (window as any).__game,
       { heightAt } = await import('/src/world/terrainHeight.ts' as string);
+    if (g.realm.interior) await g.realm.leaveInterior(); // (the test before this one ends indoors)
     const routes = [
       [
         [2708, 150],

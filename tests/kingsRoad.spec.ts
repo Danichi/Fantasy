@@ -36,6 +36,7 @@ test('encounters spawn beside the road and are dropped far behind; caravans appe
     const T = g.THREE;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
     const N = await import('/src/world/roadNetwork.ts' as string);
+    Object.assign((await import('/src/world/parked.ts' as string)).PARKED, { encounters: true, caravans: true }); // (parked until the roads have people again)
     const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const kr = N.road('kings');
     const p = N.pointAlong(kr, 1200);

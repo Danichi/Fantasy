@@ -8,7 +8,9 @@ import type { Page } from '@playwright/test';
 async function night(page: Page, at: [number, number] | null) {
   await page.evaluate(async (at) => {
     const g = (window as any).__game, T = g.THREE;
-    (await import('/src/creatures/geometryStore.ts')).prepareCreatureNow('wolf');
+    // (raids are parked until the town is rebuilt; the wolf is a model file, so wait for it)
+    (await import('/src/world/parked.ts' as string)).PARKED.raids = true;
+    await (await import('/src/creatures/geometryStore.ts')).prepareCreature('wolf');
     const { heightAt } = await import('/src/world/terrainHeight.ts');
     g.time.skipTo(22);
     g.raids.warnSeconds = 1;

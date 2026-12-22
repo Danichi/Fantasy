@@ -152,13 +152,11 @@ export async function buildCharacter(look: Look, clips: string[] = ['idle', 'tal
   return finishCharacter(model, firstSkinned(model)!, opts.bare ? { ...look, height: undefined } : look, clips);
 }
 
-/** Height, animations and bounds for a dressed character. */
-async function finishCharacter(model: THREE.Object3D, anchor: THREE.SkinnedMesh, look: Look, clips: string[]): Promise<BuiltCharacter> {
-  const sex = look.body;
+/** Height, animations and bounds for a dressed character (`rig` names its skeleton, for the shared caches). */
+export async function finishCharacter(model: THREE.Object3D, anchor: THREE.SkinnedMesh, look: Look, clips: string[], rig = `${look.body}|${look.outfit}`): Promise<BuiltCharacter> {
   // Normalise height (the rig is in metres already; this only fine-tunes).
   const root = new THREE.Group();
   root.add(model);
-  const rig = `${sex}|${look.outfit}`;
   // The rig's rest pose, before any height scaling (retargeting is scale-independent).
   let rest = restCache.get(rig);
   if (!rest) {

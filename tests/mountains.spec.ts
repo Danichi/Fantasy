@@ -42,7 +42,7 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
       const T = await import('/src/world/terrainHeight.ts' as string);
       P.teleport(new g.THREE.Vector3(2930, T.heightAt(2930, 150) + 0.5, 150));
       g.stepSim(20);
-      const sailed = m.sailNorth();
+      const sailed = m.kettle.sail('north');
       g.stepSim(600);
       const moving = S.autopilot ? S.autopilot.ship.pos.distanceTo(new g.THREE.Vector3(2990, 0, 156)) : 0;
       const aboard = S.aboard;

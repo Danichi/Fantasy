@@ -2,7 +2,7 @@ import { unpack, type PackedGeometry } from './kit/transfer';
 import { provideBoarGeometry, boarGeometry, type BoarGeometry } from './boar/model';
 import { provideSpiderGeometry, spiderGeometry, type SpiderGeometry } from './spider/model';
 import { provideBatGeometry, batGeometry, type BatGeometry } from './bat/model';
-import { provideWolfGeometry, wolfGeometry, type WolfGeometry } from './wolf/model';
+import { loadWolfScan } from './wolf/scan';
 import { provideGreyjawGeometry, greyjawGeometry, type GreyjawGeometry } from './wolf/greyjaw';
 import { provideStagGeometry, stagGeometry, type StagGeometry } from './stag/model';
 import { provideCrabGeometry, crabGeometry, type CrabGeometry } from './crab/model';
@@ -24,7 +24,6 @@ const PROVIDE: Record<string, (parts: Record<string, unknown>) => void> = {
   boar: (p) => provideBoarGeometry(p as unknown as BoarGeometry),
   spider: (p) => provideSpiderGeometry(p as unknown as SpiderGeometry),
   bat: (p) => provideBatGeometry(p as unknown as BatGeometry),
-  wolf: (p) => provideWolfGeometry(p as unknown as WolfGeometry),
   greyjaw: (p) => provideGreyjawGeometry(p as unknown as GreyjawGeometry),
   stag: (p) => provideStagGeometry(p as unknown as StagGeometry),
   crab: (p) => provideCrabGeometry(p as unknown as CrabGeometry),
@@ -40,7 +39,7 @@ const LOCAL: Record<string, () => void> = {
   boar: () => void boarGeometry(),
   spider: () => void spiderGeometry(),
   bat: () => void batGeometry(),
-  wolf: () => void wolfGeometry(),
+  wolf: () => void loadWolfScan(),
   greyjaw: () => void greyjawGeometry(),
   stag: () => void stagGeometry(),
   crab: () => void crabGeometry(),
@@ -75,6 +74,12 @@ export function prepareCreature(kind: string): Promise<void> {
   if (ready.has(kind)) return Promise.resolve();
   let p = pending.get(kind);
   if (p) return p;
+  // The wolf is a model file, not sculpted here.
+  if (kind === 'wolf') {
+    p = loadWolfScan().then(() => void ready.add(kind), () => void pending.delete(kind));
+    pending.set(kind, p);
+    return p;
+  }
   p = new Promise<void>((resolve) => {
     waiters.set(kind, resolve);
     try {

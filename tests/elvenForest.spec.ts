@@ -27,6 +27,7 @@ test('Verdant forest: encounters, temple, gathering and saved welcome', async ({
       go('marker');
       const lamp = g.elves.interactables.find((i: any) => i.label() === 'Greenwood Waystone');
       g.player.prog.addGold(200);
+      g.player.teleport(lamp.pos.clone().add(new g.THREE.Vector3(1, 0.3, 0)));
       lamp.action();
       g.dialogue.options.find((o: any) => /80/.test(o.label))?.run();
       const hired = g.elves.guided;

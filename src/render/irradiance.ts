@@ -1,3 +1,4 @@
+import { withStandIns } from './standIns';
 import * as T from 'three';
 
 // Flatten a 32³ rolling grid into a 256 x 128 texture. Each cell covers 1 m³.
@@ -230,7 +231,7 @@ export class Irradiance {
       try {
         for(const o of this.precipitation)o.visible=false;
         r.setRenderTarget(this.roof);
-        r.render(world, view);
+        withStandIns(() => r.render(world, view));
         u.roofReady.value = 1;
         this.elapsed = 0;
       } finally {
