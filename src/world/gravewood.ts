@@ -1018,6 +1018,12 @@ export class Gravewood {
     this.wall.visible = this.curse > 0.01;
   }
 
+  // The survey camera has no player and must never start a combat wave.
+  survey(dt:number,camera:THREE.Camera){
+    this.time+=dt;
+    this.driftMist(camera);
+  }
+
   /** Per rendered frame: the boss's pose, the mist and the beam. */
   present(alpha: number, dt: number, player: Player, camera: THREE.Camera) {
     this.boss?.present(alpha, dt, player);
@@ -1026,25 +1032,7 @@ export class Gravewood {
     if (this.pedestalGlow) this.pedestalGlow.scale.setScalar(0.9 + Math.sin(this.time * 2.2) * 0.1);
     this.wallMat.uniforms.uTime.value = this.time;
     this.wallMat.uniforms.uAmount.value = this.curse;
-    // Mist billboards face the camera and drift; thicker as the curse rises, gone once cleared.
-    const d = Math.hypot(camera.position.x - C.x, camera.position.z - C.y);
-    const near = smoothstep(GRAVEWOOD_R + 90, GRAVEWOOD_R - 20, d);
-    this.mistMat.opacity = near * (this.cleared && this.state === 'cleared' ? 0.06 : 0.28 + this.curse * 0.3);
-    this.mist.visible = this.mistMat.opacity > 0.005;
-    if (this.mist.visible) {
-      const base = this.mist.userData.base as THREE.Matrix4[];
-      const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-      const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(camera.position.x - C.x, camera.position.z - C.y), 0));
-      for (let i = 0; i < base.length; i++) {
-        base[i].decompose(p, q, s);
-        p.x += Math.sin(this.time * 0.05 + i) * 3;
-        p.z += Math.cos(this.time * 0.04 + i * 1.7) * 3;
-        m.compose(p, face, s);
-        this.mist.setMatrixAt(i, m);
-      }
-      this.mist.instanceMatrix.needsUpdate = true;
-    }
-    // The beam: flares, holds, thins away; motes rise along it.
+    this.driftMist(camera);
     if (this.beam) {
       this.beamT += dt;
       const t = this.beamT;
@@ -1064,6 +1052,28 @@ export class Gravewood {
         this.beam = null;
       }
     }
+  }
+
+  private driftMist(camera: THREE.Camera){
+    // Mist billboards face the camera and drift; thicker as the curse rises, gone once cleared.
+    const d = Math.hypot(camera.position.x - C.x, camera.position.z - C.y);
+    const near = smoothstep(GRAVEWOOD_R + 90, GRAVEWOOD_R - 20, d);
+    this.mistMat.opacity = near * (this.cleared && this.state === 'cleared' ? 0.06 : 0.28 + this.curse * 0.3);
+    this.mist.visible = this.mistMat.opacity > 0.005;
+    if (this.mist.visible) {
+      const base = this.mist.userData.base as THREE.Matrix4[];
+      const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+      const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(camera.position.x - C.x, camera.position.z - C.y), 0));
+      for (let i = 0; i < base.length; i++) {
+        base[i].decompose(p, q, s);
+        p.x += Math.sin(this.time * 0.05 + i) * 3;
+        p.z += Math.cos(this.time * 0.04 + i * 1.7) * 3;
+        m.compose(p, face, s);
+        this.mist.setMatrixAt(i, m);
+      }
+      this.mist.instanceMatrix.needsUpdate = true;
+    }
+    // The beam: flares, holds, thins away; motes rise along it.
   }
 
   /** After the sky and weather are applied: the wood's haze, and the curse's smothering fog. */

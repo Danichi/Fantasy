@@ -80,5 +80,6 @@ export function grassScale(x: number, z: number, slope: number, wear: number, su
     (1 - v) * ((1 - u) * lengthAt(a, b) + u * lengthAt(a + step, b)) +
     v * ((1 - u) * lengthAt(a, b + step) + u * lengthAt(a + step, b + step));
   const canopy = ease(0.28, 0.92, sun);
-  return length * (0.52 + 0.48 * canopy) * (1 - 0.81 * ease(0.45, 1.06, slope)) * (1 - 0.7 * ease(0.015, 0.46, wear));
+  const floor=1-.84*ease(138,76,Math.hypot(x+340,z-330))-.88*ease(65,39,Math.hypot(x+194,z+304));
+  return floor * length * (0.52 + 0.48 * canopy) * (1 - 0.81 * ease(0.45, 1.06, slope)) * (1 - 0.7 * ease(0.015, 0.46, wear));
 }

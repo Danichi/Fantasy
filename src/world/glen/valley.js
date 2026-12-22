@@ -1,3 +1,4 @@
+import { Q as bladeQuality } from '../../core/settings';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { trackGL, trackUniforms } from './tracks';
@@ -2712,7 +2713,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`;
   const grassFragment = grassLightFragment + `varying vec3 bladeColour;
-void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),0.));
+void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),${bladeQuality.post?'0.':'1.'}));
  #include <colorspace_fragment>
  }`;
   function pastureMaterial(defines) {

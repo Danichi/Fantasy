@@ -37,6 +37,9 @@ function holdings() {
   }
   belt(-602, -204, 1, 2, 20, 67);
   belt(-571, -196, -1, 2, 24, 78);
+  // The western ridge is grazed pasture. Preserve the random sequence
+  // for the eastern holdings and keep grain off the exposed rock cuts.
+  for (const plot of plots) if (plot.edge.some(([x])=>x< -352)) plot.grain=false;
   belt(207, 744, 1, 3, 25, 61);
   belt(346, 757, -1, 2, 18, 67);
   // Close southern crofts visible from the overlook.
@@ -333,6 +336,12 @@ export const countryGL = `
  }
  natural*=1.-.15*groundWet*(1.-wheat);
  road*=1.-compression(m)*(.075+.18*uWet);
+ float fen=1.-smoothstep(76.,142.,length(m-vec2(-340.,330.))+19.*dither);
+ vec3 peat=mix(vec3(.082,.059,.044),vec3(.19,.15,.085),patchN.r);
+ natural=mix(natural,peat*(.59+.86*streaks+.4*dither),fen*.93);
+ road=mix(road,road*vec3(.53,.56,.62),fen);
+ float chalk=(1.-smoothstep(41.,71.,length(m-vec2(-194.,-304.))+6.*dither));
+ natural=mix(natural,vec3(.38,.365,.313)*(.6+.76*ripple+.45*dither),chalk*.86);
  natural=mix(natural,road,fringe);
  if(abs(m.x-242.)<66.&&abs(m.y+33.)<105.){
    float local=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));

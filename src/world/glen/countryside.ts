@@ -1,3 +1,4 @@
+import { reserved } from './hinterland';
 import { tracks } from './tracks';
 import { margins } from './margins';
 import { landAt, siteAt } from './environment';
@@ -126,7 +127,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
     );
     // Consume the original placement rolls before substituting this patch.
-    if (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02)) {
+    if (reserved(x,z,1) || (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02))) {
       cell.items.get(type)!.pop();
       if (!cell.items.get(type)!.length) cell.items.delete(type);
       return;
@@ -153,6 +154,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     plant(x, z, ((cover === 'grove' ? 8 : 5) + height * (kind === 7 ? 6 : 8))*vigor, kind);
   }
   function outcrop(x: number, z: number, w: number, h: number, d: number, yaw: number, wall = false) {
+    if(reserved(x,z,Math.max(w,d)*.56))return;
     if (!allowed(x, z, Math.max(w, d) * 0.58)) return;
     const y = surveyHeightAt(x, z);
     if (y < -0.35) return;
@@ -408,6 +410,52 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   for (const mat of ['s', 'paving', 'damp', 'moss']) {
     scan(mat);
     scan(mat, true);
+  }
+  // The ridge breaks into the road cut, then runs west into the workings.
+  // Use the same weathered profiles and collision meshes as Lantern Narrows.
+  const roll=mulberry32(82945);
+  function ledge(x:number,z:number,w:number,h:number,d:number,angle:number,base=surveyHeightAt(x,z)) {
+    if(reserved(x,z,w*.35))return;
+    const kind=8+floor(roll()*3);
+    const cell=add(kind,x,base,z,w,h,d,angle,roll()<.6?0x878680:0x77786b);
+    shade(x,z,w*.59,.75);
+    contacts.add(models[kind][2],cell.items.get(kind)!.at(-1)!.matrix);
+  }
+  for(const side of [-1,1]){
+    for(let j=0;j<18;j++){
+      const x=side*(7+j*6.5), z=-319+.19*x+3*Math.sin(.062*x-5.4);
+      const low=surveyHeightAt(x,z+6),high=surveyHeightAt(x,z-6);
+      if(j>1 && high-low<3)continue;
+      const lift=j<2?12:Math.min(18,high-low+1);
+      ledge(x,z, j===0?7:10+roll()*6,lift,8+roll()*4,-.18+roll()*.23,low+lift*.43);
+      for(let n=0;n<10;n++){
+        const u=x+side*roll()*7,v=z+5+roll()*9;
+        const w=.28+roll()**3*2.5;
+        ledge(u,v,w,w*.62,w*.8,roll()*6.28);
+      }
+    }
+  }
+  // Stone brow spanning the portal. Its underside stays above the arch.
+  ledge(0,-321,15,5,9,-.04,43.6);
+  for(let i=0;i<90;i++){
+    const a=roll()*4.2-2.1,rad=30+10*(i%3);
+    const x=-194+Math.sin(a)*rad,z=-304-Math.cos(a)*rad;
+    if(hypot(x+180,z+262)<18||landscapeTrailDistance(x,z)<6)continue;
+    ledge(x,z,5+roll()*6,4+roll()*3,4+roll()*2,-a);
+  }
+  // Tall uneven groves along the watershed and the logging lane.
+  for(const [cx,cz,rx,rz,count] of [
+    [-96,-516,265,155,1600],[-348,-178,112,117,540],[-318,41,128,100,620],
+    [-480,276,72,175,420],[4,428,140,129,200],[-183,-360,68,40,110]
+  ]){
+    for(let i=0;i<count;i++){
+      const a=roll()*6.28,d=Math.sqrt(roll());
+      const x=cx+rx*d*Math.cos(a),z=cz+rz*d*Math.sin(a);
+      if(x>125||hypot(x+340,z-330)<112||hypot(x+194,z+304)<45||landscapeTrailDistance(x,z)<3)continue;
+      const height=(6+roll()**.8*17)*(1-.34*d);
+      plant(x,z,height,cz===-360?2:cz===-516&&roll()<.32?7:roll()<.52?0:1);
+      if(roll()<.38)plant(x+2,z+1,1+roll()*1.4,3,true);
+    }
   }
   const scenery = roadside(root, contacts, film);
 

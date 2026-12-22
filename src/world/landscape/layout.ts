@@ -11,7 +11,8 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 5;
+import {quarryLake,fenPools,quarryTrack} from '../glen/hinterland';
+export const TERRAIN_REVISION = 6;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -219,6 +220,7 @@ export interface Pond {
   depth: number;
 }
 export const PONDS: Pond[] = [
+  quarryLake, ...fenPools,
   { id: 'lantern-pool', name: 'Lantern Mere', at: [940, 350], radius: 42, level: 1, depth: 3.4 },
   { id: 'crown-pool', name: 'Crownwater Basin', at: [-2280, -260], radius: 58, level: 4, depth: 4 },
   { id: 'hanging-pool', name: 'Hanging Tarn', at: [3930, -4600], radius: 46, level: 449, depth: 3.5 },
@@ -283,6 +285,8 @@ export interface Trail {
   hint: string;
 }
 export const TRAILS: Trail[] = [
+  {id:'quarry-drift',name:'The Quarry Track',points:quarryTrack.map(([x,z]):[number,number]=>[x,z]),hint:'Beyond the old winch the track climbs to the Sunwheel Stones.'},
+  {id:'bier-road',name:'The Burial Way',points:[[0,-298],[0,-311]],hint:'Follow the sun wheels to the sealed door.'},
   {
     id: 'glen-ridge',
     name: 'West Ridge Trail',

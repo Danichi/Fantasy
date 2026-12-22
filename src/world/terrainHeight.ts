@@ -265,8 +265,9 @@ export function worldHeightFn(x: number, z: number) {
       return floor + Math.min(0, cut - floor) * weight;
     }
   }
-  return floor;
+  return hinterland(x,z,floor);
 }
+import {hinterland} from "./glen/hinterland";
 function outerHeight(x:number,z:number){
   return shapeElvenForest(x,z,forestBaseHeight);
 }
