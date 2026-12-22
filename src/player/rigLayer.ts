@@ -35,6 +35,10 @@ export interface ProcPose {
   left?: HandPose;
   /** two-handed grips (feat/arms): the left hand takes the weapon in the right fist, `off` metres along it */
   leftFollows?: { off: number; w: number; slide?: V3 };
+  /** fingers for a hand holding nothing: 0 open .. 1 a fist */
+  curl?: { r?: number; l?: number };
+  /** a bow technique: how far its string is drawn, 0..1 */
+  bowDraw?: number;
 }
 
 type Side = 'Right' | 'Left';
@@ -131,8 +135,8 @@ export class RigLayer {
     return worldQuat(h.hand, out).multiply(h.frameLocal);
   }
 
-  private curlFingers(h: HandRig) {
-    if (h.curl <= 0.001) return;
+  private curlFingers(h: HandRig, curl = h.curl) {
+    if (curl <= 0.001) return;
     // Axis across the knuckles; rotating fingers about it closes the fist.
     const gq = this.gripWorldQuat(h.side, _q2);
     const across = _v.set(0, 1, 0).applyQuaternion(gq); // grip axis = across knuckles
@@ -140,16 +144,16 @@ export class RigLayer {
     const angles = [1.25, 1.45, 0.9];
     for (const finger of h.fingers) {
       finger.forEach((b, i) => {
-        _q.setFromAxisAngle(across, angles[i] * h.curl * sign);
+        _q.setFromAxisAngle(across, angles[i] * curl * sign);
         rotateWorld(b, _q);
       });
     }
     if (h.thumb[0]) {
       const palm = _v2.set(0, 0, 1).applyQuaternion(gq);
-      _q.setFromAxisAngle(palm, 0.5 * h.curl * sign);
+      _q.setFromAxisAngle(palm, 0.5 * curl * sign);
       rotateWorld(h.thumb[0], _q);
       h.thumb.slice(1).forEach((b) => {
-        _q.setFromAxisAngle(across, 0.5 * h.curl * sign);
+        _q.setFromAxisAngle(across, 0.5 * curl * sign);
         rotateWorld(b, _q);
       });
     }
@@ -184,8 +188,8 @@ export class RigLayer {
       if (pose.leftFollows && pose.leftFollows.w > 0.001) this.solveHand(this.hands.Left, this.followRight(pose.leftFollows, root, rootQ), root, rootQ);
       else if (pose.left) this.solveHand(this.hands.Left, pose.left, root, rootQ);
     }
-    this.curlFingers(this.hands.Right);
-    this.curlFingers(this.hands.Left);
+    this.curlFingers(this.hands.Right, pose?.curl?.r);
+    this.curlFingers(this.hands.Left, pose?.curl?.l);
   }
 
   /**
@@ -340,6 +344,8 @@ export function blendPose(a: ProcPose, b: ProcPose, t: number): ProcPose {
     right: blendHand(a.right, b.right, t),
     left: blendHand(a.left, b.left, t),
     leftFollows: blendFollow(a.leftFollows, b.leftFollows, t),
+    curl: b.curl ?? (t < 0.5 ? a.curl : undefined),
+    bowDraw: b.bowDraw,
   };
 }
 

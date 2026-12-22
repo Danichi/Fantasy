@@ -49,6 +49,10 @@ export interface ActionDef {
   startAt?: number;
   /** airborne action: gravity keeps acting; lands with a shockwave */
   air?: boolean;
+  /** `proc` plays over the clip: the clip moves the legs, the pose the arms and spine (combat/skillMotions.ts) */
+  layer?: boolean;
+  /** you can keep walking through it, at this share of your speed (spells said on the move) */
+  mobile?: number;
   /** procedural flourishes layered over the clip (skills): see Flair */
   flair?: Flair[];
   /** fluid combat (combat/flow.ts): an air cut (you hang in the air while it swings; it keeps a launched foe up) */

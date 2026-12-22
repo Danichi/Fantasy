@@ -14,6 +14,7 @@ export function actionPhase(def: ActionDef, t: number, charging = false): Attack
 
 /** Small steps around light attacks; planted strikes; freedom returns through recovery. */
 export function actionMobility(def: ActionDef, t: number): number {
+  if (def.mobile) return t < def.cancel ? def.mobile : Math.min(0.9, def.mobile + 0.3);
   if (!def.hit || def.roll || def.air || def.id === 'finisher') return 0;
   const light = /^(slash|offslash|thrust|sideSweep|retreatCut)/.test(def.id);
   if (t < def.hit.from) return light ? 0.4 : 0.1;

@@ -28,8 +28,8 @@ export function keyName(code: string) {
 function role(e: TechniqueEntry): TechniqueSlot {
   const s = e.def,
     name = e.name;
-  if (/dash|step|blink|evade|retreat|escape/i.test(name) || s?.action === 'sk_dash') return 'dodge';
-  if (/guard|ward|heal|parry|deflect|shield|vow|bless/i.test(name) || s?.action === 'sk_castSelf' || s?.action === 'sk_pray') return 'guard';
+  if (/dash|step|blink|evade|retreat|escape/i.test(name) || s?.action === 'sk_dash' || s?.kind === 'dash' || s?.kind === 'blink' || s?.kind === 'backstab') return 'dodge';
+  if (/guard|ward|heal|parry|deflect|shield|vow|bless/i.test(name) || s?.action === 'sk_castSelf' || s?.action === 'sk_pray' || ['buff', 'ward', 'heal', 'shell', 'mend', 'spring', 'counter'].includes(s?.kind ?? '')) return 'guard';
   if ((s && (s.cd >= 14 || s.action === 'sk_castBig')) || /quake|storm|cleave|meteor|slam/i.test(name)) return 'heavy';
   return 'light';
 }
@@ -159,7 +159,7 @@ export class Techniques {
     if (p.adventure.busy) return 'Finish climbing or grappling first';
     if (p.swimming || p.vehicle) return 'Leave the water or helm to use techniques';
     if (e.def) {
-      if (e.def.action && e.def.action !== 'sk_dash' && !p.grounded) return 'Land to use this technique';
+      if (e.def.action && e.def.action !== 'sk_dash' && !e.def.air && !p.grounded) return 'Land to use this technique';
       return this.runtime.blocked(e.ref);
     }
     const it = p.equip.items.find((i) => `spell:${i.def.id}` === e.ref);

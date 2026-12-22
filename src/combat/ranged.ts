@@ -449,8 +449,9 @@ export class Ranged {
         const k = act.def.id === 'heavy' ? Math.min(1, act.t / 0.6) : Math.min(1, act.t / 0.3);
         const released = act.def.id === 'heavy' ? act.t > 0.66 : act.t > 0.3;
         out = { ...pose, ...drawPose(released ? 0 : k, 0) };
-      } else out = { ...pose, left: { ...BOW_CARRY } };
-      if (bowModel) setDraw(bowModel, (this.aiming ? this.draw : 0) * 0.42);
+      } else if (!act?.def.id.startsWith('sk_m_') || !pose.left) out = { ...pose, left: { ...BOW_CARRY } };
+      if (bowModel) setDraw(bowModel, (this.aiming ? this.draw : pose.bowDraw ?? 0) * 0.42);
+      this.drawing = (pose.bowDraw ?? 0) > 0.03;
     } else if (L?.kind === 'crossbow') {
       if (this.aiming) out = { ...pose, ...sightPose(camPitch), leftFollows: { off: 0.32, w: 1 } };
       if (bowModel?.userData.loaded) (bowModel.userData.loaded as THREE.Object3D).visible = this.loaded;
@@ -478,9 +479,11 @@ export class Ranged {
     } else this.ammoTag.style.display = 'none';
   }
 
+  /** a technique has the string back */
+  private drawing = false;
   private updateNocked() {
     const L = this.launcher, p = this.player;
-    const show = L?.kind === 'bow' && (this.aiming || (p.act && (p.act.def.id === 'slash1' || p.act.def.id === 'heavy'))) && this.renock <= 0;
+    const show = L?.kind === 'bow' && (this.aiming || (p.act && (p.act.def.id === 'slash1' || p.act.def.id === 'heavy' || this.drawing))) && this.renock <= 0;
     const it = show ? this.ammo() : null;
     if (!it) {
       if (this.nocked) this.nocked.visible = false;

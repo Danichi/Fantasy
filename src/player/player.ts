@@ -11,6 +11,7 @@ import { RigLayer, blendPose, overlayPose, type ProcPose, type HandPose } from '
 import { Animator } from './animator';
 import { PoseFrames } from './poseFrames';
 import { actionPhase, actionMobility } from '../combat/phases';
+import { motionCtx } from '../combat/skillMotions';
 import { familyOf } from '../items/weapons';
 import { ThirdPersonCamera } from './camera';
 import { Input } from '../core/input';
@@ -771,6 +772,7 @@ export class Player {
       this.vel.y = Math.max(this.vel.y, 0.6);
     }
     if (def.roll) this.sinceRoll = 0;
+    if (def.layer) this.otherHand = !this.equip.hasShield && (!this.equip.mainWeapon || this.equip.dualWield) && !this.otherHand;
     if (def.hit) events.emit('swing', { heavy: HYPER.has(id) });
     if (!id.startsWith('sk_')) events.emit('combatMove', { id, name: moveLabel(id) });
     return true;
@@ -1720,11 +1722,11 @@ export class Player {
     // Local velocity for directional locomotion.
     const c = Math.cos(-yawR), s = Math.sin(-yawR);
     const local = { x: this.vel.x * c + this.vel.z * s, z: -this.vel.x * s + this.vel.z * c };
-    if ((a && actionMobility(a.def, a.t) < 0.15) || this.mounted || this.vehicle || this.flying || this.swimming) local.x = local.z = 0;
+    if ((a && actionMobility(a.def, a.t) < 0.15 && !(a.def.layer && a.def.boost && !a.usingClip)) || this.mounted || this.vehicle || this.flying || this.swimming) local.x = local.z = 0;
 
     // ---- clip layers ------------------------------------------------------
     const anim = this.anim;
-    anim.mobility = damp(anim.mobility, a?.def.hit ? Math.min(0.85, actionMobility(a.def, a.t) * 0.85) : 0, 20, dt);
+    anim.mobility = damp(anim.mobility, a?.def.hit || a?.def.mobile ? Math.min(0.85, actionMobility(a.def, a.t) * 0.85) : 0, 20, dt);
     const rolling = a?.def.roll && !a.def.roll.back && !a.def.roll.step;
     if (this.dead && anim.has('death')) anim.setFull('death', this.deadT, 0.15);
     else if (a?.usingClip) anim.setFull(a.def.clip!, at, a.blendIn ?? 0.12, 0.2);
@@ -1787,9 +1789,12 @@ export class Player {
     }
 
     let pose: ProcPose = base;
+    if (a?.def.layer) this.motionHands();
     if (a && !a.usingClip && a.def.proc) {
       pose = overlayPose(base, a.def.proc(clamp(at / a.def.dur, 0, 1)));
       if (a.def.hit) pose = this.aimLow(pose, a, at, true);
+    } else if (a?.def.layer && a.def.proc) {
+      pose = a.def.proc(clamp(at / a.def.dur, 0, 1));
     } else if (a && a.usingClip && a.def.hit) {
       pose = this.aimLow({}, a, at, false);
     } else if (rolling && !anim.has('jump_air')) {
@@ -1898,7 +1903,7 @@ export class Player {
     const plant = !this.adventure.busy && !this.adventure.gliding && this.grounded && !this.dead && !rolling && !this.mounted && !this.vehicle && !this.swimming && !this.flying && !a?.def.air;
     this.footW = damp(this.footW, plant ? 1 : 0, plant ? 10 : 20, dt);
     // Pinned feet through attacks and casts, and while turning on the spot.
-    const lockWant = plant && a && !a.def.roll ? 1 - actionMobility(a.def, a.t) : plant && !a && speed < 0.4 ? 1 : 0;
+    const lockWant = plant && a?.def.layer && a.def.boost && !a.usingClip && speed > 0.5 ? 0 : plant && a && !a.def.roll ? 1 - actionMobility(a.def, a.t) : plant && !a && speed < 0.4 ? 1 : 0;
     this.footLock = damp(this.footLock, lockWant, lockWant ? 30 : 12, dt);
     if (this.footW > 0.01) {
       const reachDrop = (anim.stride - 1) * 0.12 + 0.1 * pivot;
@@ -1907,6 +1912,18 @@ export class Player {
     if ((this.mounted && this.mountStats) || (this.vehicle && !this.vehicle.stand) || this.dismountFrom) this.ridePose(this.vehicle ? 1 : rideW);
 
   }
+
+  /** Tell the technique motions what is in each hand, and which hand's turn it is. */
+  private motionHands() {
+    const eq = this.equip, main = eq.mainWeapon?.def, kind = main?.kind;
+    motionCtx.bow = kind === 'bow' || kind === 'crossbow' ? kind : '';
+    motionCtx.right = !!main && kind !== 'bow';
+    motionCtx.left = kind === 'bow' || eq.dualWield;
+    motionCtx.shield = eq.hasShield;
+    motionCtx.flip = this.otherHand;
+  }
+  /** bare fists and paired blades take one-handed techniques left and right by turns */
+  private otherHand = false;
 
   /** Sit astride: thighs forward and apart, knees bent, feet in the stirrups. */
   private ridePose(w = 1) {
@@ -2364,6 +2381,14 @@ export class Player {
     if (woven) events.emit('combatMove', { id: 'skillWeave', name: 'Skill Weave' });
     this.act!.mult = mult;
     return true;
+  }
+
+  /** A leaping technique: its motion carries you `dist` metres (no further than `max`) by the time it lands. */
+  leapTo(dist: number, max: number) {
+    const a = this.act;
+    if (!a) return;
+    const land = a.def.events?.[0]?.at ?? a.def.dur * 0.6, off = a.def.boost?.from ?? a.t + (land - a.t) * 0.3;
+    a.def = { ...a.def, boost: { dist: clamp(dist, 0.3, max), from: off, to: land } };
   }
 
   /** Arrive cutting (the hook's zip): a dash strike at `t`. */

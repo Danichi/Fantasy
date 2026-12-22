@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { animateShape, bars, shapeModel, spikes, waveModel, TUMBLES, type Shape } from './skillShapes';
 import type { FX } from '../fx/particles';
 import { MagicCircles, type Style } from '../magic/circles';
 import { physics } from '../physics/physics';
@@ -93,6 +94,7 @@ const solid = (hex: number, opacity = 0.6) =>
   new THREE.MeshBasicMaterial({ color: hex, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, toneMapped: false });
 
 export type ProjShape = 'blade' | 'spear' | 'tornado' | 'orb';
+export type { Shape } from './skillShapes';
 
 export interface ProjOpts {
   from: THREE.Vector3;
@@ -110,6 +112,15 @@ export interface ProjOpts {
   radius?: number;
   onHit: (t: Target, at: THREE.Vector3, dir: THREE.Vector3) => void;
   onEnd?: (at: THREE.Vector3) => void;
+  /** a real thing instead of a ball of light (paths/skillShapes.ts) */
+  model?: Shape;
+  /** turns toward this point as it flies, this many radians a second */
+  seek?: () => THREE.Vector3 | null;
+  turn?: number;
+  /** falls: metres a second, every second */
+  gravity?: number;
+  /** comes back to this point at the end of its range, hitting on the way home too */
+  home?: () => THREE.Vector3;
 }
 
 interface Proj extends ProjOpts {
@@ -119,6 +130,8 @@ interface Proj extends ProjOpts {
   hits: Map<number, number>;
   t: number;
   done: boolean;
+  back?: boolean;
+  fall?: number;
 }
 
 export interface ZoneOpts {
@@ -177,6 +190,9 @@ export class SkillFx {
   }
 
   /** A school's saturated colour (particle tails). */
+  hot(style: Style) {
+    return PALETTE[style].hot;
+  }
   color(style: Style) {
     return PALETTE[style].cool;
   }
@@ -190,6 +206,74 @@ export class SkillFx {
         done = true;
         fn();
       }
+    });
+  }
+
+  /** Run something every step for `sec` seconds; return false to stop early. */
+  run(sec: number, step: (t: number, dt: number) => boolean | void) {
+    let t = 0;
+    const g = new THREE.Group();
+    this.addTimed(g, sec, (_o, _u, dt) => {
+      t += dt;
+      if (step(t, dt) === false) this.end(g);
+    });
+  }
+  private end(obj: THREE.Object3D) {
+    const t = this.timed.find((x) => x.obj === obj);
+    if (t) t.t = 1e9;
+  }
+
+  /** Put a model in the world and move it each step (`t` in seconds) for `sec` seconds, or until it says false. */
+  prop(shape: Shape, style: Style, size: number, sec: number, step: (o: THREE.Object3D, t: number, dt: number) => boolean | void) {
+    const o = shapeModel(shape, style, PALETTE[style]);
+    o.scale.setScalar(size);
+    let t = 0;
+    step(o, 0, 0);
+    this.addTimed(o, sec, (_o, u, dt) => {
+      t += dt;
+      animateShape(o, t);
+      // grows in, shrinks away
+      o.scale.setScalar(size * Math.max(0.01, Math.min(1, t * 7, (1 - u) * sec * 5)));
+      if (step(o, t, dt) === false) this.end(o);
+    });
+    return o;
+  }
+
+  /** Spikes burst out of the ground, stand a moment and sink back. */
+  rise(at: THREE.Vector3, style: Style, height: number, spread = 0.5, n = 5, life = 0.9) {
+    const g = spikes(style, height, spread, n, PALETTE[style]);
+    g.position.copy(at);
+    g.rotation.y = Math.random() * 6;
+    this.addTimed(g, life, (o, u) => {
+      const k = u < 0.14 ? u / 0.14 : u > 0.72 ? (1 - u) / 0.28 : 1;
+      o.scale.set(0.6 + 0.4 * k, Math.max(0.01, k), 0.6 + 0.4 * k);
+    });
+    this.fx.dust(at, 0.5);
+    this.fx.add.spawn({ pos: at.clone().setY(at.y + 0.3), spread: 4, count: 8, life: [0.2, 0.5], size: [0.2, 0.02], color: PALETTE[style].hot, color2: PALETTE[style].cool, jitter: spread });
+  }
+
+  /** A prison of bars slams up round a spot. */
+  cage(at: THREE.Vector3, style: Style, radius: number, life: number) {
+    const g = bars(style, radius, 2.5, PALETTE[style]);
+    g.position.copy(at);
+    const sec = life;
+    this.addTimed(g, life, (o, u) => {
+      const t = u * sec;
+      o.scale.set(1, Math.max(0.01, Math.min(1, t / 0.18, ((1 - u) * sec) / 0.25)), 1);
+    });
+  }
+
+  /** A wave that rolls from `from` along `dir`. */
+  roll(from: THREE.Vector3, dir: THREE.Vector3, style: Style, width: number, height: number, dist: number, sec: number, ground: (p: THREE.Vector3) => number) {
+    const g = waveModel(style, width, height, PALETTE[style]);
+    g.rotation.y = Math.atan2(dir.x, dir.z);
+    const c = PALETTE[style], side = new THREE.Vector3(dir.z, 0, -dir.x);
+    this.addTimed(g, sec, (o, u) => {
+      const p = from.clone().addScaledVector(dir, u * dist);
+      p.y = ground(p);
+      o.position.copy(p);
+      o.scale.set(1, Math.max(0.01, Math.min(1, u * 6, (1 - u) * 4)), 1);
+      for (let i = 0; i < 3; i++) this.fx.add.spawn({ pos: p.clone().addScaledVector(side, (Math.random() - 0.5) * width).setY(p.y + height * (0.6 + Math.random() * 0.6)), vel: dir.clone().multiplyScalar(5), spread: 1.6, count: 2, life: [0.2, 0.5], size: [0.22, 0.02], color: c.hot, color2: c.cool });
     });
   }
 
@@ -576,7 +660,8 @@ export class SkillFx {
     const size = o.size ?? 1;
     let mesh: THREE.Object3D;
     const body = PALETTE[o.style].body;
-    if (o.shape === 'blade') {
+    if (o.model) mesh = shapeModel(o.model, o.style, PALETTE[o.style]);
+    else if (o.shape === 'blade') {
       const g = new THREE.Group();
       g.add(new THREE.Mesh(this.geo.blade, glow(body.clone().multiplyScalar(0.7), 0.7)), new THREE.Mesh(this.geo.bladeCore, solid(PALETTE[o.style].hot, 0.85)));
       mesh = g;
@@ -601,7 +686,7 @@ export class SkillFx {
     // Painted layer: wind blades carry the school's slash ribbon; orbs carry a
     // rolling, looping core (the Fireball's roil for fire, the school's burst held
     // at its brightest frames for everything else).
-    if (o.shape === 'blade') {
+    if (!o.model && o.shape === 'blade') {
       const map = slashTex(STYLE_FX[o.style].slash);
       if (map) {
         const r = new THREE.Mesh(this.geo.slashPaint, vfxMaterial({ map, gain: 2.3, occlude: 0.4 }));
@@ -609,7 +694,7 @@ export class SkillFx {
         r.scale.setScalar(1.05);
         mesh.add(r);
       }
-    } else if (o.shape === 'orb') {
+    } else if (!o.model && o.shape === 'orb') {
       const loop = o.style === 'fire' ? loopTex('fireball') : null;
       const map = loop ?? burstTex(STYLE_FX[o.style].burst);
       if (map) {
@@ -624,7 +709,8 @@ export class SkillFx {
       }
     }
     const halo = sprite(textures().glow, PALETTE[o.style].body.clone().multiplyScalar(0.5), 0.9);
-    halo.scale.setScalar(o.shape === 'tornado' ? 3.2 : o.shape === 'spear' ? 1.6 : 2.4);
+    if (o.model) halo.material.opacity = o.style === 'steel' ? 0 : 0.35;
+    halo.scale.setScalar(o.model ? 1.8 : o.shape === 'tornado' ? 3.2 : o.shape === 'spear' ? 1.6 : 2.4);
     if (o.shape === 'tornado') halo.position.y = 1.2;
     if (mesh.userData.paint) halo.material.opacity = 0.3;
     mesh.add(halo);
@@ -632,7 +718,8 @@ export class SkillFx {
     const dir = o.dir.clone().normalize();
     mesh.position.copy(o.from);
     // Tilt the crescent diagonally so it reads from a camera behind the shoulder, not edge-on.
-    if (o.shape === 'blade') mesh.rotation.set(0.95, Math.atan2(-dir.z, dir.x), 0, 'YXZ');
+    if (o.model) mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
+    else if (o.shape === 'blade') mesh.rotation.set(0.95, Math.atan2(-dir.z, dir.x), 0, 'YXZ');
     else if (o.shape === 'spear') mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir);
     this.scene.add(mesh);
     this.projs.push({ ...o, dir, mesh, pos: o.from.clone(), travelled: 0, hits: new Map(), t: 0, done: false });
@@ -700,9 +787,30 @@ export class SkillFx {
       p.t += dt;
       const step = p.speed * dt;
       const prev = p.pos.clone();
+      if (p.home && !p.back && p.travelled >= p.range * 0.5) {
+        p.back = true;
+        p.hits.clear();
+      }
+      const goal = p.back ? p.home!() : p.seek?.();
+      if (goal && (p.back || p.t > 0.12)) {
+        const want = goal.clone().sub(p.pos).normalize();
+        const ang = p.dir.angleTo(want), max = (p.back ? 14 : p.turn ?? 5) * dt;
+        if (ang > 1e-3) p.dir.lerp(want, Math.min(1, max / ang)).normalize();
+        if (p.back && p.pos.distanceTo(goal) < 0.9) p.done = true;
+      }
       p.pos.addScaledVector(p.dir, step);
+      if (p.gravity) {
+        p.fall = (p.fall ?? 0) + p.gravity * dt;
+        p.pos.y -= p.fall * dt;
+      }
       p.travelled += step;
       p.mesh.position.copy(p.pos);
+      if (p.model) {
+        animateShape(p.mesh, p.t);
+        const look = p.dir.clone().multiplyScalar(p.speed).setY(p.dir.y * p.speed - (p.fall ?? 0)).normalize();
+        p.mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), look);
+        if (TUMBLES.has(p.model)) p.mesh.rotateX(p.t * (p.model === 'shield' || p.model === 'star' ? 0 : 16)).rotateY(p.model === 'shield' || p.model === 'star' ? p.t * 18 : 0);
+      }
       const paint = p.mesh.userData.paint as Billboard | undefined;
       if (paint) {
         const [f0, n] = paint.userData.loop as [number, number];
@@ -718,8 +826,8 @@ export class SkillFx {
         this.fx.alpha.spawn({ pos: p.pos, spread: 1.5, count: 1, life: [0.5, 0.9], size: [0.4, 1.0], color: 0x8a8070, alpha: 0.2, drag: 3, upBias: 0.8 });
       } else {
         // A comet tail: hot sparks at the head fading to the school's colour behind.
-        this.fx.add.spawn({ pos: p.pos, spread: 0.6, count: p.shape === 'blade' ? 4 : 3, life: [0.18, 0.42], size: [0.3 * (p.size ?? 1), 0.02], color: c.hot, color2: c.cool, jitter: 0.3 * (p.size ?? 1) });
-        this.fx.add.spawn({ pos: p.pos, vel: p.dir.clone().multiplyScalar(-2), spread: 0.4, count: 1, life: [0.3, 0.6], size: [0.5 * (p.size ?? 1), 0.05], color: c.cool, color2: c.cool, drag: 2, jitter: 0.2 });
+        if (!p.model || p.style !== 'steel') this.fx.add.spawn({ pos: p.pos, spread: 0.6, count: p.model ? 1 : p.shape === 'blade' ? 4 : 3, life: [0.18, 0.42], size: [0.3 * (p.size ?? 1), 0.02], color: c.hot, color2: c.cool, jitter: 0.3 * (p.size ?? 1) });
+        if (!p.model) this.fx.add.spawn({ pos: p.pos, vel: p.dir.clone().multiplyScalar(-2), spread: 0.4, count: 1, life: [0.3, 0.6], size: [0.5 * (p.size ?? 1), 0.05], color: c.cool, color2: c.cool, drag: 2, jitter: 0.2 });
       }
       const r = p.radius ?? 0.8;
       for (const t of targets) {
@@ -737,8 +845,10 @@ export class SkillFx {
           }
         }
       }
-      const wall = p.shape === 'tornado' ? null : physics.castRay(prev, p.dir, step);
-      if (wall !== null || p.travelled >= p.range) p.done = true;
+      const moved = p.pos.clone().sub(prev), far = moved.length();
+      const wall = p.shape === 'tornado' || p.back || far < 1e-5 ? null : physics.castRay(prev, moved.divideScalar(far), far);
+      if (wall !== null && p.home && !p.back) (p.back = true), p.hits.clear();
+      else if (wall !== null || p.travelled >= p.range) p.done = true;
       if (p.done) {
         this.scene.remove(p.mesh);
         p.mesh.traverse((o) => ((o as THREE.Mesh).material as THREE.Material | undefined)?.dispose?.());

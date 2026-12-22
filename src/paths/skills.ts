@@ -23,6 +23,7 @@ import { BOUNDARY_SKILLS } from './classes/boundary';
 import { CROSS_SKILLS } from './classes/cross';
 import { LIGHT_SKILLS } from './classes/light';
 import { FORGED_SKILLS, FORGED_BUFFS } from './classes/forge';
+import { procHit, procHurt } from './classes/forgeKinds';
 import { WAR_SKILLS } from './classes/warbreaker';
 
 // The skill runtime: turns learned tree nodes into combat. It
@@ -72,6 +73,12 @@ export interface SkillDef {
   needHeat?: number;
   text: (r: number, rt: SkillRuntime) => string;
   on?: (rt: SkillRuntime, p: Pending, ev: string) => void;
+  /** what sort of thing it is (forged techniques: classes/forge.ts) */
+  kind?: string;
+  /** may be used in mid-air */
+  air?: boolean;
+  /** leaps: the motion carries you to the target, up to this far */
+  reach?: number;
   /** instant skills */
   now?: (rt: SkillRuntime, p: Pending) => boolean | void;
 }
@@ -550,7 +557,8 @@ export class SkillRuntime {
       this.vfx.burst(this.player.center, 'light', 0.6, 3);
     }
     if (def.action) {
-      if (!p.startSkill(def.action, R(rank), def.action !== 'sk_dash')) return 'busy';
+      if (!p.startSkill(def.action, R(rank), def.action !== 'sk_dash' && !def.air)) return 'busy';
+      if (def.reach) p.leapTo(target ? target.position.distanceTo(p.pos) - target.radius - 0.8 : 5, def.reach);
       this.pending = pend;
     } else if (def.now && def.now(this, pend) === false) return 'Nothing happens';
     // Pay.
@@ -654,6 +662,16 @@ export class SkillRuntime {
     }
     const ring = this.cc.defend(att);
     if (ring) return ring;
+    // A forged counter (classes/forgeKinds.ts): turn it aside and answer.
+    if (this.answer && this.buff('riposte') && facing > -0.3 && parryable) {
+      const go = this.answer;
+      this.answer = null;
+      this.buffs.delete('riposte');
+      onParried?.();
+      events.emit('parrySuccess', { at: p.center.clone() });
+      go();
+      return 'parried';
+    }
     if (this.buff('counter') && facing > -0.2 && parryable) {
       this.buffs.delete('counter');
       onParried?.();
@@ -663,6 +681,13 @@ export class SkillRuntime {
       return 'parried';
     }
     return null;
+  }
+
+  private answer: (() => void) | null = null;
+  /** Wait `sec` seconds for a blow; if one comes, `go`. */
+  riposte(sec: number, go: () => void) {
+    this.addBuff('riposte', sec);
+    this.answer = go;
   }
 
   /** The enemy most in line with where a shot came from. */
@@ -742,6 +767,7 @@ export class SkillRuntime {
     this.lastHitT = 0;
     void P;
     this.cc.onMeleeHit(t, action);
+    procHit(this, t);
     this.kits.onMeleeHit(t, amount);
     this.roster.onMeleeHit(t, crit, action);
     if (crit && this.x('critStamina') > 0) this.player.stamina = Math.min(this.player.maxStamina, this.player.stamina + this.x('critStamina'));
@@ -772,6 +798,7 @@ export class SkillRuntime {
   private onHurt() {
     const p = this.player;
     this.cc.onHurt();
+    procHurt(this);
     if (this.has('secondWind') && p.hp < p.maxHp * 0.3 && this.time - this.secondWindAt > 60) {
       this.secondWindAt = this.time;
       p.healOverTime(60, 8);

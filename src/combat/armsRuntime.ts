@@ -1,3 +1,4 @@
+import { keepsGrip } from './skillMotions';
 import { GEAR } from '../items/catalog/hooks';
 import * as THREE from 'three';
 import type { Player } from '../player/player';
@@ -163,7 +164,7 @@ export class ArmsRuntime {
     if (!act) return this.hold(pose, f, d);
     let out = pose;
     if (act.def.id === 'parryWeapon') out = { ...pose, right: pose.right ?? crossGuard(1).right };
-    if (twoHanded(d) && f.hold?.off !== undefined) out = { ...out, leftFollows: { off: f.hold.off, w: 1, slide: f.hold.slide } };
+    if (twoHanded(d) && f.hold?.off !== undefined && keepsGrip(act.def.id)) out = { ...out, leftFollows: { off: f.hold.off, w: 1, slide: f.hold.slide } };
     return out;
   }
 

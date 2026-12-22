@@ -169,6 +169,7 @@ import { GroundWindow } from './world/groundWindow';
 import { SkillsUI } from './ui/skills';
 import { DISC, DISCIPLINES } from './paths/data';
 import { ROSTER_HOOKS } from './paths/roster/engine';
+import { FORGE_HOOKS } from './paths/classes/forge';
 import { mentorOptions, ascendHook } from './paths/mentors';
 import { classRemark } from './npc/classRemarks';
 import { styleOfColor } from './paths/roster/engine';
@@ -2584,6 +2585,7 @@ async function boot() {
   gearRt.specials = specials;
   // The roster's classes (paths/roster/engine.ts): summoned allies, trial counts, the blood of your people.
   ROSTER_HOOKS.summon = (kind, n, sec, dmg) => void specials.allies.summon(kind, n, sec, Math.round(dmg));
+  FORGE_HOOKS.summon = (kind, n, sec, dmg) => void specials.allies.summon(kind, n, sec, Math.round(dmg));
   ROSTER_HOOKS.signal = (id) => quests.signal(id);
   ROSTER_HOOKS.toast = (m) => hud.toast(m);
   ROSTER_HOOKS.origin = () => player.prog.origin;

@@ -8,6 +8,9 @@ import type { NumMod } from '../effects';
 import { physics } from '../../physics/physics';
 import { ROSTER_SPECS } from '../roster';
 import { forgedEmblems } from '../../ui/art/emblems';
+import { motionAction, MOTIONS } from '../../combat/skillMotions';
+import type { Shape } from '../skillShapes';
+import { blink, familiar, fireNew, FORGED_PROCS, NEW_KINDS, PROC_TEXT, procRun, type Ally, type Cast, type NewKind, type Proc } from './forgeKinds';
 
 // The skill forge: one place that builds a working, flashy skill from a short
 // spec, so every tree (the later classes, the hidden ones, Oathbreaker's) gets
@@ -25,7 +28,9 @@ export type Kind =
   | 'dash' | 'blink' | 'strike' | 'whirl'
   | 'buff' | 'ward' | 'heal' | 'spirit'
   // the classes update (paths/roster): a snare that waits, a leap that lands hard, a hook that drags
-  | 'trap' | 'leap' | 'grab';
+  | 'trap' | 'leap' | 'grab'
+  // the skills rework: classes/forgeKinds.ts
+  | NewKind;
 export type Rider = 'burn' | 'bleed' | 'stun' | 'pull' | 'brand' | 'leech' | 'mark' | 'root' | 'chill' | 'curse' | 'venom';
 type Mods = Partial<Record<NumMod, number>>;
 
@@ -48,6 +53,14 @@ export interface Spec {
   m?: Mods;
   /** a capstone ultimate: bigger cast, bigger show */
   big?: boolean;
+  /** the body's part in it: a motion from combat/skillMotions.ts. No two techniques of a class share one. */
+  mo: string;
+  /** what is thrown, called up or raised (paths/skillShapes.ts) */
+  sh?: Shape;
+  /** buffs: what it does besides its numbers */
+  pr?: Proc;
+  /** summons: who comes */
+  ally?: Ally;
   say: string;
   /** class resource it gives when used (paths/roster) */
   gain?: number;
@@ -67,6 +80,7 @@ export const FORGE_HOOKS: {
   /** the resource's name, for text */
   res?: (disc: string) => string | undefined;
   markName?: (disc: string) => string | undefined;
+  summon?: (kind: Ally, n: number, sec: number, dmg: number) => void;
 } = {};
 
 /** Buff key -> the mods it adds while running (read by SkillRuntime.applyMods). */
@@ -119,7 +133,7 @@ function opts(disc: string, sp: Spec, extra: Partial<HitOpts> = {}): HitOpts {
     disc,
     poise: (sp.big ? 160 : 70) * (sp.fx === 'stun' ? 1.5 : 1),
     source: m ? 'melee' : 'spell',
-    type: m && (sp.k === 'strike' || sp.k === 'whirl' || sp.k === 'dash' || sp.k === 'cone') ? undefined : DTYPE[sp.s],
+    type: m && (sp.k === 'strike' || sp.k === 'whirl' || sp.k === 'dash' || sp.k === 'cone' || BLOWS.has(sp.k)) ? undefined : DTYPE[sp.s],
     stun: sp.fx === 'stun' || sp.fx === 'root',
     fire: sp.s === 'fire',
     school: sp.s,
@@ -155,23 +169,24 @@ function landing(p: Pending) {
   return p.target?.alive ? p.target.position.clone() : p.point.clone();
 }
 
-/** The animation for an archetype (and which kinds fire on every event, not just the first). */
-function actionFor(disc: string, sp: Spec): string | undefined {
-  const m = melee(disc);
-  switch (sp.k) {
-    case 'blink': return undefined;
-    case 'trap': return m ? 'sk_bash' : 'sk_castSelf';
-    case 'leap': return 'sk_quake';
-    case 'grab': return m ? 'sk_bash' : 'sk_cast';
-    case 'strike': return 'sk_quake';
-    case 'whirl': return 'sk_crescent';
-    case 'dash': return m ? 'sk_bullRush' : 'sk_dash';
-    case 'cone': return m ? 'sk_bash' : 'sk_cast';
-    case 'buff': case 'ward': case 'heal': case 'spirit': return m ? 'sk_warcry' : sp.big ? 'sk_castBig' : 'sk_castSelf';
-    case 'nova': return m ? 'sk_quake' : sp.big ? 'sk_castBig' : 'sk_cast';
-    case 'smite': case 'meteor': case 'chain': return m ? 'sk_quake' : sp.big ? 'sk_castBig' : 'sk_cast';
-    default: return sp.big ? 'sk_castBig' : 'sk_cast';
-  }
+const BLOWS = new Set<Kind>(['launch', 'throw', 'execute', 'backstab', 'skirmish', 'counter']);
+const NEW = new Set<Kind>(NEW_KINDS);
+/** kinds that act on every beat of their motion (the rest go off on the first) */
+const EVERY = new Set<Kind>(['strike', 'cone', 'whirl', 'dash', 'execute', 'breath', 'beam', 'throw', 'backstab', 'skirmish', 'barrage']);
+/** ...and share their damage out over the beats, the last counting double */
+const SHARED = new Set<Kind>(['strike', 'cone', 'whirl', 'execute', 'breath', 'beam']);
+/** fine in mid-air: steps and dashes */
+const AIRY = new Set<Kind>(['blink', 'dash']);
+/** how a cut leans, by the motion that makes it */
+const TILT: Record<string, number> = { chop: 1.5, hammer: 1.55, execute: 1.5, plunge: 1.57, leapchop: 1.5, dive: 1.57, uppercut: -1.4, cleave: 0.12, backhand: -0.15, lowsweep: 0.05, scythe: -0.6, thrust: 1.57, iai: 0.02, xcut: 0.75, dashcut: -0.1, slidecut: 0.08 };
+/** motions that hit with the body, not the blade */
+const BODILY = new Set(['jabs', 'palm', 'palms', 'kick', 'spinkick', 'flykick', 'headbutt', 'bash', 'bodyslam', 'shoulder', 'hurl', 'haul']);
+const beatsOf = (sp: Spec) => MOTIONS[sp.mo]?.at.length ?? 1;
+/** the damage of one beat, as a share of the whole */
+function shareOf(sp: Spec, beat: number) {
+  const n = beatsOf(sp);
+  if (!SHARED.has(sp.k) || n === 1) return 1;
+  return (beat >= n - 1 ? 2 : 1) / (n + 1);
 }
 
 type Run = { skip?: Set<number> };
@@ -181,6 +196,19 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
   const P = pl(rt), V = rt.vfx, s = sp.s;
   const amt = power(rt, disc, sp, p.rank) * (p.k ?? 1);
   const big = sp.big ? 1.5 : 1;
+  const beat = p.n, beats = beatsOf(sp), share = shareOf(sp, beat);
+  // Of many quick blows, only the last carries the technique's sting.
+  const blow: Spec = SHARED.has(sp.k) && beat < beats - 1 ? { ...sp, fx: undefined } : sp;
+  const soft = share < 1 ? { poise: (opts(disc, sp).poise ?? 70) * Math.min(1, share * 1.4) } : {};
+  const cast: Cast = {
+    rt, p, s, amt, big, r: sp.r, n: sp.n, t: sp.t, d: sp.d, sh: sp.sh, ally: sp.ally, key, melee: melee(disc), beat, beats, share,
+    one: (t, amount, dir) => hitOne(rt, disc, blow, t, amount, dir),
+    area: (at, r, amount, extra = {}) => hitArea(rt, disc, blow, at, r, amount, { ...soft, ...extra }),
+    at: () => landing(p),
+    from: () => (melee(disc) && !BODILY.has(sp.mo) ? rt.hand() : rt.castFrom()),
+    summon: FORGE_HOOKS.summon,
+  };
+  if (NEW.has(sp.k)) return fireNew(sp.k as NewKind, cast);
   switch (sp.k) {
     case 'bolt':
     case 'drain':
@@ -189,8 +217,8 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       V.gather(from, s, 0.8 * big);
       const lance = sp.k === 'lance';
       V.projectile({
-        from, dir: rt.aimDir(p, from), speed: lance ? 38 : 26, range: 32, style: s, shape: lance ? 'spear' : 'orb',
-        size: (lance ? 1.3 : 0.75) * big, radius: lance ? 0.5 : 0.65, pierce: lance,
+        from, dir: rt.aimDir(p, from), speed: lance ? 38 : sp.sh === 'rock' || sp.sh === 'eye' ? 18 : 26, range: 32, style: s, shape: lance ? 'spear' : 'orb', model: sp.sh,
+        size: (lance ? (sp.sh ? 1.1 : 1.3) : sp.sh ? 1 : 0.75) * big, radius: lance ? 0.5 : 0.65, pierce: lance,
         onHit: (t, at, d) => {
           hitOne(rt, disc, sp.k === 'drain' ? { ...sp, fx: 'leech' } : sp, t, amt, d);
           if (sp.r) hitArea(rt, disc, sp, at, sp.r, amt * 0.5, { skip: new Set([t.id]) });
@@ -208,7 +236,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       for (let i = 0; i < n; i++) {
         const dir = aim.clone().applyAxisAngle(UP, (i / Math.max(1, n - 1) - 0.5) * 0.9);
         rt.later(i * 0.05, () => V.projectile({
-          from: from.clone(), dir, speed: 24, range: 22, style: s, shape: blade ? 'blade' : 'orb', size: 0.5 * big, radius: 0.55,
+          from: from.clone(), dir, speed: 24, range: 22, style: s, shape: blade ? 'blade' : 'orb', model: sp.sh, size: (sp.sh ? 0.8 : 0.5) * big, radius: 0.55,
           onHit: (t, _a, d) => hitOne(rt, disc, sp, t, amt, d),
         }));
       }
@@ -241,17 +269,22 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       const r = sp.r ?? 4.5;
       hitArea(rt, disc, sp, P.pos, r, amt);
       V.nova(P.pos, s, r);
+      // Ground-breakers throw up stone, ice or iron at their edge.
+      if (s === 'earth' || s === 'frost' || s === 'steel') for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        V.rise(P.pos.clone().add(new THREE.Vector3(Math.cos(a) * r * 0.62, 0, Math.sin(a) * r * 0.62)), s, 0.8 * big, 0.3, 3, 0.8);
+      }
       P.onShake?.(sp.big ? 0.6 : 0.3);
       return;
     }
     case 'cone': {
       const r = sp.r ?? 6;
-      hitArea(rt, disc, sp, P.pos, r, amt, { cone: { dir: P.forward, cos: 0.45 } });
-      for (let i = 0; i < 36; i++) {
+      hitArea(rt, disc, blow, P.pos, r, amt * share, { ...soft, cone: { dir: P.forward, cos: 0.45 } });
+      for (let i = 0; i < (beats > 1 ? 12 : 36); i++) {
         const dir = P.forward.applyAxisAngle(UP, (Math.random() - 0.5) * 1.6);
         V.fx.add.spawn({ pos: P.center.addScaledVector(P.forward, 0.8), vel: dir.multiplyScalar(r * 2.6).add(new THREE.Vector3(0, (Math.random() - 0.3) * 2, 0)), spread: 1, count: 1, life: [0.25, 0.45], size: [0.3, 0.02], color: 0xffffff, color2: V.color(s), drag: 2 });
       }
-      V.slash(P.center.addScaledVector(P.forward, 1.0), P.yaw, r * 0.6, s, 0.7);
+      V.slash(P.center.addScaledVector(P.forward, 1.0), P.yaw, r * 0.6, s, 0.7, (TILT[sp.mo] ?? 0.55) * (beat % 2 ? -1 : 1));
       V.flash(P.center.addScaledVector(P.forward, 1.2), s, 1.2);
       return;
     }
@@ -259,7 +292,8 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       const at = landing(p), r = sp.r ?? 3;
       V.groundCircle(at, s, r * 2.2, 0.8);
       rt.later(0.32, () => {
-        V.pillar(at, s, Math.max(0.6, r * 0.45), 10);
+        if (s === 'earth' || s === 'frost' || s === 'steel' || s === 'nature' || s === 'blood') V.rise(at, s, 2.4 * big, r * 0.4, 7, 1.2);
+        else V.pillar(at, s, Math.max(0.6, r * 0.45), 10);
         V.impact(at.clone().setY(at.y + 0.4), s, 1.1 * big);
         hitArea(rt, disc, sp, at, r, amt);
         P.onShake?.(0.3);
@@ -269,7 +303,14 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
     case 'meteor': {
       const at = landing(p), r = sp.r ?? 4;
       V.groundCircle(at, s, r * 2.4, 1.3);
-      V.meteor(at, s, 1.1 * big, 0.9, () => {
+      if (sp.sh) {
+        const top = at.clone().add(new THREE.Vector3(-3, 14, -3)), size = (sp.sh === 'ship' ? 2 : 2.6) * big;
+        V.prop(sp.sh, s, size, 1, (o, t) => {
+          o.position.lerpVectors(top, at, Math.min(1, t / 0.9) ** 2);
+          o.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), at.clone().sub(top).normalize());
+        });
+      }
+      V.meteor(at, s, (sp.sh ? 0.5 : 1.1) * big, 0.9, () => {
         hitArea(rt, disc, sp, at, r, amt);
         V.nova(at, s, r);
         P.onShake?.(0.6);
@@ -297,38 +338,48 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       return;
     }
     case 'blink': {
-      const dist = sp.r ?? 8, dir = P.forward, from = P.center;
-      const wall = physics.castRay(from, dir, dist + 0.6);
-      const go = wall === null ? dist : Math.max(0, wall - 0.7);
-      if (go < 0.5) return false;
       V.impact(P.center, s, 0.8);
-      const to = P.pos.clone().addScaledVector(dir, go);
-      to.y += 0.3;
-      P.teleport(to);
+      if (!blink(cast, sp.r ?? 8)) return false;
       V.nova(P.pos, s, 3);
       if (sp.d) hitArea(rt, disc, sp, P.pos, 3, amt);
       return;
     }
     case 'strike': {
-      const at = P.pos.clone().addScaledVector(P.forward, 1.6), r = sp.r ?? 2.6;
-      hitArea(rt, disc, sp, at, r, amt);
-      V.slash(P.center.addScaledVector(P.forward, 0.9), P.yaw, r * 1.1, s, 1.2, 1.2);
-      V.impact(at.clone().setY(at.y + 0.3), s, 1.1 * big);
+      const at = P.pos.clone().addScaledVector(P.forward, 1.6), r = sp.r ?? 2.6, last = beat >= beats - 1;
+      const got = hitArea(rt, disc, blow, at, r, amt * share, soft);
+      const fist = BODILY.has(sp.mo) || !P.equip.mainWeapon;
+      const tilt = TILT[sp.mo] ?? [0.9, -0.5, 0.2, -1.1, 1.4][beat % 5];
+      if (fist) {
+        V.flash(P.center.addScaledVector(P.forward, 1.1), s, last ? 1.3 : 0.7);
+        for (const t of got) V.impact(t.center, s, last ? 1 * big : 0.5);
+      } else {
+        V.slash(P.center.addScaledVector(P.forward, 0.9), P.yaw, r * (last ? 1.1 : 0.8), s, 1.2, tilt);
+        if (sp.mo === 'xcut') V.slash(P.center.addScaledVector(P.forward, 0.9), P.yaw, r * 1.1, s, 1.2, -tilt);
+      }
+      if (!last) return;
+      V.impact(at.clone().setY(at.y + (fist ? 1.1 : 0.3)), s, 1.1 * big);
       V.ring(at, s, r * 3);
-      P.onShake?.(0.35);
+      if ((sp.mo === 'hammer' || sp.mo === 'plunge') && s === 'earth') V.rise(at, s, 1.1 * big, 0.8, 6, 0.9);
+      P.onShake?.(0.35 * Math.sqrt(big));
       return;
     }
     case 'whirl': {
       const r = sp.r ?? 3.2;
-      hitArea(rt, disc, sp, P.pos, r, amt * 0.6);
+      hitArea(rt, disc, blow, P.pos, r, amt * share * 1.2, soft);
       V.spinSlash(P.pos, r, s);
-      V.ring(P.pos, s, r * 2.4);
+      if (beat >= beats - 1) V.ring(P.pos, s, r * 2.4);
       V.flash(P.center, s, 1);
       return;
     }
     case 'buff': {
       const life = (sp.t ?? 10) * R(p.rank) * P.mods.duration;
       rt.addBuff(key, life);
+      procRun(rt, key, life * P.mods.duration);
+      // Take a shape: it stands up over you, then sinks in.
+      if (sp.sh) V.prop(sp.sh, s, 1.5 * Math.sqrt(big), 1.5, (o, t) => {
+        o.position.copy(P.pos).setY(P.pos.y + (o.userData.legs ? 0 : 1.9) + t * 0.35);
+        o.rotation.y = P.yaw;
+      });
       V.aura(() => P.pos, s, 1.1, life);
       V.spiral(P.pos, s, 2.8, 1.0, 30);
       V.nova(P.pos, s, sp.big ? 6 : 3);
@@ -371,23 +422,13 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       return;
     }
     case 'leap': {
-      // Up, across and down on the spot (as far as 12 m), landing hard.
-      const want = landing(p), from = P.pos.clone();
-      const off = want.clone().sub(from).setY(0);
-      if (off.length() > 12) off.setLength(12);
-      const wall = off.lengthSq() > 0.01 ? physics.castRay(P.center, off.clone().normalize(), off.length() + 0.6) : null;
-      if (wall !== null) off.setLength(Math.max(0, wall - 0.7));
-      const at = from.clone().add(off);
-      V.groundCircle(at, s, (sp.r ?? 3.5) * 2, 0.5);
-      V.spiral(from, s, 2.4, 0.8, 18);
-      rt.later(0.22, () => {
-        P.teleport(at.clone().setY(at.y + 0.2));
-        const r = sp.r ?? 3.5;
-        hitArea(rt, disc, sp, P.pos, r, amt);
-        V.nova(P.pos, s, r);
-        V.pillar(P.pos, s, 0.8, 5);
-        P.onShake?.(0.45);
-      });
+      // The motion carried you there (SkillDef.reach): this is the landing.
+      const r = sp.r ?? 3.5;
+      hitArea(rt, disc, sp, P.pos.clone().addScaledVector(P.forward, 0.6), r, amt);
+      V.nova(P.pos, s, r);
+      V.pillar(P.pos, s, 0.8, 5);
+      if (s === 'earth' || s === 'steel') V.rise(P.pos.clone().addScaledVector(P.forward, 1), s, 1 * big, 0.9, 6, 0.8);
+      P.onShake?.(0.45 * Math.sqrt(big));
       return;
     }
     case 'grab': {
@@ -401,29 +442,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       V.burst(t.center, s, 0.7, 3);
       return;
     }
-    case 'spirit': {
-      // A spectral familiar circles you and strikes the nearest foe every second.
-      const life = (sp.t ?? 15) * P.mods.duration;
-      rt.addBuff(key, life);
-      const t0 = performance.now();
-      const at = () => {
-        const a = (performance.now() - t0) / 600;
-        return P.pos.clone().add(new THREE.Vector3(Math.cos(a) * 1.4, 1.9 + Math.sin(a * 2) * 0.2, Math.sin(a) * 1.4));
-      };
-      V.orb(at, s, sp.big ? 1.3 : 0.9, () => rt.buff(key));
-      V.spiral(P.pos, s, 2.6, 1, 26);
-      V.zone({
-        pos: P.pos.clone(), follow: () => P.pos, radius: 10, life, style: s, every: 1, motes: 0, circle: false,
-        onTick: () => {
-          const t = rt.nearestEnemy(P.center, 11);
-          if (!t) return;
-          const from = at();
-          V.lightning(from, t.center, s, sp.big ? 1.4 : 0.9);
-          hitOne(rt, disc, sp, t, amt * 0.45, t.center.clone().sub(from).setY(0).normalize());
-        },
-      });
-      return;
-    }
+    case 'spirit': familiar(cast); return;
   }
 }
 
@@ -433,6 +452,8 @@ function text(disc: string, sp: Spec): SkillDef['text'] {
     const fx = sp.fx ? RIDER[sp.fx] : '';
     const t = (x?: number) => `${Math.round((x ?? 10) * (sp.k === 'buff' ? R(r) : 1))} s`;
     let what = '';
+    const beats = beatsOf(sp), many = SHARED.has(sp.k) && beats > 1;
+    const part = (k: number) => dmgText(disc, sp, r, k);
     switch (sp.k) {
       case 'bolt': what = `Deals ${d}${sp.r ? `, splashing ${sp.r} m around` : ''}.`; break;
       case 'drain': what = `Deals ${d} and drinks a quarter of it back as health.`; break;
@@ -440,20 +461,48 @@ function text(disc: string, sp: Spec): SkillDef['text'] {
       case 'volley': what = `Looses ${sp.n ?? 5} in a fan, each for ${d}.`; break;
       case 'chain': what = `Leaps between up to ${sp.n ?? 4} enemies for ${d}, a little less each hop.`; break;
       case 'nova': what = `Bursts out ${sp.r ?? 4.5} m around you for ${d}.`; break;
-      case 'cone': what = `Blasts a ${sp.r ?? 6} m cone in front of you for ${d}.`; break;
+      case 'cone': what = many ? `${beats} blows across everything within ${sp.r ?? 6} m in front of you, ${d} in all.` : `Blasts a ${sp.r ?? 6} m cone in front of you for ${d}.`; break;
       case 'smite': what = `Strikes the target spot (${sp.r ?? 3} m) for ${d}.`; break;
       case 'meteor': what = `Calls it down on your target: ${d} across ${sp.r ?? 4} m.`; break;
       case 'zone': what = `Leaves a ${sp.r ?? 3.5} m field for ${t(sp.t)} that deals ${dmgText(disc, sp, r, 0.22)} twice a second.`; break;
       case 'dash': what = `Surge forward, hitting everything you pass for ${d}.`; break;
       case 'blink': what = `Vanish and reappear ${sp.r ?? 8} m ahead${sp.d ? `, bursting for ${d} where you land` : ''}.`; break;
-      case 'strike': what = `A crushing blow in front of you for ${d}.`; break;
-      case 'whirl': what = `Two spinning cuts around you, each for ${dmgText(disc, sp, r, 0.6)}.`; break;
-      case 'buff': what = `For ${t(sp.t)}: ${modsText(sp.m)}.`; break;
+      case 'strike': what = many ? `${beats} blows in front of you, ${d} in all, the last the heaviest.` : `One blow in front of you for ${d}.`; break;
+      case 'whirl': what = `${beats === 1 ? 'A cut' : `${beats} spinning cuts`} all around you (${sp.r ?? 3.2} m), ${part(1.2)} in all.`; break;
+      case 'buff': what = `For ${t(sp.t)}: ${modsText(sp.m)}${sp.pr ? `, and ${PROC_TEXT[sp.pr]}` : ''}.`; break;
       case 'ward': what = `A barrier soaks up ${Math.round((sp.d ?? 40) * R(r))} damage for ${t(sp.t ?? 8)}.`; break;
       case 'heal': what = `Restores ${Math.round((sp.d ?? 30) * R(r))}% of your health over ${t(sp.t ?? 4)}.`; break;
       case 'spirit': what = `For ${t(sp.t ?? 15)} it strikes the nearest enemy every second for ${dmgText(disc, sp, r, 0.45)}.`; break;
       case 'trap': what = `Set a trap that waits ${t(sp.t ?? 20)}; the first enemy to step on it springs it for ${d} across ${sp.r ?? 3} m.`; break;
-      case 'leap': what = `Leap up to 12 m onto the target spot and land for ${d} across ${sp.r ?? 3.5} m.`; break;
+      case 'leap': what = `Leap up to 12 m at your target and land for ${d} across ${sp.r ?? 3.5} m.`; break;
+      case 'launch': what = `Knocks everything in front of you into the air for ${d}.`; break;
+      case 'throw': what = `Seize an enemy in reach and hurl it for ${d}. It hurts whatever it lands on.`; break;
+      case 'execute': what = `${part(0.9)}; ${part(1.6)} to an enemy below a third of its health.`; break;
+      case 'backstab': what = `Appear behind an enemy up to 12 m away and strike for ${d}.`; break;
+      case 'skirmish': what = `Flicker between enemies within ${sp.r ?? 10} m, ${beats} cuts of ${part(0.4)}.`; break;
+      case 'counter': what = `Wait ${sp.t ?? 1.8} s. The next blow is turned aside and answered for ${part(1.4)}.`; break;
+      case 'wave': what = `Rolls out ${sp.big ? 13 : 11} m in front of you, hitting everything in its way for ${d}.`; break;
+      case 'fissure': what = `Runs along the ground ahead of you, breaking up under everything in line for ${d}.`; break;
+      case 'breath': what = `Pours out over ${sp.r ?? 6} m in front of you, turning as you turn, ${part(1.15)} in all.`; break;
+      case 'beam': what = `A steady beam you can sweep, ${part(1.15)} in all to everything it touches.`; break;
+      case 'rings': what = `Three rings go out one after another, to ${sp.r ?? 5} m, each for ${part(0.42)}.`; break;
+      case 'barrage': what = `${sp.n ?? 5} in quick succession, each for ${part(Math.min(1, 2.4 / (sp.n ?? 5)))}.`; break;
+      case 'seeker': what = `${(sp.n ?? 3) === 1 ? 'It turns to follow its target' : `${sp.n ?? 3} of them hunt down whoever is near`}, ${(sp.n ?? 3) === 1 ? 'for' : 'each for'} ${part(Math.min(1, 2.4 / (sp.n ?? 3)))}.`; break;
+      case 'boomerang': what = `Flies out through everything and comes back to your hand, ${part(0.6)} each way.`; break;
+      case 'lob': what = `Breaks over ${sp.r ?? 3} m for ${part(sp.t ? 0.5 : (sp.n ?? 1) > 1 ? 0.6 : 1)}${sp.t ? `, then lingers for ${t(sp.t)}, ${part(0.22)} twice a second` : (sp.n ?? 1) > 1 ? `, scattering ${sp.n! - 1} more for ${part(0.35)} each` : ''}.`; break;
+      case 'rain': what = sp.n && !sp.t ? `${sp.n} fall across ${sp.r ?? 4} m, each for ${part(Math.min(1, 3 / sp.n))}.` : `Falls across ${sp.r ?? 4} m for ${t(sp.t ?? 2)}, four times a second, each for ${part(0.24)}.`; break;
+      case 'cage': what = `Closes round everything within ${Math.min(3.4, sp.r ?? 2.2)} m and holds it ${Math.min(5, sp.t ?? 3)} s: ${part(0.5)} as it shuts and again as it breaks.`; break;
+      case 'mines': what = `Scatters ${sp.n ?? 5} ahead of you that wait ${t(sp.t ?? 20)}; each goes off under the first to come near, for ${part(0.6)}.`; break;
+      case 'vortex': what = `Drags everything within ${sp.r ?? 4.5} m together for ${t(sp.t ?? 2)}, then collapses for ${part(0.6)}.`; break;
+      case 'storm': what = `Follows you for ${t(sp.t ?? 6)}, striking enemies within ${sp.r ?? 7} m three times a second for ${part(0.18)}.`; break;
+      case 'wall': what = `Stands in front of you for ${t(sp.t ?? 6)}, throwing back whoever touches it for ${part(0.3)}.`; break;
+      case 'totem': what = `Stands where you set it for ${t(sp.t ?? 12)}, shooting the nearest enemy every second for ${part(0.45)}.`; break;
+      case 'orbit': what = `${sp.n ?? 5} circle you for ${t(sp.t ?? 6)}, striking whoever comes close: ${part(1.5)} in all.`; break;
+      case 'aura': what = `Goes where you go for ${t(sp.t ?? 6)}, dealing ${part(0.22)} twice a second within ${sp.r ?? 4} m.`; break;
+      case 'shell': what = `A barrier soaks up ${Math.round((sp.d ?? 40) * R(r))} damage for ${t(sp.t ?? 8)}, and bursts when it goes.`; break;
+      case 'mend': what = `Restores ${Math.round((sp.d ?? 30) * 0.7 * R(r))}% of your health at once.`; break;
+      case 'spring': what = `Heals you while you stand in it: ${Math.round((sp.d ?? 30) * 1.15 * R(r))}% of your health over ${t(sp.t ?? 5)}.`; break;
+      case 'summon': what = `${sp.n && sp.n > 1 ? `${sp.n} fight` : 'It fights'} at your side for ${t(sp.t ?? 15)}, striking for ${part(0.5 / Math.sqrt(sp.n ?? 1))}.`; break;
       case 'grab': what = `Drag an enemy up to ${sp.r ?? 10} m away to you, hitting it for ${d}.`; break;
     }
     const res = FORGE_HOOKS.res?.(disc);
@@ -470,14 +519,18 @@ export function forge(disc: string, specs: Record<string, Spec>): Record<string,
   for (const [name, sp] of Object.entries(specs)) {
     const key = `${disc}:${name}`;
     if (sp.k === 'buff' && sp.m) FORGED_BUFFS[key] = sp.m;
-    const action = actionFor(disc, sp);
+    if (sp.k === 'buff' && sp.pr) FORGED_PROCS[key] = { pr: sp.pr, s: sp.s, melee: m, hits: 0 };
     const cost = sp.c ?? (sp.big ? 40 : 18);
-    const every = sp.k === 'dash' || sp.k === 'whirl';
+    const every = EVERY.has(sp.k);
     const def: SkillDef = {
       cd: sp.cd,
       ...(m ? { stamina: cost } : { mana: cost }),
       freeAim: true,
       range: sp.k === 'chain' ? 18 : 22,
+      action: motionAction(sp.mo),
+      kind: sp.k,
+      air: AIRY.has(sp.k),
+      reach: sp.k === 'leap' ? 12 : undefined,
       text: text(disc, sp),
     };
     // The class economy: spend before the first blow lands, gain when it's used.
@@ -487,21 +540,11 @@ export function forge(disc: string, specs: Record<string, Spec>): Record<string,
       if (sp.spend) p.k *= FORGE_HOOKS.spend?.(disc, sp.spend) ?? 1;
       if (sp.gain) FORGE_HOOKS.gain?.(disc, sp.gain);
     };
-    if (action) {
-      def.action = action;
-      def.on = (rt, p, ev) => {
-        if (!every && p.n > 0) return;
-        void ev;
-        economy(p);
-        fire(rt, disc, key, sp, p);
-      };
-    } else {
-      def.now = (rt, p) => {
-        if (!pl(rt).canAct) return false;
-        economy(p);
-        return fire(rt, disc, key, sp, p);
-      };
-    }
+    def.on = (rt, p) => {
+      if (!every && p.n > 0) return;
+      economy(p);
+      fire(rt, disc, key, sp, p);
+    };
     out[key] = def;
   }
   return out;
