@@ -34,11 +34,14 @@ export const greyBeck: K[] = [
   [-388, 111, 4.6],
   [-402, 166, 3.6],
   [-384, 214, 2.7],
+  // Level through Grey Fen, and again through Reed Hole.
+  [-385.5, 234, 2.08],
   [-388, 256, 2],
-  [-410, 300, 1.8],
+  [-399, 281, 2],
+  [-410, 300, 1.9],
   [-396, 356, 1.6],
-  [-346, 396, 1.4],
-  [-296, 388, 1.2],
+  [-346, 396, 1.33],
+  [-296, 388, 1.27],
   [-244, 402, 1],
   [-190, 372, 0.8],
   [-128, 366, 0.6],
@@ -302,6 +305,7 @@ export const beckBridges = [
   { id: 'greybeck-bridge', name: 'Grey Beck Bridge', at: [-388, 112.1] as P, level: 6.5, half: 8, width: 8 },
   { id: 'fenwater-bridge', name: 'Fenwater Bridge', at: [-8, 326] as P, level: 2.1, half: 7.5, width: 6.4 },
 ];
+const FOREST = road('forest').slice(0, 9);
 interface Graded { box: Box; pts: K[]; way: Way; reaches: { box: Box; pts: K[] }[] }
 let graded: Graded[] | null = null;
 function grade(outer: Height) {
@@ -380,6 +384,12 @@ function corridors(x: number, z: number, h: number) {
     }
     h = min(top, max(low, h));
     h += (level - h) * s(half + 3, half - 0.5, d);
+  }
+  // A road's cutting must not shave the edge off a camp that overlooks it.
+  for (const c of campShelves) {
+    if (c.id !== 'gap') continue;
+    const e = hypot(x - c.x, z - c.z);
+    if (e < c.r + 7) h += (c.y - h) * s(c.r + 7, c.r - 2, e) * s(6, 11, nearest(x, z, FOREST).d);
   }
   return h;
 }

@@ -55,6 +55,15 @@ function holdings() {
     tone: 0.56,
     orchard: false,
   });
+  // In-bye land on the level ground north and east of the village.
+  const inbye: [edge: [number, number][], grain: boolean, tone: number][] = [
+    [[[-176, -195], [-124, -198], [-121, -153], [-173, -149]], false, 0.44],
+    [[[-97, -197], [-44, -194], [-42, -152], [-94, -149]], true, 0.66],
+    [[[184, -137], [237, -134], [239, -92], [186, -89]], false, 0.31],
+    [[[264, -117], [318, -113], [316, -71], [262, -69]], true, 0.57],
+    [[[183, -77], [239, -75], [236, -32], [185, -30]], false, 0.72],
+  ];
+  for (const [edge, grain, tone] of inbye) plots.push({ edge, grain, tone, orchard: false });
   // Nobody ploughs a wood, a stream bed or the steep side of the Downs. Filter
   // after the rolls so the holdings elsewhere keep their shapes.
   return plots.filter(({ edge }) => {
@@ -404,7 +413,7 @@ export const countryGL = `
  }
  float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
- float influence=edge*smoothstep(-.1,1.9,vWPos.y)*rockWeight;
+ float influence=edge*max(smoothstep(-.1,1.9,vWPos.y),fen)*rockWeight;
  col=mix(col,natural,influence);
  col*=mix(1.,(.3+.7*land.a)*.84,edge);
  }`;

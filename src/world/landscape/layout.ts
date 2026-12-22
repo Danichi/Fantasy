@@ -623,7 +623,7 @@ export function landscapeWaterAt(x: number, z: number, includeBanks = false, onl
       outside = d - p.radius;
     if (outside > 20 + (includeBanks ? 140 : 0) || outside >= score) continue;
     score = outside;
-    best = { level: p.level, distance: d, half: p.radius, depth: p.depth, bank: 20, flowX: 0, flowZ: 0, id: p.id };
+    best = { level: p.level, distance: d, half: p.radius, depth: p.depth, bank: p.id === quarryLake.id ? 5 : 20, flowX: 0, flowZ: 0, id: p.id };
   }
   return best;
 }
