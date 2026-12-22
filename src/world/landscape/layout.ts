@@ -1,4 +1,5 @@
 import { erodedRise } from './geology';
+import { beckBridges, beckHalf, campShelves, CRYPT_AT, fenPools, greyBeck, quarryDrift, quarryLake } from '../glen/glenlands';
 // Authored landforms and water share this pure index with the terrain worker.
 // Ground stays a heightfield; bridge decks and natural arches are separate solids.
 import { ROAD_POLYS, CROWN_SITES, crownSitePoint, roadPoint } from '../roadData';
@@ -11,7 +12,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 5;
+export const TERRAIN_REVISION = 6;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -38,12 +39,8 @@ export interface Landform {
 }
 const form = (id: string, region: string, kind: Landform['kind'], rise: number, width: number, ...line: Point[]): Landform => ({ id, region, kind, rise, width, line });
 export const LANDFORMS: Landform[] = [
-  form('glen-west-ridge', 'Elder Glen', 'ridge', 66, 190, [-740, 200], [-510, -80], [-490, -470]),
-  form('north-watershed', 'Elder Glen', 'ridge', 88, 170, [-110, -600], [180, -660], [390, -520]),
+  form('north-watershed', 'Elder Glen', 'ridge', 88, 170, [158, -668], [390, -520]),
   form('glen-east-knoll', 'Elder Glen', 'ridge', 42, 135, [345, -240], [460, -390]),
-  form('meadow-terrace', 'Meadow Lane', 'mesa', 26, 180, [-180, 560], [220, 610], [450, 500]),
-  form('gravewood-rim', 'Gravewood', 'ridge', 32, 95, [-510, 245], [-540, 410], [-370, 490]),
-  form('gravewood-basin', 'Gravewood', 'basin', -12, 125, [-390, 345], [-290, 430]),
   form('kings-ridge', "King's Road", 'ridge', 72, 180, [660, -260], [970, -330], [1240, -200]),
   form('lantern-valley', "King's Road", 'gully', -12, 110, [900, -300], [850, -70], [820, 180]),
   form('millbrook-hills', "King's Road", 'ridge', 48, 160, [1450, -200], [1730, -260], [1890, -130]),
@@ -117,6 +114,7 @@ export const WATERCOURSES: Watercourse[] = [
     bank: 12,
     current: 0.35,
   },
+  { id: 'greybeck', name: 'Grey Beck', knots: greyBeck, width: beckHalf, depth: 0.75, bank: 2, current: 0.22 },
   {
     id: 'lantern',
     name: 'Lantern Beck',
@@ -219,6 +217,8 @@ export interface Pond {
   depth: number;
 }
 export const PONDS: Pond[] = [
+  ...fenPools,
+  quarryLake,
   { id: 'lantern-pool', name: 'Lantern Mere', at: [940, 350], radius: 42, level: 1, depth: 3.4 },
   { id: 'crown-pool', name: 'Crownwater Basin', at: [-2280, -260], radius: 58, level: 4, depth: 4 },
   { id: 'hanging-pool', name: 'Hanging Tarn', at: [3930, -4600], radius: 46, level: 449, depth: 3.5 },
@@ -243,6 +243,8 @@ export function crossingCoordinates(c: Crossing, x: number, z: number) {
 export const CROSSINGS: Crossing[] = [
   { id: 'lantern-bridge', name: 'Lantern Bridge', at: [820, 112.9], axis: 'x', angle: 0, half: 45, width: 9.8, level: 13.6 },
   { id: 'crown-bridge', name: 'Crownwater Bridge', at: [-2530, -752], axis: 'x', angle: Math.atan2(180, 450), half: 32, width: 7, level: 8.1 },
+  { id: beckBridges[0].id, name: beckBridges[0].name, at: beckBridges[0].at, axis: 'x', angle: Math.atan2(-14, -160) + Math.PI, half: beckBridges[0].half, width: beckBridges[0].width, level: beckBridges[0].level },
+  { id: beckBridges[1].id, name: beckBridges[1].name, at: beckBridges[1].at, axis: 'z', half: beckBridges[1].half, width: beckBridges[1].width, level: beckBridges[1].level },
   { id: 'northspring-bridge', name: 'Northspring Footbridge', at: [246, -378], axis: 'x', half: 21, width: 3.8, level: 15.9 },
 ];
 export interface BankExit {
@@ -251,8 +253,10 @@ export interface BankExit {
   end: Point;
   level: number;
 }
+const glenWater = (id: string) => id === 'greybeck' || id === quarryLake.id || fenPools.some((p) => p.id === id);
 export const BANK_EXITS: BankExit[] = [
-  ...PONDS.flatMap((p) =>
+  // The Glen's shallow pools and beck can be waded out of anywhere.
+  ...PONDS.filter((p) => !glenWater(p.id)).flatMap((p) =>
     [-1, 1].map((side) => ({
       id: p.id + '-bank-' + side,
       at: [p.at[0] + p.radius * 0.8 * side, p.at[1]] as Point,
@@ -260,7 +264,7 @@ export const BANK_EXITS: BankExit[] = [
       level: p.level,
     }))
   ),
-  ...WATERCOURSES.filter((w) => !w.id.startsWith('emerald-')).map((w) => {
+  ...WATERCOURSES.filter((w) => !w.id.startsWith('emerald-') && !glenWater(w.id)).map((w) => {
     const a = w.knots[0],
       b = w.knots[1],
       length = Math.hypot(b[0] - a[0], b[1] - a[1]),
@@ -288,12 +292,22 @@ export const TRAILS: Trail[] = [
     name: 'West Ridge Trail',
     points: [
       [-320, 118],
-      [-560, 60],
-      [-640, -130],
-      [-520, -360],
+      [-470, 72],
+      [-560, 20],
+      [-592, -120],
+      [-566, -256],
+      [-492, -338],
+      [-402, -388],
+      [-330, -382],
       [-300, -350],
     ],
     hint: 'Follow the cairns above the western wood. The lower path returns to the standing stones.',
+  },
+  {
+    id: 'quarry-drift',
+    name: 'Quarry Drift',
+    points: quarryDrift,
+    hint: 'The old stone road climbs past the flooded workings to the standing stones on the Scar.',
   },
   {
     id: 'northspring',
@@ -305,9 +319,10 @@ export const TRAILS: Trail[] = [
       [278, -378],
       [214, -378],
       [170, -440],
-      [0, -370],
+      [96, -404],
+      [14, -372],
     ],
-    hint: 'Cross Northspring above the gorge; the switchback returns to the crypt approach.',
+    hint: 'Cross Northspring above the gorge; the far bank comes down to Greenwood Road in the river gap.',
   },
   {
     id: 'kings-high',
@@ -486,11 +501,12 @@ for (const line of [...ROAD_POLYS, DWARF_ROAD, [LIFT.bottom, LIFT.top]]) {
 }
 for (const w of WATERCOURSES) waters.add(w, ...bounds(w.knots, w.width + w.bank + 145));
 for (const p of PONDS) ponds.add(p, ...bounds([p.at], p.radius * 1.25 + 165));
-for (const t of TRAILS) trails.add(t, ...bounds(t.points, 13));
+for (const t of TRAILS) trails.add(t, ...bounds(t.points, 62));
 for (const e of BANK_EXITS) exits.add(e, ...bounds([e.at], 300));
 const anchors: [number, number, number][] = [
   [0, 0, 145],
-  [0, -318, 46],
+  [CRYPT_AT[0], CRYPT_AT[1] + 10, 30],
+  ...campShelves.map((c) => [c.x, c.z, c.r] as [number, number, number]),
   [-180, -262, 40],
   [-480, -980, 55],
   [-1100, -1460, 65],
@@ -503,7 +519,6 @@ const anchors: [number, number, number][] = [
   [1070, 52, 50],
   [1950, -170, 50],
   [-300, -350, 40],
-  [7, -300, 25],
   [COLD_VEIN.at[0], COLD_VEIN.at[1], 35],
   [CHASM[0], CHASM[1], 45],
   ...PADS.map((p) => [p.x, p.z, p.r] as [number, number, number]),
@@ -629,6 +644,13 @@ function waterBankHeight(x: number, z: number, h: number, original: number) {
     const envelope = w.level + 2.8 + Math.max(0,inland)*slope;
     h -= influence*Math.max(0,h-envelope);
   }
+  // Northspring's gorge opens upward as broken shoulders above its inner walls.
+  if (w.id === 'northspring') {
+    const inland = Math.max(0, w.distance - w.half);
+    const fold = Math.sin(0.09 * z + 0.05 * x) + 0.55 * Math.cos(0.17 * x - 0.13 * z);
+    const envelope = w.level + 2.4 + inland * (0.62 + 0.13 * fold) + 0.006 * inland * inland;
+    h -= Math.max(0, h - envelope) * (1 - smooth(74, 132, inland));
+  }
   const rim = w.half + w.bank,
     crest = Math.max(h, w.level + 1.1);
   if (w.distance <= rim) {
@@ -748,7 +770,14 @@ export function shapeLandscape(x: number, z: number, base: Height) {
         target = p[i - 1][2] + (p[i][2] - p[i - 1][2]) * s.t;
       }
     }
+    if (nearest > 62) continue;
     h += (target - h) * (1 - smooth(3.8, 12, nearest));
+    // In the Glen country a path lies in a worn hollow, never a slot.
+    if (z > -768 && z < 640 && x > -768 && x < 2688) {
+      const u = Math.max(0, nearest - 4), fade = 1 - smooth(48, 62, nearest);
+      const reach = 0.52 * u + 0.012 * u * u;
+      h += (Math.max(target - reach, Math.min(target + reach, h)) - h) * fade;
+    }
   }
   h = waterBankHeight(x, z, h, original);
   // Narrow, gently graded shoals are deliberate swimming exits. The rest of

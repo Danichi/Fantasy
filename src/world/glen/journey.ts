@@ -313,6 +313,17 @@ export async function journey() {
         physics,
         heightAt,
         walkHeightAt,
+        // Any viewpoint, for terrain reviews: metres, height above ground, target.
+        shoot: (x: number, z: number, dy: number, tx: number, tz: number, ty: number, frames = 3) => {
+          eye.set(x, walkHeightAt(x, z) + dy, z);
+          ground = false;
+          yaw = Math.atan2(x - tx, z - tz);
+          pitch = Math.atan2(walkHeightAt(tx, tz) + ty - eye.y, Math.hypot(x - tx, z - tz));
+          terrain.warm(eye);
+          landscape.warm(eye);
+          for (let i = 0; i < frames; i++) frame(0.016);
+          return canvas.toDataURL('image/jpeg', 0.9);
+        },
         render: (i: number) => {
           visit(i);
           frame(0.016);

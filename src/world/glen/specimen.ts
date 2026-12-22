@@ -192,7 +192,7 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  p.xz+=gust.xy*height*height*length(m[1])*.024*wind*shelter;
  gust.xy*=wind*shelter;
  p.xz+=gust.xy*aux.z*(.025+.13*position.y)+wind*aux.z*.013*sin(clock*4.2+p.zx*6.2);
- V=p.xyz; grassLight(V,1.);
+ V=p.xyz; grassLight(V,1.,0.);
  gl_Position=projectionMatrix*viewMatrix*p;
  }`,
     fragmentShader:
@@ -217,6 +217,12 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  if(floor(speciesCode+.5)==7.) wood=vec3(.49,.29,.18);
  if(floor(speciesCode+.5)==14.||floor(speciesCode+.5)==16.) wood=vec3(.30,.24,.2);
  if(floor(speciesCode+.5)==15.) wood=vec3(.41,.36,.265);
+ if(speciesCode>18.5){
+  // Sun-silvered heartwood, black where the bark has rotted, a little lichen.
+  float split=texture2D(scan,vec2((V.x+V.z)*2.3,V.y*.42)).g;
+  wood=mix(vec3(.335,.318,.292),vec3(.15,.128,.112),smoothstep(.3,.66,split+.24*lines));
+  wood=mix(wood,vec3(.36,.39,.27),smoothstep(.6,.86,texture2D(scan,V.zy*.31+.4).r)*.4);
+ }
  color=wood*(.37+bark*1.79);
  float moss=(1.-smoothstep(.01,.17,relativeHeight+.065*lines))*(.43+.3*rain);
  color=mix(color,vec3(.21,.28,.095)*(.55+bark),moss);

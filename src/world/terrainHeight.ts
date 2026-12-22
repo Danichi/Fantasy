@@ -1,4 +1,5 @@
 import { channel, countryBase, riverBed } from "./glen/country";
+import { CRYPT_AT, YARD, beckMouth, glenlands } from './glen/glenlands';
 import { blendHeight, inValley, valleyStone, valleyRoad, valleyRoutes } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
@@ -40,9 +41,9 @@ export const GATES = {
   west: new THREE.Vector2(-TOWN_R, 0),
 };
 export const RIVER_LEVEL = 0;
-export const CRYPT = new THREE.Vector2(0, -318); // entrance in the hillside
+export const CRYPT = new THREE.Vector2(...CRYPT_AT); // entrance under the Scar
 /** The old quarry: a pit cut into the northern hills (floor level in metres). */
-export const QUARRY_PIT = { x: -180, z: -262, floor: 11.5 };
+export const QUARRY_PIT = { x: YARD.x, z: YARD.z, floor: YARD.level };
 /** The Sinkhole (a discovery site): a collapsed pit in the north hills, with a slope of fallen earth on its east side. */
 export const SINKHOLE = { x: -480, z: -980, r: 15, floor: 7 };
 /**
@@ -63,7 +64,6 @@ export const GRAVEYARD = { hx: 20, hz: 16 };
 export function graveyardDist(x: number, z: number) {
   return Math.max(Math.abs(x - GRAVEWOOD.x) - GRAVEYARD.hx, Math.abs(z - GRAVEWOOD.y) - GRAVEYARD.hz);
 }
-let graveyardH: number | null = null;
 export const BRIDGE = new THREE.Vector2(0, 12); // x filled in from the river below
 /** Port Aurelle (formerly Tremison): the great port city on the eastern coast. */
 export const PORT_AURELLE = new THREE.Vector2(2760, 150);
@@ -156,34 +156,9 @@ function hillsAt(x: number, z: number) {
   const north = smoothstep(-170, -330, z);
   return north * (18 + 22 * fbm(x / 70, z / 70, 3));
 }
-// The crypt sits on a shelf at the natural hillside height.
-let terraceH: number | null = null;
-
 /** Authored Elder Glen heights (slow). Use heightAt() at runtime. */
 function localHeight(x: number, z: number) {
   let h = lowlandAt(x, z) + hillsAt(x, z);
-  // Shelf in front of the crypt entrance, and a steep face behind it.
-  const tx = CRYPT.x, tz = CRYPT.y + 20;
-  terraceH ??= lowlandAt(tx, tz) + hillsAt(tx, tz);
-  const shelf = smoothstep(28, 13, Math.hypot(x - tx, z - tz));
-  h = h * (1 - shelf) + (terraceH + (fbm(x / 20, z / 20, 2) - 0.5) * 0.8) * shelf;
-  const cd = Math.hypot(x - CRYPT.x, (z - CRYPT.y) * 0.8);
-  // Rises behind the facade (which sits at CRYPT.y + 3), level in front of it.
-  h += smoothstep(CRYPT.y + 0.5, CRYPT.y - 5, z) * smoothstep(26, 7, cd) * 9;
-  // The graveyard stands on a level pad (its walls and graves need flat ground).
-  {
-    const pad = smoothstep(16, 5, graveyardDist(x, z));
-    if (pad > 0) {
-      graveyardH ??= lowlandAt(GRAVEWOOD.x, GRAVEWOOD.y);
-      h = h * (1 - pad) + (graveyardH + (fbm(x / 9, z / 9, 2) - 0.5) * 0.35) * pad;
-    }
-  }
-  // The old quarry: a flat-floored pit cut back into the hillside.
-  {
-    const qd = Math.hypot(x - QUARRY_PIT.x, (z - QUARRY_PIT.z) * 1.15);
-    const pit = smoothstep(19, 13, qd);
-    if (pit > 0) h = h + (Math.min(h, QUARRY_PIT.floor + (fbm(x / 6, z / 6, 2) - 0.5) * 0.5) - h) * pit;
-  }
   // River: banks above the water, channel carved below it.
   const dr = Math.abs(x - riverX(z));
   // The river rises from springs in the northern and southern foothills.
@@ -202,6 +177,9 @@ function localHeight(x: number, z: number) {
 
 /** World height: Elder Glen's authored terrain melting into the continent. */
 export function baseWorldHeightFn(x: number, z: number) {
+  return glenlands(x, z, continentHeight);
+}
+function continentHeight(x: number, z: number) {
   const r = Math.hypot(x, z);
   let h: number;
   if (r <= LOCAL_R0) h = localHeight(x, z);
@@ -253,7 +231,7 @@ export function worldHeightFn(x: number, z: number) {
   const h=blendHeight(x,z,outerHeight);
   if (inValley(x,z)) return h;
   const bank=riverBed(x,z,h);
-  const floor = h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14);
+  const floor = beckMouth(x, z, h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14));
   // Cut the confluence after the two terrain blends, so neither can refill the beck.
   if (x > 70 && x < 237 && z > -257 && z < -170) {
     const w = landscapeWaterAt(x, z, false, 'northspring');

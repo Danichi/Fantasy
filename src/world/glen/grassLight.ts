@@ -3,8 +3,12 @@
 export const grassLightVertex = `
 #include <shadowmap_pars_vertex>
 varying float woodlandWeight;
-void grassLight(vec3 p, float openness){
- woodlandWeight = (1.-smoothstep(.78,1.,length((p.xz-vec2(242.,-33.))/vec2(66.,105.))))
+// The field survey's tone channel holds canopy closure wherever nothing is sown.
+float woodShade(vec4 plot){
+ return (1.-smoothstep(.02,.05,plot.r))*(1.-smoothstep(.1,.4,plot.b))*smoothstep(.1,.3,plot.g);
+}
+void grassLight(vec3 p, float openness, float wood){
+ woodlandWeight = max(wood,1.-smoothstep(.78,1.,length((p.xz-vec2(242.,-33.))/vec2(66.,105.))))
                  *smoothstep(.01,.25,1.-openness);
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
  vDirectionalShadowCoord[0]=directionalShadowMatrix[0]*vec4(p+vec3(0.,directionalLightShadows[0].shadowNormalBias,0.),1.);
