@@ -1,6 +1,6 @@
 import { waterMaterial } from '../../render/waterOptics';
 import { RiverMirror } from '../../render/riverMirror';
-import {currentField,narrowsGL} from '../glen/narrows';
+import {brookGL,currentField,narrowsGL} from '../glen/narrows';
 import {stoneBridge,finish} from '../glen/masonry';
 import {fieldTime} from '../glen/fields';
 import { waveNormalTexture } from '../water';
@@ -73,6 +73,9 @@ export class Landscape {
       vec4 riverReturn=vec4(0.);
       vec2 reachOffset=abs(reach.xz-vec2(820.,110.));
       float channelWeight=(1.-smoothstep(55.,110.,reachOffset.x))*(1.-smoothstep(132.,228.,reachOffset.y));
+      if(channelWeight<1.){
+        ${brookGL}
+      }
       if(channelWeight>0.){
         vec4 baseWater=diffuseColor;
         ${narrowsGL}

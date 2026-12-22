@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { paintedMaterials, paintedMaterial, paintedDecal } from '../render/painted';
 import type { WorldMats } from './buildings';
 import { buildCrypt } from './crypt';
+import { buildVerges } from './glen/verges';
 import { buildMineEntrance } from './mineEntrance';
 import { district } from './glen/district';
 import type { FX } from '../fx/particles';
@@ -75,6 +76,7 @@ export async function buildWorld(scene: THREE.Scene, renderer: THREE.WebGLRender
 
   const glen = await district(scene, renderer);
   const crypt = buildCrypt(scene, m, fx);
+  buildVerges(scene);
   const mineEntrance = buildMineEntrance(scene, m, fx);
   return { ...glen, crypt, mineEntrance, mineDoor: mineEntrance.door, mats: m, update: glen.village.update };
 }

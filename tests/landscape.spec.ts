@@ -23,7 +23,7 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
     });
     const protectedPoints = [
       [0, 0],
-      [0, -318],
+      [-112, -424],
       [-180, -262],
       [-340, 330],
       [2760, 150],
@@ -135,7 +135,8 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
   expect(result.foundationError).toBeLessThan(1e-5);
   expect(result.anchors.every((a: any) => a.error < 1e-5)).toBe(true);
   expect(result.islandAnchors.every((a: any) => a.delta < 1e-5)).toBe(true);
-  expect(new Set(result.relief.filter((f: any) => f.delta > 5).map((f: any) => f.region)).size).toBeGreaterThanOrEqual(14);
+  // (Elder Glen's own hills are part of the base ground now: hinterland.spec.ts covers those.)
+  expect(new Set(result.relief.filter((f: any) => f.delta > 5).map((f: any) => f.region)).size).toBeGreaterThanOrEqual(12);
   expect(result.grades.every((t: any) => t.grade <= 0.481)).toBe(true);
   expect(result.grades.every((t: any) => t.actual < Math.tan((48 * Math.PI) / 180))).toBe(true);
   expect(result.wet.every((w: any) => w.surface !== null && Math.abs(w.surface - w.level) < 0.4 && w.depth > 0.5)).toBe(true);

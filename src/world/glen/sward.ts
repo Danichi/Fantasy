@@ -1,3 +1,4 @@
+import { Q as bladeQuality } from '../../core/settings';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { grassLightVertex, grassLightFragment } from './grassLight';
@@ -63,12 +64,12 @@ export function distantGrass(root: T.Group, fast: boolean) {
  colour=frosted(colour,load,u,light);
  colour=mix(colour,vec3(.565,.64,.675),smoothstep(60.,340.,d));
  colour*=mix(vec3(1.),vec3(.29,.38,.56),night);
- grassLight(p,plot.a);
+ grassLight(p,plot.a,woodShade(plot));
  gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
  }`,
     fragmentShader: grassLightFragment + `varying vec3 colour;
  void main(){
- gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(colour),0.));
+ gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(colour),${bladeQuality.post?'0.':'1.'}));
  #include <colorspace_fragment>
  }`,
   });

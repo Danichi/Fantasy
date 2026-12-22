@@ -2,6 +2,8 @@
 // own a renderer, a mesh or a random sequence shared between map patches.
 import { bounds, ease, inCountry } from './country';
 import { landCell, landAt } from './environment';
+import { deadwoodAt } from './woods';
+import { quarryLake } from './glenlands';
 
 export const habitats = {
   meadow: { grass: 1, trees: 0.085, ferns: 0.18, stone: 0.14 },
@@ -65,7 +67,11 @@ export function habitatAt(x: number, z: number): Habitat {
 function lengthAt(x: number, z: number) {
   const cover = habitatAt(x, z);
   const site = landAt(x, z);
+  // Little grows in the sour peat of the Gravewood or on quarry waste.
+  const barren =
+    (1 - 0.68 * deadwoodAt(x, z)) * (1 - 0.85 * ease(62, 38, Math.hypot(x - quarryLake.at[0], z - quarryLake.at[1])));
   return (
+    barren *
     habitats[cover === 'water' ? 'bank' : cover].grass *
     (0.91 + 0.36 * site.moisture - 0.13 * site.exposure - 0.29 * site.erosion)
   );

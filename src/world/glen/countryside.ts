@@ -19,7 +19,13 @@ import { landscapeTrailDistance, landscapeWaterAt, WATERCOURSES } from '../lands
 import { channel, bankWidth, roadZ, inCountry } from './country';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
 import { cragModel, limestone } from './limestone';
-import { treeModel, shrubModel, wildMaterial } from './botany';
+import { shrubModel } from './botany';
+import { treeModel, wildMaterial } from './specimen';
+import { species, type Species } from './species';
+import { groves } from './groves';
+import { forestFloor } from './forestFloor';
+import { deadwoodAt, layCanopy, planWoods, woodAt } from './woods';
+import { CRYPT_AT, dampness, glenlandWeight, graveyardGap, quarryLake, reserved } from './glenlands';
 const { sin, cos, abs, hypot, floor, max, min } = Math;
 const V = T.Vector3;
 type Instance = { matrix: T.Matrix4; colour: T.Color };
@@ -34,9 +40,6 @@ type Cell = {
 };
 const unitY = new V(0, 1, 0);
 const reserves = [
-  [0, -318, 48],
-  [-180, -262, 42],
-  [-340, 330, 97],
   [330, -21, 36],
   [303, 82, 9],
   [610, 84, 17],
@@ -65,10 +68,13 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     film = { value: 0 };
   const contacts = new RockContacts();
   const stone = limestone(film),
-    leaves = wildMaterial(sun, night, rain);
-  const models = Array.from({ length: 14 }, (_, kind) =>
+    breath = { value: 1 },
+    leaves = wildMaterial(sun, night, rain, breath);
+  leaves.uniforms.clock = fieldTime;
+  const isTree = (kind: number) => kind < 3 || kind === 7 || kind > 13;
+  const models = Array.from({ length: 17 }, (_, kind) =>
     [0, 1, 2].map((l) =>
-      kind < 3 || kind === 7 ? treeModel(kind, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
+      isTree(kind) ? treeModel(kind as Species, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
     ),
   );
   const cells = new Map<number, Cell>();
@@ -96,6 +102,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       !inCountry(x, z) ||
       x > 2550 ||
       roadMask(fieldIndex(x, z)) > 0.08 ||
+      reserved(x, z, pad) ||
+      graveyardGap(x, z) < 5 + pad ||
       (x > 160 && abs(z - roadZ(x)) < 5.4 + pad)
     )
       return false;
@@ -107,9 +115,14 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   const shades = [0x517332, 0x69843b, 0x79913c, 0x546f35, 0x365e39, 0x768443, 0x60813e, 0x8b963c];
   const occupied = new Set<number>();
+  // The named woods are planned whole. Loose trees then keep out of them.
+  const stems = planWoods((x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)));
+  layCanopy(stems);
   function plant(x: number, z: number, h: number, type: number, hedge = false) {
     const key = floor(x / 3.8) * 5000 + floor(z / 3.8);
     if ((!hedge && occupied.has(key)) || !allowed(x, z, hedge ? 0.25 : 1)) return;
+    if (!hedge && (woodAt(x, z) > 0.12 || deadwoodAt(x, z) > 0.02)) return;
+    if (hedge && deadwoodAt(x, z) > 0.1) return;
     const y = surveyHeightAt(x, z);
     if (y < 0.69) return;
     if (!hedge) occupied.add(key);
@@ -123,7 +136,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       h,
       w * (0.91 + 0.15 * r()),
       type === 7 ? 2.96 + r() * 0.49 : r() * 6.28,
-      type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
+      type > 13 ? species[type as Species].foliage : type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
     );
     // Consume the original placement rolls before substituting this patch.
     if (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02)) {
@@ -146,9 +159,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       species = sites();
     if (inValley(x, z) || grainAt(fieldIndex(x, z))) continue;
     const cover = habitatAt(x, z);
-    if (chance >= habitats[cover].trees) continue;
-    const kind = cover === 'heath' ? 7 : cover === 'bank' ? 2 : species < 0.12 ? 2 : species < 0.65 ? 0 : 1;
+    // The Glen's trees stand in its named woods; its pastures keep only a few.
+    const near = glenlandWeight(x, z);
+    if (chance >= habitats[cover].trees * (1 - 0.8 * near)) continue;
     const site = siteAt(x,z);
+    // Water, height and exposure choose the species.
+    const kind = cover === 'heath' ? (site.exposure < 0.62 && species < 0.4 ? 16 : 7)
+      : cover === 'bank' ? (species < 0.46 ? 14 : species < 0.72 ? 15 : 2)
+      : site.height > 46 && species < 0.45 ? (species < 0.2 ? 16 : 7)
+      : species < 0.12 ? 2 : species < 0.65 ? 0 : 1;
     const vigor = .93 + .24*site.moisture - .16*site.exposure;
     plant(x, z, ((cover === 'grove' ? 8 : 5) + height * (kind === 7 ? 6 : 8))*vigor, kind);
   }
@@ -182,11 +201,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         w*=scale; d*=scale; h*=scale*(.6+.4*relief);
       }
     }
+    // The Scar is pale limestone; elsewhere the older tones stay.
+    if (!wall && glenlandWeight(x, z) > 0.3) tint = [0xbccbd2, 0xb0bec4, 0xc9d0cc][floor(abs(sin(y * 0.42 + x * 0.021)) * 2.99)];
+    const pale = !wall && glenlandWeight(x, z) > 0.3 ? 1.75 : 1;
     const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
     // Keep three batches per cell, alternating between nine profiles.
     const family = ((floor(x / span) + 2 * floor(z / span)) % 3 + 3) % 3;
     const kind = (family === 0 ? 4 : family === 1 ? 8 : 11) + floor(r() * 3);
     const cell = add(kind, x, base, z, w, h, d, yaw, tint);
+    cell.items.get(kind)!.at(-1)!.colour.multiplyScalar(pale);
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
     contacts.add(models[kind][2], cell.items.get(kind)!.at(-1)!.matrix);
   }
@@ -228,7 +251,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   for (let n = 0; n < 1860; n++) {
     const x = n < 670 ? r() * 1080 - 549 : r() * 2430 + 51;
     const z = -251 - 38 * cos(0.014 * x) - 15 * sin(0.038 * x) + 24 * (r() - 0.5);
-    if (abs(x) < 183 || (x > 515 && sin(0.014 * x) < 0.43) || cos(0.047 * x) + 0.45 * sin(0.079 * x) < -0.1) continue;
+    if (x < 183 || (x > 515 && sin(0.014 * x) < 0.43) || cos(0.047 * x) + 0.45 * sin(0.079 * x) < -0.1) continue;
     outcrop(x, z, 7 + 11 * r(), 2 + 7 * r(), 6 + 10 * r(), 0.48 * sin(0.015 * x) + r() * 0.44);
   }
   for (let j = 0; j < 280; j++) {
@@ -285,12 +308,49 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   for (let i = 0; i < 1550; i++) {
     const x = r() * 967 - 482,
       z = -195 - r() * 424;
-    if (inValley(x, z)) continue;
+    if (inValley(x, z) || glenlandWeight(x, z) > 0.4) continue;
     const y = surveyHeightAt(x, z);
     if (y < 7) continue;
     const drop = y - surveyHeightAt(x, z + 8);
     if (drop > 6 && drop < 27) outcrop(x, z, 9 + r() * 12, 5 + r() * 8, 10 + r() * 7, r() * 0.55);
     else if (drop < 5 && cos(0.056 * x + sin(z * 0.048)) > 0.07) plant(x, z, 6 + 10 * r(), r() < 0.4 ? 2 : 0);
+  }
+  // The Scar and the Downs: ledges crop out wherever the ground is steep, run
+  // along the slope, and drop their broken stone below.
+  const scar = mulberry32(60217);
+  for (let i = 0; i < 9000; i++) {
+    const x = -768 + scar() * 985, z = -760 + scar() * 1390, chance = scar(), a = scar(), h = scar(), turn = scar();
+    if (glenlandWeight(x, z) < 0.35 || inValley(x, z)) continue;
+    const y = surveyHeightAt(x, z);
+    if (y < 7 || deadwoodAt(x, z) > 0.1) continue;
+    const dx = surveyHeightAt(x + 4, z) - surveyHeightAt(x - 4, z), dz = surveyHeightAt(x, z + 4) - surveyHeightAt(x, z - 4);
+    const steep = hypot(dx, dz) / 8;
+    // Harder beds, one above another, so outcrops line up along the face.
+    const seam = 0.5 + 0.5 * sin(y * 0.74 + 0.8 * sin(x * 0.021) + 0.6 * sin(z * 0.03));
+    if (steep < 0.44 || chance > (steep - 0.4) * (0.35 + 1.7 * seam) || landscapeTrailDistance(x, z) < 6) continue;
+    const yaw = Math.atan2(dx, dz) + (turn - 0.5) * 0.4, w = 6 + 11 * a;
+    outcrop(x, z, w, 2.6 + 6 * h * min(1.3, steep), 4.5 + 4 * a, yaw);
+    const l = hypot(dx, dz), u = -dx / l, v = -dz / l;
+    for (let j = 0; j < 4; j++) {
+      const run = 4 + scar() ** 1.4 * 15, cross = (scar() - 0.5) * w * 1.4, size = 0.35 + 2.7 * scar() ** 2.4;
+      outcrop(x + u * run - v * cross, z + v * run + u * cross, size, size * 0.7, size * 0.8, scar() * 6.28);
+    }
+  }
+  // Spoil and dressed blocks round the workings, and rubble at the crypt's headwall.
+  for (let i = 0; i < 150; i++) {
+    const a = scar() * 6.28, out = scar(), d = 20 + 34 * out, w = 0.5 + 3.2 * scar() ** 2.5;
+    outcrop(quarryLake.at[0] + cos(a) * d, quarryLake.at[1] + sin(a) * d, w, w * 0.8, w * 0.9, scar() * 6.28);
+    if (i % 3) continue;
+    const side = scar() < 0.5 ? -1 : 1, s = 0.5 + 2.6 * scar() ** 2;
+    outcrop(CRYPT_AT[0] + side * (13 + 15 * scar()), CRYPT_AT[1] - 4 + 26 * scar(), s, s * 0.7, s * 0.9, scar() * 6.28);
+  }
+  // Boulders and scrub down the Grey Beck.
+  for (let i = 0; i < 2600; i++) {
+    const x = -470 + 520 * scar(), z = -270 + 690 * scar(), k = scar(), s = scar();
+    const wet = dampness(x, z);
+    if (wet < 0.35 || k > wet) continue;
+    if (s < 0.45) outcrop(x, z, 0.4 + 5 * s * s, 0.3 + 2.8 * s * s, 0.4 + 4 * s * s, k * 40);
+    else if (s < 0.62) plant(x, z, 1.4 + 6 * (s - 0.45), 3, true);
   }
   // Fractured shelves rise above the cuttings. Keep the bridge channel open.
   for (const [a, b, side] of [
@@ -411,21 +471,23 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   const scenery = roadside(root, contacts, film);
 
+  const grove = groves(root, stems, leaves, fast);
   const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);
   dressTradeRoute(root);
   finish();
+  const litter = forestFloor(root, fast);
   for (const cell of cells.values()) {
     for (const [k, items] of cell.items) {
-      const mesh = new T.InstancedMesh(models[k][0], k < 4 || k === 7 ? leaves : stone, items.length);
+      const mesh = new T.InstancedMesh(models[k][0], k === 3 || isTree(k) ? leaves : stone, items.length);
       items.forEach(({ matrix, colour }, i) => {
         mesh.setMatrixAt(i, matrix);
         mesh.setColorAt(i, colour);
       });
       mesh.computeBoundingSphere();
       mesh.boundingSphere!.radius += 3;
-      mesh.name = k < 3 || k === 7 ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
+      mesh.name = isTree(k) ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
       mesh.visible = false;
-      mesh.receiveShadow = mesh.material === stone;
+      mesh.receiveShadow = true;
       root.add(mesh);
       cell.meshes.push([mesh, k]);
     }
@@ -443,7 +505,10 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     night.value = dark;
     rain.value = wet;
     film.value = Math.max(wet, moisture);
+    breath.value = gust;
     foam(p);
+    grove(p);
+    litter(p, moisture);
     scenery(p);
     wood(p, gust, moisture);
     contacts.update(p);

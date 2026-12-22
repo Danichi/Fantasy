@@ -175,7 +175,7 @@ export function placeLanterns(inp: PlaceInput): LanternSpot[] {
     }
   }
   // The Dark: around the Gravewood's wheel, among the dead trees and the ruins.
-  ring(GRAVEWOOD.x, GRAVEWOOD.y, 40, 222, 84, 'dark', true, 30);
+  ring(GRAVEWOOD.x, GRAVEWOOD.y, 40, 262, 84, 'dark', true, 30);
   // ...and across the rest of the Dark: round the seven scars, and by its wheels.
   for (const sc of SCARS) ring(sc.x, sc.z, 30, Math.min(220, sc.r + 60), 9, 'dark', true, 30);
   for (const p of PASSAGES) ring(p.x, p.z, 14, 70, 3, 'dark', true, 20);

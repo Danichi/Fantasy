@@ -115,7 +115,7 @@ provide guides, trade, food, rest and workbenches. See the
 
 ## The crypt (first dungeon)
 
-The crypt entrance is at the end of the north road, in the hills. Inside:
+The crypt entrance is under the Scar, a limestone cliff about 450 m north of the village. Take the north road, then fork left at the signpost. Three orc camps hold ground nearby: the Coombe Warcamp (with a chief, Vrask Halftusk), Gap Watch above Greenwood Road, and a small camp behind the Scar. None of them bars the road. A beaten camp stays empty for about eight minutes. Inside:
 - **Upper Crypt:** a labyrinth with a locked portcullis. The key is in a chest somewhere on your side of the gate. Beyond the gate are the stairs down.
 - **Lower Crypt:** Grukk, the Orc Warlord, waits in his hall. He wields a giant odachi (cleave, spinning sweep, three-hit combo, leaping slam, kick) and a war bow, and he's faster below half health.
 
@@ -123,7 +123,7 @@ You map the dungeon yourself: the minimap only shows where you are and which way
 
 ## The Gravewood (overworld graveyard)
 
-South-west of Elder Glen, a dead, fog-bound wood: take the Logging Road west out of town and turn south at the "The Gravewood (danger)" signpost onto the Gravewood Trail. At its heart is a walled graveyard.
+South-west of Elder Glen, a dead, fog-bound wood: take the Logging Road west out of town and turn south at the "The Gravewood (danger)" signpost onto the Gravewood Trail. At its heart is a walled graveyard. The wood is about 380 m across, with black fen pools and the Grey Beck running through it.
 
 - Walk through the gate and it slams shut. A wall of smoke rises around the graveyard, both maps fog over and you can't leave.
 - About 20 seconds later the dead start clawing out of their graves: zombies and skeleton warriors, in three waves. A cold light heals you a little between waves.

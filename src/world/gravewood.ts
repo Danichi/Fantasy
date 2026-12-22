@@ -2,6 +2,9 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compressedGltf } from '../core/gltf';
+import { finish } from './glen/masonry';
+import { gravewoodReach } from './glen/glenlands';
+import { landscapeWaterAt } from './landscape/layout';
 import { heightAt, roadDist, GRAVEWOOD, GRAVEWOOD_R, GRAVEYARD, graveyardDist } from './terrainHeight';
 import { GRASS_MASKS } from './groundWindow';
 import { physics } from '../physics/physics';
@@ -71,58 +74,6 @@ export interface GravewoodHooks {
 const world = (x: number, z: number, lift = 0) => new THREE.Vector3(C.x + x, heightAt(C.x + x, C.y + z) + lift, C.y + z);
 
 // ---- geometry helpers ------------------------------------------------------------------------
-
-/** A dead tree: a leaning, kinked trunk and bare, forking branches (one merged geometry). */
-function deadTreeGeometry(seed: number) {
-  const rnd = mulberry32(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  const limb = (from: THREE.Vector3, dir: THREE.Vector3, len: number, r0: number, depth: number) => {
-    const segs = 3;
-    let p = from.clone(), d = dir.clone().normalize(), r = r0;
-    for (let s = 0; s < segs; s++) {
-      const l = len / segs;
-      const r1 = r * 0.72;
-      const g = new THREE.CylinderGeometry(r1, r, l, 6, 1, false);
-      g.translate(0, l / 2, 0);
-      g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d));
-      g.translate(p.x, p.y, p.z);
-      parts.push(g);
-      p = p.clone().addScaledVector(d, l);
-      // Kinks: dead wood grows crooked.
-      d = d.clone().add(new THREE.Vector3((rnd() - 0.5) * 0.5, (rnd() - 0.4) * 0.25, (rnd() - 0.5) * 0.5)).normalize();
-      r = r1;
-      if (depth > 0 && s >= 1 && rnd() < 0.75) {
-        const side = new THREE.Vector3(rnd() - 0.5, 0.2 + rnd() * 0.5, rnd() - 0.5).normalize();
-        limb(p, d.clone().lerp(side, 0.65), len * (0.45 + rnd() * 0.25), r * 0.8, depth - 1);
-      }
-    }
-  };
-  const h = 6.5 + rnd() * 4;
-  limb(new THREE.Vector3(0, -0.4, 0), new THREE.Vector3((rnd() - 0.5) * 0.15, 1, (rnd() - 0.5) * 0.15), h, 0.32 + rnd() * 0.08, 0);
-  // Main branches from the upper trunk, then their forks.
-  const n = 4 + Math.floor(rnd() * 3);
-  for (let i = 0; i < n; i++) {
-    const a = (i / n) * Math.PI * 2 + rnd() * 0.8;
-    const y = h * (0.45 + rnd() * 0.45);
-    const out = new THREE.Vector3(Math.cos(a), 0.55 + rnd() * 0.7, Math.sin(a));
-    limb(new THREE.Vector3(0, y, 0), out, 2.2 + rnd() * 2.6, 0.13 + rnd() * 0.05, 2);
-  }
-  // Root flare.
-  for (let i = 0; i < 5; i++) {
-    const a = (i / 5) * Math.PI * 2 + rnd();
-    const g = new THREE.ConeGeometry(0.16, 1.4, 5);
-    g.rotateZ(Math.PI / 2 - 0.25);
-    g.rotateY(a);
-    g.translate(Math.cos(a) * 0.5, 0.05, -Math.sin(a) * 0.5);
-    parts.push(g);
-  }
-  const clean = parts.map((g) => {
-    const ng = g.index ? g.toNonIndexed() : g;
-    for (const k of Object.keys(ng.attributes)) if (!['position', 'normal', 'uv'].includes(k)) ng.deleteAttribute(k);
-    return ng;
-  });
-  return mergeGeometries(clean)!;
-}
 
 /** A soft, noisy puff for mist billboards. */
 function puffTexture() {
@@ -282,55 +233,35 @@ export class Gravewood {
 
   // ---- building ----------------------------------------------------------------------------
 
+  /** Great fallen trunks. The standing timber is planted with the district's other woods (glen/groves). */
   private buildForest() {
-    const rnd = mulberry32(90210);
-    const bark = (this.mats.bark as THREE.MeshStandardMaterial).clone();
-    bark.color = new THREE.Color(0x5a5550);
-    bark.roughness = 1;
-    const protos = [0, 1, 2, 3].map((k) => deadTreeGeometry(7001 + k * 131));
-    const spots: [number, number, number, number, number][] = []; // x, z, yaw, scale, proto
-    const taken: THREE.Vector2[] = [];
-    for (let i = 0; i < 4000 && spots.length < 430; i++) {
-      const a = rnd() * Math.PI * 2, r = 20 + Math.sqrt(rnd()) * (GRAVEWOOD_R - 20);
-      const x = C.x + Math.cos(a) * r, z = C.y + Math.sin(a) * r;
-      if (graveyardDist(x, z) < 7 || roadDist(x, z) < 5) continue;
-      // Thinner toward the edge of the wood.
-      if (rnd() > 1 - smoothstep(GRAVEWOOD_R * 0.8, GRAVEWOOD_R, r) * 0.55) continue;
-      const p = new THREE.Vector2(x, z);
-      if (taken.some((q) => q.distanceToSquared(p) < 13)) continue; // a close, tangled wood
-      taken.push(p);
-      spots.push([x, z, rnd() * Math.PI * 2, 0.75 + rnd() * 0.55, Math.floor(rnd() * protos.length)]);
+    const rnd = mulberry32(90210), bark = finish('bark', 0x8a8378);
+    const geo = new THREE.CylinderGeometry(0.24, 0.37, 6, 12, 5);
+    const p = geo.getAttribute('position');
+    for (let i = 0; i < p.count; i++) {
+      const y = p.getY(i), k = 1 + 0.13 * Math.sin(y * 2.3 + p.getX(i) * 9) + 0.08 * Math.cos(p.getZ(i) * 13 - y);
+      p.setXYZ(i, p.getX(i) * k + 0.11 * Math.sin(y * 0.9), y, p.getZ(i) * k);
     }
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3();
-    protos.forEach((geo, k) => {
-      const mine = spots.filter((sp) => sp[4] === k);
-      const inst = new THREE.InstancedMesh(geo, bark, Math.max(1, mine.length));
-      inst.count = mine.length;
-      mine.forEach(([x, z, yaw, sc], i) => {
-        // A slight lean, as if the wood were slowly falling.
-        q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.12, yaw, (rnd() - 0.5) * 0.12));
-        m.compose(v.set(x, heightAt(x, z), z), q, s.setScalar(sc));
-        inst.setMatrixAt(i, m);
-        physics.addCylinder(new THREE.Vector3(x, heightAt(x, z) + 2, z), 2, 0.3 * sc);
-      });
-      inst.castShadow = inst.receiveShadow = true;
-      this.group.add(inst);
-    });
-    // Fallen trunks and stumps.
-    const logGeo = new THREE.CylinderGeometry(0.28, 0.34, 5, 7);
-    logGeo.rotateZ(Math.PI / 2);
-    const logs = new THREE.InstancedMesh(logGeo, bark, 22);
+    geo.computeVertexNormals();
+    geo.rotateZ(Math.PI / 2);
+    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), v = new THREE.Vector3(), LOGS = 90;
+    const logs = new THREE.InstancedMesh(geo, bark, LOGS);
     let n = 0;
-    for (let i = 0; i < 200 && n < 22; i++) {
-      const a = rnd() * Math.PI * 2, r = 22 + rnd() * (GRAVEWOOD_R - 30);
+    for (let i = 0; i < 900 && n < LOGS; i++) {
+      const a = rnd() * Math.PI * 2, r = 26 + Math.sqrt(rnd()) * 180, yaw = rnd() * Math.PI, len = 0.7 + rnd() * 0.9, w = 0.8 + rnd() * 0.9;
       const x = C.x + Math.cos(a) * r, z = C.y + Math.sin(a) * r;
-      if (graveyardDist(x, z) < 6 || roadDist(x, z) < 5) continue;
-      const len = 0.6 + rnd() * 0.6;
-      q.setFromEuler(new THREE.Euler(0, rnd() * Math.PI, (rnd() - 0.5) * 0.08));
-      m.compose(v.set(x, heightAt(x, z) + 0.18, z), q, s.set(len, 1, 1));
+      if (gravewoodReach(x, z) > 0.95 || graveyardDist(x, z) < 8 || roadDist(x, z) < 6 || landscapeWaterAt(x, z)) continue;
+      // Lie along the ground between the two ends.
+      const dx = Math.cos(yaw) * 3 * len, dz = -Math.sin(yaw) * 3 * len;
+      const h0 = heightAt(x - dx, z - dz), h1 = heightAt(x + dx, z + dz);
+      if (Math.abs(h1 - h0) > 2.4) continue;
+      q.setFromEuler(new THREE.Euler(0, yaw, Math.atan2(h1 - h0, 6 * len), 'YXZ'));
+      m.compose(v.set(x, Math.max((h0 + h1) / 2, heightAt(x, z)) + 0.16 * w, z), q, s.set(len, w, w));
       logs.setMatrixAt(n++, m);
+      physics.addBox(v.clone(), new THREE.Vector3(2.8 * len, 0.27 * w, 0.27 * w), q.clone());
     }
     logs.count = n;
+    logs.computeBoundingSphere();
     logs.castShadow = logs.receiveShadow = true;
     this.group.add(logs);
   }
@@ -339,11 +270,11 @@ export class Gravewood {
   private buildMist() {
     const rnd = mulberry32(4242);
     this.mistMat = new THREE.MeshBasicMaterial({ map: puffTexture(), color: 0xb7c0bb, transparent: true, depthWrite: false, opacity: 0.3, fog: false });
-    const N = 140;
+    const N = 340;
     this.mist = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.mistMat, N);
     const m = new THREE.Matrix4();
     for (let i = 0; i < N; i++) {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (GRAVEWOOD_R - 5);
+      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * (GRAVEWOOD_R + 8);
       const x = C.x + Math.cos(a) * r, z = C.y + Math.sin(a) * r;
       const sc = 7 + rnd() * 9;
       m.compose(new THREE.Vector3(x, heightAt(x, z) + 0.6 + rnd() * 1.6, z), new THREE.Quaternion(), new THREE.Vector3(sc, sc * 0.45, 1));
@@ -1018,6 +949,12 @@ export class Gravewood {
     this.wall.visible = this.curse > 0.01;
   }
 
+  /** The flythrough camera has no player and must never start a wave. */
+  survey(dt: number, camera: THREE.Camera) {
+    this.time += dt;
+    this.driftMist(camera);
+  }
+
   /** Per rendered frame: the boss's pose, the mist and the beam. */
   present(alpha: number, dt: number, player: Player, camera: THREE.Camera) {
     this.boss?.present(alpha, dt, player);
@@ -1026,24 +963,7 @@ export class Gravewood {
     if (this.pedestalGlow) this.pedestalGlow.scale.setScalar(0.9 + Math.sin(this.time * 2.2) * 0.1);
     this.wallMat.uniforms.uTime.value = this.time;
     this.wallMat.uniforms.uAmount.value = this.curse;
-    // Mist billboards face the camera and drift; thicker as the curse rises, gone once cleared.
-    const d = Math.hypot(camera.position.x - C.x, camera.position.z - C.y);
-    const near = smoothstep(GRAVEWOOD_R + 90, GRAVEWOOD_R - 20, d);
-    this.mistMat.opacity = near * (this.cleared && this.state === 'cleared' ? 0.06 : 0.28 + this.curse * 0.3);
-    this.mist.visible = this.mistMat.opacity > 0.005;
-    if (this.mist.visible) {
-      const base = this.mist.userData.base as THREE.Matrix4[];
-      const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-      const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(camera.position.x - C.x, camera.position.z - C.y), 0));
-      for (let i = 0; i < base.length; i++) {
-        base[i].decompose(p, q, s);
-        p.x += Math.sin(this.time * 0.05 + i) * 3;
-        p.z += Math.cos(this.time * 0.04 + i * 1.7) * 3;
-        m.compose(p, face, s);
-        this.mist.setMatrixAt(i, m);
-      }
-      this.mist.instanceMatrix.needsUpdate = true;
-    }
+    this.driftMist(camera);
     // The beam: flares, holds, thins away; motes rise along it.
     if (this.beam) {
       this.beamT += dt;
@@ -1063,6 +983,32 @@ export class Gravewood {
         this.scene.remove(this.beam);
         this.beam = null;
       }
+    }
+  }
+
+  private driftMist(camera: THREE.Camera) {
+    // Mist billboards face the camera and drift; thicker as the curse rises, gone once cleared.
+    const d = Math.hypot(camera.position.x - C.x, camera.position.z - C.y);
+    const near = smoothstep(GRAVEWOOD_R + 90, GRAVEWOOD_R - 20, d);
+    this.mistMat.opacity = near * (this.cleared && this.state === 'cleared' ? 0.06 : 0.28 + this.curse * 0.3);
+    this.mist.visible = this.mistMat.opacity > 0.005;
+    if (this.mist.visible) {
+      const base = this.mist.userData.base as THREE.Matrix4[];
+      const m = new THREE.Matrix4(), p = new THREE.Vector3(), q = new THREE.Quaternion(), s = new THREE.Vector3();
+      const face = new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.atan2(camera.position.x - C.x, camera.position.z - C.y), 0));
+      let n = 0;
+      for (let i = 0; i < base.length; i++) {
+        base[i].decompose(p, q, s);
+        // Only the banks you could see into are worth filling.
+        const gap = Math.hypot(p.x - camera.position.x, p.z - camera.position.z);
+        if (gap > 130) continue;
+        p.x += Math.sin(this.time * 0.05 + i) * 3;
+        p.z += Math.cos(this.time * 0.04 + i * 1.7) * 3;
+        m.compose(p, face, s);
+        this.mist.setMatrixAt(n++, m);
+      }
+      this.mist.count = n;
+      this.mist.instanceMatrix.needsUpdate = true;
     }
   }
 

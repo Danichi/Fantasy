@@ -1,3 +1,4 @@
+import { Q as bladeQuality } from '../../core/settings';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { trackGL, trackUniforms } from './tracks';
@@ -2699,8 +2700,9 @@ void main(){
  // Filter the same irradiance map as distant clumps and the ground.
  float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
  vec2 fieldUV=(root+768.)/vec2(3456.,1408.);
- float openness=texture2D(tCountry,fieldUV).a;
- grassLight(world,openness);
+ vec4 survey=texture2D(tCountry,fieldUV);
+ float openness=survey.a;
+ grassLight(world,openness,county*woodShade(survey));
  float shelter=county*(1.-openness);
  colour*=mix(vec3(1.),vec3(.32,.53,.59),shelter);
  colour=frosted(colour,load,along,light);
@@ -2712,7 +2714,7 @@ void main(){
  gl_Position=projectionMatrix*viewMatrix*vec4(world,1.);
 }`;
   const grassFragment = grassLightFragment + `varying vec3 bladeColour;
-void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),0.));
+void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(0.))),${bladeQuality.post?'0.':'1.'}));
  #include <colorspace_fragment>
  }`;
   function pastureMaterial(defines) {

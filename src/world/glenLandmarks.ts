@@ -10,7 +10,7 @@ import type { Interactable } from '../dungeon/instance';
 import { GRASS_MASKS } from './groundWindow';
 
 /** Trees keep clear of these (x, z, radius). */
-export const LANDMARK_CLEARINGS: [number, number, number][] = [[-180, -262, 24], [7, -300, 7], [-300, -350, 17]];
+export const LANDMARK_CLEARINGS: [number, number, number][] = [[-180, -262, 24], [-92, -404, 7], [-300, -350, 17]];
 
 // Elder Glen's outlying landmarks (World Expansion phase 3): the old quarry
 // in the northern hills (iron ore for Fröst), a weathered stele by the crypt
@@ -19,7 +19,7 @@ export const LANDMARK_CLEARINGS: [number, number, number][] = [[-180, -262, 24],
 // ancient civilisation's motif (§17); every ruin in the world will share it.
 
 export const QUARRY = new THREE.Vector3(-180, 0, -262);
-export const STELE = new THREE.Vector3(7, 0, -300);
+export const STELE = new THREE.Vector3(-92, 0, -404);
 export const STANDING_STONES = new THREE.Vector3(-300, 0, -350);
 
 /** The Sunwheel: a ring, an inner eye, eight bent rays. */
@@ -66,19 +66,21 @@ function rock(rnd: () => number, r: number, detail = 1) {
 /** Weathered quarry stone: a real rock face (not the bridge's bricks), warm grey. */
 function quarryRock(_m: WorldMats) {
   // (The rock face photo is dark: the tint lifts it to pale weathered stone.)
-  const r = pbr(new THREE.TextureLoader(), 'rock_face_03', { color: new THREE.Color(1.9, 1.84, 1.72), roughness: 1 }, 8, 0.7);
+  const r = pbr(new THREE.TextureLoader(), 'rock_face_03', { color: new THREE.Color(1.42, 1.45, 1.36), roughness: 1 }, 8, 0.7);
   r.normalScale.set(0.8, 0.8);
   return r;
 }
 
 /** A standing stone: a rounded, slightly tapered monolith (no sharp box edges). */
-function monolith(w: number, h: number, d: number) {
+function monolith(w: number, h: number, d: number, lean = 1) {
   const g = new RoundedBoxGeometry(w, h, d, 3, Math.min(w, d) * 0.28);
   const p = g.getAttribute('position');
   for (let i = 0; i < p.count; i++) {
     const t = (p.getY(i) + h / 2) / h; // 0 at the foot, 1 at the top
-    const k = 1 - t * 0.18;
-    p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * k);
+    // Weathered hollows and a lean, never a machined block.
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 - t * 0.24 + 0.065 * Math.sin(5 * x + 3 * y + 4 * z) + 0.07 * Math.cos(2 * y - z);
+    p.setXYZ(i, x * k + 0.09 * Math.sin(2 * y), y + t * lean * (x * 0.28 + z * 0.13), z * k);
   }
   g.computeVertexNormals();
   return g;
@@ -123,8 +125,8 @@ export function buildGlenLandmarks(scene: THREE.Scene, m: WorldMats, give: (id: 
     const floor = heightAt(q.x + Math.sin(a) * 11, q.z - (Math.cos(a) * 11) / 1.15);
     const h = Math.max(2.5, rim - floor + 0.6);
     const tier = rnd() < 0.5;
-    addStone(new THREE.BoxGeometry(5.6, h + 2, 3.2), x, floor + (h + 2) / 2 - 2, z, -a, 1, 1, 1);
-    if (tier) addStone(new THREE.BoxGeometry(5, 1.4, 1.6), x - Math.sin(a) * 2.2, floor + 0.5, z + Math.cos(a) * 2.2, -a + 0.05);
+    addStone(monolith(5.6, h + 2, 3.2, 0.12), x, floor + (h + 2) / 2 - 2, z, -a, 1, 1, 1);
+    if (tier) addStone(monolith(5, 1.4, 1.6, 0.1), x - Math.sin(a) * 2.2, floor + 0.5, z + Math.cos(a) * 2.2, -a + 0.05);
     const y = floor;
     physics.addBox(new THREE.Vector3(x, y + h / 2, z), new THREE.Vector3(2.8, h / 2 + 1, 1.6), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -a, 0)));
   }
@@ -229,10 +231,10 @@ export function buildGlenLandmarks(scene: THREE.Scene, m: WorldMats, give: (id: 
     for (let k = 0; k < 7; k++) {
       const a = (k / 7) * Math.PI * 2 + 0.2;
       const x = c.x + Math.cos(a) * 9, z = c.z + Math.sin(a) * 9;
-      const h = 3.2 + rnd() * 1.6;
+      const h = 3.6 + rnd() * 2.3;
       const y = heightAt(x, z);
-      const lean = (rnd() - 0.5) * 0.18;
-      const g = monolith(1.2, h, 0.8);
+      const lean = (rnd() - 0.5) * 0.3;
+      const g = monolith(1.55, h, 1.06);
       g.rotateZ(lean);
       addStone(g, x, y + h / 2 - 0.3, z, -a + Math.PI / 2);
       physics.addCylinder(new THREE.Vector3(x, y + h / 2, z), h / 2, 0.6);

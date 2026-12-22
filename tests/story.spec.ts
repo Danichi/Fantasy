@@ -110,7 +110,9 @@ test('Act I: trust, the wheel wakes and carries you, the crypt and the Wheelbrea
     out.atMillbrook = g.player.pos.distanceTo(new T.Vector3(600, 0, 104)) < 8;
     // ---- Lights on the Hill.
     h.talk('rook');
-    await h.tp(0, -300);
+    // (The crypt stands under the Scar now; meet everyone on its forecourt.)
+    const { x: cx, z: cz } = g.world.crypt.door;
+    await h.tp(cx, cz + 11);
     await h.tick(10);
     out.wardens = S.allies.length;
     await h.settle();
@@ -119,7 +121,7 @@ test('Act I: trust, the wheel wakes and carries you, the crypt and the Wheelbrea
     out.door = h.stage('mq-crypt');
     g.realm.progress.bossDead = true;
     for (let i = 0; i < 20 && h.stage('mq-crypt') !== 'active@3'; i++) { g.mainQuest?.update?.(1); await h.tick(4); }
-    await h.tp(0, -305);
+    await h.tp(cx, cz + 6);
     await h.tick(10);
     await h.settle();
     const m = S.champions.find((c) => c.def.id === 'malric');
