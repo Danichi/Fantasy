@@ -517,24 +517,15 @@ async function boot() {
   fauna.addHerd('pig', 5, farm.ranges.pigs);
   fauna.addHerd('chicken', 7, farm.ranges.chickens);
   fauna.addHerd('chick', 4, farm.ranges.chickens);
-  fauna.addHerd('dog', 2, farm.ranges.dogs);
-  fauna.addHerd('shiba', 1, farm.ranges.dogs);
   fauna.addHerd('horse', 3, kingsRoad.paddock);
   fauna.addHerd('horse_white', 1, kingsRoad.paddock);
   fauna.addHerd('sheep', 6, kingsRoad.flock);
   fauna.addHerd('sheep', 6, { center: new THREE.Vector3(600, 0, 34), radius: 22 });
-  fauna.addHerd('cat', 3, { center: new THREE.Vector3(0, 0, -4), radius: 45 });
-  fauna.addHerd('pigeon', 8, { center: new THREE.Vector3(0, 0, -4), radius: 14 });
-  // A busier village and countryside: hens scratching in the lanes, pigeons on
-  // the market, farm dogs in the fields, a sheepdog with the flock, deer
+  // A busier village and countryside: hens scratching in the lanes, deer
   // grazing at the edge of the wheat.
-  fauna.addHerd('pigeon', 6, { center: new THREE.Vector3(0, 0, 6), radius: 10 });
   fauna.addHerd('chicken', 5, { center: new THREE.Vector3(-30, 0, 40), radius: 9 });
   fauna.addHerd('chicken', 4, { center: new THREE.Vector3(12, 0, 130), radius: 7 });
   fauna.addHerd('chick', 3, { center: new THREE.Vector3(12, 0, 130), radius: 5 });
-  fauna.addHerd('cat', 2, { center: new THREE.Vector3(-20, 0, 20), radius: 30 });
-  fauna.addHerd('dog', 1, { center: new THREE.Vector3(0, 0, 165), radius: 45 });
-  fauna.addHerd('husky', 1, farm.ranges.sheep);
   fauna.addHerd('cow', 3, farm.ranges.cows);
   fauna.addHerd('pig', 2, farm.ranges.pigs);
   fauna.addHerd('deer', 3, { center: new THREE.Vector3(-120, 0, 235), radius: 22 });

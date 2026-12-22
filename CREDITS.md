@@ -48,7 +48,7 @@ The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools
 
 ## Animals (CC0)
 
-- Farm animals, pets and wildlife (cow, bull, sheep, pig, chicken, chick, horse, donkey, alpaca, dog, husky, shiba, cat, deer, stag, fox, pigeon): Quaternius animated animals, CC0 1.0, via [Poly Pizza](https://poly.pizza/u/Quaternius). Converted by `tools/prep-animals.mjs`.
+- Farm animals and wildlife (cow, bull, sheep, pig, chicken, chick, horse, donkey, alpaca, husky, deer, stag, fox): Quaternius animated animals, CC0 1.0, via [Poly Pizza](https://poly.pizza/u/Quaternius). Converted by `tools/prep-animals.mjs`.
 
 ## King’s Road materials and models (CC0)
 

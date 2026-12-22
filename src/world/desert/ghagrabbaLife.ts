@@ -6,7 +6,7 @@ import { Bandit, Bolts } from '../../enemies/bandit';
 import { sunspireY, SCAV_CAMPS, SUNSPIRE, campFloor } from './desertLayout';
 import { cellWorld, cellTop, isStreet, cityDoors } from './cityGrid';
 import {
-  COURT_CENTER, GREAT_WELL, SUN_SHRINE, BAZAAR, ARTISANS, EAST_GATE, MAIN_STREET_J, AVENUE_J, RUST_MARKET, WAYSTOP,
+  COURT_CENTER, GREAT_WELL, SUN_SHRINE, BAZAAR, EAST_GATE, MAIN_STREET_J, AVENUE_J, RUST_MARKET, WAYSTOP,
   streetPath, pathLength, along, cityGround, tavernDoor, type XZ,
 } from './ghagrabbaPlaces';
 import * as P from './ghagrabbaProps';
@@ -39,15 +39,8 @@ const pick = <T,>(a: T[], r = Math.random()) => a[Math.floor(r * a.length) % a.l
 export function ghagrabbaHerds(): { species: Species; count: number; range: Range }[] {
   const r = (p: XZ, radius: number): Range => ({ center: v3(p), radius });
   return [
-    { species: 'pigeon', count: 10, range: r(COURT_CENTER, 12) },
-    { species: 'pigeon', count: 8, range: r([BAZAAR[0] + 3, BAZAAR[1] - 2], 8) },
-    { species: 'pigeon', count: 6, range: r(ARTISANS, 7) },
-    { species: 'cat', count: 3, range: r(BAZAAR, 14) },
-    { species: 'cat', count: 2, range: r(ARTISANS, 10) },
-    { species: 'cat', count: 2, range: r(cw(199, 92), 18) },
     { species: 'donkey', count: 2, range: r([EAST_GATE[0] + 18, EAST_GATE[1] - 22], 8) },
     { species: 'chicken', count: 5, range: r(cw(140, 88), 8) },
-    { species: 'dog', count: 1, range: r(RUST_MARKET, 18) },
     { species: 'donkey', count: 1, range: r(RUST_MARKET, 12) },
     { species: 'chicken', count: 4, range: r(WAYSTOP, 10) },
   ];

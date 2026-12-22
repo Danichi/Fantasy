@@ -244,8 +244,8 @@ const SHEPHERDS: { name: string; look: Look }[] = [
 ];
 
 /**
- * A stone hut on the high pasture, a fold of hurdles, a dozen sheep and a
- * dog. The shepherd will let you rest by the hut, and has lost a ewe.
+ * A stone hut on the high pasture, a fold of hurdles and a dozen sheep. The
+ * shepherd will let you rest by the hut, and has lost a ewe.
  */
 export const SHEPHERD: SiteType = {
   kind: 'shepherd', label: "Shepherd's Hut", glyph: '⌂', color: '#e8e8d0', count: 5, clear: 16,
@@ -266,7 +266,7 @@ export const SHEPHERD: SiteType = {
       const a = (i / 14) * Math.PI * 2;
       k.add(new THREE.BoxGeometry(2.2, 1.0, 0.08), hurdle, 5 + Math.cos(a) * 5, 0.5, 2 + Math.sin(a) * 5, Math.PI / 2 - a);
     }
-    // The flock and the dog.
+    // The flock.
     const flock: Animal[] = [];
     for (let i = 0; i < 9; i++) {
       const s = new Animal(c.hooks.scene, 'sheep');
@@ -275,9 +275,6 @@ export const SHEPHERD: SiteType = {
       s.play('Idle_Eating');
       flock.push(s);
     }
-    const dog = new Animal(c.hooks.scene, 'dog');
-    dog.pos.copy(k.at(-2, 1));
-    dog.yaw = c.site.yaw;
     const fig = new Figure(c.hooks.scene, who.look, 'staff', 0x6a5a3a);
     fig.pos.copy(k.at(-2.6, 0));
     fig.yaw = c.site.yaw + 0.4;
@@ -329,13 +326,11 @@ export const SHEPHERD: SiteType = {
         t += dt;
         for (const s of flock) s.update(dt);
         ewe?.update(dt);
-        dog.update(dt);
         fig.update(dt);
       },
       dispose: () => {
         for (const s of flock) s.dispose();
         ewe?.dispose();
-        dog.dispose();
         fig.dispose();
       },
     };

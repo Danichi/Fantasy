@@ -91,7 +91,6 @@ export async function district(scene: T.Scene, renderer: T.WebGLRenderer) {
       horses: pasture(-58, 75, 6),
       pigs: pasture(-62, 96, 6),
       chickens: pasture(-11, 57, 4),
-      dogs: pasture(18, 9, 5),
     },
     spots: { mill: [at(106, -37)], barn: [at(-47, 83)], granary: [at(30, 74)], pasture: [at(-42, 87)], stable: [at(-55, 72)] },
     clearings: [[0, 0, 186]],

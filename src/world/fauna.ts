@@ -9,13 +9,12 @@ import { dampAngle } from '../core/math';
 // Animals (docs/ART-DIRECTION.md rule 5; World Expansion phase 3):
 //   livestock  cows, sheep, pigs, chickens, horses, donkeys in pens and
 //              pastures: graze, wander inside their fence, sleep at night
-//   town       dogs and cats trotting between spots in Elder Glen
-//   wild       deer, stags and foxes in meadows and woods near the player,
-//              pigeons on the plaza: wander and bolt when approached
+//   wild       deer, stags and foxes in meadows and woods near the player:
+//              wander and bolt when approached
 // Models: Quaternius animated animals (CC0). Clones share geometry; each
 // animal gets its own mixer. Only animals near the player exist as actors.
 
-export type Species = 'cow' | 'bull' | 'sheep' | 'pig' | 'chicken' | 'chick' | 'horse' | 'horse_white' | 'donkey' | 'alpaca' | 'dog' | 'husky' | 'shiba' | 'cat' | 'deer' | 'stag' | 'fox' | 'pigeon';
+export type Species = 'cow' | 'bull' | 'sheep' | 'pig' | 'chicken' | 'chick' | 'horse' | 'horse_white' | 'donkey' | 'alpaca' | 'deer' | 'stag' | 'fox';
 
 interface SpeciesDef {
   height: number;
@@ -29,8 +28,6 @@ interface SpeciesDef {
   runClip: string;
   /** bolt distance for wild animals */
   shy?: number;
-  /** material name -> colour, to bring toy-bright palettes into the art direction */
-  colors?: Record<string, number>;
 }
 
 const QUAD = { idle: ['Idle', 'Idle_2', 'Idle_Headlow'], eat: 'Eating', walkClip: 'Walk', runClip: 'Gallop' };
@@ -46,14 +43,9 @@ const SPECIES: Record<Species, SpeciesDef> = {
   pig: { height: 0.8, walk: 0.8, run: 3, wild: false, ...SMALL },
   chicken: { height: 0.45, walk: 0.7, run: 2.5, wild: false, idle: ['Idle', 'Idle_Peck'], eat: 'Idle_Peck', walkClip: 'Run', runClip: 'Run' },
   chick: { height: 0.22, walk: 0.5, run: 2, wild: false, idle: ['Idle', 'Idle_Peck'], eat: 'Idle_Peck', walkClip: 'Run', runClip: 'Run' },
-  dog: { height: 0.75, walk: 1.4, run: 5, wild: false, ...SMALL },
-  husky: { height: 0.8, walk: 1.4, run: 5.5, wild: false, idle: ['Idle', 'Idle_2'], eat: 'Eating', walkClip: 'Walk', runClip: 'Gallop' },
-  shiba: { height: 0.6, walk: 1.3, run: 5, wild: false, idle: ['Idle', 'Idle_2'], eat: 'Eating', walkClip: 'Walk', runClip: 'Gallop' },
-  cat: { height: 0.4, walk: 0.9, run: 3.5, wild: false, idle: ['Idle'], walkClip: 'Walk', runClip: 'Walk' },
   deer: { height: 1.35, walk: 1.2, run: 8, wild: true, shy: 16, ...QUAD },
   stag: { height: 1.7, walk: 1.2, run: 8, wild: true, shy: 14, ...QUAD },
   fox: { height: 0.55, walk: 1.2, run: 6.5, wild: true, shy: 12, idle: ['Idle', 'Idle_2'], eat: 'Eating', walkClip: 'Walk', runClip: 'Gallop' },
-  pigeon: { height: 0.26, walk: 0.6, run: 2.2, wild: true, shy: 4, idle: ['Idle'], walkClip: 'Walk', runClip: 'Walk', colors: { Pigeon_Main: 0xaaa39a, Pigeon_Secondary: 0xd29a3a } },
 };
 
 /** A fenced pen or open range an animal belongs to. */
@@ -210,15 +202,9 @@ export class Fauna {
       this.scaleOf.set(a.species, scale);
     }
     root.scale.setScalar(scale * (a.scale ?? 1));
-    const colors = SPECIES[a.species].colors;
     root.traverse((o) => {
       const m = o as THREE.Mesh;
       if (!m.isMesh) return;
-      if (colors) {
-        const mat = m.material as THREE.MeshStandardMaterial;
-        const c = colors[mat.name];
-        if (c !== undefined) m.material = this.recolored(a.species, mat, c);
-      }
       m.castShadow = true;
       m.receiveShadow = true;
       m.frustumCulled = false;
@@ -228,19 +214,6 @@ export class Fauna {
     for (const clip of gltf.animations) actions.set(clip.name, mixer.clipAction(clip));
     this.scene.add(root);
     return { root, mixer, actions, clip: '' };
-  }
-
-  private recolors = new Map<string, THREE.Material>();
-  /** One shared recoloured copy per species and material. */
-  private recolored(species: string, mat: THREE.MeshStandardMaterial, color: number) {
-    const key = species + ':' + mat.name;
-    let m = this.recolors.get(key);
-    if (!m) {
-      const c = mat.clone();
-      c.color.set(color);
-      this.recolors.set(key, (m = c));
-    }
-    return m;
   }
 
   private building = 0;

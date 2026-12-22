@@ -196,7 +196,7 @@ function buildProp(kind: Prop, color: number): THREE.Object3D {
 
 // ---- animals ----------------------------------------------------------------------------------
 
-export type AnimalKind = 'horse' | 'donkey' | 'bull' | 'sheep' | 'dog' | 'cow';
+export type AnimalKind = 'horse' | 'donkey' | 'bull' | 'sheep' | 'cow';
 
 const loader = new GLTFLoader();
 const gltfs = new Map<string, Promise<GLTF>>();
@@ -204,14 +204,13 @@ const loadAnimal = (k: string) => {
   if (!gltfs.has(k)) gltfs.set(k, loader.loadAsync(`/assets/animals/${k}.glb`));
   return gltfs.get(k)!;
 };
-const HEIGHT: Record<AnimalKind, number> = { horse: 1.72, donkey: 1.35, bull: 1.55, cow: 1.45, sheep: 0.95, dog: 0.75 };
+const HEIGHT: Record<AnimalKind, number> = { horse: 1.72, donkey: 1.35, bull: 1.55, cow: 1.45, sheep: 0.95 };
 const CLIP: Record<AnimalKind, { idle: string; walk: string; run: string; eat: string }> = {
   horse: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
   donkey: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
   bull: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
   cow: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
   sheep: { idle: 'Idle', walk: 'Walk', run: 'Run', eat: 'Idle_Eating' },
-  dog: { idle: 'Idle', walk: 'Walk', run: 'Run', eat: 'Idle_Eating' },
 };
 export const COATS: Record<string, { main: number; dark: number; light: number; hair: number }> = {
   bay: { main: 0x7a3f1c, dark: 0x4a2410, light: 0x9a5a2a, hair: 0x1a1210 },
@@ -323,7 +322,7 @@ export class Animal {
   gait(grazing = false) {
     const c = CLIP[this.kind];
     if (this.speed < 0.15) this.play(grazing ? c.eat : c.idle);
-    else if (this.speed < (this.kind === 'horse' ? 4.2 : 2.6)) this.play(c.walk, Math.max(0.5, this.speed / (this.kind === 'sheep' || this.kind === 'dog' ? 1 : 1.5)));
+    else if (this.speed < (this.kind === 'horse' ? 4.2 : 2.6)) this.play(c.walk, Math.max(0.5, this.speed / (this.kind === 'sheep' ? 1 : 1.5)));
     else this.play(c.run, Math.max(0.6, this.speed / (this.kind === 'horse' ? 10 : 4)));
   }
 

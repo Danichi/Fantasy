@@ -13,7 +13,7 @@ import type { Range } from './fauna';
 
 export interface Farmstead {
   /** pastures and pens for the fauna system */
-  ranges: Record<'cows' | 'sheep' | 'horses' | 'pigs' | 'chickens' | 'dogs', Range>;
+  ranges: Record<'cows' | 'sheep' | 'horses' | 'pigs' | 'chickens', Range>;
   /** no trees or bushes inside these (x, z, radius) */
   clearings: [number, number, number][];
   /** named NPC work spots */
@@ -305,7 +305,6 @@ export function buildFarmstead(scene: THREE.Scene, m: WorldMats): Farmstead {
     ranges: {
       cows, sheep, horses, pigs,
       chickens: { center: new THREE.Vector3(62, ground(62, 99), 99), radius: 8 },
-      dogs: { center: new THREE.Vector3(0, 0, -4), radius: 60 },
     },
     clearings,
     spots: {

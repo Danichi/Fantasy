@@ -574,7 +574,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     const corners = [[-6, -6], [6, -6], [6, 6], [-6, 6]].map(([a, b]) => f.at(5 + a, -18 + b));
     for (let k = 0; k < 4; k++) kit.fence(corners[k].x, corners[k].z, corners[(k + 1) % 4].x, corners[(k + 1) % 4].z, kit.col(0x8a6a44));
     herds.push({ species: 'sheep', count: 5, range: { center: new THREE.Vector3(fold.x, 0, fold.z), radius: 4.5 } });
-    herds.push({ species: 'dog', count: 1, range: { center: new THREE.Vector3(fire.x, 0, fire.z), radius: 8 } });
     const rail = f.at(-14, -4);
     kit.put(new THREE.BoxGeometry(0.1, 0.1, 4), m.timber, rail.x, 1.05, rail.z, f.along);
     for (const s of [-1.9, 1.9]) kit.put(new THREE.BoxGeometry(0.14, 1.2, 0.14), m.timber, rail.x + f.dx * s, 0.6, rail.z + f.dz * s);

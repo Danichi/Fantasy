@@ -410,7 +410,6 @@ export function buildTravellers(scene: THREE.Scene, m: WorldMats, hooks: RoadLif
     }
     for (let i = 0; i < (d.packs ?? 0); i++) b.packs.push(new Animal(scene, 'donkey', { packs: true }));
     for (let i = 0; i < (d.flock ?? 0); i++) b.flock.push(new Animal(scene, 'sheep'));
-    if (d.flock) b.flock.push(new Animal(scene, 'dog'));
     const vh = d.vehicle;
     if (vh?.type === 'carriage') b.carriage = new Carriage(scene, m, vh.paint);
     else if (vh) b.cart = new Cart(scene, m, { animal: vh.type === 'handcart' ? null : vh.animal ?? 'donkey', coat: vh.coat, cargo: vh.cargo, hood: vh.hood, four: vh.four });
@@ -563,7 +562,7 @@ export function buildTravellers(scene: THREE.Scene, m: WorldMats, hooks: RoadLif
       }
       f.update(dt, f.pos.distanceTo(player) < 60);
     });
-    // Pack animals on a lead behind, the flock ahead (the dog at the back).
+    // Pack animals on a lead behind, the flock ahead.
     b.packs.forEach((a, k) => {
       if (st.moving) roadSpot(d, st, 2.2 + k * 2.3 + (d.members.length - 1) * 1.5, 1.4, target);
       else parkSpot(k + 2, target);
@@ -575,8 +574,7 @@ export function buildTravellers(scene: THREE.Scene, m: WorldMats, hooks: RoadLif
     });
     const t = performance.now() / 1000;
     b.flock.forEach((a, k) => {
-      const dog = a.kind === 'dog';
-      if (st.moving) roadSpot(d, st, dog ? 3 : -2.5 - (k % 4) * 1.3, dog ? 3.2 : 0.5 + (k % 3) * 1.1 + Math.sin(t * 0.7 + k) * 0.5, target);
+      if (st.moving) roadSpot(d, st, -2.5 - (k % 4) * 1.3, 0.5 + (k % 3) * 1.1 + Math.sin(t * 0.7 + k) * 0.5, target);
       else {
         const c = parkSpot(4, tmp);
         target.set(c.x + Math.cos(k * 2.4) * 3, 0, c.z + Math.sin(k * 2.4) * 3);

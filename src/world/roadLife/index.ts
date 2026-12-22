@@ -4,7 +4,7 @@ import { heightAt } from '../terrainHeight';
 import { buildWayside, LOOKS } from './wayside';
 import { buildTravellers, TRAVELLERS } from './travellers';
 import { buildRoadEvents, type EventKind } from './events';
-import { Figure, Animal } from './actors';
+import { Figure } from './actors';
 import { RL_SITES } from './paths';
 import { Renown, type RoadLifeHooks, type Service } from './types';
 import type { WorldMats } from '../buildings';
@@ -62,10 +62,9 @@ export function buildRoadLife(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: R
   const travellers = buildTravellers(scene, m, hooks, renown, wayside);
   const events = buildRoadEvents(scene, m, fx, hooks, renown, travellers, wayside);
 
-  // ---- Tam Ashby and Scrap the dog (The Boy Who Went Back) ----------------------------------------------
+  // ---- Tam Ashby (The Boy Who Went Back) ----------------------------------------------
   let tamState: 'none' | 'waiting' | 'following' | 'home' = 'none';
   let tam: Figure | null = null;
-  let dog: Animal | null = null;
   let visible = true;
   const cottage = new THREE.Vector3(RL_SITES.ashbyCottage[0], 0, RL_SITES.ashbyCottage[1]);
   const camp = new THREE.Vector3(RL_SITES.refugee[0], 0, RL_SITES.refugee[1]);
@@ -94,21 +93,15 @@ export function buildRoadLife(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: R
     if (near && !tam) {
       tam = new Figure(scene, LOOKS.tam);
       tam.pos.set(spot.x, heightAt(spot.x, spot.z), spot.z);
-      dog = new Animal(scene, 'dog');
-      dog.pos.copy(tam.pos).add(new THREE.Vector3(1.2, 0, 0.6));
     } else if (!near && tam) {
       tam.dispose();
-      dog?.dispose();
       tam = null;
-      dog = null;
     }
-    if (!tam || !dog) return;
+    if (!tam) return;
     const t = performance.now() / 1000;
     if (tamState === 'waiting') {
       tam.play('idle_tired');
       tam.yaw = Math.atan2(cottage.x - tam.pos.x, cottage.z - tam.pos.z);
-      dog.speed = 0;
-      dog.gait(true);
     } else if (tamState === 'following') {
       const sp = follow(tam.pos, player.pos, 2.4, dt);
       if (sp > 0) tam.yaw = Math.atan2(player.pos.x - tam.pos.x, player.pos.z - tam.pos.z);
@@ -122,20 +115,8 @@ export function buildRoadLife(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: R
       const sp = follow(tam.pos, spot, 0.3, dt);
       tam.play(sp > 0 ? 'walk' : Math.floor(t / 5) % 2 ? 'cheer' : 'idle');
     }
-    // Scrap runs rings round the boy.
-    if (tamState !== 'waiting') {
-      const tgt = tam.pos.clone().add(new THREE.Vector3(Math.cos(t * 0.8) * 2.2, 0, Math.sin(t * 0.8) * 2.2));
-      const before = dog.pos.clone();
-      follow(dog.pos, tgt, 0.2, dt * 1.6);
-      const moved = before.distanceTo(dog.pos) / Math.max(dt, 1e-4);
-      if (moved > 0.05) dog.yaw = Math.atan2(dog.pos.x - before.x, dog.pos.z - before.z);
-      dog.speed = moved;
-      dog.gait();
-    }
     tam.visible = visible;
-    dog.root.visible = visible;
     tam.update(dt);
-    dog.update(dt);
   }
 
   const interactables: Interactable[] = [...wayside.interactables, travellers.interactable, events.interactable];
@@ -177,7 +158,6 @@ export function buildRoadLife(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: R
       travellers.setVisible(v);
       events.setVisible(v);
       if (tam) tam.visible = v;
-      if (dog) dog.root.visible = v;
     },
     clear() {
       // (Fort Rennick's garrison holds its ground, like the Crown Road's camps; only the road event goes.)
