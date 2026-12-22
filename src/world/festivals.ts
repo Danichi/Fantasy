@@ -10,7 +10,6 @@ import { ITEMS } from '../items/itemDefs';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
 import type { Look } from '../npc/charBuilder';
-import type { NpcRecord, Place, Settlement } from '../npc/npcManager';
 import type { MapMarker } from '../ui/worldMap';
 import type { Interactable } from '../dungeon/instance';
 
@@ -65,9 +64,10 @@ export interface FestivalGrounds {
   lists: THREE.Vector3;
 }
 
-interface Host { id: string; festival: FestivalId; name: string; title: string; look: Look; line: string }
+/** Who runs each festival (the look and the words; the NPC rework puts them on their feet). */
+export interface Host { id: string; festival: FestivalId; name: string; title: string; look: Look; line: string }
 
-const HOSTS: Host[] = [
+export const HOSTS: Host[] = [
   { id: 'fe-hollis', festival: 'harvestFair', name: 'Hollis Barley', title: 'Fair Warden of the Harvest Fair', look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, skin: 0xe8b890, hairColor: 0x8a6a3a, cloth: 0xc87a2a, linen: 0xe8dcb8, height: 1.78 }, line: 'Ribbons for the best of the Glen! Step up, step up.' },
   { id: 'fe-elsa', festival: 'lanterns', name: 'Elsa Wick', title: 'Lantern-Maker', look: { body: 'female', outfit: 'peasant', hair: 'long', skin: 0xf0c8a8, hairColor: 0xd8d4cc, cloth: 0x3a4a8a, linen: 0xe8e0d0, height: 1.62 }, line: 'A lantern for someone you lost? The river carries them to the sea.' },
   { id: 'fe-jack', festival: 'blackMarket', name: 'Velvet Jack', title: 'Fence of the Two Coins', look: { body: 'male', outfit: 'ranger', hood: true, skin: 0xc89870, hairColor: 0x1a1410, cloth: 0x2a1a3a, linen: 0x5a5060, height: 1.74 }, line: 'Keep your voice down. Everything here is very, very legal.' },
@@ -117,8 +117,7 @@ class StrikePost implements Target {
 }
 
 export class Festivals {
-  readonly settlements: Settlement[] = [];
-  readonly records: NpcRecord[] = [];
+  /** what each host offers, by host id */
   readonly services = new Map<string, (show: Show, back: () => void) => Opt[]>();
   readonly interactables: Interactable[] = [];
   /** dressing built per festival while it is on and you are near */
@@ -139,15 +138,7 @@ export class Festivals {
   readonly stats = { derbyBest: 0 };
 
   constructor(private d: FestivalDeps, private at: FestivalGrounds) {
-    for (const h of HOSTS) {
-      const spot = at[h.festival].clone();
-      const places = new Map<string, Place>();
-      places.set('post', { id: 'post', spots: [spot] });
-      const sid = `fest-${h.festival}`;
-      this.settlements.push({ id: sid, center: spot.clone(), radius: 60, places, nodes: [], edges: [] });
-      this.records.push({ id: h.id, name: h.name, title: h.title, job: 'festival', settlement: sid, named: true, look: h.look, schedule: [{ from: 0, activity: 'idle', place: 'post' }], lines: { any: [h.line] } });
-      this.services.set(h.id, (show, back) => this.options(h, show, back));
-    }
+    for (const h of HOSTS) this.services.set(h.id, (show, back) => this.options(h, show, back));
   }
 
   // ---- the calendar ------------------------------------------------------------------------------
@@ -163,11 +154,6 @@ export class Festivals {
   }
   upcoming(n = 6) {
     return upcoming(this.d.day(), this.d.hour(), n);
-  }
-  /** Is a festival's host at their ground (npcs.absent asks)? null: not a festival host. */
-  absent(npcId: string): boolean | null {
-    const h = HOSTS.find((x) => x.id === npcId);
-    return h ? !this.isOn(h.festival) : null;
   }
   markers(): MapMarker[] {
     return this.open().map((f) => {

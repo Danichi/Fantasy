@@ -4,11 +4,10 @@ import * as THREE from 'three';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
-import { buildCharacter, type BuiltCharacter } from '../npc/charBuilder';
+import { buildCharacter, type BuiltCharacter, type Look } from '../npc/charBuilder';
 import { buildSword } from '../items/weaponModels';
 import { sfx } from '../audio/sfx';
 import { Undead } from './undead';
-import { EDRIC_LOOK } from '../world/roadToRiches';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
 
@@ -18,6 +17,8 @@ import type { Player } from '../player/player';
 // step that puts him behind you, rings of dark fire that ripple out along the
 // floor, a hail of cursed bolts, and below half health a darker second phase
 // (faster, the rings come in threes, and he calls shades of Posy's memory).
+
+const EDRIC_LOOK: Look = { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0xc8903a, skin: 0xfff0e6, linen: 0xe8dcc0, cloth: 0x5a7a3a, height: 1.7 };
 
 type State = 'waiting' | 'idle' | 'chase' | 'combo' | 'shadowStep' | 'ring' | 'volley' | 'enrage' | 'hurt' | 'dying' | 'dead';
 

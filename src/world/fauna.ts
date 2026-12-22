@@ -114,13 +114,6 @@ export class Fauna {
     }
   }
 
-  /** One authored animal (quest animals, named livestock). */
-  addOne(species: Species, at: THREE.Vector3, range: Range, scale = 1): Animal {
-    const a: Animal = { species, range, pos: at.clone(), yaw: this.rng() * 6.28, target: null, state: 'idle', timer: 2, seed: (this.rng() * 1e9) | 0, actor: null, scale };
-    this.animals.push(a);
-    return a;
-  }
-
   remove(a: Animal) {
     this.release(a);
     const i = this.animals.indexOf(a);

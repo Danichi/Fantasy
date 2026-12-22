@@ -269,7 +269,7 @@ test('the Seamanship calling: skills open by level, the wheel can be lashed, tac
   expect(res.hud).toMatch(/Heading[\s\S]*\d+°/i);
 });
 
-test('ship against ship: chain and grape, boarding, prizes and ransoms, the harpoon line, the Black Tide', async ({ game }) => {
+test('ship against ship: chain and grape, boarding, prizes and ransoms, the harpoon line', async ({ game }) => {
   test.setTimeout(180_000 * SLOW);
   const res = await game.page.evaluate(async (slow) => {
     const g = window.__game, T = g.THREE, sl = g.sailing, inp = g.input;
@@ -368,14 +368,6 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     out.cut = !sl.gunnery.tetheredTo(gal);
     sl.serpent?.dispose();
     sl.serpent = null;
-    // The Black Tide: the quest puts the Gallows Tide off the Shattered Isles.
-    g.quests.accept('black-tide');
-    await wait(200);
-    gal.pos.set(4250, 0, 3900);
-    gal.place();
-    g.player.teleport(gal.toWorld(new T.Vector3(0, gal.def.deckY + 0.3, 0)));
-    await wait(1500);
-    out.scout = sl.pirates.filter((p: { tag: string }) => p.tag === 'scout').map((p: { ship: { name: string } }) => p.ship.name);
     return out;
   }, SLOW);
   console.log(JSON.stringify(res));
@@ -393,7 +385,6 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
   expect((res.line as { held: boolean }).held).toBe(true);
   expect(res.reeled as number).toBeLessThan((res.line as { len0: number }).len0);
   expect(res.cut).toBe(true);
-  expect(res.scout).toEqual(['The Gallows Tide']);
 });
 
 test('the great monsters: each fights the ship its own way, and each yields its trophy', async ({ game }) => {

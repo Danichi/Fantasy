@@ -65,7 +65,6 @@ let graveyardH: number | null = null;
 export const BRIDGE = new THREE.Vector2(0, 12); // x filled in from the river below
 /** Port Aurelle (formerly Tremison): the great port city on the eastern coast. */
 export const PORT_AURELLE = new THREE.Vector2(2760, 150);
-export const PORT_HARBOR = new THREE.Vector2(2940, 150);
 /** Authored Elder Glen terrain blends into the macro world between these radii. */
 export const LOCAL_R0 = 780, LOCAL_R1 = 1400;
 

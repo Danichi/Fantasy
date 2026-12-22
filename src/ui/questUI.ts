@@ -36,7 +36,7 @@ const CREST: Record<Shelf | 'story', string> = {
 const EMPTY: Record<Shelf, string> = {
   field: 'Follow roadside clues or ask a traveler for local leads. Field notes record discoveries and the people you help.',
   main: 'The story will find you.',
-  side: 'No side quests. Townsfolk with a gold ❗ over their heads have work for you.',
+  side: 'No side quests.',
   contract: 'No guild contracts. The Adventurer\'s Guild board has them.',
   done: 'Nothing finished yet.',
 };

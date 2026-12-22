@@ -1,4 +1,3 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { buildCharacter, type Look, type BuiltCharacter } from '../npc/charBuilder';
 import { heightAt } from './terrainHeight';
@@ -114,7 +113,6 @@ class Walker {
   private disposed = false;
   routeId = 'kings';
   constructor(scene: THREE.Scene, readonly kind: string, look: Look, readonly name: string) {
-    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, ['walk', 'idle', 'talk']).then((b) => {
       if (this.disposed) return;
       this.built = b;
@@ -178,14 +176,10 @@ export class Encounters {
   enabled = true;
   private near: Walker | null = null;
   readonly interactable: Interactable & { update(p: THREE.Vector3): void };
-  /** a road merchant's shop */
-  onShop?: (name: string) => void;
   onTalk?: (name: string, title: string, text: string, shop: boolean, front: Front) => void;
   warFlags?: FieldFlags;
   private kr = road('kings');
   private fx: FX;
-  /** the Hollow Ridge camp and its chief (spawned by the quest system) */
-  readonly bandits: Bandit[] = [];
 
   constructor(private scene: THREE.Scene, private player: Player, private beasts: BeastSpawner, fx: FX) {
     this.fx = fx;
@@ -357,8 +351,6 @@ export class Encounters {
       g.dead = g.dead.filter((u) => !u.dead);
       g.center.copy(g.walkers[0]?.pos ?? g.beasts[0]?.position ?? g.bandits[0]?.position ?? g.orcs[0]?.position ?? g.dead[0]?.position ?? g.center);
     }
-    for (const b of this.bandits) b.update(dt, this.player);
-    for (let i = this.bandits.length - 1; i >= 0; i--) if (this.bandits[i].dead) this.bandits.splice(i, 1);
     this.bolts.update(dt, this.player);
     const keep: Group[] = [];
     for (const g of this.groups) {
@@ -368,11 +360,6 @@ export class Encounters {
     }
     this.groups = keep;
     this.interactable.update(p);
-  }
-
-  /** Put a named group down (quests: the Hollow Ridge camp). */
-  addBandit(b: Bandit) {
-    this.bandits.push(b);
   }
 
   clear() {

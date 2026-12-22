@@ -27,5 +27,3 @@ export const ROSTER_ASC: Record<string, [AscensionDef, AscensionDef]> = Object.f
 /** Classes already in data.ts that the roster gives a teacher, a mechanic and passives. */
 export const ROSTER_OVERLAYS = ROSTER.filter((s) => s.overlay);
 export const ROSTER_FIELD: Record<string, FieldAbility> = Object.fromEntries(ROSTER.filter((s) => s.field).map((s) => [s.id, { name: s.field!.name, text: s.field!.text }]));
-/** Where hidden teachers wait, by class id. */
-export const ROSTER_TEACHERS = ROSTER.filter((s) => s.teacher).map((s) => ({ id: s.id, ...s.teacher! }));

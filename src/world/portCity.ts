@@ -3,7 +3,6 @@
 export type P2 = [number, number];
 export const PORT_REVISION = 2;
 export const CITY_BOUNDS = { x0: 2696, x1: 2968, z0: 18, z1: 340 };
-export const CITY_CENTER: P2 = [2826, 176];
 export const WEST_GATE: P2 = [2700, 150];
 export const MARKET: P2 = [2792, 172];
 export const QUAY_X = 2946;

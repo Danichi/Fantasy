@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// Night raids on Elder Glen: the horn, the village barring its doors, the
+// Night raids on Elder Glen: the horn, the
 // watch turning out, waves and a leader, and what's left in the morning.
 // Stepped tick by tick (frame waits can skip whole fights).
 
@@ -18,7 +18,7 @@ async function night(page: Page, at: [number, number] | null) {
   }, at);
 }
 
-test('a raid: the horn, the village indoors, the watch turns out, waves and a leader, beaten back for gold', async ({ game }) => {
+test('a raid: the horn, the watch turns out, waves and a leader, beaten back for gold', async ({ game }) => {
   const { page, errors } = game;
   await night(page, [-62, -150]); // by the sheep pens
   const res = await page.evaluate(async () => {
@@ -31,7 +31,7 @@ test('a raid: the horn, the village indoors, the watch turns out, waves and a le
     const gold0 = g.player.prog.gold;
     R.start('wolves', 'sheep');
     g.stepSim(2);
-    const warned = { state: R.state, indoors: g.npcs.raidOn, watch: R.watch.length, mark: g.questUI?.urgent?.label ?? null, stock: R.stock.length };
+    const warned = { state: R.state, watch: R.watch.length, mark: g.questUI?.urgent?.label ?? null, stock: R.stock.length };
     let leaderName = '', maxWave = 0, sawWaves = false;
     for (let i = 0; i < 6000 && R.state !== 'idle'; i++) {
       g.stepSim(1);
@@ -46,10 +46,9 @@ test('a raid: the horn, the village indoors, the watch turns out, waves and a le
     }
     off();
     g.hud.toast = t0;
-    return { warned, sawWaves, maxWave, leaderName, ended, gold: g.player.prog.gold - gold0, defended: R.save.defended, after: { indoors: g.npcs.raidOn, mark: g.questUI?.urgent ?? null }, toasts };
+    return { warned, sawWaves, maxWave, leaderName, ended, gold: g.player.prog.gold - gold0, defended: R.save.defended, after: { mark: g.questUI?.urgent ?? null }, toasts };
   });
   expect(res.warned.state).toBe('warning');
-  expect(res.warned.indoors).toBe('elderGlen');
   expect(res.warned.watch).toBe(5);
   expect(res.warned.mark).toContain('sheep');
   expect(res.warned.stock).toBeGreaterThan(3);
@@ -60,7 +59,6 @@ test('a raid: the horn, the village indoors, the watch turns out, waves and a le
   expect(res.ended?.won).toBe(true);
   expect(res.gold).toBeGreaterThan(30);
   expect(res.defended).toBe(1);
-  expect(res.after.indoors).toBeNull();
   expect(res.after.mark).toBeNull();
   expect(errors).toEqual([]);
 });
@@ -89,29 +87,6 @@ test('the watch fights the raiders on its own', async ({ game }) => {
   });
   expect(res.engaged).toBe(true);
   expect(res.struck).toBeGreaterThanOrEqual(2);
-  expect(errors).toEqual([]);
-});
-
-test('away from home: the watch holds, a few animals are lost, and the village talks about it', async ({ game }) => {
-  const { page, errors } = game;
-  await night(page, [600, 300]); // far off
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, R = g.raids;
-    const sheep0 = g.fauna.animals.filter((a: any) => a.species === 'sheep').length;
-    R.start('wolves', 'sheep');
-    for (let i = 0; i < 200 && R.state !== 'idle'; i++) g.stepSim(1);
-    const sheep1 = g.fauna.animals.filter((a: any) => a.species === 'sheep').length;
-    const { rumours, greetingFor } = await import('/src/npc/townTalk.ts');
-    const ctx = { hour: 9, rain: false, done: () => true, active: () => false, learned: () => true, activeClass: '', level: 3, met: true,
-      raid: { ago: 0, won: R.save.lastWon, lost: R.save.lastLost, gloam: false, defended: 0 } };
-    return { state: R.state, won: R.save.lastWon, lost: R.save.lastLost, sheep0, sheep1, news: rumours(ctx, true)[0], brannoc: greetingFor('brannoc', '', ctx, 1) };
-  });
-  expect(res.state).toBe('idle');
-  expect(res.won).toBe(false);
-  expect(res.lost).toBeGreaterThan(0);
-  expect(res.sheep1).toBe(res.sheep0 - res.lost);
-  expect(res.news).toMatch(/wolves got at the pens/i);
-  expect(res.brannoc).toMatch(/lost animals/i);
   expect(errors).toEqual([]);
 });
 
@@ -158,7 +133,7 @@ test('a smaller raid at the Wayfarer\'s Rest: the stablefolk turn out, two waves
     R.fromJSON({});
     R.start('gloam', 'rest'); // road stops only ever see wolves
     g.stepSim(2);
-    const warned = { kind: R.kind, indoors: g.npcs.raidOn, watch: R.watch.map((w: any) => w.name), stock: R.stock.length };
+    const warned = { kind: R.kind, watch: R.watch.map((w: any) => w.name), stock: R.stock.length };
     let maxWave = 0;
     for (let i = 0; i < 6000 && R.state !== 'idle'; i++) {
       g.stepSim(1);
@@ -173,7 +148,6 @@ test('a smaller raid at the Wayfarer\'s Rest: the stablefolk turn out, two waves
     return { warned, maxWave, ended, gold: g.player.prog.gold - gold0, save: { ...R.save }, toasts };
   });
   expect(res.warned.kind).toBe('wolves');
-  expect(res.warned.indoors).toBe('wayfarersRest');
   expect(res.warned.watch).toEqual(['Sergeant Tove', 'Col Dunmore', 'Stablehand Pell']);
   expect(res.warned.stock).toBeGreaterThan(1);
   expect(res.toasts[0]).toMatch(/Wayfarer's Rest/);
@@ -194,13 +168,12 @@ test('Millbrook has a flock, and a raid there goes for it', async ({ game }) => 
     const g = (window as any).__game, R = g.raids;
     R.start('wolves', 'millbrook');
     g.stepSim(2);
-    const out = { watch: R.watch.length, stock: R.stock.length, indoors: g.npcs.raidOn, mark: g.questUI?.urgent?.label ?? null };
+    const out = { watch: R.watch.length, stock: R.stock.length, mark: g.questUI?.urgent?.label ?? null };
     R.clear();
     return out;
   });
   expect(res.watch).toBe(3);
   expect(res.stock).toBeGreaterThanOrEqual(4);
-  expect(res.indoors).toBeNull();
   expect(res.mark).toContain('Garth');
   expect(errors).toEqual([]);
 });

@@ -6,7 +6,7 @@ import { RigLayer } from '../player/rigLayer';
 import { HumanoidMotion } from '../anim/humanoidMotion';
 import { buildCharacter } from '../npc/charBuilder';
 import { dampAngle } from '../core/math';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
 import { buildGreatsword } from '../items/weapons/models';
 
 const el = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;

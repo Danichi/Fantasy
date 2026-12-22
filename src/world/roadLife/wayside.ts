@@ -2,19 +2,15 @@ import * as THREE from 'three';
 import { heightAt } from '../terrainHeight';
 import { physics } from '../../physics/physics';
 import { roadPoint } from '../roadData';
-import { Bandit, Bolts } from '../../enemies/bandit';
 import { Kit } from './kit';
-import { Animal } from './actors';
 import { GRASS_MASKS } from '../groundWindow';
 import { RL_FRAMES, RL_SITES, WARDLIGHTS, RL_MILESTONES, milestonePoint, type RlFrame } from './paths';
 import type { WorldMats } from '../buildings';
 import type { FX } from '../../fx/particles';
 import type { Player } from '../../player/player';
 import type { Interactable } from '../../dungeon/instance';
-import type { Activity, NpcRecord, Place, Settlement } from '../../npc/npcManager';
-import type { Look } from '../../npc/charBuilder';
 import type { Range, Species } from '../fauna';
-import type { RoadLifeHooks, Renown, Service } from './types';
+import type { RoadLifeHooks, Renown } from './types';
 
 // The wayside places on the roads into the capital:
 //
@@ -53,83 +49,25 @@ function frame(k: RlFrame) {
 
 const yawTo = (from: THREE.Vector3, to: THREE.Vector3) => Math.atan2(to.x - from.x, to.z - from.z);
 
-// ---- people ----------------------------------------------------------------------------------------
-
-interface Person {
-  id: string;
-  name: string;
-  title: string;
-  look: Look;
-  named?: boolean;
-  /** where they spend their waking hours */
-  spots: THREE.Vector3[];
-  yaw?: number;
-  seated?: boolean;
-  /** a shared place id (crowds); defaults to their own post */
-  place?: string;
-  /** [from hour, activity]; 'sleep' goes home (out of sight) */
-  sched: [number, Activity][];
-  lines: NpcRecord['lines'];
-}
-
-function settle(id: string, center: THREE.Vector3, radius: number, people: Person[]) {
-  const places = new Map<string, Place>();
-  places.set('home', { id: 'home', spots: [center.clone()], indoors: true });
-  const records: NpcRecord[] = [];
-  for (const p of people) {
-    const pid = p.place ?? 'post:' + p.id;
-    if (!places.has(pid)) places.set(pid, { id: pid, spots: p.spots, yaw: p.yaw, seated: p.seated });
-    const schedule = [...p.sched].sort((a, b) => a[0] - b[0]).map(([from, activity]) => ({ from, activity, place: activity === 'sleep' ? 'home' : pid }));
-    records.push({ id: p.id, name: p.name, title: p.title, job: p.id, settlement: id, look: p.look, schedule, lines: p.lines, named: p.named });
-  }
-  const settlement: Settlement = { id, center, radius, places, nodes: [], edges: [] };
-  return { settlement, records };
-}
-
-const peasant = (female: boolean, hair: number, skin: number, linen: number, cloth?: number, height?: number): Look => ({ body: female ? 'female' : 'male', outfit: 'peasant', hair: female ? 'buns' : 'simpleparted', beard: !female && (hair & 1) === 1, hairColor: hair, skin, linen, cloth, height: height ?? (female ? 1.64 : 1.76) });
-const child = (female: boolean, hair: number, skin: number, linen: number): Look => ({ body: female ? 'female' : 'male', outfit: 'peasant', hair: female ? 'long' : 'buzzed', hairColor: hair, skin, linen, height: 1.18 });
-
-export const LOOKS = {
-  tobin: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0x8a5a2a, skin: 0xe0b894, cloth: 0x3d7a45, pauldron: true, bracers: true, height: 1.86 } as Look,
-  garrick: { body: 'male', outfit: 'peasant', hair: 'simpleparted', beard: true, hairColor: 0x3a2618, skin: 0xa8744e, linen: 0xe8c8c0, cloth: 0x7a2a6a, height: 1.78 } as Look,
-  tam: child(false, 0x8a3f22, 0xe0b894, 0xd8c29a),
-};
-
 // ---- the builder ---------------------------------------------------------------------------------
 
 export interface Wayside {
-  settlements: { settlement: Settlement; records: NpcRecord[] }[];
   clearings: [number, number, number][];
   interactables: Interactable[];
   herds: { species: Species; count: number; range: Range }[];
-  services: Map<string, Service>;
   /** where travellers rest at each stop: seats round a fire, or standing room */
   rest: Record<string, { seats: THREE.Vector3[]; look: THREE.Vector3 }>;
-  /** the hedge knight's sparring ring */
-  ring: THREE.Vector3;
-  isMarketDay(): boolean;
-  /** raise the toll pole for a traveller passing */
-  tollTraffic(x: number, z: number): void;
-  spawnGarrison(): void;
-  garrison(): Bandit[];
-  step(dt: number, player: Player): void;
   frame(dt: number, player: Player, night: number): void;
   setVisible(v: boolean): void;
-  clear(): void;
 }
 
 export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: RoadLifeHooks, renown: Renown): Wayside {
   const kit = new Kit(scene, m, fx);
   const rnd = kit.rnd;
   const interactables: Interactable[] = [];
-  const settlements: Wayside['settlements'] = [];
   const herds: Wayside['herds'] = [];
-  const services = new Map<string, Service>();
   const rest: Wayside['rest'] = {};
   const flags = () => hooks.flags;
-  const quests = () => hooks.quests;
-  const wants = (sig: string) => !!quests()?.wants(sig);
-  const night = () => { const h = hooks.hour(); return h >= 20 || h < 5; };
   const isMarketDay = () => hooks.day() % 3 === 0;
   let player: Player | null = null;
   const marketGroup = new THREE.Group();
@@ -152,18 +90,9 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.milestone(x, z, yaw, ['ROYAL CAPITAL', dist, ms.other]);
     interactables.push({
       pos: v(x + Math.sin(yaw) * 0.9, z + Math.cos(yaw) * 0.9), radius: 2.2,
-      label: () => (wants('rl-milestone') && !flags()['rl:mileq:' + ms.id] ? 'Check the milestone for the Mile-Reeve' : 'Read the milestone'),
+      label: () => 'Read the milestone',
       enabled: () => true,
-      action: () => {
-        const text = `ROYAL CAPITAL, ${dist} ${ms.via}. ${ms.other.replace('►', '').trim()}.`;
-        if (wants('rl-milestone') && !flags()['rl:mileq:' + ms.id]) {
-          flags()['rl:mileq:' + ms.id] = true;
-          quests()?.signal('rl-milestone');
-          const mossy = ms.id === 'c1200' || ms.id === 'q800';
-          hooks.toast(mossy ? `${text} The carving is choked with moss; you scrape it clean and note it for Osric.` : `${text} Sound and true. You note it for Osric.`);
-          hooks.save();
-        } else hooks.toast(text);
-      },
+      action: () => hooks.toast(`ROYAL CAPITAL, ${dist} ${ms.via}. ${ms.other.replace('►', '').trim()}.`),
     });
   }
 
@@ -174,14 +103,12 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     const drinkAt = kit.well(W.x, W.z);
     interactables.push({ pos: drinkAt, radius: 2.2, label: () => 'Drink from the Wayfork well', enabled: () => true, action: drink });
     const colours = [0x7a2a6a, 0xc9922a, 0x2f7f86, 0xb8402e, 0x3d7a45, 0x2f5f9a];
-    const keepers: THREE.Vector3[] = [], fronts: THREE.Vector3[] = [];
     [50, 100, 150, 210, 260, 310].forEach((deg, k) => {
       const a = (deg * Math.PI) / 180;
       const sx = W.x + Math.cos(a) * 12.5, sz = W.z + Math.sin(a) * 12.5;
       const faceIn = Math.atan2(W.x - sx, W.z - sz);
-      // The stall's counter faces the well; its keeper stands behind it.
-      keepers.push(kit.stall(sx, sz, faceIn + Math.PI, colours[k]));
-      fronts.push(v(W.x + Math.cos(a) * 9.6, W.z + Math.sin(a) * 9.6));
+      // The stall's counter faces the well.
+      kit.stall(sx, sz, faceIn + Math.PI, colours[k]);
     });
     const seats = kit.benches(W.x, W.z, 6, 4.4);
     // The Wayfork pole: a tall mast in the gap toward the fork, garlanded on market days.
@@ -224,49 +151,10 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.fence(W.x - 6, W.z + 18, W.x + 4, W.z + 19);
     kit.sign(['THE WAYFORK', 'Great market every third day'], W.x + 15, W.z - 3, Math.PI / 2, 1.8);
     rest.wayfork = { seats, look: W.clone() };
-
-    const crowdLooks = [peasant(true, 0x6a4428, 0xfff0e6, 0xd9cfe8, 0x2f5f9a), peasant(false, 0x3a2618, 0xe0b894, 0xd8c29a), peasant(true, 0xb8b4ae, 0xa8744e, 0xe8c8c0, 0x7a3f8a), peasant(false, 0xd2b26a, 0xfff0e6, 0xc9dbe8, 0x3d7a45), peasant(false, 0x1f1a17, 0x7a4e32, 0xe8d8b8, 0xb8402e)];
-    const people: Person[] = [
-      { id: 'garrick', name: 'Garrick Vell', title: 'Silk Merchant · The Wayfork', named: true, look: LOOKS.garrick, spots: [keepers[0]], sched: [[0, 'sleep'], [8, 'shop'], [19, 'sleep']],
-        lines: { any: ['Valorian silk, softest thing this side of a cloud. What I have left of it.', 'The Red Hand took three bolts of my best off me on the Queen’s Road. Three!'] } },
-      { id: 'bessa', name: 'Bessa Crumb', title: 'Baker · The Wayfork', named: true, look: peasant(true, 0xd2b26a, 0xfff0e6, 0xf0e0a8, 0xc9922a, 1.6), spots: [keepers[1]], sched: [[0, 'sleep'], [6, 'shop'], [19, 'sleep']],
-        lines: { any: ['Road loaves! Bake ’em hard, they keep a week and stop a crossbow bolt besides.', 'Thornfield cheese, Kingsmile cider, my bread. That’s a traveller’s whole larder.'], morning: ['Fresh from the oven! Well. From the oven at four this morning.'] } },
-      { id: 'tolliver', name: 'Tolliver Brass', title: 'Tinker · The Wayfork', named: true, look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x6a6a6a, skin: 0xe0b894, linen: 0xc9dbe8, cloth: 0x2f7f86, height: 1.7 }, spots: [keepers[2]], sched: [[0, 'sleep'], [8, 'shop'], [18, 'sleep']],
-        lines: { any: ['Pots mended, knives ground, lanterns fixed. Potions, if you’ve the coin.', 'I’ve walked every road in Cresha twice. The Crown Road’s the only one that walks back at you.'] } },
-      { id: 'osric', name: 'Osric Penhallow', title: 'The Crown’s Mile-Reeve', named: true, look: { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0xb8b4ae, skin: 0xfff0e6, linen: 0xe8dcb8, cloth: 0x24467e, height: 1.74 }, spots: [v(W.x + 13, W.z - 4)], yaw: -Math.PI / 2, sched: [[0, 'sleep'], [8, 'idle'], [18, 'sleep']],
-        lines: { any: ['Every milestone between here and the Queen’s Gate is my responsibility. Every one. Do you know how many milestones that is?', 'A milestone that lies is worse than none. Travellers plan their water by them.'] } },
-      { id: 'lio', name: 'Lio Quickstring', title: 'Minstrel of the Wayfork', named: true, look: { body: 'male', outfit: 'peasant', hair: 'long', hairColor: 0xb0562a, skin: 0xfff0e6, linen: 0xe8c8c0, cloth: 0x7a3f8a, height: 1.74 }, spots: [v(P.x - 1.6, P.z + 1.4)], sched: [[0, 'sleep'], [10, 'play'], [21, 'sleep']],
-        lines: { any: ['♪ Oh the Crown Road’s long and the Crown Road’s wide, and the orcs are on the eastern side… ♪', 'Every road has a song in it. I just walk until I trip over one.'], evening: ['One more! One more! Somebody stop me.'] } },
-      { id: 'rl-hawker-0', name: 'Hawker', title: 'Market Hawker', look: crowdLooks[0], spots: keepers.slice(3), place: 'stalls', sched: [[0, 'sleep'], [7, 'shop'], [18, 'sleep']], lines: { any: ['Ribbons! Thimbles! Lucky Wayfork horseshoes!', 'Market day’s every third day. Today’s just the warm-up.'] } },
-      { id: 'rl-hawker-1', name: 'Hawker', title: 'Market Hawker', look: crowdLooks[3], spots: keepers.slice(3), place: 'stalls', sched: [[0, 'sleep'], [7, 'shop'], [18, 'sleep']], lines: { any: ['Honey from Thornfield! Wax from the same bees!', 'You look like someone who needs a new pair of boots.'] } },
-      { id: 'rl-hawker-2', name: 'Hawker', title: 'Market Hawker', look: crowdLooks[4], spots: keepers.slice(3), place: 'stalls', sched: [[0, 'sleep'], [8, 'shop'], [17, 'sleep']], lines: { any: ['Spice from the Expanse, straight off the Caravan Way!', 'Pepper’s dear this season. The Expanse traders say the sand’s moving.'] } },
-      ...[0, 1, 2, 3, 4].map((i): Person => ({ id: 'rl-shopper-' + i, name: 'Market-goer', title: 'At the Wayfork', look: crowdLooks[(i + 1) % crowdLooks.length], spots: fronts, place: 'fronts', sched: [[0, 'sleep'], [8 + (i % 3), 'talk'], [16 + (i % 2), 'sleep']],
-        lines: { any: ['Came all the way from Elder Glen for a new kettle. Worth it.', 'The Caravan Way runs all the way to Sunspire, they say. I’ve never been past the Copper Kettle.', 'Mind your purse in the crowd, friend.', 'Did you see the puppets? The orc one fell off its stick.'] } })),
-      ...[0, 1].map((i): Person => ({ id: 'rl-wayforkkid-' + i, name: 'Child', title: 'At the Wayfork', look: child(i === 0, i ? 0x3a2618 : 0xd2b26a, 0xfff0e6, 0xe8c8c0), spots: [v(P.x + 2, P.z + 2), v(P.x + 1, P.z - 2.5)], place: 'pole', sched: [[0, 'sleep'], [9, 'play'], [18, 'sleep']], lines: { any: ['Catch me! You can’t!', 'Lio knows forty songs. FORTY.'] } })),
-    ];
-    settlements.push(settle('rl-wayfork', W, 45, people));
-    services.set('bessa', () => [{ label: 'Buy provisions', run: () => hooks.shop('Bessa Crumb', 'Baker · The Wayfork', 'Bread for the road, cheese, cider. Eat well, walk far.', [['travellersBread', renown.price(6)], ['roadCheese', renown.price(9)], ['spicedCider', renown.price(8)], ['apple', renown.price(4)], ['healthPotion', renown.price(24)]]) }]);
-    services.set('tolliver', () => [{ label: 'See what the tinker has', run: () => hooks.shop('Tolliver Brass', 'Tinker · The Wayfork', 'Bits and bobs. Every bob guaranteed, the bits less so.', [['healthPotion', renown.price(22)], ['manaPotion', renown.price(26)], ['minersLantern', renown.price(36)], ['planks', renown.price(8)], ['buckler', renown.price(110)], ['roundShield', renown.price(55)]]) }]);
-    services.set('garrick', () => [{ label: 'Browse Garrick’s silks', run: () => hooks.shop('Garrick Vell', 'Silk Merchant · The Wayfork', 'What the Red Hand didn’t take. Cloaks, sashes, and the odd ribbon.', [['wayfarerCloak', renown.price(98)], ['warriorBelt', renown.price(84)], ['luckyCharm', renown.price(150)]]) }]);
-    services.set('lio', (show, back) => [{
-      label: 'Ask Lio for a song — 2g',
-      run: () => {
-        if (hooks.goldNow() < 2) return show('Two pennies, friend. Minstrels eat too. Mostly bread. Bessa’s bread.', [{ label: 'Back.', run: back }]);
-        hooks.gold(-2);
-        if (player) player.stamina = player.maxStamina;
-        const ballad = quests()?.isDone('rl-road-ballad');
-        show(ballad
-          ? '♪ …and the stranger came down the Crown Road’s length, with a bridge-wife’s box and a hedge-knight’s strength… ♪\n\nThe crowd at the Wayfork turns to look at you. Someone cheers. You feel ten feet tall and not at all tired.'
-          : '♪ Oh the Crown Road’s long and the Crown Road’s wide, and the orcs are on the eastern side; but the Kingsmile’s ale is cold and kind, so leave the marching to those behind… ♪\n\nYour feet stop aching for a while.', [{ label: 'Bravo!', run: back }]);
-      },
-    }]);
   }
 
   // ---- Halfpenny Bridge and Miller's Ford (the Queen's Road) ------------------------------------------
   const toll = frame('toll');
-  let pole: THREE.Group;
-  let poleCollider: ReturnType<typeof physics.addBox> | null = null;
-  let poleUp = 0, poleWant = 0, trafficT = 0;
   const stream: THREE.Vector3[] = [];
   {
     // The brook: a ribbon of water across the road, wandering a little either side.
@@ -326,9 +214,10 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     // The toll pole on its post at the north end, and the toll house.
     const pp = toll.at(-4.4, 2.8);
     kit.add(new THREE.BoxGeometry(0.3, 1.4, 0.3), m.timber, pp.x, pp.y + 0.7, pp.z);
-    pole = new THREE.Group();
+    const pole = new THREE.Group();
     pole.position.set(pp.x, pp.y + 1.2, pp.z);
     pole.rotation.y = toll.along + Math.PI / 2;
+    pole.rotation.z = 1.35; // raised: nobody keeps the bridge
     const bar = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.14, 0.14), kit.col(0xb8402e));
     bar.position.x = 2.9;
     const stripe = new THREE.Mesh(new THREE.BoxGeometry(5.82, 0.15, 0.15), kit.col(0xf1e6cc));
@@ -354,46 +243,11 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.sign(['MILLER’S FORD', 'Mind the slippery stones'], ford.x - toll.dx * 6, ford.z - toll.dz * 6, toll.along, 1.4);
     kit.clearings.push([toll.at().x, toll.at().z, 22]);
     rest.toll = { seats: [toll.at(-7, 4.5), toll.at(-8, 5.5), toll.at(7, 4), toll.at(8, -4)], look: toll.at() };
-
-    const box = v(RL_SITES.strongbox[0], RL_SITES.strongbox[1]);
-    interactables.push({
-      pos: box, radius: 2.6,
-      label: () => 'Fish the strongbox out of the ford',
-      enabled: () => !!quests()?.isActive('rl-drowned-strongbox') && hooks.count('tollStrongbox') === 0,
-      action: () => {
-        hooks.give('tollStrongbox', 1);
-        hooks.toast('You plunge your arm into the cold ford up to the shoulder. Weed, weed, a boot, and: iron. The strongbox comes up streaming.');
-        fx.add.spawn({ pos: box.clone().setY(box.y + 0.3), vel: new THREE.Vector3(0, 2, 0), spread: 1.6, count: 30, life: [0.4, 0.9], size: [0.12, 0.03], color: 0xcfe8ff, color2: 0x5a8aa6, gravity: 8 });
-        hooks.save();
-      },
-    });
-    settlements.push(settle('rl-toll', toll.at(), 30, [
-      { id: 'turnpenny', name: 'Mags Turnpenny', title: 'Toll-Keeper of Halfpenny Bridge', named: true, look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x9a9a98, skin: 0xe0b894, linen: 0xd8c29a, cloth: 0x8a3a2a, height: 1.62 }, spots: [toll.at(-6.2, 4.2)], yaw: toll.along + Math.PI / 2, sched: [[0, 'sleep'], [6, 'idle'], [21, 'sleep']],
-        lines: { any: ['Three pennies for the bridge, or the ford’s free for them as like wet boots.', 'Forty years I’ve kept this bridge. My mother kept it before me. The pole’s older than both of us.'], evening: ['Bridge closes when I say it closes, and I say it’s getting late.'] } },
-      { id: 'pip', name: 'Pip Turnpenny', title: 'The Toll-Keeper’s Grandson', look: child(false, 0x8a5a2a, 0xe0b894, 0xc9dbe8), spots: [toll.at(3, 6), toll.at(-2, 8)], sched: [[0, 'sleep'], [8, 'play'], [19, 'sleep']], lines: { any: ['I can skip a stone five times! Four. Three and a bit.', 'Gran says the fish under the bridge are older than the King.'] } },
-    ]));
-    services.set('turnpenny', (show, back) => {
-      const free = renown.tier >= 2 || quests()?.isDone('rl-drowned-strongbox');
-      const paid = Number(flags()['rl:tollDay'] ?? -1) === hooks.day();
-      if (paid) return [{ label: 'Ask about the road', run: () => show('Queen’s Road’s quiet, mostly. Robbers up at the old fort, mind. Rennick, the soldiers called it. Nobody calls it anything now but trouble.', [{ label: 'Back.', run: back }]) }];
-      return [{
-        label: free ? 'Cross the bridge (free for you)' : 'Pay the toll — 3g',
-        run: () => {
-          if (!free) {
-            if (hooks.goldNow() < 3) return show('Three pennies. Not two. Not a promise. Three. The ford’s that way, love.', [{ label: 'Back.', run: back }]);
-            hooks.gold(-3);
-          }
-          flags()['rl:tollDay'] = hooks.day();
-          show(free ? 'For you? Put your purse away. Up she goes!' : 'Thank you kindly. Up she goes! And down she’ll come behind you, so don’t dawdle.', [{ label: 'Thanks.', run: back }]);
-        },
-      }];
-    });
   }
 
-  // ---- Ser Tobin Halloway, hedge knight (Crown Road) ------------------------------------------------
+  // ---- The hedge knight's camp (Crown Road) ------------------------------------------------
   const tob = frame('hedge');
   const ring = tob.at(0, -16);
-  let tobinHorse: Animal | null = null;
   const horseAt = tob.at(-10, 6);
   {
     const pv = tob.at(0, 6);
@@ -427,40 +281,7 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.put(new THREE.BoxGeometry(2, 0.1, 0.1), m.timber, rack.x, 1.5, rack.z, tob.along);
     for (let k = 0; k < 4; k++) kit.put(new THREE.CylinderGeometry(0.03, 0.03, 2.6, 5).rotateX(0.1), m.timber, rack.x + tob.dx * (k - 1.5) * 0.5, 1.3, rack.z + tob.dz * (k - 1.5) * 0.5);
     kit.put(new THREE.BoxGeometry(0.14, 1.2, 0.14), m.timber, horseAt.x + tob.dx * 2, 0.6, horseAt.z + tob.dz * 2);
-    const sg = tob.at(-14, -30);
-    kit.sign(['SER TOBIN HALLOWAY', 'Strike the shield to challenge'], sg.x, sg.z, tob.toRoad, 1.8);
     kit.clearings.push([tob.at().x, tob.at().z, 26]);
-    interactables.push({
-      pos: sh, radius: 2.4,
-      label: () => (Number(flags()['rl:tobinDay'] ?? -1) === hooks.day() ? 'Ser Tobin has had enough for today' : 'Strike the shield (challenge Ser Tobin)'),
-      enabled: () => Number(flags()['rl:tobinDay'] ?? -1) !== hooks.day() && hooks.hour() >= 7 && hooks.hour() < 20,
-      action: () => {
-        hooks.talk('Ser Tobin Halloway', 'Hedge Knight', 'BONG. The shield rings like a bell. Ser Tobin is on his feet at once, grinning.\n\n“A challenger! Into the ring, then. Blunted steel, first to yield. No hard feelings either way.”', [
-          {
-            label: 'Into the ring.',
-            run: () => {
-              hooks.close();
-              flags()['rl:tobinDay'] = hooks.day();
-              hooks.spar({ name: 'Ser Tobin Halloway', look: LOOKS.tobin, hp: 260, damage: 15, pace: 0.95, ring: ring.clone(), radius: 8.4 }, () => {
-                quests()?.signal('rl-tobin-bested');
-                if (!flags()['rl:tobinBeat']) {
-                  flags()['rl:tobinBeat'] = true;
-                  hooks.gold(40);
-                  renown.add(2, 'Ser Tobin yields, laughing, and pays the forty pennies he wagers on every bout.');
-                } else hooks.toast('Ser Tobin yields. “Again tomorrow? I’m learning, I swear it.”');
-                hooks.save();
-              });
-            },
-          },
-          { label: 'Not today.', run: () => hooks.close() },
-        ]);
-      },
-    });
-    settlements.push(settle('rl-hedge', tob.at(), 36, [
-      { id: 'tobin', name: 'Ser Tobin Halloway', title: 'Hedge Knight', named: true, look: LOOKS.tobin, spots: [tob.at(-7.5, -11)], yaw: tob.toRoad, sched: [[0, 'sleep'], [7, 'patrol'], [20, 'sit'], [23, 'sleep']],
-        lines: { any: ['No lands, no lord, no horse worth the name. But a knight’s a knight, and the road needs keeping.', 'Strike my shield if you’d spar. I wager forty pennies on every bout, and I’m poorer every week.'], evening: ['Sit, sit. The fire’s free, and so’s the advice, and both are worth about that.'] } },
-      { id: 'jory', name: 'Jory', title: 'Ser Tobin’s Squire', look: child(false, 0x3a2618, 0xa8744e, 0xd8c29a), spots: [tob.at(8, 0), tob.at(6, -4)], sched: [[0, 'sleep'], [7, 'work'], [20, 'sleep']], lines: { any: ['Ser Tobin is the finest knight in Cresha. He says so. And I believe him.', 'I polish the shield every morning. People hit it, and then I polish it again.'] } },
-    ]));
   }
 
   // ---- The Pilgrims' Rest (by the shrine of the Dawn) ----------------------------------------------------
@@ -481,23 +302,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.lantern(f.at(-4, -6).x, f.at(-4, -6).z, 2.4);
     kit.clearings.push([c.x, c.z, 16]);
     rest.pilgrims = { seats: seats.slice(4), look: c.clone() };
-    const pl = (i: number) => peasant(i % 2 === 0, [0xe6e2da, 0xb8b4ae, 0x6a4428][i % 3], [0xe0b894, 0xfff0e6, 0xa8744e][i % 3], 0xfff4dc, 0xe0c060);
-    settlements.push(settle('rl-pilgrims', c, 26, [
-      { id: 'agnes', name: 'Mother Agnes', title: 'Keeper of the Pilgrims’ Rest', named: true, look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0xe6e2da, skin: 0xe0b894, linen: 0xfff4dc, cloth: 0xe8c060, height: 1.6 }, spots: [seats[0]], yaw: yawTo(seats[0], c), seated: true, sched: [[0, 'sit'], [2, 'sleep'], [6, 'idle'], [17, 'sit']],
-        lines: { any: ['Rest, child. The Dawn sees the road from end to end, and the fire is free.', 'Pilgrims sleep here on their way to the Temple in the capital. Two more days’ walk, for old knees.'], night: ['Hush. They’re sleeping. Sit, if you like. Watch the fire with me.'] } },
-      ...[1, 2, 3].map((i): Person => ({ id: 'rl-pilgrim-' + i, name: 'Pilgrim', title: 'Pilgrim of the Dawn', look: pl(i), spots: seats.slice(1, 4), place: 'seats', seated: true, sched: [[0, 'sleep'], [6, 'talk'], [9, 'sleep'], [18, 'sit'], [23, 'sleep']],
-        lines: { any: ['We’ve walked from the Glen. My feet have opinions about it.', 'Mother Agnes has kept this fire burning thirty years. She says the Dawn lit it first.', 'Saint Aveline’s shrine is on the Queen’s Road, they say. Next year.'] } })),
-    ]));
-    services.set('agnes', (show, back) => [{
-      label: 'Ask for Mother Agnes’s blessing',
-      run: () => {
-        if (player) {
-          player.hp = player.maxHp;
-          player.stamina = player.maxStamina;
-        }
-        show('She lays a dry hand on your brow. “May your road be short and your fire warm. Go with the Dawn.”\n\nThe weariness goes out of you like a breath.', [{ label: 'Thank you, Mother.', run: back }]);
-      },
-    }]);
   }
 
   // ---- Old Wendel's hut (the hermit of the south wood) ------------------------------------------------
@@ -541,22 +345,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
       const p = f.at(Math.sin(k * 0.7) * 2, 8 + k * ((Math.abs(RL_FRAMES.hermit.lat) - 12) / 12));
       kit.add(new THREE.CylinderGeometry(0.42, 0.48, 0.1, 7), m.stone, p.x, p.y + 0.03, p.z, rnd() * 3);
     }
-    settlements.push(settle('rl-hermit', c, 30, [
-      { id: 'wendel', name: 'Old Wendel', title: 'The Hermit of the South Wood', named: true, look: { body: 'male', outfit: 'peasant', hood: true, hair: 'long', beard: true, hairColor: 0xd8d4cc, skin: 0xe0b894, linen: 0x8a7a5a, cloth: 0x4a5a3a, height: 1.7 }, spots: [front], yaw: f.toRoad + Math.PI, sched: [[0, 'sleep'], [6, 'work'], [22, 'sleep']],
-        lines: { any: ['Visitors. Hm. Mind the bees; they mind you.', 'The road was here before the Crown. The lights along it, too. Nobody lights them now.', 'I came out here forty winters ago to be alone. The road keeps sending me company.'], night: ['Can’t sleep either? The barrow’s restless tonight. You can hear it, if you listen.'] } },
-    ]));
-    services.set('wendel', (show, back) => [
-      {
-        label: 'Ask Old Wendel for a fortune — 2g',
-        run: () => {
-          if (hooks.goldNow() < 2) return show('Two pennies, for the stones. The stones like pennies.', [{ label: 'Back.', run: back }]);
-          hooks.gold(-2);
-          const f = ['The stones say: a bridge, a box, and wet sleeves. Make of that what you will.', 'You will walk further than you mean to, and come home by a road you didn’t take.', 'Something old is waking under the long mounds. Not tonight. Soon.', 'A lady will lose something bright where the King can see it. You’ll find it, if you look up from your feet.', 'The red hand that takes will be cut off by a hand that gives. Bah. They always say that.', 'Mind the fifth milestone. Or the third. The stones aren’t good at counting.'];
-          show(f[(hooks.day() * 7 + Math.floor(hooks.hour())) % f.length], [{ label: 'Hm.', run: back }]);
-        },
-      },
-      { label: 'Buy Wendel’s remedies', run: () => hooks.shop('Old Wendel', 'The Hermit of the South Wood', 'Honey, garlic, and things that taste worse. All good for you.', [['healthPotion', renown.price(20)], ['honeycomb', renown.price(12)], ['wildGarlic', renown.price(5)], ['silverthistle', renown.price(15)]]) },
-    ]);
   }
 
   // ---- The Drover's Well ---------------------------------------------------------------------------------
@@ -582,12 +370,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.lantern(f.at(-3, 5).x, f.at(-3, 5).z, 2.6);
     kit.clearings.push([c.x, c.z, 20]);
     rest.drovers = { seats: seats.slice(2), look: fire.clone() };
-    settlements.push(settle('rl-drovers', c, 30, [
-      { id: 'cobb', name: 'Cobb Shearling', title: 'Drover of the Drover’s Well', named: true, look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x6a4428, skin: 0xa8744e, linen: 0xd8c29a, cloth: 0x6a7f3a, height: 1.8 }, spots: [f.at(5, -11)], sched: [[0, 'sleep'], [6, 'work'], [20, 'sit'], [23, 'sleep']],
-        lines: { any: ['Wolves in the north wood, bandits on the knoll, and me in the middle with forty sheep. Living the dream.', 'Keep the fire high and the wolves keep off. Mostly. Keep a stick handy for the rest.'], evening: ['Pull up a log. Cheese? It’s Thornfield. The good stuff.'] } },
-      { id: 'rl-drover-1', name: 'Drover’s Lad', title: 'At the Drover’s Well', look: peasant(false, 0xd2b26a, 0xfff0e6, 0xd8c29a, 0x6a7f3a, 1.7), spots: [seats[0], seats[1]], place: 'seats', seated: true, sched: [[0, 'sleep'], [6, 'work'], [19, 'sit'], [23, 'sleep']], lines: { any: ['Cobb says I’ll make a drover yet. Cobb says a lot of things.'] } },
-    ]));
-    services.set('cobb', () => [{ label: 'Buy cheese and wool', run: () => hooks.shop('Cobb Shearling', 'Drover', 'Thornfield cheese, raw wool, and a dog that isn’t for sale.', [['roadCheese', renown.price(8)], ['wool', renown.price(6)], ['milk', renown.price(7)]]) }]);
   }
 
   // ---- The Ashby camp (refugees from the marches) ---------------------------------------------------------
@@ -618,15 +400,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     kit.put(new THREE.CylinderGeometry(0.5, 0.5, 0.1, 12).rotateZ(Math.PI / 2), m.planks, cart.x, 0.5, cart.z, f.along + 0.3);
     kit.clearings.push([c.x, c.z, 16]);
     rest.refugee = { seats: seats.slice(3), look: c.clone() };
-    settlements.push(settle('rl-refugee', c, 28, [
-      { id: 'edda', name: 'Edda Ashby', title: 'Of the Burnt Farm', named: true, look: { body: 'female', outfit: 'peasant', hair: 'long', hairColor: 0x8a3f22, skin: 0xe0b894, linen: 0xc8b896, cloth: 0x6a5a4a, height: 1.66 }, spots: [f.at(-2.5, -3.5)], sched: [[0, 'sleep'], [6, 'idle'], [22, 'sleep']],
-        lines: { any: ['The orcs came at night. We got out with the cart and what we had on. The house… you’ll have seen the house.', 'The Kingsmile is full and the capital won’t open its gates to farmers without papers. So: here.'] } },
-      { id: 'harl', name: 'Old Harl Ashby', title: 'Of the Burnt Farm', named: true, look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0xe6e2da, skin: 0xe0b894, linen: 0xb8a888, height: 1.68 }, spots: [seats[0]], yaw: yawTo(seats[0], c), seated: true, sched: [[0, 'sleep'], [7, 'sit'], [21, 'sleep']],
-        lines: { any: ['Sixty years on that land. My father’s, his father’s. Orcs don’t care for any of it.', 'Our Gawen’s a knight in the capital, you know. Silver Lance. Too grand to write to his old uncle now.'] } },
-      ...[1, 2].map((i): Person => ({ id: 'rl-refugee-' + i, name: 'Refugee', title: 'From the Orc Marches', look: peasant(i === 1, i === 1 ? 0x3a2618 : 0x6a4428, i === 1 ? 0xa8744e : 0xfff0e6, 0xb8a888, 0x6a5a4a), spots: [seats[1], seats[2]], place: 'seats', seated: true, sched: [[0, 'sleep'], [7, 'sit'], [21, 'sleep']],
-        lines: { any: ['We’re from Ditchley, past the barrow. Was Ditchley. There’s nothing there now.', 'Edda feeds everyone who comes. I don’t know where she finds it.', 'If the Lance would ride out for one week, just one, we could go home.'] } })),
-      { id: 'rl-refugee-kid', name: 'Nell', title: 'From the Orc Marches', look: child(true, 0x8a3f22, 0xe0b894, 0xc9dbe8), spots: [f.at(4, 3), f.at(-4, 4)], sched: [[0, 'sleep'], [8, 'play'], [19, 'sleep']], lines: { any: ['Tam’s my brother. He’s brave. Mum says he’s an idiot.', 'Have you got any bread? Just asking.'] } },
-    ]));
   }
 
   // ---- The wardlights ---------------------------------------------------------------------------------
@@ -644,21 +417,6 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     scene.add(flame);
     dynamic.push(flame);
     wardMats.push(mat);
-    interactables.push({
-      pos: w, radius: 2.3,
-      label: () => (flags()['rl:ward:' + i] ? 'The wardlight burns' : wants('rl-wardlight') ? (night() ? 'Relight the wardlight' : 'Relight the wardlight (after dark)') : 'An old wardlight, cold and empty'),
-      enabled: () => true,
-      action: () => {
-        if (flags()['rl:ward:' + i]) return hooks.toast('The little flame burns steady behind its iron. Travellers will see it from a mile off.');
-        if (!wants('rl-wardlight')) return hooks.toast('A lantern-post far older than the milestones, its iron cage rusted and empty. Someone has scratched a little eight-rayed wheel on the stone.');
-        if (!night()) return hooks.toast('Old Wendel said: light them after dark, when they mean something. The wick waits for nightfall.');
-        flags()['rl:ward:' + i] = true;
-        quests()?.signal('rl-wardlight');
-        fx.add.spawn({ pos: w.clone().setY(w.y + 2.5), vel: new THREE.Vector3(0, 1, 0), spread: 0.8, count: 24, life: [0.4, 1], size: [0.18, 0.02], color: 0xffd080, color2: 0xff7a2a, upBias: 1 });
-        hooks.toast('You trim Wendel’s wick and strike a light. The wardlight catches, small and fierce, and the dark down the road seems to step back.');
-        hooks.save();
-      },
-    });
   });
 
   // ---- The King's Prospect ----------------------------------------------------------------------------
@@ -710,23 +468,11 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
         }
       },
     });
-    interactables.push({
-      pos: bench.clone(), radius: 2.2,
-      label: () => 'Search under the bench',
-      enabled: () => !!quests()?.isActive('rl-ladys-locket') && hooks.count('ladysLocket') === 0,
-      action: () => {
-        hooks.give('ladysLocket', 1);
-        hooks.toast('Wedged in a crack under the bench, where it slid when the clasp gave: a gold locket with a blue stone.');
-        hooks.save();
-      },
-    });
   }
 
   // ---- Fort Rennick (a ruined border fort on the Queen's Road) ------------------------------------------
   const fortF = frame('fort');
   const fortC = fortF.at();
-  const bolts = new Bolts(scene);
-  let garrison: Bandit[] = [];
   {
     const H = 12;
     const face = fortF.toRoad;
@@ -772,7 +518,7 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     physics.addCylinder(new THREE.Vector3(wl.x, heightAt(wl.x, wl.z) + 0.4, wl.z), 0.4, 1.1);
     // The robbers' leavings: a tarp, a fire pit, crates of loot.
     const camp = L(-4, 4);
-    kit.campfire(camp.x, camp.z, 0.9, () => !!quests()?.isActive('rl-silk-steel') && !garrisonDead());
+    kit.campfire(camp.x, camp.z, 0.9, () => false);
     kit.tent(camp.x - 4, camp.z + 2, face, kit.cloth(0x6a2a2a));
     for (let k = 0; k < 6; k++) kit.crate(camp.x + (rnd() - 0.5) * 8, camp.z + (rnd() - 0.5) * 8);
     const plaque = L(H + 1.2, -4.2);
@@ -785,24 +531,8 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     const chest = L(-6, -6);
     kit.put(new THREE.BoxGeometry(1.1, 0.7, 0.7), kit.col(0x5a3a22), chest.x, 0.35, chest.z, face);
     kit.put(new THREE.BoxGeometry(1.15, 0.12, 0.75), kit.col(0x3a3a3c, 0.5), chest.x, 0.72, chest.z, face);
-    interactables.push({
-      pos: v(chest.x, chest.z), radius: 2.2,
-      label: () => (garrisonDead() ? 'Open the robbers’ chest' : 'The robbers’ chest (clear the fort first)'),
-      enabled: () => !!quests()?.isActive('rl-silk-steel') && hooks.count('valorianSilk') === 0,
-      action: () => {
-        if (!garrisonDead()) return hooks.toast('Not with the Red Hand still breathing down your neck.');
-        hooks.give('valorianSilk', 1);
-        hooks.gold(30);
-        hooks.toast('Under a heap of stolen boots and a crate of somebody’s wine: Garrick’s silks, plum and gold, wrapped in oilcloth. And thirty pennies of toll money the Red Hand “collected”.');
-        hooks.save();
-      },
-    });
     kit.clearings.push([fortC.x, fortC.z, 22]);
   }
-  function garrisonDead() {
-    return !garrison.some((b) => !b.dead && b.alive) && !!flags()['rl:fortSpawned'];
-  }
-
   // ---- The Queen's Camp ---------------------------------------------------------------------------------
   {
     const f = frame('queensCamp');
@@ -864,12 +594,7 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
           player.hp = player.maxHp;
           player.stamina = player.maxStamina;
         }
-        const n = Number(flags()['rl:aveline'] ?? 0) + 1;
-        flags()['rl:aveline'] = n;
-        if (n === 5) {
-          hooks.give('pilgrimsBadge', 1);
-          hooks.toast('A coin rings in the bowl for the fifth time, and a pilgrim resting by the well presses a pewter badge into your hand: “You’re one of us now.”');
-        } else hooks.toast('The coin rings in the bowl. Saint Aveline, keeper of travellers, smiles her worn stone smile, and your aches ease.');
+        hooks.toast('The coin rings in the bowl. Saint Aveline, keeper of travellers, smiles her worn stone smile, and your aches ease.');
         hooks.save();
       },
     });
@@ -907,66 +632,19 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
     rest.kettle = { seats, look: c.clone() };
   }
 
-  // Standing room at the posts and inns (the travellers' system uses these too).
   kit.build();
 
   // ---- per frame ----------------------------------------------------------------------------------------
   let wadeT = 0;
   return {
-    settlements, clearings: kit.clearings, interactables, herds, services, rest, ring,
-    isMarketDay,
-    tollTraffic(x, z) {
-      if (Math.hypot(x - toll.at().x, z - toll.at().z) < 16) trafficT = 3;
-    },
-    spawnGarrison() {
-      if (garrison.some((b) => !b.dead)) return;
-      flags()['rl:fortSpawned'] = true;
-      const face = fortF.toRoad;
-      const c = Math.cos(face), s = Math.sin(face);
-      const spots: [number, number, 'sword' | 'crossbow' | 'chief'][] = [[6, -4, 'sword'], [4, 5, 'sword'], [-3, 7, 'sword'], [-8, -2, 'crossbow'], [9, 8, 'crossbow'], [-5, -6, 'chief']];
-      const looks: Look[] = [
-        { body: 'male', outfit: 'ranger', hood: true, hair: 'buzzed', beard: true, hairColor: 0x2a1a10, skin: 0xe0b894, cloth: 0x7a2a22, height: 1.8 },
-        { body: 'female', outfit: 'ranger', hood: true, hair: 'long', hairColor: 0x3a2618, skin: 0xa8744e, cloth: 0x6a2a2a, height: 1.7 },
-        { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x6a5a48, skin: 0xfff0e6, cloth: 0x5a3a2a, pauldron: true, height: 1.84 },
-      ];
-      spots.forEach(([u, w, role], i) => {
-        const x = fortC.x + w * c + u * s, z = fortC.z - w * s + u * c;
-        const b = new Bandit(role, v(x, z).setY(heightAt(x, z) + 0.3), scene, bolts, undefined, role === 'chief' ? { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0xb8402e, skin: 0xe0b894, cloth: 0x7a1a1a, pauldron: true, bracers: true, height: 1.9 } : looks[i % looks.length]);
-        b.name = role === 'chief' ? 'Hask, Quartermaster of the Red Hand' : role === 'crossbow' ? 'Red Hand Crossbowman' : 'Red Hand Cutthroat';
-        garrison.push(b);
-      });
-    },
-    garrison: () => garrison,
-    step(dt, p) {
-      player = p;
-      if (garrison.length) {
-        const near = Math.hypot(p.pos.x - fortC.x, p.pos.z - fortC.z) < 260;
-        if (near) for (const b of garrison) b.update(dt, p);
-        bolts.update(dt, p);
-        garrison = garrison.filter((b) => !b.dead);
-      }
-    },
+    clearings: kit.clearings, interactables, herds, rest,
     frame(dt, p, nightAmt) {
       player = p;
       kit.update(dt, p.pos, nightAmt);
       marketGroup.visible = isMarketDay();
-      // The toll pole: up for paying travellers, for whoever paid today, and for the road's friends.
-      trafficT = Math.max(0, trafficT - dt);
-      const paid = Number(flags()['rl:tollDay'] ?? -1) === hooks.day();
-      poleWant = trafficT > 0 || paid || hooks.hour() >= 21 || hooks.hour() < 6 ? 1 : 0;
-      poleUp += Math.sign(poleWant - poleUp) * Math.min(Math.abs(poleWant - poleUp), dt * 0.9);
-      pole.rotation.z = poleUp * 1.35;
-      const nearToll = Math.hypot(p.pos.x - toll.at().x, p.pos.z - toll.at().z) < 20;
-      if (poleUp < 0.05 && !poleCollider && !(nearToll && Math.hypot(p.pos.x - toll.at(-4.4).x, p.pos.z - toll.at(-4.4).z) < 2)) {
-        const at = toll.at(-4.4, 0);
-        poleCollider = kit.solid(5.6, 2.2, 0.3, at.x, at.y + 1.1, at.z, toll.along + Math.PI / 2);
-      } else if (poleUp > 0.05 && poleCollider) {
-        physics.removeStatic(poleCollider);
-        poleCollider = null;
-      }
       // Wading Miller's Ford (or the brook anywhere off the bridge).
       wadeT = Math.max(0, wadeT - dt);
-      if (nearToll || Math.hypot(p.pos.x - toll.at().x, p.pos.z - toll.at().z) < 60) {
+      if (Math.hypot(p.pos.x - toll.at().x, p.pos.z - toll.at().z) < 60) {
         const inWater = stream.some((q) => Math.hypot(p.pos.x - q.x, p.pos.z - q.z) < 1.9);
         const onBridge = Math.hypot(p.pos.x - toll.at().x, p.pos.z - toll.at().z) < 3.4;
         if (inWater && !onBridge && wadeT <= 0 && !p.mounted) {
@@ -974,37 +652,13 @@ export function buildWayside(scene: THREE.Scene, m: WorldMats, fx: FX, hooks: Ro
           hooks.toast('You splash through the brook. Cold enough to make you gasp, and free.');
         }
       }
-      // Tobin's horse grazes at its picket while you're near.
-      const dh = Math.hypot(p.pos.x - horseAt.x, p.pos.z - horseAt.z);
-      if (dh < 120 && !tobinHorse) {
-        tobinHorse = new Animal(scene, 'horse', { coat: 'dun', saddle: 0x3d7a45 });
-        tobinHorse.pos.copy(horseAt);
-        tobinHorse.yaw = tob.along;
-      } else if (dh > 160 && tobinHorse) {
-        tobinHorse.dispose();
-        tobinHorse = null;
-      }
-      if (tobinHorse) {
-        tobinHorse.play(Math.floor(performance.now() / 8000) % 3 === 0 ? 'Idle' : 'Eating');
-        tobinHorse.update(dt);
-      }
       // The wardlights burn at night once relit.
       const h = hooks.hour();
       const dark = h >= 19.5 || h < 5.5;
       wardMats.forEach((mat, i) => (mat.emissiveIntensity = flags()['rl:ward:' + i] && dark ? 2.6 + Math.sin(performance.now() / 160 + i) * 0.3 : 0));
-      // A glint in the ford while Mags's strongbox waits there.
-      if (quests()?.isActive('rl-drowned-strongbox') && hooks.count('tollStrongbox') === 0 && Math.random() < dt * 1.5) {
-        fx.add.spawn({ pos: v(RL_SITES.strongbox[0], RL_SITES.strongbox[1]).add(new THREE.Vector3(0, 0.25, 0)), spread: 0.3, count: 2, life: [0.3, 0.6], size: [0.14, 0.02], color: 0xfff4c0, color2: 0xffffff, upBias: 0.6 });
-      }
     },
     setVisible(vis: boolean) {
       for (const o of dynamic) o.visible = vis && (o !== marketGroup || isMarketDay());
-      if (tobinHorse) tobinHorse.root.visible = vis;
-    },
-    clear() {
-      for (const b of garrison) b.dispose();
-      garrison = [];
-      bolts.clear();
     },
   };
 }

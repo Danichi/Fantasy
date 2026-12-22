@@ -16,7 +16,6 @@ import { ForestPalette, ForestGeometry, buildWorldTree, buildForestSite, buildFo
 import { ForestSpider } from './forestSpider';
 import { makeBlightedElder } from './blightedElder';
 import { heightAt } from '../terrainHeight';
-import { ELF_QUESTS } from '../../quests/elfQuests';
 import { starfallDef } from '../../dungeon/dungeons/starfall';
 import { Rootwarden } from '../../enemies/wilds/rootwarden';
 import { WildBeast } from '../../enemies/wilds/wildBeast';
@@ -29,7 +28,6 @@ import type { FX } from '../../fx/particles';
 import type { QuestLog } from '../../quests/questLog';
 import type { Realm } from '../../dungeon/realm';
 import type { Interactable } from '../../dungeon/instance';
-import type { NpcRecord, Settlement } from '../../npc/npcManager';
 import type { MapMarker } from '../../ui/worldMap';
 import type { Target } from '../../combat/targets';
 import { targets } from '../../combat/targets';
@@ -54,10 +52,7 @@ export interface ForestHooks {
   talk(name: string, title: string, text: string, options: Option[]): void;
   close(): void;
   bossBar(t: Target | null, name?: string): void;
-  openRoad(): void;
   rest(hour: number): void;
-  craft(kind: 'workbench' | 'alchemy' | 'kitchen', name: string): void;
-  trade(name: string): void;
 }
 type Actor = Rootwarden | WildBeast | ForestSpider;
 interface Live {
@@ -77,8 +72,6 @@ const archiveTexts = [
 /** Permanent save-backed metadata, bounded geometry/AI residency, and native quest/dungeon integration. */
 export class ElvenForest {
   readonly interactables: Interactable[] = [];
-  readonly records: NpcRecord[] = [];
-  readonly settlements: Settlement[] = [];
   readonly clearings: [number, number, number][] = [];
   readonly live = new Map<string, Live>();
   readonly cells = new Map<string, ForestGeometry>();
@@ -95,7 +88,6 @@ export class ElvenForest {
   private lostTime = 0;
   private warning = false;
   private currentLayer: string | null = null;
-  private ready = false;
   private ownsBar = false;
   private epoch = 0;
   private veil: HTMLDivElement | null = null;
@@ -104,14 +96,6 @@ export class ElvenForest {
     this.tele = new Telegraphs(d.scene);
     this.missiles = new Missiles(d.scene, d.fx);
     this.worldTree = buildWorldTree(this.palette, d.scene);
-    d.quests.add(...ELF_QUESTS.map((q) => (q.id === 'elf-name' ? { ...q, offerIf: () => d.player.prog.origin === 'elf' } : q)));
-    d.quests.hooks.set('elf:sync', () => this.sync());
-    for (const id of ['marker', 'token', 'loggers', 'stars'])
-      d.quests.hooks.set('elf-' + id + ':done', () => {
-        this.sync();
-        if (this.ready) d.save();
-      });
-    this.buildPeople();
     this.buildInteractions();
     for (const s of FOREST_SITES) this.clearings.push([s.at[0], s.at[1], s.kind === 'town' ? 90 : 45]);
     for (const route of FOREST_ROUTES)
@@ -146,26 +130,10 @@ export class ElvenForest {
   }
   sync() {
     const d = this.d,
-      f = d.flags,
-      q = d.quests;
-    if (q.isDone('elf-marker')) {
-      f['elf:passage'] = true;
-      f['elf:visited:marker'] = true;
-      d.openRoad();
-    }
-    if (q.isDone('elf-token')) f['elf:token'] = true;
-    if (q.isDone('elf-loggers')) {
-      f['elf:dispute'] = true;
-      f['elf:logging'] = String(q.flag('elf-loggers', 'agreement') ?? 'withdraw');
-    }
-    if (q.isDone('elf-stars')) {
-      f['elf:starsRead'] = true;
-      f['elf:mountainBearing'] = true;
-      f['elf:desertBearing'] = true;
-    }
-    // Kit progress is native save data. Killing the guardian before taking the quest still counts.
+      f = d.flags;
+    // Kit progress is native save data: the guardian counts whenever it fell.
     if (d.realm.progress.kit?.starfall?.boss) f['elf:temple'] = true;
-    for (const key of Object.keys(f)) if (key.startsWith('elf:') && f[key] === true) q.signal(key);
+    for (const key of Object.keys(f)) if (key.startsWith('elf:') && f[key] === true) d.quests.signal(key);
   }
   private talk(title: string, text: string, options: Option[] = []) {
     this.d.talk(title, 'The Verdant Woods', text, [...options, { label: 'Leave.', run: () => this.d.close() }]);
@@ -230,7 +198,7 @@ export class ElvenForest {
         () => {
           const next = Number(this.d.flags['elf:foxStep'] ?? 0);
           if (this.d.flags['elf:fox']) {
-            this.d.toast('The spirit fox has returned Faelan’s moonstone.');
+            this.d.toast('The spirit fox has given up its moonstone.');
             return;
           }
           if (i !== next) {
@@ -246,7 +214,7 @@ export class ElvenForest {
           this.stream();
           if (i === 2) {
             this.emit('fox');
-            this.d.toast('The fox drops the moonstone and bows. Return to Faelan.');
+            this.d.toast('The fox drops the moonstone and bows.');
           } else this.d.toast('A silver tail flashes towards the next pawprint stone.');
           this.d.save();
         },
@@ -281,6 +249,21 @@ export class ElvenForest {
       'The Lantern Refuges',
       'The marked road is safe from the Lost Woods. Once discovered, the waystones remember your route. Rest restores your health, mana and armour.',
       [
+        ...(id === 'marker' && !this.guided
+          ? [
+              {
+                label: 'Take a trail guide’s lantern for one day (80 gold).',
+                run: () => {
+                  d.close();
+                  if (d.player.prog.gold < 80) return d.toast('Eighty gold for the lantern. The marked road is always safe without one.');
+                  d.player.prog.addGold(-80);
+                  d.flags['elf:guideUntil'] = d.day() * 24 + d.hour() + 24;
+                  d.toast('The lantern will show you the hidden paths until this hour tomorrow. Silverbough lies open to you.');
+                  d.save();
+                },
+              },
+            ]
+          : []),
         {
           label: 'Rest until morning.',
           run: () => {
@@ -305,7 +288,7 @@ export class ElvenForest {
                 return;
               }
               if (!this.guided && other === 'silverbough') {
-                d.toast('Silverbough’s waystone needs a guide or token.');
+                d.toast('Silverbough’s waystone needs a guide’s lantern.');
                 return;
               }
               d.close();
@@ -325,7 +308,7 @@ export class ElvenForest {
           s.name,
           s.id === 'elder'
             ? 'The old guardian’s roots carry clean light again. The Temple of Starfall is open.'
-            : 'The rescued trail is quiet. Your deed will still count if its quest is accepted later.'
+            : 'The rescued trail is quiet.'
         );
         return;
       }
@@ -337,8 +320,8 @@ export class ElvenForest {
         d.toast('Moonblossoms open between 20:00 and 05:00. Wait at the glade shelter.');
         return;
       }
-      if (!d.flags['elf:token'] && s.item === 'elfHeartwood') {
-        d.toast('Earn the Guide’s Token before gathering the grove’s sacred heartwood. The elves permit only deadfall.');
+      if (!this.guided && s.item === 'elfHeartwood') {
+        d.toast('The grove hides its heartwood from anyone without a guide.');
         return;
       }
       if (d.flags['elf:harvest:' + s.id] === d.day() + 1) {
@@ -398,233 +381,10 @@ export class ElvenForest {
     b.level = level;
     live.actors.push(b);
   }
-  private buildPeople() {
-    const groups: [string, keyof typeof N, [string, string, string, number, number][]][] = [
-      [
-        'greenwood',
-        'marker',
-        [
-          ['elf-nimri', 'Nimri', 'Trail Guide', 4, 0],
-          ['elf-sentinel', 'Aelion', 'Greenwood Sentinel', -5, -5],
-        ],
-      ],
-      [
-        'thornwick',
-        'thornwick',
-        [
-          ['elf-corwen', 'Corwen Ashford', 'Thornwick Foreman', 7, 2],
-          ['elf-innkeeper', 'Mara Hazelwood', 'Woodsman’s Rest', -6, 3],
-        ],
-      ],
-      [
-        'silverbough',
-        'silverbough',
-        [
-          ['elf-faelan', 'Faelan', 'Bowyer and Ranger', -7, 2],
-          ['elf-thessaly', 'Thessaly of the Wind', 'Windcaller', 7, 2],
-          ['elf-carver', 'Ilyra Heartwood', 'Heartwood Carver', 0, -8],
-        ],
-      ],
-      [
-        'sanctum',
-        'sanctum',
-        [
-          ['elf-lirael', 'Elder Lirael Moonwhisper', 'Council of Leaves', 26, 18],
-          ['elf-archivist', 'Elarin', 'Keeper of the Living Archive', -26, 18],
-        ],
-      ],
-      ['hunter', 'hunter', [['elf-eryndis', 'Eryndis', 'The Rescued Hunter', 0, 3]]],
-      ['glade', 'glade', [['elf-sylwen', 'Sylwen Starwatcher', 'Lightbinder', 0, 4]]],
-      ['hollow', 'hollow', [['elf-hermit', 'Hermit of the Hollow', 'The Wildwarden', 0, 3]]],
-    ];
-    for (const [id, node, people] of groups) {
-      const center = V(N[node]),
-        places = new Map(),
-        nodes: THREE.Vector3[] = [];
-      for (const [pid, name, job, dx, dz] of people) {
-        const at = V([center.x + dx, center.z + dz]);
-        places.set('post:' + pid, { id: 'post:' + pid, spots: [at] });
-        nodes.push(at);
-        const elf = pid !== 'elf-corwen' && pid !== 'elf-innkeeper';
-        this.records.push({
-          id: pid,
-          name,
-          job,
-          title: job,
-          settlement: 'elf:' + id,
-          named: true,
-          ...(id === 'sanctum' ? { elevation: 28 } : {}),
-          look: {
-            body: pid === 'elf-corwen' || pid === 'elf-faelan' || pid === 'elf-hermit' ? 'male' : 'female',
-            outfit: elf ? 'ranger' : 'peasant',
-            elven: elf,
-            hood: pid === 'elf-hermit',
-            hair: 'long',
-            skin: elf ? 0xe1d4bd : 0xd0a98d,
-            hairColor: elf ? 0xdad8bc : 0x654832,
-            cloth: elf ? 0x3e6f5a : 0x795b41,
-            linen: 0xc5c8a0,
-            height: elf ? 1.88 : 1.76,
-          },
-          schedule:
-            pid === 'elf-sylwen'
-              ? [
-                  { from: 0, activity: 'work', place: 'post:' + pid },
-                  { from: 5, activity: 'sleep', place: 'post:' + pid },
-                  { from: 20, activity: 'work', place: 'post:' + pid },
-                ]
-              : [
-                  { from: 0, activity: 'idle', place: 'post:' + pid },
-                  { from: 7, activity: 'work', place: 'post:' + pid },
-                  { from: 20, activity: 'idle', place: 'post:' + pid },
-                ],
-          lines: {
-            any: [
-              pid === 'elf-nimri'
-                ? 'Stay between the lanterns. I can guide you for a day; your own token will last a lifetime.'
-                : pid === 'elf-lirael'
-                  ? 'The living stair circles the southern root. The archives above still remember the first Turning.'
-                  : pid === 'elf-hermit'
-                    ? 'A borrowed shape should teach you how another creature lives, not how to stop being yourself.'
-                    : 'Take only fallen wood. Follow the lights, and the forest will let you find your way.',
-            ],
-          },
-        });
-      }
-      this.settlements.push({
-        id: 'elf:' + id,
-        name: id === 'greenwood' ? 'Greenwood Marker' : FOREST_SITES.find((s) => s.id === node)?.name,
-        center,
-        radius: 180,
-        places,
-        nodes,
-        edges: nodes.map((_, i) => nodes.map((_, j) => j).filter((j) => j !== i)),
-      });
-    }
-  }
-  services() {
-    const map = new Map<string, (show: (text: string) => void, back: () => void) => Option[]>(),
-      d = this.d;
-    map.set('elf-nimri', (show) => [
-      {
-        label: 'Hire a guide for one day (80 gold).',
-        run: () => {
-          if (this.guided) {
-            show('You can already read the hidden paths. Keep your coin.');
-            return;
-          }
-          if (d.player.prog.gold < 80) {
-            show('Eighty gold buys a full day. The lantern road is always safe, even without me.');
-            return;
-          }
-          d.player.prog.addGold(-80);
-          d.flags['elf:guideUntil'] = d.day() * 24 + d.hour() + 24;
-          d.flags['elf:visited:marker'] = true;
-          d.save();
-          show('I will mark your way until this hour tomorrow. Silverbough will reveal itself; the glowlights on the trails will answer you.');
-        },
-      },
-      {
-        label: 'How do I navigate the Lost Woods?',
-        run: () =>
-          show(
-            'Stay within sight of the route lanterns. The outer woods never loop. In the inner wood, stray paths return you to a refuge after a warning. Elves, trained trail readers (Dungeoneering 15), hired guides and holders of the permanent Guide’s Token read the true paths. Clear Silver Spring and settle Corwen’s quarrel to earn your token.'
-          ),
-      },
-    ]);
-    map.set('elf-innkeeper', () => [
-      {
-        label: 'Rest until morning.',
-        run: () => {
-          d.close();
-          d.rest(7);
-        },
-      },
-      {
-        label: 'Cook at the hearth.',
-        run: () => {
-          d.close();
-          d.craft('kitchen', 'Woodsman’s Rest');
-        },
-      },
-      {
-        label: 'Buy provisions.',
-        run: () => {
-          d.close();
-          d.trade('Woodsman’s Rest');
-        },
-      },
-    ]);
-    map.set('elf-carver', () => [
-      {
-        label: 'Work fallen heartwood and spirit amber.',
-        run: () => {
-          d.close();
-          d.craft('workbench', 'Silverbough Heartwood Carvers');
-        },
-      },
-      {
-        label: 'Trade with the carvers.',
-        run: () => {
-          d.close();
-          d.trade('Silverbough Carvers');
-        },
-      },
-    ]);
-    map.set('elf-sylwen', () => [
-      {
-        label: 'Brew moonblossom draughts.',
-        run: () => {
-          d.close();
-          d.craft('alchemy', 'Moonlight Glade');
-        },
-      },
-    ]);
-    map.set('elf-sentinel', (show) => [
-      {
-        label: 'Where does the northern road lead?',
-        run: () => show('Thornwick first; then Silverbough and the World Tree. Ask Nimri for passage at this marker. The Moonlight Glade lies far east along the lantern refuges.'),
-      },
-    ]);
-    map.set('elf-corwen', (show) => [
-      {
-        label: 'How is the mill faring?',
-        run: () =>
-          show(
-            d.flags['elf:logging'] === 'withdraw'
-              ? 'The old grove is closed. We are retooling the mill, and the woods are coming back.'
-              : d.flags['elf:logging'] === 'concession'
-                ? 'Only marked fallen timber, as agreed. The grovekeepers now share the mill’s ledger.'
-                : 'The quarrel has left our sawyers without work. Speak to Thessaly before you choose a settlement.'
-          ),
-      },
-    ]);
-    map.set('elf-eryndis', (show) => [
-      {
-        label: 'Are you ready to return home?',
-        run: () => show('The pack turned on its own trail. I thought the forest had forgotten me. Take my journal to Faelan; I will follow the lantern road once I can walk.'),
-      },
-    ]);
-    map.set('elf-archivist', (show) => [
-      {
-        label: 'Where are the archives?',
-        run: () =>
-          show(
-            'Take the southern spiral ramp around the World Tree. Three archive boughs surround the canopy ring: the Turning, the fifth summon, and the roots’ warning. The handrails guard a continuous walking route.'
-          ),
-      },
-    ]);
-    return map;
-  }
-  absent(id: string) {
-    if (id === 'elf-eryndis') return !this.d.flags['elf:clear:hunter'];
-    return id.startsWith('elf-') && ['elf-faelan', 'elf-thessaly', 'elf-carver'].includes(id) ? !this.guided : undefined;
-  }
   private combatNearby() {
     return [...targets].some((t) => t.alive && t.position.distanceTo(this.d.player.pos) < 45);
   }
   update(dt: number, overworld: boolean) {
-    this.ready = true;
     this.clock += dt;
     this.loop = Math.max(0, this.loop - dt);
     this.worldTree.root.visible = overworld && this.enabled;
@@ -648,7 +408,7 @@ export class ElvenForest {
         if (id === 'hunter') d.give('elfTrailJournal', 1);
         d.player.prog.addXp(id === 'elder' ? 1800 : 500);
         d.player.prog.addGold(id === 'elder' ? 450 : 120);
-        d.toast(id === 'elder' ? 'The Blighted Elder is freed. Starfall’s root seal opens.' : 'The trail is clear. Return to the people who sent you.');
+        d.toast(id === 'elder' ? 'The Blighted Elder is freed. Starfall’s root seal opens.' : 'The trail is clear.');
         d.save();
       }
       const b = live.actors.find((a) => a instanceof Rootwarden && a.alive) as Rootwarden | undefined;
@@ -734,7 +494,7 @@ export class ElvenForest {
       this.lostTime = 0;
       this.veil?.remove();
       this.veil = null;
-      this.d.toast('The path has folded back to a lantern refuge. Follow the lights, or ask Nimri for guidance.');
+      this.d.toast('The path has folded back to a lantern refuge. Follow the lights, or take a guide’s lantern at the Greenwood marker.');
     }
   }
   private stream(p = this.d.player.pos) {

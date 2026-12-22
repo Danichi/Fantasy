@@ -19,7 +19,6 @@ import type { BeastSpawner } from '../enemies/beastSpawner';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import type { Interactable } from '../dungeon/instance';
-import type { NpcRecord, Place, Settlement, ScheduleEntry } from '../npc/npcManager';
 import type { Look } from '../npc/charBuilder';
 import type { Range, Species } from './fauna';
 
@@ -67,7 +66,6 @@ export interface CrownRoadHooks {
 }
 
 export interface CrownRoad {
-  settlements: { settlement: Settlement; records: NpcRecord[] }[];
   clearings: [number, number, number][];
   interactables: Interactable[];
   herds: { species: Species; count: number; range: Range }[];
@@ -200,7 +198,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     board.rotation.y = yaw;
     scene.add(board);
   };
-  const v = (x: number, z: number) => new THREE.Vector3(x, heightAt(x, z), z);
 
   // ---- Milestones: every half-mile, the distance to the capital ---------------------------
   for (let s = 400; s < LEN - 150; s += 805) {
@@ -282,7 +279,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
 
   // ---- Thornfield: a farming hamlet astride the road -------------------------------------------
   const thorn = crownSite('thornfield');
-  const thornPlaces: Record<string, THREE.Vector3> = {};
   const herds: CrownRoad['herds'] = [];
   {
     const S = CROWN_SITES.thornfield.s;
@@ -351,11 +347,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
       const p = crownAt(S - 60 + rnd() * 120, (rnd() < 0.5 ? -1 : 1) * (28 + rnd() * 12));
       add(new THREE.CylinderGeometry(0.75, 0.8, 1.2, 12).rotateZ(Math.PI / 2), col(0xd8b860), p.x, p.y + 0.7, p.z, rnd() * 3);
     }
-    { const q = crownAt(S - 12, 10); thornPlaces.inn = v(q.x, q.z); }
-    thornPlaces.well = v(w.x, w.z);
-    thornPlaces.pasture = v(pas.x, pas.z);
-    thornPlaces.field = v(crownAt(S - 30, -40).x, crownAt(S - 30, -40).z);
-    thornPlaces.smithy = v(crownAt(S + 2, -9).x, crownAt(S + 2, -9).z);
     clearings.push([thorn.x, thorn.z, 70]);
   }
 
@@ -390,9 +381,8 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
       action: () => {
         hooks.flags.wreckSearched = true;
         hooks.give('healthPotion', 2);
-        hooks.give('wreckLedger', 1);
         hooks.gold(35);
-        hooks.toast('Among the smashed crates: two healing draughts, 35 gold, and a waterlogged ledger stamped with a merchant’s seal.');
+        hooks.toast('Among the smashed crates: two healing draughts and 35 gold.');
         hooks.save();
       },
     });
@@ -466,8 +456,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
   }
 
   // ---- The Kingsmile: a waystation inn half-way to the capital -------------------------------------
-  const kingsmile = crownSite('kingsmile');
-  const kPlaces: Record<string, THREE.Vector3> = {};
   let stableYard = new THREE.Vector3();
   {
     const S = CROWN_SITES.kingsmile.s, L = CROWN_SITES.kingsmile.lat;
@@ -513,11 +501,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     posters.rotation.y = wb.yaw + Math.PI / 2;
     scene.add(posters);
     solid(2.2, 2.4, 0.2, wb.x, wb.y + 1.2, wb.z, wb.yaw + Math.PI / 2);
-    kPlaces.fire = v(bf.x, bf.z);
-    kPlaces.board = v(wb.x - wb.side.x * 1.6, wb.z - wb.side.y * 1.6);
-    kPlaces.door = v(crownAt(S, L - 7).x, crownAt(S, L - 7).z);
-    kPlaces.stable = stableYard.clone().setY(heightAt(stableYard.x, stableYard.z));
-    kPlaces.yard = v(crownAt(S + 12, L - 8).x, crownAt(S + 12, L - 8).z);
     clearings.push([p.x, p.z, 44]);
   }
 
@@ -631,8 +614,6 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
   }
 
   // ---- The capital's fields, and the Gate Market before the East Gate --------------------------
-  const gate = crownSite('gateMarket');
-  const marketSpots: THREE.Vector3[] = [];
   {
     for (let s = CROWN_SITES.barrow.s + 80; s < LEN - 120; s += 40) {
       for (const side of [-1, 1]) {
@@ -652,88 +633,15 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
       add(new THREE.BoxGeometry(3, 0.9, 0.9), m.planks, p.x + sn * 0.5, p.y + 0.45, p.z + c * 0.5, face);
       add(new THREE.BoxGeometry(3.4, 0.06, 2.3), col(colours[k]), p.x, p.y + 2.7, p.z, face);
       solid(3, 1, 0.9, p.x + sn * 0.5, p.y + 0.5, p.z + c * 0.5, face);
-      marketSpots.push(v(p.x + sn * 1.6, p.z + c * 1.6));
     }
   }
 
   batch.build(scene);
 
-  // ---- People --------------------------------------------------------------------------------------
-  const settlements: CrownRoad['settlements'] = [];
-  const mk = (id: string, center: THREE.Vector3, radius: number, people: { id: string; name: string; title: string; look: Look; post: THREE.Vector3; yaw?: number; activity: ScheduleEntry['activity']; hours: [number, number]; lines: NpcRecord['lines'] }[], crowd: { job: string; n: number; activity: ScheduleEntry['activity']; spots: THREE.Vector3[]; looks: Look[]; lines: NpcRecord['lines']; title: string }[] = []) => {
-    const places = new Map<string, Place>();
-    const records: NpcRecord[] = [];
-    places.set('home', { id: 'home', spots: [center.clone()], indoors: true });
-    for (const p of people) {
-      places.set('post:' + p.id, { id: 'post:' + p.id, spots: [p.post], yaw: p.yaw });
-      const [a, b] = p.hours;
-      const schedule: ScheduleEntry[] = b > 24
-        ? [{ from: 0, activity: p.activity, place: 'post:' + p.id }, { from: b - 24, activity: 'sleep', place: 'home' }, { from: a, activity: p.activity, place: 'post:' + p.id }]
-        : [{ from: 0, activity: 'sleep', place: 'home' }, { from: a, activity: p.activity, place: 'post:' + p.id }, { from: b, activity: 'sleep', place: 'home' }];
-      records.push({ id: p.id, name: p.name, title: p.title, job: p.id, settlement: id, look: p.look, schedule, lines: p.lines, named: true });
-    }
-    let n = 0;
-    for (const c of crowd) {
-      const pid = 'work:' + c.job;
-      places.set(pid, { id: pid, spots: c.spots });
-      for (let i = 0; i < c.n; i++, n++) {
-        const j = (h: number) => h + (rnd() - 0.5);
-        records.push({
-          id: `${id}-${n}`, name: c.title, title: c.title, job: c.job, settlement: id, look: c.looks[i % c.looks.length], lines: c.lines,
-          schedule: [{ from: 0, activity: 'sleep', place: 'home' }, { from: j(7), activity: c.activity, place: pid }, { from: j(20), activity: 'sleep', place: 'home' }],
-        });
-      }
-    }
-    settlements.push({ settlement: { id, center, radius, places, nodes: [], edges: [] }, records });
-  };
-  const peasant = (female: boolean, hair: number, skin: number, linen: number, cloth?: number): Look => ({ body: female ? 'female' : 'male', outfit: 'peasant', hair: female ? 'buns' : 'simpleparted', beard: !female && rnd() < 0.4, hairColor: hair, skin, linen, cloth, height: female ? 1.64 : 1.76 });
-  const guard = (female: boolean): Look => ({ body: female ? 'female' : 'male', outfit: 'ranger', hair: female ? 'buns' : 'buzzed', hairColor: 0x3a2618, skin: female ? 0xfff0e6 : 0xe0b894, cloth: 0x24467e, pauldron: true, height: female ? 1.74 : 1.84 });
-  {
-    const o = crownSite('outpost');
-    mk('crownOutpost', v(o.x, o.z), 40, [
-      { id: 'brask', name: 'Sergeant Brask', title: 'Crown Checkpoint · Bounties', post: v(o.x - o.side.x * 8, o.z - o.side.y * 8), yaw: o.yaw, activity: 'idle', hours: [6, 22],
-        lines: { any: ['Past this barrier the Crown’s writ runs thin. Bandits at the Old Watchtower, orcs in the marches beyond the Kingsmile.', 'Registered at the Academy? Then the road’s yours. Watch it bite back.'] },
-        look: { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x6a4428, skin: 0xe0b894, cloth: 0x24467e, pauldron: true, bracers: true, height: 1.88 } },
-    ], [{ job: 'checkpointGuard', n: 3, activity: 'patrol', spots: [v(o.x - o.side.x * 10, o.z - o.side.y * 10), v(crownAt(CROWN_SITES.outpost.s + 8, 2).x, crownAt(CROWN_SITES.outpost.s + 8, 2).z), v(crownAt(CROWN_SITES.outpost.s - 8, -2).x, crownAt(CROWN_SITES.outpost.s - 8, -2).z)], looks: [guard(false), guard(true)], lines: { any: ['Papers? No? Academy tabard will do.', 'Quiet today. Too quiet. I hate quiet.'] }, title: 'Crown Guard' }]);
-  }
-  mk('thornfield', v(thorn.x, thorn.z), 90, [
-    { id: 'hedda', name: 'Hedda Thorne', title: 'Shepherd of Thornfield', post: thornPlaces.pasture.clone().add(new THREE.Vector3(3, 0, 3)), activity: 'work', hours: [6, 20],
-      lines: { any: ['The wolves from the den in the north wood took three ewes this week. Three!', 'Thornfield wool goes all the way to the capital looms.'] },
-      look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x8a3f22, skin: 0xe0b894, linen: 0xd8c29a, cloth: 0x6a7f3a, height: 1.68 } },
-    { id: 'tamsin', name: 'Tamsin Mead', title: 'Keeper of the Thornfield Arms', post: thornPlaces.inn, activity: 'idle', hours: [8, 25],
-      lines: { any: ['Honey ale, brewed with our own bees. Strongest thing between the Glen and the capital.', 'Orcs burnt the Ashby place last month. Nobody sleeps sound east of the Kingsmile.'] },
-      look: { body: 'female', outfit: 'peasant', hair: 'long', hairColor: 0xd2b26a, skin: 0xfff0e6, linen: 0xe8c8c0, height: 1.66 } },
-    { id: 'brennick', name: 'Brennick', title: 'Smith of Thornfield', post: thornPlaces.smithy, activity: 'work', hours: [7, 19],
-      lines: { any: ['Horseshoes, ploughshares, the odd sword. Mostly horseshoes.'] },
-      look: { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x1f1a17, skin: 0xa8744e, cloth: 0x5a5a5a, height: 1.86 } },
-  ], [
-    { job: 'farmer', n: 5, activity: 'farm', spots: [thornPlaces.field, thornPlaces.field.clone().add(new THREE.Vector3(6, 0, 4)), thornPlaces.field.clone().add(new THREE.Vector3(-5, 0, 3))], looks: [peasant(false, 0x6a4428, 0xe0b894, 0xd8c29a), peasant(true, 0x3a2618, 0xfff0e6, 0xe8d8b8)], lines: { any: ['Good harvest if the orcs keep east.', 'Mind the furrows, friend.'] }, title: 'Farmer of Thornfield' },
-    { job: 'villager', n: 4, activity: 'talk', spots: [thornPlaces.well, thornPlaces.well.clone().add(new THREE.Vector3(3, 0, 2))], looks: [peasant(true, 0xb8b4ae, 0xe0b894, 0xc9dbe8), peasant(false, 0x8a3f22, 0xfff0e6, 0xe8c8c0)], lines: { any: ['A traveller! Any news from the capital?', 'The shrine of the Dawn down the road heals the weary. My gran swears by it.'] }, title: 'Villager of Thornfield' },
-  ]);
-  mk('kingsmile', v(kingsmile.x, kingsmile.z), 70, [
-    { id: 'oswin', name: 'Oswin Hale', title: 'Keeper of the Kingsmile', post: kPlaces.door, activity: 'idle', hours: [6, 26],
-      lines: { any: ['Half-way between the Glen and the King. Every traveller stops at the Kingsmile.', 'A caravan of mine never arrived. Found smashed by the road near Thornfield, they say.'] },
-      look: { body: 'male', outfit: 'peasant', hair: 'simpleparted', beard: true, hairColor: 0xb8b4ae, skin: 0xfff0e6, linen: 0xf0e0a8, height: 1.78 } },
-    { id: 'aldo', name: 'Brother Aldo', title: 'Wandering Priest of the Dawn', post: kPlaces.fire.clone().add(new THREE.Vector3(2, 0, 2)), activity: 'sit', hours: [8, 23],
-      lines: { any: ['The Barrow of the Old Kings stirs after dark. The dead there remember a wheel.', 'Rest by the fire. The Dawn keeps the night short.'] },
-      look: { body: 'male', outfit: 'peasant', hair: 'buzzed', hairColor: 0xe6e2da, skin: 0xe0b894, linen: 0xfff4dc, cloth: 0xe8c060, height: 1.72 } },
-    { id: 'fenwick', name: 'Rook Fenwick', title: 'Stablemaster of the Kingsmile', post: kPlaces.stable, activity: 'work', hours: [6, 21],
-      lines: { any: ['A fresh horse gets you to the capital before the orcs smell you.', 'Coach to the capital and back to the Glen, on the hour.'] },
-      look: { body: 'female', outfit: 'ranger', hair: 'buzzedfemale', hairColor: 0x3a2618, skin: 0xa8744e, cloth: 0x7a5a3a, height: 1.72 } },
-  ], [
-    { job: 'traveller', n: 4, activity: 'sit', spots: [kPlaces.fire.clone().add(new THREE.Vector3(-2.2, 0, 0.5)), kPlaces.fire.clone().add(new THREE.Vector3(0.6, 0, -2.3)), kPlaces.fire.clone().add(new THREE.Vector3(2.2, 0, -0.6))], looks: [peasant(false, 0x3a2618, 0xe0b894, 0xd8c29a, 0x2f7f86), peasant(true, 0x1f1a17, 0x7a4e32, 0xe8c8c0, 0x7a3f8a)], lines: { any: ['Orcs east of here. We wait for the Crown patrol and go together.', 'The Kingsmile’s ale is fine. The company could be better. Present company excepted.'] }, title: 'Traveller' },
-    { job: 'teamster', n: 3, activity: 'work', spots: [kPlaces.yard, kPlaces.yard.clone().add(new THREE.Vector3(3, 0, -2))], looks: [peasant(false, 0x6a4428, 0xa8744e, 0xd8c29a, 0x7a5a3a)], lines: { any: ['Royal supply wagon. Grain up, steel down.', 'Gorrak’s lot hit a wagon last week. We ride with guards now.'] }, title: 'Teamster' },
-    { job: 'adventurer', n: 3, activity: 'talk', spots: [kPlaces.board, kPlaces.board.clone().add(new THREE.Vector3(1.5, 0, 1))], looks: [{ body: 'female', outfit: 'ranger', hair: 'long', hairColor: 0xb0562a, skin: 0xfff0e6, cloth: 0x3d7a45, hood: true, height: 1.72 }, { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x3a2618, skin: 0x7a4e32, cloth: 0x8a3a2a, pauldron: true, height: 1.84 }], lines: { any: ['That bounty on Gorrak would set me up for a year. If I lived.', 'Red Morwen? I’d rather fight the orcs. Orcs don’t hold grudges.'] }, title: 'Adventurer' },
-  ]);
-  mk('gateMarket', v(gate.x, gate.z), 60, [], [
-    { job: 'hawker', n: 6, activity: 'shop', spots: marketSpots, looks: [peasant(false, 0x1f1a17, 0xa8744e, 0xe8c8c0, 0xb8402e), peasant(true, 0x6a4428, 0xfff0e6, 0xd9cfe8, 0x2f5f9a), peasant(false, 0xd2b26a, 0xe0b894, 0xd8c29a, 0x3d7a45)], lines: { any: ['Last stall before the gate! Cheaper than inside, I promise.', 'Pies! Ribbons! Lucky charms against orcs!'] }, title: 'Gate Market Hawker' },
-    { job: 'pilgrim', n: 3, activity: 'idle', spots: marketSpots.slice(0, 3).map((s) => s.clone().add(new THREE.Vector3(2, 0, -3))), looks: [peasant(true, 0xe6e2da, 0xe0b894, 0xfff4dc, 0xe0c060)], lines: { any: ['We’ve walked from Elder Glen to see the Temple of the Dawn.', 'The orcs let us pass. I think the Dawn was watching.'] }, title: 'Pilgrim' },
-  ]);
-
   const threats = new CrownThreats(scene, fx, beasts, new Bolts(scene), hooks, tower, orcAt, barrow, den);
   let t = 0;
   return {
-    settlements, clearings, interactables, herds, stableYard, threats,
+    clearings, interactables, herds, stableYard, threats,
     update(dt: number, player: Player, night: number) {
       t += dt;
       const p = player.pos;

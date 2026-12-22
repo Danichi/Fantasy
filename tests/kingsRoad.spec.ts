@@ -2,7 +2,7 @@ import { test, expect, boot, SLOW } from './fixtures';
 import type { Page } from '@playwright/test';
 
 // World Expansion phase 4: the King's Road network, encounters, caravans,
-// horses, foraging and the road quests.
+// horses and foraging.
 
 test('the King\'s Road is painted, signed and reaches Port Aurelle; closed roads are barred', async ({ game }) => {
   const { page } = game;
@@ -136,33 +136,4 @@ test('a bought horse is ridden at its breed\'s speed and is still owned after a 
   await page.waitForFunction(() => (window as any).__game?.steps > 60, null, { timeout: 180_000 * SLOW });
   const owned = await page.evaluate(() => (window as any).__game.horses.owned.map((h: any) => [h.name, h.breed]));
   expect(owned).toEqual([['Comet', 'runner']]);
-});
-
-test('the Hollow Ridge bandits fight back and the quest completes when they fall', async ({ game }) => {
-  test.setTimeout(240_000 * SLOW);
-  const { page } = game;
-  const errors = game.errors;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const T = g.THREE;
-    const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    const q = g.quests;
-    q.accept('hollow-ridge');
-    g.player.teleport(new T.Vector3(1952, heightAt(1952, -170) + 0.5, -170));
-    for (let i = 0; i < 30 && !q.isActive('hollow-ridge', 1); i++) await new Promise((r) => setTimeout(r, 300));
-    const bandits = g.encounters.bandits.length;
-    // Give them up to 12 s of game time to land a blow or a bolt.
-    for (let i = 0; i < 24 && g.player.hp >= g.player.maxHp; i++) await (window as any).W(30);
-    const hpAfterFight = g.player.hp;
-    g.player.hp = g.player.maxHp;
-    for (const b of [...g.encounters.bandits]) {
-      for (let k = 0; k < 10 && b.alive; k++) b.takeHit({ damage: 60, poise: 50, dir: new T.Vector3(1, 0, 0), at: b.center.clone(), crit: false, source: 'melee' });
-    }
-    await new Promise((r) => setTimeout(r, 800));
-    return { bandits, hpAfterFight, max: g.player.maxHp, stage: q.state['hollow-ridge'].stage };
-  });
-  expect(res.bandits).toBe(7);
-  expect(res.hpAfterFight).toBeLessThan(res.max);
-  expect(res.stage).toBe(2);
-  expect(errors).toEqual([]);
 });

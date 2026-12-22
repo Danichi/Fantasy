@@ -12,8 +12,6 @@ import { OrcWarlord, ORC_SCALE, type BossSpec } from '../../enemies/orc';
 import type { FX } from '../../fx/particles';
 import type { Player } from '../../player/player';
 import type { Interactable } from '../../dungeon/instance';
-import type { NpcRecord, Place, ScheduleEntry, Settlement } from '../../npc/npcManager';
-import type { Look } from '../../npc/charBuilder';
 import { COPPERBROOK, STONEGATE, FROSTPEAK, KETTLEHOLD, LIFT, CAIRNS, CHASM, COLD_VEIN, type Pad } from './mountainLayout';
 
 // The White Mountains' lower holds (docs/design/mountains.md, the open-world
@@ -53,7 +51,6 @@ export interface MountainHooks {
 }
 
 const std = (color: number, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-const DWARF = (look: Partial<Look> & { body: Look['body'] }): Look => ({ outfit: 'ranger', height: 1.34, ...look });
 
 /** A rock troll's body (the orc rig, stone-grey and bigger). */
 const TROLL: BossSpec = { name: 'Rock Troll', model: '/assets/npc/orcWarchief.glb', hp: 560, scale: ORC_SCALE * 1.12, kind: 'rockTroll', bow: false, damage: 0.8, wake: 22, tint: 0x6e6e66 };
@@ -66,8 +63,6 @@ const TROLLS: { name: string; at: [number, number]; hp: number; scale: number; d
 export class WhiteMountains {
   readonly interactables: Interactable[] = [];
   readonly clearings: [number, number, number][] = [];
-  readonly settlements: Settlement[] = [];
-  readonly records: NpcRecord[] = [];
   /** fires, forges, cairn huts: the cold lets go of you here */
   readonly warmSpots: { x: number; z: number; r: number }[] = [];
   private batch = new StaticBatch();
@@ -212,28 +207,6 @@ export class WhiteMountains {
     return s;
   }
 
-  // ---- people ----------------------------------------------------------------------------------
-  private town(id: string, name: string, center: THREE.Vector3, radius: number, homes: THREE.Vector3[], extra: Record<string, THREE.Vector3[]> = {}) {
-    const places = new Map<string, Place>();
-    places.set('homes', { id: 'homes', spots: homes.length ? homes : [center.clone()], indoors: true });
-    for (const [k, spots] of Object.entries(extra)) places.set(k, { id: k, spots });
-    const settlement: Settlement = { id, name, center, radius, places, nodes: [], edges: [] };
-    this.settlements.push(settlement);
-    return settlement;
-  }
-  private person(s: Settlement, id: string, name: string, title: string, look: Look, post: THREE.Vector3, yaw: number, hours: [number, number], activity: ScheduleEntry['activity'], lines: string[], evening?: string) {
-    s.places.set('post:' + id, { id: 'post:' + id, spots: [post], yaw });
-    const schedule: ScheduleEntry[] = hours[1] > 24
-      ? [{ from: 0, activity, place: 'post:' + id }, { from: hours[1] - 24, activity: 'sleep', place: 'homes' }, { from: hours[0], activity, place: 'post:' + id }]
-      : [{ from: 0, activity: 'sleep', place: 'homes' }, { from: hours[0], activity, place: 'post:' + id }, { from: hours[1], activity: evening ? 'drink' : 'sleep', place: evening ?? 'homes' }, { from: Math.min(23.8, hours[1] + 2.5), activity: 'sleep', place: 'homes' }];
-    this.records.push({ id, name, title, job: id, settlement: s.id, look, schedule, lines: { any: lines }, named: true });
-  }
-  private folk(s: Settlement, id: string, name: string, look: Look, places: [string, string], lines: string[]) {
-    this.records.push({
-      id, name, job: 'townsfolk', settlement: s.id, look, lines: { any: lines },
-      schedule: [{ from: 0, activity: 'sleep', place: 'homes' }, { from: 7, activity: 'work', place: places[0] }, { from: 18, activity: 'drink', place: places[1] }, { from: 22.5, activity: 'sleep', place: 'homes' }],
-    });
-  }
   private v(x: number, z: number, dy = 0) {
     return new THREE.Vector3(x, heightAt(x, z) + dy, z);
   }
@@ -308,12 +281,6 @@ export class WhiteMountains {
     this.tent(cx - 8, cz + 2, 0.6, 0x6a5a40);
     this.firepit(cx + 2, cz + 4);
     this.crates(cx - 4, cz - 10, 6);
-    const camp = this.town('kettleCamp', 'Kettle Cove', this.v(cx, cz), 200, [this.v(cx, cz - 6), this.v(cx + 9, cz - 3)], { fire: [this.v(cx + 3, cz + 6), this.v(cx, cz + 6)] });
-    this.person(camp, 'hamm', 'Captain Hamm Copperbeard', 'Master of the Iron Kettle', DWARF({ body: 'male', hair: 'buzzed', beard: true, hairColor: 0xb8642a, skin: 0xe0b08a, cloth: 0x2a3a5a, pauldron: true, height: 1.38 }), this.v(4466, -3986), Math.PI, [6, 21], 'idle',
-      ['She burns coal and she burns patience. Mostly patience.', 'Every third morning she goes home to the Port, and comes back with flour and fools.'], 'fire');
-    this.person(camp, 'tova', 'Tova Gearhand', 'Warden of the Great Winch', DWARF({ body: 'female', hair: 'buns', hairColor: 0x3a2a1a, skin: 0xd8a880, cloth: 0x5a4a3a, bracers: true }), this.v(bx + 3, bz + 8), yaw, [6, 22], 'work',
-      ['Four hundred and seventy steps of rail, and every one of them oiled by me.', 'Ride up, don\'t walk. You can walk. The cliff will tell you why you shouldn\'t.'], 'fire');
-    this.folk(camp, 'kettle-porter-1', 'Bram Saltfoot', DWARF({ body: 'male', hair: 'buzzed', beard: true, hairColor: 0x2a1a10, skin: 0xd8a880, cloth: 0x4a3a2a }), ['fire', 'fire'], ['Mind the crates. Mind the ice. Mind your head.', 'The Kettle\'s late. The Kettle\'s always late.']);
   }
   private placeCage(t: number) {
     const [bx, bz] = LIFT.bottom, [tx, tz] = LIFT.top;
@@ -352,8 +319,7 @@ export class WhiteMountains {
   private buildCopperbrook() {
     const C = COPPERBROOK, y = C.h;
     const at = (dx: number, dz: number) => [C.x + dx, C.z + dz] as const;
-    const homes: THREE.Vector3[] = [];
-    const H = (dx: number, dz: number, w: number, d: number, f: 1 | 2) => homes.push(this.house(C.x + dx, C.z + dz, w, d, f, C.x, C.z, y));
+    const H = (dx: number, dz: number, w: number, d: number, f: 1 | 2) => this.house(C.x + dx, C.z + dz, w, d, f, C.x, C.z, y);
     // Homes round the square (the north road, the winch path and the mine track left open).
     H(-36, -4, 7, 6, 1);
     H(-31, 18, 7, 6, 2);
@@ -362,7 +328,7 @@ export class WhiteMountains {
     H(10, 38, 7, 6, 2);
     H(-6, -38, 6, 6, 1);
     // The Tin Lantern (the inn) and Sigrun's forge.
-    const inn = this.house(C.x - 24, C.z - 26, 12, 9, 2, C.x, C.z, y);
+    this.house(C.x - 24, C.z - 26, 12, 9, 2, C.x, C.z, y);
     const [fx, fz] = at(24, -22);
     this.block(9, 0.3, 7, fx, fz, 0, this.stone, false, 0.3, y);
     for (const [a, b] of [[-4, -3], [4, -3], [-4, 3], [4, 3]]) this.add(new THREE.CylinderGeometry(0.2, 0.22, 3.4, 6), this.wood, fx + a, y + 1.7, fz + b);
@@ -412,27 +378,6 @@ export class WhiteMountains {
     dark.rotation.y = yaw;
     this.scene.add(dark);
     this.clearings.push([mx, mz, 8], [C.x, C.z, C.r + 6]);
-    // The people.
-    const square = [this.v(C.x - 4, C.z + 3), this.v(C.x + 4, C.z + 3), this.v(C.x - 3, C.z - 4), this.v(C.x + 5, C.z - 2)];
-    const s = this.town('copperbrook', 'Copperbrook', new THREE.Vector3(C.x, y, C.z), 260, homes, { tavern: [inn.clone()], square, mine: [this.v(mx - 8, mz + 2), this.v(mx - 10, mz - 3)], forge: [this.v(fx - 1, fz + 3)] });
-    s.places.set('tavern', { id: 'tavern', spots: [inn.clone()], indoors: true });
-    this.person(s, 'bruni-wm', 'Bruni Stonevein', 'Dwarven Expedition Leader', { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0x8a3f22, skin: 0xe0b894, cloth: 0x7a5a3a, pauldron: true, height: 1.36 }, this.v(C.x + 11, C.z + 6), Math.PI, [6, 22], 'talk',
-      ['First claim\'s a mess. Second claim will be worse. Third claim, we\'ll be rich.', 'The holds smell of coal and old stone. Home.'], 'tavern');
-    this.person(s, 'marta', 'Marta Hollins', 'Mine-Boss of the Hollins Crew', { body: 'female', outfit: 'peasant', hair: 'long', hairColor: 0x6a4a2a, skin: 0xf0d0b0, linen: 0xc8b898, cloth: 0x4a5a3a, height: 1.72 }, this.v(mx - 12, mz + 5), -Math.PI / 2, [6, 20], 'work',
-      ['Twelve years I\'ve worked this hill. Dwarves turn up with a paper and call it theirs.', 'The ore\'s coming up black in the low drift. My lads won\'t go down there after dark.'], 'tavern');
-    this.person(s, 'sigrun', 'Sigrun Emberhand', 'Smith of Copperbrook · Weapons, Armour and the Forge', DWARF({ body: 'female', hair: 'buns', hairColor: 0x2a1a10, skin: 0xd8a880, cloth: 0x3a2a1a, bracers: true, height: 1.36 }), this.v(fx - 1.5, fz + 3), Math.PI, [7, 19], 'work',
-      ['Black iron? Don\'t bring it near my forge. It eats the heat.', 'Furs from Annick, steel from me. That\'s how you live up here.'], 'tavern');
-    this.person(s, 'olga', 'Olga Brewstone', 'Keeper of the Tin Lantern · Rooms and Hot Food', DWARF({ body: 'female', hair: 'long', hairColor: 0xb87a3a, skin: 0xf0c8a0, cloth: 0x8a3a2a }), this.v(C.x - 20, C.z - 20), Math.PI / 4, [6, 25], 'idle',
-      ['Stew\'s on. Stew\'s always on.', 'A bed by the chimney is worth any three blankets.']);
-    this.person(s, 'annick', 'Annick Ravelle', 'Furrier of the Holds · Furs and Warm Things', { body: 'female', outfit: 'ranger', hood: true, hair: 'long', hairColor: 0x2a1a12, skin: 0xe0b894, cloth: 0x6a4a2a, height: 1.66 }, this.v(C.x - 10, C.z + 14), Math.PI, [7, 19], 'talk',
-      ['Wolf fur, sheepskin, troll hide if you can bring me some. Nothing else keeps the snow out.', 'The cold here takes the careless first.'], 'tavern');
-    const miners: [string, string, Look][] = [
-      ['cb-miner-1', 'Gorm Pickfist', DWARF({ body: 'male', hair: 'buzzed', beard: true, hairColor: 0x3a2a1a, skin: 0xd8a880, cloth: 0x4a4a4a })],
-      ['cb-miner-2', 'Hettie Hollins', { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x8a5a2a, skin: 0xf0d0b0, linen: 0xc8b898, cloth: 0x4a5a3a }],
-      ['cb-miner-3', 'Tam Hollins', { body: 'male', outfit: 'peasant', hair: 'simpleparted', hairColor: 0x6a4a2a, skin: 0xe0b894, linen: 0xc8b898, cloth: 0x5a4a3a }],
-      ['cb-miner-4', 'Dvalin Coalbeard', DWARF({ body: 'male', hair: 'buzzed', beard: true, hairColor: 0x1a1410, skin: 0xc89a74, cloth: 0x3a3a3a })],
-    ];
-    for (const [id, name, look] of miners) this.folk(s, id, name, look, ['mine', 'tavern'], ['Black ore again. Don\'t touch it bare-handed.', 'Twelve hours down, and the stew\'s cold. Typical.', 'Ever seen a troll? I have. Once was plenty.']);
   }
 
   // ---- Kettlehold's gate -----------------------------------------------------------------------------
@@ -460,15 +405,8 @@ export class WhiteMountains {
       pos: new THREE.Vector3(fx + 2.5, y, K.z), radius: 4,
       label: () => 'The doors of Kettlehold',
       enabled: () => true,
-      action: () => this.h.talk('Kettlehold', 'The lower hold', this.h.flags.kingsAudienceDone
-        ? 'The doors are barred from within. A guard\'s voice through the grille: "The deep halls are shut until the Under-King answers the King\'s letter. Frostpeak\'s Great Lift will be the way down, when it opens."'
-        : 'Iron doors twice your height, barred from within. Through the grille, a dwarf\'s voice: "The hold\'s shut to outsiders while the black iron is found. Speak to the Thane, out here in the forecourt."', [{ label: 'Leave it.', run: () => this.h.close() }]),
+      action: () => this.h.talk('Kettlehold', 'The lower hold', 'Iron doors twice your height, barred from within. Through the grille, a dwarf\'s voice: "The hold\'s shut to outsiders while the black iron is found. Speak to the Thane, out here in the forecourt."', [{ label: 'Leave it.', run: () => this.h.close() }]),
     });
-    const s = this.town('kettlehold', 'Kettlehold', new THREE.Vector3(K.x, y, K.z), 160, [new THREE.Vector3(fx + 1, y, K.z)]);
-    this.person(s, 'brynja', 'Hold-Thane Brynja Stonevein', 'Thane of Kettlehold', DWARF({ body: 'female', hair: 'long', hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x8a2a1e, pauldron: true, bracers: true, height: 1.38 }), new THREE.Vector3(K.x - 4, y, K.z + 1), -Math.PI / 2, [6, 23], 'idle',
-      ['My daughter went to sea and came back with a sky-born. Bruni never did anything small.', 'The hold remembers what the surface forgets. That is what holds are for.']);
-    for (const k of [0, 1]) this.folk(s, `kh-guard-${k}`, k ? 'Hold-Guard Orvar' : 'Hold-Guard Kelda', DWARF({ body: k ? 'male' : 'female', hair: 'buzzed', beard: !!k, hairColor: 0x3a2a1a, skin: 0xd8a880, cloth: 0x8a2a1e, pauldron: true }), ['homes', 'homes'], ['Move along, sky-born.', 'The Thane\'s word is the hold\'s word.']);
-    for (const r of this.records) if (r.settlement === 'kettlehold' && r.id.startsWith('kh-guard')) r.schedule = [{ from: 0, activity: 'patrol', place: 'post:brynja' }];
   }
 
   // ---- the cairns on the Dwarf Road --------------------------------------------------------------------
@@ -558,14 +496,10 @@ export class WhiteMountains {
     barrel(S.x - 15, S.z - 5);
     for (let k = 0; k < 8; k++) this.add(new THREE.CylinderGeometry(0.08, 0.1, 0.8 + this.rnd(), 5), std(0xe8dcc0, 0.9), S.x + (this.rnd() - 0.5) * 30, y + 0.2, S.z + (this.rnd() - 0.5) * 20, this.rnd() * 3, Math.PI / 2);
     this.clearings.push([S.x, S.z, 36]);
-    // The garrison camp south of the walls: Captain Dagny and what's left of her company.
+    // The garrison camp south of the walls.
     const gx = S.x + 4, gz = zs + 16;
     this.tent(gx + 6, gz + 4, 0.2, 0x8a2a1e);
     this.firepit(gx - 3, gz + 3);
-    const s = this.town('stonegate', 'Stonegate', this.v(gx, gz), 180, [this.v(gx + 6, gz + 4)], { fire: [this.v(gx - 2, gz + 6), this.v(gx - 5, gz + 4)] });
-    this.person(s, 'dagny', 'Captain Dagny Ironvow', 'Captain of Stonegate', DWARF({ body: 'female', hair: 'buzzed', hairColor: 0x3a2a1a, skin: 0xd8a880, cloth: 0x8a2a1e, pauldron: true, bracers: true, height: 1.4 }), this.v(gx, gz - 2), Math.PI, [5, 23], 'idle',
-      ['Three trolls in my fort. Three. I had forty soldiers once.', 'They heal. Cut them and they knit. Burn them and they don\'t.'], 'fire');
-    for (const k of [0, 1]) this.folk(s, `sg-soldier-${k}`, k ? 'Soldier Brokk' : 'Soldier Ylva', DWARF({ body: k ? 'male' : 'female', hair: 'buzzed', beard: !!k, hairColor: 0x2a1a10, skin: 0xd8a880, cloth: 0x8a2a1e, pauldron: true }), ['fire', 'fire'], ['They took the walls in a night.', 'Grandmother Scree. That\'s what we call the big one. She\'s older than the fort.']);
     // The Chasm, off to the west: a rim of stones round a shaft that goes down forever.
     const [chx, chz] = CHASM;
     for (let k = 0; k < 14; k++) {
@@ -635,7 +569,10 @@ export class WhiteMountains {
       action: () => this.h.talk('The Great Lift', 'Frostpeak Citadel', 'A cage the size of a house hangs in a shaft that goes down through the mountain, on chains as thick as your waist. The gate is chained shut. A guard: "Down there\'s the Deep Hold and the Under-King, and he hasn\'t answered our King\'s letters in a hundred years. The Lift moves when he does."', [{ label: 'Leave it.', run: () => this.h.close() }]),
     });
     // Homes and barracks along the west wall.
-    const homes = [this.house(F.x - 36, F.z - 12, 8, 6, 2, F.x, F.z, y), this.house(F.x - 37, F.z + 10, 8, 6, 1, F.x, F.z, y), this.house(F.x - 26, F.z - 30, 7, 6, 1, F.x, F.z, y), this.house(F.x - 22, F.z + 30, 8, 6, 2, F.x, F.z, y)];
+    this.house(F.x - 36, F.z - 12, 8, 6, 2, F.x, F.z, y);
+    this.house(F.x - 37, F.z + 10, 8, 6, 1, F.x, F.z, y);
+    this.house(F.x - 26, F.z - 30, 7, 6, 1, F.x, F.z, y);
+    this.house(F.x - 22, F.z + 30, 8, 6, 2, F.x, F.z, y);
     this.brazier(F.x - 14, F.z - 2, false, y);
     this.brazier(F.x + 2, F.z + 22, false, y);
     // The Sunwheel waystone in the courtyard, hooded in iron (the dwarves won't have it looking at them).
@@ -663,16 +600,6 @@ export class WhiteMountains {
       ]),
     });
     this.clearings.push([F.x, F.z, F.r + 4]);
-    // The people of the citadel.
-    const court = [this.v(F.x - 4, F.z + 4), this.v(F.x + 6, F.z - 8), this.v(F.x - 10, F.z - 14)];
-    const s = this.town('frostpeak', 'Frostpeak', new THREE.Vector3(F.x, y, F.z), 260, homes, { court, gate: [this.v(gate.x - 3, gate.z - 4), this.v(gate.x + 3, gate.z - 4)] });
-    this.person(s, 'durin', 'King Durin Frostbeard', 'King of the Surface Holds', DWARF({ body: 'male', hair: 'long', beard: true, hairColor: 0xd8d4cc, skin: 0xe0b894, cloth: 0x2e5ea8, pauldron: true, bracers: true, height: 1.42 }), new THREE.Vector3(hx + 4.2, y + 1.1, hz), -Math.PI / 2, [7, 23], 'idle',
-      ['The mountain was here before the King, and it will be here after.', 'Speak plainly, sky-born. Dwarves have no patience for courtiers.']);
-    this.person(s, 'hrafna', 'Lorekeeper Hrafna Deepquill', 'Keeper of the Old Ledgers', DWARF({ body: 'female', hair: 'long', hairColor: 0x8a8a8a, skin: 0xe8c8a8, cloth: 0x3a3a5a, height: 1.3 }), new THREE.Vector3(hx - 2, y + 0.3, hz - 9), -Math.PI / 2, [7, 22], 'talk',
-      ['Every hold keeps its accounts. Frostpeak keeps everyone\'s.', 'The oldest ledgers are written on iron. Paper forgets.']);
-    this.person(s, 'ulla', 'Ulla the Runewright', 'Runewright of Frostpeak · Runes and Charms', DWARF({ body: 'female', hair: 'buns', hairColor: 0x2a2a4a, skin: 0xd8a880, cloth: 0x2e5ea8 }), this.v(F.x - 18, F.z + 12), Math.PI / 2, [8, 20], 'work',
-      ['A rune is a promise the stone keeps.', 'Bring me deep crystal and I\'ll cut you a rune that remembers.']);
-    for (const k of [0, 1, 2]) this.folk(s, `fp-guard-${k}`, ['Gate-Warden Sten', 'Gate-Warden Asa', 'Steward Kolbein'][k], DWARF({ body: k === 1 ? 'female' : 'male', hair: 'buzzed', beard: k !== 1, hairColor: 0x3a2a1a, skin: 0xd8a880, cloth: 0x2e5ea8, pauldron: k < 2 }), [k < 2 ? 'gate' : 'court', 'court'], ['The King sees petitioners in the Hall.', 'Mind the hooded stone. Don\'t touch it. Don\'t look at it too long, either.']);
   }
 
   /** Lift Frostpeak's hood: the stone joins the network (and the dwarves notice). */

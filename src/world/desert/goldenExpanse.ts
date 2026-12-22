@@ -124,10 +124,6 @@ export class GoldenExpanse {
   private stormLeft = 0;
   private stormNext = 200 + Math.random() * 300;
   private stormOverlay: HTMLDivElement;
-  /** how far apart storms come (the story can calm the Expanse) */
-  stormScale = 1;
-  /** a hostile camp (by index) that the story has made peaceful: its raiders stand down */
-  campPeace?: (camp: number) => boolean;
 
   constructor(private scene: THREE.Scene, private fx: FX, private hooks: DesertHooks, private hour: () => number) {
     scene.add(this.group);
@@ -580,12 +576,6 @@ export class GoldenExpanse {
     for (const r of this.raiders) {
       const [cx, cz, cr] = SCAV_CAMPS[r.camp];
       const d = Math.hypot(player.pos.x - cx, player.pos.z - cz);
-      // A camp at peace (the story has made friends of it) puts its blades away.
-      if (this.campPeace?.(r.camp)) {
-        for (const b of r.list) b.dispose();
-        r.list = [];
-        continue;
-      }
       if (!r.list.length && d < 160 && d > cr + 25 && this.time - r.clearedAt > 480) {
         const y = campFloor(cx, cz);
         const n = r.camp === 1 ? 6 : 4 + (r.camp % 3);
@@ -797,7 +787,7 @@ export class GoldenExpanse {
   /** Start a storm now (also used by tests and the console). */
   startStorm(seconds = 70 + Math.random() * 60) {
     this.stormLeft = seconds;
-    this.stormNext = (260 + Math.random() * 420) * this.stormScale;
+    this.stormNext = 260 + Math.random() * 420;
     this.hooks.toast('The horizon turns brown. A sandstorm is coming — find shelter or keep your head down.');
     sfx.rumble(3, 0.5);
   }
@@ -849,11 +839,6 @@ export class GoldenExpanse {
       this.storm = 0;
       this.stormOverlay.style.display = 'none';
     }
-  }
-
-  /** The trader caravans on the Caravan Way (quests meet them on the road). */
-  get caravanList(): { name: string; pos: THREE.Vector3 }[] {
-    return this.caravans.map((c) => ({ name: c.name, pos: c.pos }));
   }
 
   /** Debug and tests: is the city in? */

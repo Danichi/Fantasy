@@ -42,7 +42,7 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
     expect(r.flooded).toEqual([]);
     expect(r.worst).toBeLessThan(Math.tan((48 * Math.PI) / 180));
   });
-  await test.step('all 43 islands stream, discoveries replay into late quests, and static bodies are released', async () => {
+  await test.step('all 43 islands stream, and static bodies are released', async () => {
     const r = await page.evaluate(async () => {
       const g = (window as any).__game,
         L = await import('/src/world/islands/layout.ts' as string),
@@ -62,23 +62,16 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
       a.suspend();
       const afterBodies = g.physics.world.bodies.len();
       g.player.onTeleport = warm;
-      g.quests.accept('isles-azureIsles-landfall');
       a.update(0.3, true);
-      const stage = g.quests.state['isles-azureIsles-landfall'].stage;
       const safeOutposts = L.SITES.filter((s: any) => s.kind === 'village').every((s: any) => !g.population.spotOk(s.x, s.z));
-      const records = a.records.length;
-      const quests = [...g.quests.defs.keys()].filter((id: any) => id.startsWith('isles-')).length;
       a.suspend();
-      return { visited: L.ISLANDS.filter((i: any) => g.worldFlags['isle:visited:' + i.id]).length, max, startBodies, afterBodies, stage, records, quests, safeOutposts };
+      return { visited: L.ISLANDS.filter((i: any) => g.worldFlags['isle:visited:' + i.id]).length, max, startBodies, afterBodies, safeOutposts };
     });
     console.log('streaming', r);
     expect(r.visited).toBe(43);
     expect(r.max).toBeLessThanOrEqual(6);
     expect(r.afterBodies).toBe(r.startBodies);
-    expect(r.stage).toBe(1);
     expect(r.safeOutposts).toBe(true);
-    expect(r.records).toBe(15);
-    expect(r.quests).toBe(18);
   });
   await test.step('bosses require all three correctly solved sanctuaries and clear through real combat', async () => {
     for (const region of ['azureIsles', 'emeraldIsles', 'shatteredIsles', 'sunkenIsles']) {
@@ -94,26 +87,6 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
           g.player.teleport(new g.THREE.Vector3(s.x, T.heightAt(s.x, s.z) + 0.1, s.z));
           a.update(0.3, true);
         };
-        const q = g.quests,
-          giver = 'hm-' + { azureIsles: 'azureHaven', emeraldIsles: 'emeraldCove', shatteredIsles: 'wreckersRest', sunkenIsles: 'sunkenSpire' }[region];
-        const report = (id: string) => {
-          const title = q.defs.get(id).title;
-          const option = q
-            .options(
-              giver,
-              () => {},
-              () => {}
-            )
-            .find((o: any) => o.label.includes(title));
-          if (!option) throw new Error('No turn-in for ' + id);
-          option.run();
-        };
-        const prefix = 'isles-' + region;
-        q.accept(prefix + '-landfall');
-        a.update(0.3, true);
-        report(prefix + '-landfall');
-        if (!q.canOffer(q.defs.get(prefix + '-wards'))) throw new Error('Sanctuary quest did not unlock');
-        q.accept(prefix + '-wards');
         const boss = L.bossOf(region);
         walk(boss);
         const blocked = !a.startEncounter(boss);
@@ -132,8 +105,6 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
           if (!g.worldFlags['isle:done:' + w.id]) throw new Error('Sanctuary failed ' + w.id);
         }
         a.update(0.3, true);
-        report(prefix + '-wards');
-        q.accept(prefix + '-boss');
         walk(boss);
         // Re-enter while the first preparation promise is outstanding.
         // A discarded encounter must not appear later as a second boss.
@@ -161,13 +132,10 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
         a.interact(boss.id);
         const duplicate = g.player.prog.gold !== gold;
         g.dialogue.close();
-        report(prefix + '-boss');
-        const completed = q.isDone(prefix + '-boss');
         a.suspend();
-        return { completed, blocked, started, clear, duplicate, hp, level };
+        return { blocked, started, clear, duplicate, hp, level };
       }, region);
       console.log(region, result);
-      expect(result.completed).toBe(true);
       expect(result.blocked).toBe(true);
       expect(result.started).toBe(true);
       expect(result.clear).toBe(true);
@@ -270,7 +238,6 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
         visited: L.ISLANDS.filter((i: any) => g.worldFlags['isle:visited:' + i.id]).length,
         wards: L.SITES.filter((s: any) => s.kind === 'ward' && g.worldFlags['isle:done:' + s.id]).length,
         clears: L.SITES.filter((s: any) => s.kind === 'boss' && g.worldFlags['isle:clear:' + s.id]).length,
-        questComplete: ['azureIsles', 'emeraldIsles', 'shatteredIsles', 'sunkenIsles'].every((r) => g.quests.isDone('isles-' + r + '-boss')),
         pending: g.worldFlags['isle:passage'] ?? null,
         x: g.player.pos.x,
         z: g.player.pos.z,
@@ -280,7 +247,6 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
     expect(r.visited).toBe(43);
     expect(r.wards).toBe(12);
     expect(r.clears).toBe(4);
-    expect(r.questComplete).toBe(true);
     expect(r.pending).toBeNull();
     expect(Math.hypot(r.x - 6800, r.z - 2690)).toBeLessThan(70);
   });

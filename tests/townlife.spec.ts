@@ -1,7 +1,6 @@
 import { test, expect } from './fixtures';
 
-// Conversations, shops, quest NPCs who keep hours, quests that must be done
-// at a certain hour, shields and parries. Waits are simulation steps.
+// Conversations, shops and shields. Waits are simulation steps.
 
 test('a click while an NPC is still talking finishes the sentence instead of choosing a reply', async ({ game }) => {
   const { page, errors } = game;
@@ -26,50 +25,10 @@ test('a click while an NPC is still talking finishes the sentence instead of cho
   expect(errors).toEqual([]);
 });
 
-test('townsfolk greet you by the hour and story, have topics, and share news', async ({ game }) => {
-  const { page, errors } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, d = g.dialogue, W = (window as any).waitSteps;
-    const kaela = g.town.npcs.find((n: any) => n.spec.id === 'kaela').spec;
-    const said = () => document.querySelector('.dialogue .say')!.textContent;
-    const opts = () => [...document.querySelectorAll('.dialogue .opts button')].map((b) => b.textContent!.replace(/^\d/, ''));
-    const pick = async (re: RegExp) => {
-      d.skip?.();
-      (([...document.querySelectorAll('.dialogue .opts button')] as HTMLElement[]).find((b) => re.test(b.textContent!))!).click();
-      await W(2);
-      (d as any).skip();
-    };
-    g.town.talk(kaela);
-    (d as any).skip();
-    const first = { text: said(), opts: opts() };
-    d.close();
-    g.time.skipTo(23.2);
-    g.town.talk(kaela);
-    (d as any).skip();
-    const night = said();
-    await pick(/Let's talk/);
-    const topics = opts();
-    await pick(/news/);
-    const news1 = said();
-    await pick(/news/);
-    const news2 = said();
-    d.close();
-    return { first, night, topics, news1, news2 };
-  });
-  expect(res.first.text).toContain('Feet apart');
-  expect(res.first.opts.some((o: string) => o.includes("Let's talk"))).toBe(true);
-  expect(res.night).toContain('late');
-  expect(res.topics.length).toBeGreaterThan(4);
-  expect(res.topics.some((o: string) => o.includes('news'))).toBe(true);
-  expect(res.news1.length).toBeGreaterThan(30);
-  expect(res.news2).not.toBe(res.news1);
-  expect(errors).toEqual([]);
-});
-
 test('shops: buy five, buy and equip, sell a stack, and buy it back', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
-    const g = (window as any).__game, p = g.player, ui = g.town.shopUI;
+    const g = (window as any).__game, p = g.player, ui = g.shopUI;
     const count = (id: string) => p.equip.items.filter((i: any) => i.def.id === id).reduce((n: number, i: any) => n + i.qty, 0);
     p.prog.addGold(2000 - p.prog.gold);
     ui.show({ speaker: 'Test', title: 'Shop', intro: 'Hello.', stock: [['healthPotion', 20], ['bastardSword', 150]] });
@@ -109,56 +68,6 @@ test('shops: buy five, buy and equip, sell a stack, and buy it back', async ({ g
   expect(res.gold2).toBeGreaterThan(res.gold1);
   expect(res.backCards).toBe(1);
   expect(res.potsBack).toBe(1);
-  expect(errors).toEqual([]);
-});
-
-test('quest NPCs keep hours: the tracker says when they are asleep, and you are told near their door', async ({ game }) => {
-  const { page, errors } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, W = (window as any).waitSteps, Q = g.quests;
-    const toasts: string[] = [];
-    const t0 = g.hud.toast.bind(g.hud);
-    g.hud.toast = (m: string) => (toasts.push(m), t0(m));
-    if (Q.status('mq-stranger') !== 'active') Q.accept('mq-stranger');
-    // (The stage where you go back to Maud.)
-    Q.state['mq-stranger'] = { status: 'active', stage: 1, progress: [0] };
-    const day = Q.lines('mq-stranger').map((l: any) => l[0]);
-    g.time.skipTo(23.5);
-    await W(30);
-    const night = Q.lines('mq-stranger').map((l: any) => l[0]);
-    const maud = g.npcs.find('maud');
-    g.player.teleport(maud.pos.clone().setY(maud.pos.y + 1));
-    await W(40);
-    g.hud.toast = t0;
-    return { day, night, toasts, notes: Q.awayNotes('mq-stranger') };
-  });
-  expect(res.day[0]).not.toContain('asleep');
-  expect(res.night[0]).toContain('asleep');
-  expect(res.notes[0]).toMatch(/gone to bed/);
-  expect(res.toasts.some((t: string) => /gone to bed/.test(t))).toBe(true);
-  expect(errors).toEqual([]);
-});
-
-test('"be there at night" quests only count while it is night', async ({ game }) => {
-  const { page, errors } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, W = (window as any).waitSteps, Q = g.quests;
-    Q.accept('night-watch');
-    g.time.skipTo(12);
-    g.player.teleport(new g.THREE.Vector3(4, 2, 150));
-    await W(40);
-    const noon = [...Q.state['night-watch'].progress];
-    g.player.teleport(new g.THREE.Vector3(4, 2, 40)); // wait for dark somewhere else
-    g.time.skipTo(22);
-    await W(40);
-    const nightAway = { stage: Q.state['night-watch'].stage, progress: [...Q.state['night-watch'].progress] };
-    g.player.teleport(new g.THREE.Vector3(4, 2, 150));
-    await W(40);
-    return { noon, nightAway, stage: Q.state['night-watch'].stage };
-  });
-  expect(res.noon[1]).toBe(0); // stood there at noon: doesn't count
-  expect(res.nightAway.stage).toBe(0); // dark, but not there
-  expect(res.stage).toBe(1); // there, at night
   expect(errors).toEqual([]);
 });
 

@@ -1,4 +1,3 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { heightAt, GATES } from '../world/terrainHeight';
 import { events } from '../core/events';
@@ -50,8 +49,6 @@ interface SiteDef {
   name: string;
   /** the middle of the settlement: raiders come from the far side of the pen */
   center: THREE.Vector3;
-  /** NPC settlement that hides indoors (null: nobody there at night anyway) */
-  settlement: string | null;
   /** who turns out: the first is the captain */
   defenders: { name: string; look: Look }[];
   waves: { n: number; leader: boolean }[];
@@ -59,7 +56,7 @@ interface SiteDef {
 
 const SITES: Record<RaidSite, SiteDef> = {
   glen: {
-    name: 'Elder Glen', center: new THREE.Vector3(0, 0, -4), settlement: 'elderGlen',
+    name: 'Elder Glen', center: new THREE.Vector3(0, 0, -4),
     defenders: [
       { name: 'Captain Brannoc', look: BRANNOC_LOOK },
       { name: 'Watchman Edric', look: WATCH_LOOKS[0] },
@@ -70,7 +67,7 @@ const SITES: Record<RaidSite, SiteDef> = {
     waves: [{ n: 3, leader: false }, { n: 3, leader: false }, { n: 2, leader: true }],
   },
   millbrook: {
-    name: 'Millbrook', center: new THREE.Vector3(600, 0, 104), settlement: null,
+    name: 'Millbrook', center: new THREE.Vector3(600, 0, 104),
     defenders: [
       { name: 'Old Garth', look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x6a7f3a, hood: true, height: 1.72 } },
       { name: 'Wenna Cole', look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x6a4428, skin: 0xe0b894, linen: 0xe8d8b8, cloth: 0x5a6a3a, height: 1.68 } },
@@ -79,7 +76,7 @@ const SITES: Record<RaidSite, SiteDef> = {
     waves: [{ n: 2, leader: false }, { n: 2, leader: true }],
   },
   rest: {
-    name: "the Wayfarer's Rest", center: new THREE.Vector3(1385, 0, 92), settlement: 'wayfarersRest',
+    name: "the Wayfarer's Rest", center: new THREE.Vector3(1385, 0, 92),
     defenders: [
       { name: 'Sergeant Tove', look: { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0x3a2618, skin: 0xa8744e, cloth: 0x3a5f9e, pauldron: true, height: 1.74 } },
       { name: 'Col Dunmore', look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0x6a4428, skin: 0xe0b894, cloth: 0x7a5a3a, height: 1.82 } },
@@ -114,8 +111,6 @@ interface Hooks {
   addGold: (n: number) => void;
   give: (id: string, n: number) => void;
   bossBar: (t: { hp: number; maxHp: number; alive: boolean } | null, name?: string) => void;
-  /** may raids happen yet (the village knows you) */
-  unlocked: () => boolean;
   /** where the player is: raids only play out when you're close */
   playerPos: () => THREE.Vector3;
   /** the player is outdoors in the overworld */
@@ -197,10 +192,6 @@ export class Raids {
   get villageIndoors() {
     return this.state === 'warning' || this.state === 'waves';
   }
-  /** which settlement's people are hiding (NpcManager.raidOn) */
-  get hidingSettlement() {
-    return this.villageIndoors && this.front ? SITES[this.front.site].settlement : null;
-  }
   get site(): RaidSite {
     return this.front?.site ?? 'glen';
   }
@@ -237,7 +228,7 @@ export class Raids {
         const rested = day - (this.save.last ?? -10) >= 2;
         // Not every night: about one in three, never two nights running.
         const calm = (this.save.calmUntil ?? -1) >= day;
-        this.planned = this.auto && !calm && this.h.unlocked() && rested && seeded(day) < 0.34 ? 21.5 + seeded(day * 7 + 3) * 1.5 : -1;
+        this.planned = this.auto && !calm && rested && seeded(day) < 0.34 ? 21.5 + seeded(day * 7 + 3) * 1.5 : -1;
       }
       if (this.planned > 0 && this.plannedDay === day && hour >= this.planned && hour < 24) {
         this.planned = -1;
@@ -327,7 +318,7 @@ export class Raids {
     post.y = heightAt(post.x, post.z);
     const sideStep = new THREE.Vector3(-away.z, 0, away.x);
     const n = site.defenders.length, mid = (n - 1) / 2;
-    if (RESIDENTS_ENABLED) site.defenders.forEach((d, i) => {
+    site.defenders.forEach((d, i) => {
       const at = post.clone().addScaledVector(sideStep, (i - mid) * 2.2).addScaledVector(away, -8);
       at.y = heightAt(at.x, at.z);
       const p = post.clone().addScaledVector(sideStep, (i - mid) * 2.5);

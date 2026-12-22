@@ -188,21 +188,6 @@ test('each school adapter changes its number: Gale Flow, the Boundary zone, Cros
   expect(res.cross.greatsword).toBeCloseTo(1.6, 5);
 });
 
-test('the new families are for sale at Fröst\'s forge and Ragna\'s stall', async ({ game }) => {
-  const { page } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const froest = g.town.npcs.find((n: any) => n.spec.id === 'froest').spec;
-    g.town.talk(froest, froest.greeting, true);
-    const opt = g.dialogue.options.find((o: any) => /Browse Fr/.test(o.label));
-    opt.run();
-    const stock = (g.town.shopUI as any).opts.stock.map((s: [string, number]) => s[0]);
-    g.town.shopUI.close();
-    return { stock };
-  });
-  for (const id of ['ironSpear', 'ironGreatsword', 'handAxe', 'flangedMace', 'ironDagger', 'huntingBow', 'arrowIron', 'longsword']) expect(res.stock).toContain(id);
-});
-
 // ---- A2: bows, crossbows and staffs ------------------------------------------------------------
 
 test('a drawn arrow hits a target 40 m away', async ({ game }) => {

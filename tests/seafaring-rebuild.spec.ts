@@ -199,19 +199,17 @@ test('helm and deck resumes preserve cargo, motion, sail orders, settings and cr
   expect(game.errors).toEqual([]);
 });
 
-test('Sea Legs uses visible course markers and a coastal job pays once on its return', async ({ game }) => {
+test('the training course uses visible markers and a coastal job pays once on its return', async ({ game }) => {
   const r = await game.page.evaluate(async () => {
     const g = (window as any).__game,
       s = g.sailing;
     const { TRAINING_MARKS, COASTAL_JOBS } = await import('/src/world/sea/voyages.ts' as string);
-    g.quests.accept('sea-legs');
     const ship = s.rent('skiff');
     s.board(ship);
     for (const [x, z] of TRAINING_MARKS) {
       ship.pos.set(x, 0, z);
       s.voyages.update(1 / 60, ship, true);
     }
-    const stage = g.quests.state['sea-legs'].stage;
     s.voyages.start('rescue');
     const j = COASTAL_JOBS.find((j: any) => j.id === 'rescue');
     ship.pos.set(...[j.at[0], 0, j.at[1]]);
@@ -222,7 +220,6 @@ test('Sea Legs uses visible course markers and a coastal job pays once on its re
     s.voyages.dock('portAurelle', g.time.day);
     s.voyages.dock('portAurelle', g.time.day);
     return {
-      stage,
       training: s.voyages.state.training,
       canCollect,
       paid: g.player.prog.gold - gold,
@@ -230,7 +227,6 @@ test('Sea Legs uses visible course markers and a coastal job pays once on its re
       active: s.voyages.state.active,
     };
   });
-  expect(r.stage).toBe(1);
   expect(r.training).toBe(3);
   expect(r.canCollect).toBe(true);
   expect(r.paid).toBe(120);

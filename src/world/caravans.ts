@@ -1,4 +1,3 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
@@ -112,7 +111,6 @@ export class Follower {
 
   constructor(private scene: THREE.Scene, look: Look, at: THREE.Vector3, readonly name: string) {
     this.pos = at.clone();
-    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, ['walk', 'jog', 'idle', 'sit', 'cheer']).then((b) => {
       this.built = b;
       const acts = (b.mixer as unknown as { _actions: THREE.AnimationAction[] })._actions;

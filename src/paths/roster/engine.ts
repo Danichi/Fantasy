@@ -434,10 +434,5 @@ export class RosterEngine {
   }
 }
 
-/** The effect style that goes with a class's colour token. */
-export function styleOfColor(color: string): import('../../magic/circles').Style {
-  return ({ '--c-fire': 'fire', '--c-frost': 'frost', '--c-light': 'light', '--c-shadow': 'shadow', '--c-blood': 'blood', '--c-herb': 'nature', '--c-earth': 'earth', '--c-tide': 'water', '--c-storm': 'storm', '--c-gale': 'gale', '--c-wind': 'wind', '--c-gold': 'light', '--c-ward': 'frost' } as const)[color as '--c-fire'] ?? 'steel';
-}
-
 /** A class that sounds right: "a Ranger" / "an Earthshaper". */
 export const article = (id: string) => (/^[aeiou]/i.test(DISC[id]?.name ?? '') ? 'an' : 'a');

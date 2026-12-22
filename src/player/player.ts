@@ -3,7 +3,7 @@ import { traversalSupport, resolveTraversalStep, uphillSpeed, WALKABLE_NORMAL } 
 import { landscapeWaterAt } from '../world/landscape/layout';
 import * as THREE from 'three';
 import { blessing } from '../progression/blessings';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
 import type { Look } from '../npc/charBuilder';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Character } from './character';

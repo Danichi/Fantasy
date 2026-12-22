@@ -45,12 +45,16 @@ test('Lost Lanterns cover the world and the Dark, relight, are told of at the Te
     const near = L.interactable.enabled();
     L.interactable.action();
     const lit = L.isLit(s.id);
-    // Nine more anywhere, then tell Brother Aldous.
+    // Nine more anywhere, then tell the Dawn of them at the Temple's Sunwheel.
     for (const x of L.spots.filter((x: any) => !L.isLit(x.id)).slice(0, 9)) L.lightUp(x.id);
     const hp0 = g.player.maxHp;
     let said = '';
-    const opts = g.folkServices.get('aldous')((t: string) => (said = t), () => {});
-    opts.find((o: any) => /Tell of the lanterns/.test(o.label))?.run();
+    const temple = g.realm.overworldInteractables.find((i: any) => /Sunwheel/.test(i.label()) && i.pos.distanceTo(g.wheels.wheel.nodes().find((n: any) => n.id === 'temple').pos) < 4);
+    temple.action();
+    if (!g.dialogue.options.some((o: any) => /lanterns you've relit/.test(o.label))) temple.action(); // the first touch wakes it
+    g.dialogue.options.find((o: any) => /lanterns you've relit/.test(o.label))?.run();
+    said = g.dialogue.text ?? document.querySelector('.dialogue .say')!.textContent;
+    g.dialogue.close();
     const hpUp = g.player.maxHp - hp0;
     // Every lantern of Port Aurelle lit: by night its foes hit softer there.
     for (const x of L.spots.filter((x: any) => x.region === 'portAurelle')) L.lightUp(x.id);
@@ -88,7 +92,7 @@ test('the calendar: seasons, festivals on their days, the Harvest Fair\'s shows,
     };
     const run = (id: string, label: RegExp) => {
       let said = '';
-      const opts = g.folkServices.get(id)((t: string) => (said = t), () => {});
+      const opts = F.services.get(id)((t: string) => (said = t), () => {});
       opts.find((o: any) => label.test(o.label))?.run();
       return said;
     };

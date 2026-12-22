@@ -154,10 +154,3 @@ BOOKS.forEach((b, i) => {
 for (const r of RECIPES) for (let q = 1; q <= 5; q++) items[brewId(r.id, q)] = brewItem(r, q);
 
 export const BREW_ITEMS: Record<string, ItemDef> = items;
-
-/** What apothecaries pay for each brew (a `wants` list for their shops). */
-export function brewPrices(): [string, number][] {
-  const out: [string, number][] = [];
-  for (const r of RECIPES) for (let q = 1; q <= 5; q++) out.push([brewId(r.id, q), Math.round((6 + r.tier * 9) * [0, 0.5, 0.8, 1, 1.5, 2.3][q] * (r.cat === 'bomb' ? 0.7 : 1))]);
-  return out;
-}

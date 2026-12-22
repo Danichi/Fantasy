@@ -10,20 +10,6 @@ export function roadTier(x: number, z: number) {
   if (x < 2600) return { level: 14, hp: 7.2, damage: 2.5 };
   return { level: 18, hp: 10, damage: 3.1 };
 }
-export const ACADEMY_TRIAL = {
-  hp: 2800,
-  damage: 78,
-  pace: 0.95,
-  level: 16,
-  style: 'boundary' as const,
-};
-export const ACADEMY_RIVAL = {
-  hp: 2400,
-  damage: 72,
-  pace: 0.82,
-  level: 15,
-  style: 'gale' as const,
-};
 export type DuelStyle = 'gale' | 'boundary' | 'cross';
 export function wildlifeScale(level: number) {
   const l = Math.max(0, level - 1);

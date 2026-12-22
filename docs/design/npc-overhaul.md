@@ -1,5 +1,9 @@
 # NPC overhaul: personality, conversation and reputation
 
+> **Removed for now.** The system described here was taken out ahead of the quest and NPC
+> rework. This file is kept as a record of the old design; the code is in git
+> history (`git log -- src/social`).
+
 Everything lives in `src/social/`, plus a few hooks in `npcManager.ts`,
 `town.ts`, `questLog.ts`, `dialogue.ts` and `main.ts`.
 

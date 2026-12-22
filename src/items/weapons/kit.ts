@@ -87,6 +87,3 @@ export function act(id: MoveId, def: Omit<ActionDef, 'id'>): ActionDef {
   const fallback = ACTIONS[id === 'parryWeapon' ? 'parryDual' : id]?.proc;
   return { proc: fallback, ...def, id };
 }
-
-/** Same timing, a clip played `speed` times faster (clipTiming carries the speed). */
-export const speedOf = (speed: number) => ({ clipTiming: { speed } });

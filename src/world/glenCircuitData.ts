@@ -35,12 +35,6 @@ export const GLEN_CIRCUIT: GlenLandmark[] = [
   },
 ];
 
-export function glenDirections(x: number, z: number) {
-  return GLEN_CIRCUIT.reduce((best, p) =>
-    Math.hypot(x - p.at[0], z - p.at[1]) < Math.hypot(x - best.at[0], z - best.at[1]) ? p : best,
-  ).directions;
-}
-
 export interface LocalSound {
   kind: 'crowd' | 'river' | 'fire';
   x: number;

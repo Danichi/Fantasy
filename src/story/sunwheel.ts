@@ -4,14 +4,12 @@ import { events } from '../core/events';
 import type { DialogueOption } from '../ui/dialogue';
 import type { MapMarker } from '../ui/worldMap';
 
-// The Sunwheel network (main story). Every Sunwheel in Cresha is one wheel:
-// the waystones on the roads, the twelve Sunwheel stones in the wilds, the
-// ring on the hill above Elder Glen, the Gravewood pedestal once the curse is
-// broken, and the old wheels the story finds later. Touch one and it knows
-// you (attuned). Once the wheel has woken in you (Act I, or Magus Orren's
-// "The Sunwheel" for old saves), any wheel carries you to any other you have
+// The Sunwheel network. Every Sunwheel in Cresha is one wheel: the waystones on
+// the roads, the twelve Sunwheel stones in the wilds, the ring on the hill
+// above Elder Glen, the Gravewood pedestal once the curse is broken. Touch one
+// and it knows you (attuned). Any wheel carries you to any other you have
 // touched; you can rest by one (full health, and your light comes back there
-// if you fall); and the story's rites are done at them.
+// if you fall); and one opens the way to the Dark (world/dark/journey.ts).
 
 export interface WheelNode {
   id: string;
@@ -22,8 +20,6 @@ export interface WheelNode {
 
 export interface WheelHooks {
   flags: Record<string, boolean | number | string>;
-  /** awake: the wheel carries you */
-  awake(): boolean;
   nodes(): WheelNode[];
   show(who: string, title: string, text: string, opts: DialogueOption[]): void;
   close(): void;
@@ -31,7 +27,7 @@ export interface WheelHooks {
   rest(): void;
   toast(m: string): void;
   save(): void;
-  /** a rite waits at this wheel (the story) */
+  /** something more to do at this wheel */
   rite?(node: WheelNode): DialogueOption | null;
 }
 
@@ -66,22 +62,6 @@ export class SunwheelNetwork {
     const title = node.name;
     const who = KIND_NAME[node.kind];
     const passage = this.passage?.(node);
-    if (!this.h.awake()) {
-      // Asleep, but the story may be waiting here (Magus Orren's waystone: the
-      // rite that wakes it). That rite has to be offered before the wheel is
-      // awake, or the main quest can never move on.
-      const waking = this.h.rite?.(node);
-      if (waking) {
-        this.h.show(who, title, 'The Sunwheel carved here goes warm the moment your palm touches it. Light gathers in the spokes. Something on the other side of the stone is listening for you.', [waking, ...(passage ? [passage] : []), { label: 'Step back.', run: () => this.h.close() }]);
-        this.h.save();
-        return;
-      }
-      this.h.show(who, title, first
-        ? passage ? 'The Dawn answers through the carved spokes. It can tether you to the ancient Dark for a short journey. Finding wheels on either side strengthens that connection. Magus Orren knows how to wake the living travel network.' : 'The Sunwheel carved here warms under your palm and glows, as if it has remembered you. Something in you answers, very faintly, and then nothing more. Not yet.'
-        : 'The wheel knows you. The Dawn can tether you to the Dark; Magus Orren can teach you to travel between living wheels.', [...(passage ? [passage] : []), { label: 'Step back.', run: () => this.h.close() }]);
-      this.h.save();
-      return;
-    }
     const others = this.nodes().filter((o) => o.id !== node.id && this.attuned(o.id)).sort((a, b) => a.pos.distanceTo(node.pos) - b.pos.distanceTo(node.pos));
     const PER = 6;
     const pages = Math.max(1, Math.ceil(others.length / PER));
@@ -123,6 +103,6 @@ export class SunwheelNetwork {
 
   /** The wheels you know, for the map. */
   markers(): MapMarker[] {
-    return this.nodes().filter((n) => this.attuned(n.id)).map((n) => ({ x: n.pos.x, z: n.pos.z, kind: 'site' as const, glyph: '✸', color: this.h.awake() ? '#ffcf6a' : '#b8a070', label: n.name }));
+    return this.nodes().filter((n) => this.attuned(n.id)).map((n) => ({ x: n.pos.x, z: n.pos.z, kind: 'site' as const, glyph: '✸', color: '#ffcf6a', label: n.name }));
   }
 }

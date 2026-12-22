@@ -127,17 +127,15 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
     g.dialogue.close();
     g.input.releaseAll();
     g.input.uiMode = false;
-    g.story.reset();
-    g.story.director.fast = true;
     const j = g.darkJourney,
       p = g.player,
-      n = g.story.wheel.nodes().find((n: any) => n.id === 'glen');
+      n = g.wheels.wheel.nodes().find((n: any) => n.id === 'glen');
     p.invulnerable = true;
     const origin = n.pos.clone().add(new g.THREE.Vector3(3.2, 0.4, 0));
     origin.y = H.heightAt(origin.x, origin.z) + 0.4;
     p.teleport(origin);
     const beforeSurfaces = P.traversalSurfaceCount();
-    g.story.wheel.touch(n);
+    g.wheels.wheel.touch(n);
     const options = g.dialogue.options.map((o: any) => o.label);
     const option = g.dialogue.options.find((o: any) => o.label.includes('enter the Dark'));
     option?.run();
@@ -191,7 +189,7 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
     j.view.toggleMap(false);
     // A physical crossing, with real destination overlap checks against the living
     // world (the veil lifts for the look, then comes back down).
-    const farWheel = g.story.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
+    const farWheel = g.wheels.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
     go(farWheel.pos.x + 3.2, farWheel.pos.z);
     g.stepSim(1);
     const obstruction = g.physics.addBox(farWheel.pos.clone().add(new g.THREE.Vector3(0, 5, 0)), new g.THREE.Vector3(16, 5, 16));
@@ -395,7 +393,7 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
       exhaustedHp = g.player.hp,
       x = g.player.pos.x;
     const cleanup = w.foes.size === 0 && !w.group.parent && !g.physics.veilUp;
-    const n = g.story.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
+    const n = g.wheels.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
     const enteredAgain = j.enter(n.id);
     g.player.invulnerable = false;
     g.player.applyDamage(99999);
@@ -404,7 +402,7 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
       deathReturned = !g.player.dead && !j.active && g.realm.mode === 'overworld';
     const stale = j.enter('aurelle');
     const livingAt = g.player.pos.clone();
-    const exitAudit = g.story.wheel
+    const exitAudit = g.wheels.wheel
       .nodes()
       .filter((n: any) => n.id === 'dawn-forest' || n.id === 'dawn-east' || n.id.startsWith('dawn-isle-'))
       .map((n: any) => ({ id: n.id, clear: !!j.safeLiving(n) }));

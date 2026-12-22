@@ -7,7 +7,6 @@ test('a browser reload resumes the saved helm after quests and save hooks initia
     const g = (window as any).__game,
       s = g.sailing;
     g.player.prog.addGold(10000);
-    g.quests.accept('sea-legs');
     const ship = s.rent('sloop');
     ship.pos.set(3520, 0, 430);
     ship.place();

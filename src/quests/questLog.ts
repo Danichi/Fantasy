@@ -1,4 +1,3 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { events } from '../core/events';
 import type { DialogueOption } from '../ui/dialogue';
@@ -411,7 +410,6 @@ export class QuestLog {
    * on the map, so the story always has somewhere to point you.)
    */
   leads(): { quest: QuestDef; npc: string; name: string; away: string | null }[] {
-    if (!RESIDENTS_ENABLED) return [];
     // Every chapter of the story that someone is ready to put to you, whether or
     // not another chapter is under way, and at any hour (the journal says when
     // they're about). These are main quests in the log, not footnotes.

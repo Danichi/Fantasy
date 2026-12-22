@@ -25,6 +25,5 @@ export const defaultSeaSettings = (): SeaSettings => ({
   units: 'kmh',
   cameraMotion: 0.35,
 });
-export const headingDegrees = (yaw: number) => (((180 - (yaw * 180) / Math.PI) % 360) + 360) % 360;
 export const sailName = (amount: number) => (amount < 0.05 ? 'Stopped' : amount < 0.38 ? 'Slow' : amount < 0.8 ? 'Half' : 'Full');
 export const formatDistance = (m: number) => (m < 1000 ? `${Math.round(m)} m` : `${(m / 1000).toFixed(1)} km`);

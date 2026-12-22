@@ -1,7 +1,7 @@
 import type { Player } from '../player/player';
 import type { Character } from '../player/character';
 import type { Look } from '../npc/charBuilder';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
 import { normalizeOrigin } from '../progression/progression';
 import { addOriginParts, fitHeight, shapeBones, type PartsHandle } from '../npc/charParts';
 import { cleanLook, type OriginLook } from './data';

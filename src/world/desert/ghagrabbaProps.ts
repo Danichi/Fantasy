@@ -8,7 +8,6 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // repeated things come back as single geometries for instancing.
 
 export const std = (color: number, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
-const glow = (color: number, intensity = 1) => new THREE.MeshStandardMaterial({ color, emissive: color, emissiveIntensity: intensity, roughness: 0.5 });
 const cloth = (color: number) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, side: THREE.DoubleSide });
 const M = <T extends THREE.Object3D>(o: T, x = 0, y = 0, z = 0, rx = 0, ry = 0, rz = 0) => {
   o.position.set(x, y, z);
@@ -96,22 +95,6 @@ export function rugGeometry() {
   g.rotateX(-Math.PI / 2);
   g.translate(0, 0.02, 0);
   return g;
-}
-
-/** Bunting: a line of little triangular flags, 1 m apart, along +X from 0 to `len`. */
-export function buntingGeometry(len: number, colors: number[]) {
-  const parts: THREE.BufferGeometry[] = [];
-  const n = Math.max(2, Math.floor(len));
-  for (let k = 0; k < n; k++) {
-    const x = (k + 0.5) * (len / n);
-    const sag = -Math.sin((x / len) * Math.PI) * 0.8;
-    const tri = new THREE.BufferGeometry();
-    tri.setAttribute('position', new THREE.Float32BufferAttribute([-0.22, 0, 0, 0.22, 0, 0, 0, -0.42, 0], 3));
-    tri.computeVertexNormals();
-    tri.translate(x, sag, 0);
-    parts.push(tint(tri, colors[k % colors.length]));
-  }
-  return mergeGeometries(parts)!;
 }
 
 // ---- built props ----------------------------------------------------------------------------------------
@@ -320,92 +303,6 @@ export function sunShrine() {
   return { group: shadows(g), disc };
 }
 
-/** The Queen's palanquin: a gilded litter with a teal canopy and carrying poles. */
-export function palanquin() {
-  const g = new THREE.Group();
-  const gold = std(GOLD, 0.35, 0.8), teal = cloth(TEAL);
-  g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.25, 1.8), gold), 0, 1.0, 0));
-  for (const s of [-1, 1]) g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 4.2, 6), std(0x5a3a1a)), s * 0.75, 1.05, 0, Math.PI / 2));
-  for (const [x, z] of [[-0.6, -0.85], [0.6, -0.85], [-0.6, 0.85], [0.6, 0.85]]) g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.6, 6), gold), x, 1.9, z));
-  g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.08, 1.95), teal), 0, 2.72, 0));
-  g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.4, 8), gold), 0, 2.96, 0));
-  for (const s of [-1, 1]) g.add(M(new THREE.Mesh(new THREE.PlaneGeometry(1.8, 1.2), cloth(0x2a8a8a)), s * 0.66, 2.1, 0, 0, Math.PI / 2));
-  g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.35, 0.9), cloth(0x8a2a2a)), 0, 1.25, -0.2));
-  return shadows(g);
-}
-
-/** Small held things. */
-export const held = {
-  bell() {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.12, 10, 1, true), new THREE.MeshStandardMaterial({ color: GOLD, metalness: 0.8, roughness: 0.3, side: THREE.DoubleSide })), 0, -0.1, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 0.14, 5), std(WOOD)), 0, 0, 0.05));
-    return g;
-  },
-  lantern() {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.07, 0.2, 8), glow(0xffb050, 1.6)), 0, -0.2, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.08, 8), std(GOLD, 0.4, 0.7)), 0, -0.06, 0.05));
-    return g;
-  },
-  standard(color = TEAL) {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 2.6, 5), std(GOLD, 0.4, 0.7)), 0, 0.6, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.9), cloth(color)), 0.27, 1.5, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.CircleGeometry(0.16, 14), std(GOLD, 0.4, 0.7)), 0.27, 1.65, 0.06));
-    return g;
-  },
-  spear() {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 2.2, 5), std(WOOD)), 0, 0.5, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.04, 0.22, 5), std(0xc8c8c0, 0.3, 0.8)), 0, 1.7, 0.05));
-    return g;
-  },
-  drum() {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 0.06, 16), std(0xe8dcc0, 0.8)), 0.05, -0.05, 0.12, Math.PI / 2));
-    g.add(M(new THREE.Mesh(new THREE.TorusGeometry(0.22, 0.02, 5, 16), std(WOOD)), 0.05, -0.05, 0.12));
-    return g;
-  },
-  oud() {
-    const g = new THREE.Group();
-    const b = M(new THREE.Mesh(new THREE.SphereGeometry(0.2, 12, 8), std(0x8a5a2a, 0.5)), 0, -0.1, 0.1);
-    b.scale.set(1, 1.3, 0.6);
-    g.add(b, M(new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.4, 0.03), std(0x3a2414)), 0, 0.2, 0.12, 0.2));
-    return g;
-  },
-  torch() {
-    const g = new THREE.Group();
-    g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.6, 5), std(WOOD)), 0, 0.1, 0.05));
-    g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.22, 6), new THREE.MeshBasicMaterial({ color: 0xffa040 })), 0, 0.5, 0.05));
-    return g;
-  },
-};
-
-/** A snake charmer's basket and the cobra in it (the cobra group sways). */
-export function cobraBasket() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.5, 12), std(0xa8865a, 0.95)), 0, 0.25, 0));
-  const lid = M(new THREE.Mesh(new THREE.CylinderGeometry(0.33, 0.33, 0.05, 12), std(0x8a6a3a)), 0.45, 0.03, 0.1);
-  g.add(lid);
-  const cobra = new THREE.Group();
-  cobra.position.y = 0.45;
-  const skin = std(0x4a5a2a, 0.6);
-  const segs: THREE.Mesh[] = [];
-  for (let k = 0; k < 7; k++) {
-    const s = M(new THREE.Mesh(new THREE.SphereGeometry(0.07 - k * 0.004, 8, 6), skin), 0, k * 0.1, 0);
-    segs.push(s);
-    cobra.add(s);
-  }
-  const hood = M(new THREE.Mesh(new THREE.SphereGeometry(0.13, 10, 6), skin), 0, 0.68, 0.02);
-  hood.scale.set(1.2, 1.1, 0.35);
-  const head = M(new THREE.Mesh(new THREE.SphereGeometry(0.06, 8, 6), std(0x3a4a1a, 0.5)), 0, 0.75, 0.07);
-  head.scale.set(1, 0.8, 1.4);
-  cobra.add(hood, head);
-  g.add(cobra);
-  return { group: shadows(g), cobra, segs };
-}
-
 /** A notice wall: a timber board pinned with papers. */
 export function noticeBoard() {
   const g = new THREE.Group();
@@ -414,75 +311,6 @@ export function noticeBoard() {
   g.add(M(new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.1, 0.4), std(0x5a3a1a)), 0, 2.3, 0.1));
   const paper = [0xf0e4c8, 0xe8d8b0, 0xd8c8a0, 0xf2ead0];
   for (let k = 0; k < 7; k++) g.add(M(new THREE.Mesh(new THREE.PlaneGeometry(0.4, 0.5), std(paper[k % 4], 1)), -0.75 + (k % 4) * 0.5, 1.8 - Math.floor(k / 4) * 0.55, 0.05, 0, 0, (k % 3 - 1) * 0.08));
-  return shadows(g);
-}
-
-/** A star-stone: a short obelisk cut with three stars that glow after dark. */
-export function starStone() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.Mesh(new THREE.BoxGeometry(0.8, 2.6, 0.8), std(0xc8b088, 0.9)), 0, 1.3, 0));
-  g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.58, 0.6, 4), std(GOLD, 0.4, 0.7)), 0, 2.9, 0, 0, Math.PI / 4));
-  const starMat = glow(0x9ac8ff, 0);
-  for (let k = 0; k < 3; k++) g.add(M(new THREE.Mesh(new THREE.OctahedronGeometry(0.09), starMat), -0.2 + k * 0.2, 1.7 + (k % 2) * 0.3, 0.41));
-  return { group: shadows(g), starMat };
-}
-
-/** A half-buried stele of old Amaunet, leaning in the sand. */
-export function stele(seed: number) {
-  const g = new THREE.Group();
-  const slab = M(new THREE.Mesh(new THREE.BoxGeometry(1.4, 2.6, 0.35), std(0xb8a070, 0.95)), 0, 0.8, 0, 0.12, 0, (seed % 3 - 1) * 0.15);
-  g.add(slab);
-  for (let r = 0; r < 5; r++) g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.06, 0.02), std(0x6a5030)), 0, 1.6 - r * 0.28, 0.2, 0.12, 0, (seed % 3 - 1) * 0.15));
-  const drift = M(new THREE.Mesh(new THREE.SphereGeometry(1.4, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2), std(SAND, 1)), 0, -0.2, 0.3);
-  drift.scale.set(1.2, 0.4, 0.9);
-  g.add(drift);
-  return shadows(g);
-}
-
-/** A bound captive's stake, with cut ropes once freed. */
-export function stake() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 2.2, 6), std(0x5a3a1a)), 0, 1.1, -0.35));
-  g.add(M(new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.03, 4, 10), std(0xb89a6a)), 0, 0.8, -0.3, Math.PI / 2));
-  return shadows(g);
-}
-
-/** A fallen patrol: a shield in the sand, a broken spear, a torn teal banner. */
-export function fallenPatrol() {
-  const g = new THREE.Group();
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.06, 18), std(TEAL, 0.6)), 0, 0.2, 0, 1.2, 0, 0.3));
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4, 5), std(WOOD)), 1.2, 0.1, 0.5, 0, 0.5, Math.PI / 2 - 0.1));
-  g.add(M(new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), cloth(TEAL)), -1.0, 0.05, -0.6, -Math.PI / 2 + 0.1, 0, 0.4));
-  g.add(M(new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.4, 0.05, 18), std(GOLD, 0.4, 0.7)), 0.4, 0.15, -1.2, 1.4, 0, -0.2));
-  return shadows(g);
-}
-
-/** A falcon (perched or flying: the wings open). */
-export function falcon() {
-  const g = new THREE.Group();
-  const brown = std(0x6a4a30, 0.8), cream = std(0xe8dcc0, 0.8);
-  const body = M(new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 8), brown), 0, 0.2, 0);
-  body.scale.set(0.8, 1.2, 1);
-  const chest = M(new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 6), cream), 0, 0.17, 0.07);
-  const head = M(new THREE.Mesh(new THREE.SphereGeometry(0.09, 8, 6), brown), 0, 0.42, 0.04);
-  const beak = M(new THREE.Mesh(new THREE.ConeGeometry(0.03, 0.07, 5), std(0xd4a640, 0.5)), 0, 0.4, 0.14, Math.PI / 2);
-  const wings: THREE.Mesh[] = [];
-  for (const s of [-1, 1]) {
-    const w = M(new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.2), new THREE.MeshStandardMaterial({ color: 0x5a3a20, side: THREE.DoubleSide, roughness: 0.9 })), s * 0.12, 0.25, -0.02, 0, 0, s * 1.3);
-    wings.push(w);
-    g.add(w);
-  }
-  g.add(body, chest, head, beak);
-  return { group: shadows(g), wings };
-}
-
-/** Broken obelisks and a key-stone for the Sunken Gate's rim. */
-export function obelisk(h: number, broken: boolean) {
-  const g = new THREE.Group();
-  const stone = std(0xc8a87a, 0.9);
-  g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.3, h, 1.3), stone), 0, h / 2, 0));
-  if (!broken) g.add(M(new THREE.Mesh(new THREE.ConeGeometry(0.92, 1.2, 4), std(GOLD, 0.4, 0.75)), 0, h + 0.6, 0, 0, Math.PI / 4));
-  else g.add(M(new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.6, 1.3), stone), 0.2, h + 0.1, 0, 0.3, 0.2, 0.4));
   return shadows(g);
 }
 

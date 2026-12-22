@@ -46,14 +46,14 @@ named people first, then a stock type picked from their name and title), `src/ui
   each edge, the top crest cut out as `frame-crest.webp`). Drawn over the book's edges (`.bk-ornate`) and round
   the shop, workshop and brewing windows.
 
-## Story films (`public/assets/film/`, `src/story/film.ts`)
+## Story films (`assets-src/film/`)
 
-Painted cutscenes played full screen by the story director (`s.film(id)` in `src/story/scene.ts`). Esc or the
-Skip button ends just the film; tests and fast mode never play them.
+Painted cutscenes made for the first questline. It has been removed for the rework, so they are kept out of the
+shipped game; `assets-src/film/README.md` says how to bring one back. Where each one played:
 
 | film | where it plays | shots |
 | --- | --- | --- |
-| `fall` | New game, the prologue (replaces the whispered prologue lines; captions in `FILMS.fall`) | star over the kingdom, the Hollow King, seven powers round the empty throne, four graves, the star plunging, shades in the wheat, waking |
+| `fall` | New game, the prologue (captions in `assets-src/film/README.md`) | star over the kingdom, the Hollow King, seven powers round the empty throne, four graves, the star plunging, shades in the wheat, waking |
 | `wheel` | Act I, touching the east-gate waystone | the Sunwheel waking under your hand |
 | `malric` | Act I, Malric at the crypt | the Wheelbreaker coming up out of the crypt with the box |
 | `dark` | Act I, looking through the ring | the Dark: the same hills, the Gravewood rift |

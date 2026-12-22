@@ -77,9 +77,9 @@ test('O1: people react to your origin, and prices move where you are feared', as
     const first = o.greet('Maud', 'Good morning.');
     const again = o.greet('Maud', 'Good morning.');
     const factor = o.priceFactor();
-    g.town.shopUI.show({ speaker: 'Test', title: 'Shop', intro: '', stock: [['healthPotion', 100]] });
-    const price = g.town.shopUI.opts.stock[0][1];
-    g.town.shopUI.close();
+    g.shopUI.show({ speaker: 'Test', title: 'Shop', intro: '', stock: [['healthPotion', 100]] });
+    const price = g.shopUI.opts.stock[0][1];
+    g.shopUI.close();
     await o.setOrigin('human');
     return { first, again, factor, price, human: o.greet('Corvin', 'Hail.') };
   });

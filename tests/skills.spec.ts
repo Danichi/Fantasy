@@ -155,36 +155,3 @@ test('disciplines and attributes survive a save and reload', async ({ page }) =>
   expect(after.s.active).toBe('boundary');
   expect(after.s.nodes.gale['0-0-0']).toBeTruthy();
 });
-
-test('mentors teach, switch the active class and respec', async ({ game }) => {
-  const { page } = game;
-  const errors = game.errors;
-  const res = await page.evaluate(() => {
-    const g = (window as any).__game, P = g.player.paths;
-    const corvin = g.town.npcs.find((n: any) => n.spec.id === 'corvin').spec;
-    P.teach('gale'); // so Boundary isn't automatically the active class
-    g.quests.state['trial-boundary'] = { status: 'done', stage: 0, progress: [] }; // Corvin's trial, already passed
-    const labels = () => {
-      const out: any[] = [];
-      g.town.mentorOptions(corvin, (t: string) => out.push(t));
-      return g.town.mentorOptions(corvin, () => {}).map((o: any) => o.label);
-    };
-    const first = labels();
-    g.town.mentorOptions(corvin, () => {}).find((o: any) => o.label.startsWith('Teach me Boundary')).run();
-    const second = labels();
-    g.town.mentorOptions(corvin, () => {}).find((o: any) => o.label.startsWith('Make Boundary')).run();
-    const active = P.active;
-    g.player.prog.addXp(1000);
-    P.invest('boundary');
-    P.invest('boundary');
-    const xpBefore = g.player.prog.xp;
-    g.town.mentorOptions(corvin, () => {}).find((o: any) => o.label.startsWith('Do it: reset Boundary')).run();
-    return { first, second, active, lv: P.level('boundary'), refund: g.player.prog.xp - xpBefore };
-  });
-  expect(res.first).toContain('Teach me Boundary Style.');
-  expect(res.second).toContain('Make Boundary Style my fighting class.');
-  expect(res.active).toBe('boundary');
-  expect(res.lv).toBe(1);
-  expect(res.refund).toBe(Math.round((150 + 600) * 0.75));
-  expect(errors).toEqual([]);
-});

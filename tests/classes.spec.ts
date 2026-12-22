@@ -1,7 +1,7 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// The reworked magic classes: trials that teach them, Pyromancer Heat
+// The reworked magic classes: Pyromancer Heat
 // (build, overheat, vent), Lightbinder Radiance and Verdict, Halo Ward
 // against arrows, and gateways that stay "???" until their class is found.
 // Waits are simulation steps, not wall-clock time.
@@ -23,42 +23,6 @@ async function setup(page: Page) {
     (window as any).__trees = Object.fromEntries(data.DISCIPLINES.map((d: any) => [d.id, paths.treeOf(d)]));
   });
 }
-
-test('classes are learned through mentor trials', async ({ game }) => {
-  const { page, errors } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, P = g.player.paths, W = (window as any).waitSteps, pl = g.player;
-    const start = { gale: P.learned('gale'), pyro: P.learned('pyromancer'), light: P.learned('lightbinder') };
-    const kaela = g.town.npcs.find((n: any) => n.spec.id === 'kaela').spec;
-    const said: string[] = [];
-    const teach = () => g.town.mentorOptions(kaela, (t: string) => said.push(t)).find((o: any) => o.label.startsWith('Teach me Gale'));
-    teach().run(); // starts the trial instead of teaching
-    const accepted = g.quests.status('trial-gale');
-    const stillUnlearned = !P.learned('gale');
-    teach().run(); // while the trial runs: a reminder
-    // Win three fights.
-    for (let i = 0; i < 3; i++) {
-      const s = g.slimes.spawn('blue', pl.pos.x + 3, pl.pos.z + 3 + i);
-      await W(5);
-      s.takeHit({ damage: 9999, poise: 0, dir: new g.THREE.Vector3(0, 0, 1), at: s.center.clone(), crit: false, source: 'melee' });
-      await W(5);
-    }
-    await W(10);
-    // Report back to Kaela.
-    const opts = g.quests.options('kaela', () => {}, () => {});
-    opts.find((o: any) => o.label.includes('Still standing'))?.run();
-    await W(5);
-    return { start, accepted, stillUnlearned, said: said.length, done: g.quests.isDone('trial-gale'), gale: P.learned('gale'), active: P.active };
-  });
-  expect(res.start).toEqual({ gale: false, pyro: false, light: false });
-  expect(res.accepted).toBe('active');
-  expect(res.stillUnlearned).toBe(true);
-  expect(res.said).toBe(2);
-  expect(res.done).toBe(true);
-  expect(res.gale).toBe(true);
-  expect(res.active).toBe('gale');
-  expect(errors).toEqual([]);
-});
 
 test('Pyromancer Heat builds, overheats, burns you and vents', async ({ game }) => {
   const { page, errors } = game;

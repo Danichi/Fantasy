@@ -1,10 +1,8 @@
-import { RESIDENTS_ENABLED } from '../../npc/availability';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildCharacter, type Look, type BuiltCharacter } from '../../npc/charBuilder';
-import { heightAt } from '../terrainHeight';
-import { dampAngle } from '../../core/math';
+import { PARKED } from '../parked';
 import type { WorldMats } from '../buildings';
 
 // The moving parts of road life: people (walking, riding, sitting on a
@@ -36,7 +34,7 @@ export class Figure {
 
   constructor(private scene: THREE.Scene, readonly look: Look, prop?: Prop, propColor = 0x2f5f9a) {
     scene.add(this.root);
-    if (!RESIDENTS_ENABLED) return;
+    if (!PARKED.wayfolk) return;
     void buildCharacter(look, FIGURE_CLIPS).then((b) => {
       if (this.disposed) return;
       this.built = b;
@@ -483,80 +481,6 @@ export class Cart {
     this.scene.remove(this.root);
   }
 }
-
-/** A noble's travelling coach: a painted body on four wheels, a coachman's box, two horses abreast. */
-export class Carriage {
-  readonly root = new THREE.Group();
-  private wheels: THREE.Mesh[] = [];
-  private horses: Animal[] = [];
-  pos = new THREE.Vector3();
-  yaw = 0;
-  speed = 0;
-  /** where a coachman sits (local) */
-  static readonly BOX = new THREE.Vector3(0, 1.55, 1.55);
-
-  constructor(private scene: THREE.Scene, m: WorldMats, paint = 0x24467e, trim = 0xd8b04a) {
-    scene.add(this.root);
-    const body = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.55, metalness: 0.1 });
-    const gold = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.35, metalness: 0.7 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.5 });
-    const add = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-      const o = new THREE.Mesh(g, mat);
-      o.position.set(x, y, z);
-      o.castShadow = true;
-      this.root.add(o);
-      return o;
-    };
-    add(new THREE.BoxGeometry(1.6, 1.3, 2.2), body, 0, 1.55, -0.2);
-    add(new THREE.BoxGeometry(1.75, 0.12, 2.35), gold, 0, 2.26, -0.2);
-    add(new THREE.BoxGeometry(1.4, 0.2, 2.0), body, 0, 2.38, -0.2);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.02, 0.5, 0.7), dark, s * 0.81, 1.8, -0.2);
-      const crest = add(new THREE.CircleGeometry(0.18, 16), gold, s * 0.815, 1.3, -0.2);
-      crest.rotation.y = s * Math.PI / 2;
-      for (const z of [-0.85, 0.85]) {
-        const lamp = add(new THREE.BoxGeometry(0.12, 0.18, 0.12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb050, emissiveIntensity: 0.8 }), s * 0.9, 2.0, z);
-        void lamp;
-      }
-    }
-    add(new THREE.BoxGeometry(1.3, 0.12, 0.7), m.planks, 0, 1.35, 1.35);
-    add(new THREE.BoxGeometry(1.3, 0.5, 0.08), m.planks, 0, 1.1, 1.7);
-    add(new THREE.BoxGeometry(1.5, 0.1, 0.5), m.planks, 0, 0.9, -1.55);
-    for (const [x, z, r] of [[-0.95, -1.05, 0.62], [0.95, -1.05, 0.62], [-0.95, 0.95, 0.48], [0.95, 0.95, 0.48]]) {
-      const w = add(new THREE.CylinderGeometry(r, r, 0.1, 16), gold, x, r, z);
-      w.rotation.z = Math.PI / 2;
-      this.wheels.push(w);
-    }
-    add(new THREE.BoxGeometry(0.1, 0.1, 2.4), m.timber, 0, 0.9, 2.6);
-    for (const s of [-1, 1]) {
-      const h = new Animal(scene, 'horse', { coat: s < 0 ? 'black' : 'grey', saddle: paint }, this.root);
-      h.root.position.set(s * 0.55, 0, 3.5);
-      this.horses.push(h);
-    }
-  }
-
-  update(dt: number) {
-    this.root.position.copy(this.pos);
-    this.root.rotation.y = this.yaw;
-    this.wheels.forEach((w, i) => (w.rotation.x += (this.speed * dt) / (i < 2 ? 0.62 : 0.48)));
-    for (const h of this.horses) {
-      h.speed = this.speed;
-      h.gait();
-      h.update(dt, false);
-    }
-  }
-
-  dispose() {
-    for (const h of this.horses) h.dispose();
-    this.scene.remove(this.root);
-  }
-}
-
-/** Ground point under (x, z). */
-export const ground = (x: number, z: number, out = new THREE.Vector3()) => out.set(x, heightAt(x, z), z);
-
-/** Turn smoothly toward a heading. */
-export const face = (yaw: number, want: number, dt: number, rate = 6) => dampAngle(yaw, want, rate, dt);
 
 // ---- speech bubbles ----------------------------------------------------------------------------
 

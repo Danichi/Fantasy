@@ -27,7 +27,7 @@ test('Millbrook Brook runs in a carved bed under a bridge you can walk over', as
   expect(errors).toEqual([]);
 });
 
-test('waystones are Sunwheels: they attune by touch and carry you once the wheel is awake', async ({ game }) => {
+test('waystones are Sunwheels: they attune by touch and carry you between the ones you have touched', async ({ game }) => {
   test.setTimeout(240_000 * SLOW);
   const { page } = game;
   const errors = game.errors;
@@ -43,7 +43,6 @@ test('waystones are Sunwheels: they attune by touch and carry you once the wheel
     stone('rest').action();
     g.dialogue.close();
     const attuned = [g.worldFlags['way:glen'], g.worldFlags['way:rest'], g.worldFlags['way:gull']];
-    g.quests.state['the-sunwheel'] = { status: 'done', stage: 0, progress: [] };
     const label1 = glen.label();
     glen.action();
     const opts = g.dialogue['options'].map((o: any) => o.label);
