@@ -263,6 +263,10 @@ export class HumanoidBrain {
   onHurt(h: HitInfo) {
     if (reactOf(h) !== 'none') {
       this.interrupt();
+      if (combatOf(this.body).fedUp) {
+        this.retaliateNext = true;
+        this.modeT = 0;
+      }
       return;
     }
     if (this.mode !== 'attack' && Math.random() < this.arch.retaliate) this.retaliateNext = true;

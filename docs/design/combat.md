@@ -56,7 +56,9 @@ Every enemy has one hidden number, its stance. Every blow wears it down: light
 attacks a little, heavies, charged heavies and jump attacks the most. Left
 alone for a while it comes back.
 
-- **Small enemies** flinch when it runs out, and it starts again.
+- **Small enemies** flinch when it runs out, and it starts again. The third
+  flinch in a row is the last for two seconds: they swing back through your
+  blows, so nobody can be held in place by swinging forever.
 - **Big enemies and bosses** drop to a knee for a few seconds. One critical hit
   spends the opening.
 - A **parry** opens a small enemy to a riposte. On a big one it takes a large

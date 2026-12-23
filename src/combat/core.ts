@@ -81,6 +81,10 @@ const STANCE_REST = 5;
 const STANCE_REFILL = 3;
 /** seconds a small enemy can't be flinched again (a big one: after it gets up) */
 const FLINCH_GRACE = 0.3;
+/** ...but the third flinch in a row is the last for a while: it swings back through your blows instead of being held there */
+const FLINCH_RUN = 3;
+const FLINCH_RUN_TIME = 3.5;
+const FED_UP = 2;
 const RISE_GRACE = 1.2;
 
 export function stanceOf(t: Target) {
@@ -101,6 +105,9 @@ export class CombatState {
   reelT = 0;
   /** it has just been struck a critical: not again for this long */
   spentT = 0;
+  /** flinches in a row, and since the last one */
+  flinches = 0;
+  flinchAgo = 99;
   /** can't be moved again for this long */
   immuneT = 0;
   /** in the wind-up of an attack */
@@ -126,6 +133,10 @@ export class CombatState {
   get broken() {
     return this.brokenT > 0;
   }
+  /** flinched too often in a row: it is about to swing back */
+  get fedUp() {
+    return this.flinches >= FLINCH_RUN;
+  }
   get superArmour() {
     return this.superArmourT > 0;
   }
@@ -143,6 +154,7 @@ export class CombatState {
     this.reelT = Math.max(0, this.reelT - dt);
     this.spentT = Math.max(0, this.spentT - dt);
     this.reactAgo += dt;
+    this.flinchAgo += dt;
     this.hurtAgo += dt;
     this.stanceIdle += dt;
     if (this.brokenT > 0) {
@@ -397,7 +409,11 @@ export function strike(t: Target, s: StrikeSpec): StrikeResult {
     st.windupT = 0;
     st.lastReact = react;
     st.reactAgo = 0;
-    if (!broke && !s.critical) st.immuneT = Math.max(st.immuneT, react === 'knockdown' ? 1.1 : FLINCH_GRACE);
+    if (!broke && !s.critical) {
+      st.flinches = st.flinchAgo < FLINCH_RUN_TIME && !st.fedUp ? st.flinches + 1 : 1;
+      st.flinchAgo = 0;
+      st.immuneT = Math.max(st.immuneT, st.fedUp ? FED_UP : react === 'knockdown' ? 1.1 : FLINCH_GRACE);
+    }
   }
 
   // Enemies read a reaction from the poise that reaches them: none if it held its ground.
