@@ -386,6 +386,7 @@ export function localGround(u: number, v: number) {
   court(rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw), L.academy, 4);
   court(rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw), L.castle, 5);
   court(rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw), L.belvedere, 4);
+  court(rect(u, v, 69.5, 29.5, 4.5, 4.4), 5, 3); // a level landing at the bridge's west end
   court(rect(u, v, -55, 101, 20, 7), L.gate, 6); // the gate's footings
   // Streets cut and fill through everything.
   const st = streetAt(u, v);
