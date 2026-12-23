@@ -199,7 +199,8 @@ test('the public arrival, harbour loop and Academy approach can be walked withou
       // Down from the brow, through Kingsgate to the Exchange, and round the fishing basin.
       [
         [-10, 267], [4, 247], [-14, 205], [-40, 158], [-50, 118], [-55, 100], [-52, 78], [-44, 54], [-30, 34],
-        [-30, 6], [-8, -10], [40, -8], [60, 14], [76, 28], [104, 30], [131, 30], [147, 60], [151, 90], [147, 120],
+        [-30, 6], [-8, -10], [40, -8], [60, 14], [66, 22], [69, 29.5], // round the end of the bridge's parapet
+        [80, 29.5], [104, 29.5], [131, 30], [147, 60], [151, 90], [147, 120],
         [133, 145], [106, 159], [78, 161], [50, 152], [30, 132], [24, 106], [27, 78],
       ],
       // From the gate up to the Academy's cadet court.

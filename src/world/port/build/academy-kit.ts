@@ -111,11 +111,11 @@ export function blossoms(m: Mason, x: number, y: number, z: number, r: number, i
 /** A turned stone urn on a foot, heaped with flowers. */
 export function urn(m: Mason, x: number, y: number, z: number, id: 'white' | 'lavender' = 'lavender', s = 1) {
   m.lathe('plaster', [[0.4, 0], [0.42, 0.1], [0.3, 0.16], [0.17, 0.26], [0.2, 0.36], [0.42, 0.52], [0.56, 0.78], [0.55, 0.92], [0.64, 1], [0.62, 1.06], [0.52, 1.05], [0.46, 0.94], [0, 0.93]].map(([r, h]) => [r * s, h * s] as [number, number]), x, y, z, 18, { tint: 0xfff4de });
-  blossoms(m, x, y + 1.05 * s, z, 0.55 * s, id, { trail: 5 });
+  blossoms(m, x, y + 1.05 * s, z, 0.6 * s, id); for (let i = 0; i < 7; i++) { const a = i * 0.9; m.leaves('broad', 0.55 * s, 0.6 * s, x + Math.cos(a) * 0.62 * s, y + 0.66 * s, z + Math.sin(a) * 0.62 * s, a, 0xe0f0c8, -0.1); }
 }
 /** A carved capital: two tiers of curling acanthus under a moulded abacus. r is the shaft; c the foot, h the height. */
 export function capital(m: Mason, x: number, c: number, z: number, r: number, h: number) {
-  const a = 0xfff0d2, b = 0xa58c64, mid = 0xd9c49c, k = h / 1.2;
+  const a = 0xfffaf0, b = 0xa2937a, mid = 0xdcd0b8, k = h / 1.2;
   m.lathe('plaster', [[r * 1.1, 0], [r * 1.16, 0.05 * k], [r * 1.1, 0.1 * k], [r * 0.98, 0.14 * k], [r * 1.0, 0.6 * k], [r * 1.34, 1.0 * k]], x, c, z, 20, { tint: [a, a, mid, b, b, mid] });
   for (const [row, n, y0, hh, out] of [[0, 8, 0.12, 0.46, 0.17], [1, 8, 0.42, 0.52, 0.27]] as const) for (let i = 0; i < n; i++) {
     const g = ((i + row * 0.5) / n) * TAU, ca = Math.cos(g), sa = Math.sin(g), R0 = r * (1.02 + row * 0.05), W = r * 0.4;

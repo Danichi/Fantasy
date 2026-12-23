@@ -65,14 +65,20 @@ replace clips, follow **`tools/mixamo-checklist.md`** and run
 
 ## Port Aurelle: the bright harbour
 
-The port has been rebuilt around eight districts, two harbour basins, an
-expanded Academy, a two-level lighthouse and the old city beneath the quays.
+Port Aurelle stands on a green headland about 4.25 km from Elder Glen. Follow
+the King's Road to the sea, then the coast road up the shore to Kingsgate. The
+city has eight districts: the Grand Exchange, the Academy on its terrace, the
+old sea castle, the Bonded Pier and its tall ships, a fishing basin with taverns
+along the quay, and the Aurelle Light at the end of the breakwater among them.
 Eighteen discoveries, daily work, fishing auctions and a room with storage at
 the Salty Anchor give you reasons to return. The Iron Kettle takes you north to
-Kettle Cove from the quay. Road and monster tiers rise beyond Elder Glen.
+Kettle Cove from the pier. Road and monster tiers rise beyond Elder Glen.
 
-Existing saves retain progression. Heroes saved in the rebuilt footprint
-resume safely at Westgate; owned ships keep their cargo and receive new berths.
+Existing saves keep their progress. A hero saved in the old city wakes at the
+matching place in the new one, and berthed ships keep their cargo and get new
+berths. To look around the city by itself, run the dev server and open
+`/aurelle.html` (keys 1 to 5 jump to the five reference views).
+
 See [the Port Aurelle guide](docs/design/port-aurelle.md) for districts,
 activities, progression and implementation details.
 

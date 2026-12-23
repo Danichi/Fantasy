@@ -1,25 +1,63 @@
 # Port Aurelle: the bright harbour
 
-Port Aurelle is Cresha’s working maritime city: cream stone and blue slate above two sheltered basins, an Academy above the roofs, and older quays beneath the streets. The rebuild preserves existing character IDs, Academy ranks, Quiet Hands obligations, sea quests, guild progression and save slots.
+Port Aurelle is Cresha’s great maritime city: cream stone and blue slate on a steep green headland, the Academy and a sea castle above the roofs, and a long pier and breakwater sheltering the harbour below. Revision 3 rebuilt it from five reference paintings on a new site about 4.25 km from Elder Glen (1.5 km further than before). Character IDs, Academy ranks, Quiet Hands obligations, sea quests, guild progression and save slots carry over.
 
-## Geography and navigation
+## Where it is
 
-`src/world/portCity.ts` is the worker-safe source of truth for the city footprint, scalloped quay, terraces, causeway, street graph, district anchors, fishing neighbourhood and sailing berths. Construction, quests, festivals, residents, terrain and sailing use these locations. The inner harbour holds fishing craft and training boats; the outer basin serves commerce and expeditions. Four owned-ship berths and a separate rental berth sit beside the piers. Larger fleets use spaced offshore moorings; migration uses the same allocation.
+The King’s Road runs 2.7 km from Elder Glen to the sea. The coast road continues from there for 2.1 km along the shore, over the brow and down to Kingsgate, about 4.8 km in all. The old site is shore and shallow water again. On the painted map the city is at pixel (895.7, 363.9).
 
-Eight surface districts:
+## The plan
 
-- Westgate and Caravan Court: the King’s Road approach, coaches and stables.
-- Grand Exchange: covered arcades, specialist shops, public notices and the Guild approach.
-- Academy Heights: three sword schools, ring, library, mess, dormitory and oath wall.
-- Crown Heights: the citadel chart room and the Aurelle family’s gardens.
-- Great Quays: warehouses, customs, bell, trade board, cranes, ship access and crews.
-- Netters’ Reach: fish auction, boat hire, drying nets, households and communal kitchen.
-- Forgewater: foundry, expedition office, shipwright, dry dock and ropewalk.
-- Lantern Ward: lodging courts, canal bridges, the Drowned Lantern and old service passages.
+`src/world/portCity.ts` is the source of truth. It is worker-safe and holds the ground heights, shoreline, street graph, districts, berths, harbour ladders and the `AURELLE` table of named places. Construction, quests, festivals, residents, terrain and sailing read their positions from it.
+
+City coordinates are metres from the Exchange: `u` east, `v` south. `at(u, v)` gives world metres and `toLocal(x, z)` goes back. `src/world/port/limits.ts` answers whether a point is city ground, so wild trees, ore, herbs and beasts keep out of the streets but still grow on the hills around them.
+
+| District | What stands there |
+| --- | --- |
+| Kingsgate | The twin-towered gate, the Sea View road above it, coaches and stables. |
+| The Grand Exchange | The merchants’ colonnade, the Lady, the lion fountain, the market and the Guild hall. |
+| Academy Heights | The three schools on their terrace, the parade ground, library, dormitory and oath wall. |
+| Castle Aurelle | The old sea castle on its green hill, with the headland path behind it. |
+| The Bonded Pier | Warehouses, cranes, the tall ships’ berths and the Iron Kettle’s berth. The breakwater leads on to the Aurelle Light. |
+| Netters’ Basin | Wisteria Quay, the taverns, the three-arched bridge, the fish market and the hire boats. |
+| Forgewater | The foundry, dry dock, ropewalk and sail loft. |
+| Lantern Ward | Lodging courts, the Drowned Lantern and the old service passages. |
+
+There are four berths along the pier’s sheltered side for owned ships, and a separate one in the basin for hire boats. Larger fleets lie at spaced moorings beyond the breakwater; migration uses the same allocation.
 
 The old customs vault, Quiet Landing and flooded cistern share the undercity. The red-hand trapdoor still follows the existing Quiet Hands quest. The old customs and pump-house doors provide additional entrances. The lighthouse has a separate two-level signal interior, machinery well and walkable gallery.
 
-The nautical kit shares painted materials and batches small geometry spatially. Fixed infill lots keep roads and landmark courts open. Shutters on every façade, balconies, chimneys, striped awnings, planted courts, ropework and signs establish the port’s character. Door records preserve interior services.
+## The five views
+
+Each view matches one reference painting. `PORT_VIEWS` in `src/world/port/yard.ts` holds the cameras.
+
+1. The whole city and harbour from the brow above Kingsgate.
+2. The Aurelle Light from the water.
+3. The harbour from the Academy’s steps.
+4. The Grand Exchange at street level.
+5. Netters’ Basin and Wisteria Quay.
+
+## Building it
+
+`src/world/portAurelle.ts` assembles the city from one file per quarter in `src/world/port/build/`: `gate`, `exchange`, `academy`, `castle`, `harbour`, `lighthouse`, `basin`, `town`, `greenery` and `cliffs`. Each exports a function that takes the `PortYard` (`context.ts`), which collects doors, movers, fishing spots, landmarks and tree-free clearings. To add to a district, work in its quarter file and take positions from the plan.
+
+- `mason.ts` is the building kit. It lays boxes, prisms, lathes, arches and roofs in a local frame, and merges everything into a few draws per block of the city.
+- `parts.ts` is the pattern book: the windows, doors, stairs and other pieces the city repeats.
+- `atlas.ts` draws the sheets for fittings, cloth and foliage in code.
+- `coast.ts` (one folder up) shapes the coast road and the chalk cliffs across the bay.
+- Stone, slate, plaster and timber are in `public/assets/port`; see `CREDITS.md`.
+
+### The building yard
+
+`/aurelle.html` on the dev server shows the city alone, with a free camera. Keys 1 to 5 jump to the reference views, WASD and QE fly, and dragging looks around.
+
+| Option | Effect |
+| --- | --- |
+| `?view=1..5` | Start at a reference view. |
+| `?only=academy,town` | Build only those quarters. |
+| `?hour=15` | Time of day. |
+| `?still` | Do not run the frame loop, for screenshots at full quality. |
+| `?nopost` | With `still`, turn post-processing off. |
 
 ## False Lights
 
@@ -41,7 +79,7 @@ Six additional stories:
 - **A Bowl for Every Boat:** supply grain and prepare communal supper. The kitchen offers a daily restorative meal.
 - **The Crooked Frame:** inspect the dry dock and test the fastening. Tessa opens her workbench.
 - **The Anchor Holds:** follow an arrival slate to Bess’s old navigator. He returns to the tavern and Bess reduces the room price.
-- **A Better Debt:** after the existing Aldric story, help him begin honest work in Netters’ Reach. His morning schedule changes.
+- **A Better Debt:** after the existing Aldric story, help him begin honest work in Netters’ Basin. His morning schedule changes.
 - **Proof Against the North:** test the expedition’s lantern, rope and supplies. Supply chests appear and Bruni awards a lantern.
 - **The Favour Comes Due:** if the player owes Sallow, recover a customs copy and choose how to settle that obligation.
 
@@ -81,7 +119,7 @@ Eastward road tiers rise from the introductory Glen encounters to level 14 appro
 
 ## Save compatibility and lifecycle
 
-`port/migration.ts` runs once for saves predating layout revision 2. It relocates a hero inside the changed footprint to the safe arrival street, and reassigns berthed ships and rentals without altering cargo or upgrades. Voyages, other regions, character progression, quest IDs and obligations retain their data.
+`port/migration.ts` runs once for saves predating layout revision 3, whichever earlier revision they come from. A hero saved in the old city wakes at the matching place in the new one: the Salty Anchor for the Salty Anchor, the Academy for the Academy. Ships berthed in the old harbour, or anchored where it has silted up, get new berths with their cargo and upgrades. A hero saved aboard one of them steps ashore beside it. Voyages, other regions, character progression, quest IDs and obligations keep their data.
 
 PortLife owns event subscriptions, temporary combatants, practical lessons and interior additions. Temporary actors are cleared on exit/reset; state-dependent scenery is reconstructed from quests and flags. PortKit owns its procedural scenery and colliders.
 
@@ -90,7 +128,10 @@ PortLife owns event subscriptions, temporary combatants, practical lessons and i
 The rebuild has dedicated Playwright coverage for its structure, harbour depths, complete investigation, guarded and negotiated evidence routes, non-lethal combat tiers, public walking routes, practical mastery, daily reward limits, quality-preserving storage and legacy migration. Existing Academy, port and interior tests also exercise the retained progression.
 
 Run with the normal bundled Playwright browser, or set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to an installed Chromium executable. GPU-less runs use `PW_SWIFTSHADER=1`.
-## Verification for this change
+
+## Verification of the revision 2 story and activity work
+
+These results predate the move to the new site.
 
 - `npm run build`: passed, including TypeScript and the production Vite build.
 - Port/Academy coverage: 19 scenarios passed in the complete run. The two failing cases (lighthouse stairs and the old trial test's wall-clock timing) pass after correction. An additional migration test confirms a hero leaves a moved berth safely while a hired boat on a voyage keeps its position. All 15 dedicated rebuild cases have passing results across that run and the focused reruns.
@@ -98,7 +139,9 @@ Run with the normal bundled Playwright browser, or set `PLAYWRIGHT_CHROMIUM_EXEC
 - Unpacked Linux and Windows desktop folders package successfully. Windows packaging uses the verified Electron distribution with executable metadata editing and signing disabled; native Windows execution and installer signing were not tested.
 - City and lighthouse screenshots were captured at 1440×900 with the Low visual preset and shadows enabled. The final capture reports no JavaScript page errors.
 
-## Screenshots
+## Screenshots of revision 2
+
+These show the city on its old site. The new city is best seen in the building yard.
 
 ![Port Aurelle overview](port-aurelle/overview.png)
 

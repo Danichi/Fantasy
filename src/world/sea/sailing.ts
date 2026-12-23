@@ -2541,7 +2541,7 @@ export class Sailing {
     s.yaw = Math.PI / 2 - 0.05;
     s.pos.set(AURELLE.drydock[0], 0, AURELLE.drydock[1]);
     s.place();
-    s.group.position.y = heightAt(...AURELLE.drydock) + 1.2;
+    s.group.position.y = 3 + 1.2;
     this.slipModel = s;
   }
 

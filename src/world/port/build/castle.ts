@@ -96,7 +96,7 @@ export function buildCastle(y: PortYard) {
     for (const s of [-1, 1]) { m.banner(1.8, 7, -1 + s * 5, 13.5, 1.95); wallLantern(m, -1 + s * 2.6, 5, 1.5, 1); }
     // Ward: a wall stair, well, trees and benches.
     m.at(-44.6, 8, 0, 0, () => steps(m, 2.6, W, 0, 0, 0, { tint: T }));
-    m.box('ashlar', 2.6, 0.4, 3, -45.6, W - 0.4, -20.4, { tint: T, solid: true });
+    m.box('ashlar', 4.4, W, 2.6, -45.5, 0, -12.3, { tint: T, solid: true });
     m.lathe('ashlar', [[1.3, 0], [1.3, 0.9], [1, 0.9], [1, 0.2], [0, 0.2]], -24, 0, 12, 14, { tint: T }); m.solid(2.2, 0.9, 2.2, -24, 0, 12);
     for (const s of [-1, 1]) m.beam('timber', [-24 + s * 1.3, 0, 12], [-24 + s * 1.3, 2.6, 12], 0.16, 0.16, TINT.oak); m.gable(3.4, 2.2, 1.1, -24, 2.6, 12, { over: 0.25 });
     const spots: V3[] = [[-38, 14, 8], [-30, 20, 7], [16, 20, 7.5], [34, 24, 7], [44, 14, 8]];

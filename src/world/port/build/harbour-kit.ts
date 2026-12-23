@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../core/math';
 import type { P2 } from '../../portCity';
-import { type Mason, TINT, mix, tone, type Colour, type Mat, type V3 } from './mason';
+import { Mason, TINT, mix, tone, type Colour, type Mat, type V3 } from './mason';
 
 // Sea works: long walls that follow a curved shoreline, and the rocks at their feet.
 
@@ -93,7 +93,7 @@ function forms(detail: number) {
 export function boulder(m: Mason, x: number, y: number, z: number, r: number, n: number, o: { sx?: number; sy?: number; sz?: number; solid?: boolean; tint?: Colour } = {}) {
   const g = forms(r > 3 ? 5 : r > 1.7 ? 3 : 2)[Math.abs(n) % 6].clone(), sx = o.sx ?? 1, sy = o.sy ?? 0.85, sz = o.sz ?? 1, base = o.tint ?? mix(0xf6efe0, 0xd9cdb4, (Math.abs(n * 37) % 10) / 10);
   // wet and weed-brown at the tide line, ochre lichen just above it, bare pale stone on top
-  const tint = (h: number) => (h < -0.8 ? 0x625e50 : h < 0.1 ? mix(0x6c6652, 0xb8a47c, (h + 0.8) / 0.9) : h < 1.1 ? mix(0xb8a47c, base, h - 0.1) : base);
+  const tint = (h: number) => (h < -0.8 ? 0x625e50 : h < 0.1 ? mix(0x77705c, 0xc9bda2, (h + 0.8) / 0.9) : h < 1.1 ? mix(0xc9bda2, base, h - 0.1) : base);
   // texture at a constant scale whatever the boulder's size
   const p = g.attributes.position, q = g.attributes.normal, uv = new Float32Array(p.count * 2), k = r / 3.4;
   for (let i = 0; i < p.count; i++) { const ax = Math.abs(q.getX(i)), ay = Math.abs(q.getY(i)), az = Math.abs(q.getZ(i)), a = ax > ay && ax > az ? p.getZ(i) : p.getX(i), b = ay >= ax && ay >= az ? p.getZ(i) : p.getY(i); uv[i * 2] = a * k * sx + n * 0.37; uv[i * 2 + 1] = b * k + n * 0.61; }
@@ -110,4 +110,10 @@ export function turret(m: Mason, x: number, y: number, z: number, r: number, h: 
   for (let i = 0; i < 14; i++) { const a = (i / 14) * Math.PI * 2; m.at(x + Math.cos(a) * r * 1.04, z + Math.sin(a) * r * 1.04, y + h - 1, -a - Math.PI / 2, () => m.box('ashlar', 0.3, 0.7, 0.5, 0, 0, 0, { tint: tone(t, 0.9) })); }
   if (o.door !== undefined) m.at(x, z, y, o.door, () => { m.decal('arched', 1.1, 2.1, 0, 0.05, r * 1.17); m.archTrim('ashlar', 0, 0.05, r * 1.12, 1.1, 1.55, 0.24, 1, 'round', TINT.pale); m.decal('slit', 0.3, 0.9, 0, 3.1, r * 1.03); });
   m.solid(r * 1.8, h + 1, r * 1.8, x, y, z);
+}
+/** A shallow arched niche on a wall face at z: shadowed stone inside raised voussoirs. */
+export function niche(m: Mason, x: number, y: number, z: number, w: number, spring: number, band = 0.22, tint: Colour = 0x8d8268) {
+  const line = Mason.archLine(w, spring, 'round', 10).map(([a, b]) => [x + a, y + b, z + 0.02] as V3).reverse(), dark = tone(tint, 0.55);
+  m.face('ashlar', line, line.map((p) => mix(tint, dark, Math.min(1, (p[1] - y) / (spring + w / 2)))));
+  m.archTrim('ashlar', x, y, z, w, spring, band, 1, 'round', TINT.pale, 10);
 }

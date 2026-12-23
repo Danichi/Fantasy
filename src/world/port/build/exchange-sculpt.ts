@@ -57,7 +57,7 @@ export const lump = (m: Mason, x: number, y: number, z: number, rx: number, ry: 
 
 /** The Lady of the Exchange: 3.7 m, facing +z, a gold wreath held out on her left. */
 export function lady(m: Mason) {
-  const t = 0xf4eee0, lo = 0xd9cfba, hue = (y: number) => mix(lo, t, Math.min(1, y / 1.6));
+  const t = 0xefe2c8, lo = 0xc4b394, hue = (y: number) => mix(lo, t, Math.min(1, y / 1.6));
   // tunic to the ground, weight on one hip
   drape(m, [
     { y: 0, rx: 0.6, rz: 0.52, fold: 0.075 }, { y: 0.25, rx: 0.55, rz: 0.48, fold: 0.07 }, { y: 1, rx: 0.47, rz: 0.4, x: 0.02, fold: 0.055 }, { y: 1.6, rx: 0.43, rz: 0.35, x: 0.06, fold: 0.035 },

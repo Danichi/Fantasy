@@ -144,6 +144,8 @@ export class Renderer {
     const low = 1 - THREE.MathUtils.clamp(s.lightDir.y, 0, 1);
     this.sun.shadow.normalBias = 0.05 + low * low * 0.16;
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
+    const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
+    if (this.sky) this.sky.air.seaAir.value = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
     this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase,w.wind,w.fog,w.wet);
     if (this.post) {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
@@ -160,17 +162,15 @@ export class Renderer {
       u.uHaze.value = 0.00061 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
       // Off Port Aurelle the wind comes clean off the sea: in fair weather the
       // whole harbour, the castle and the white cliffs beyond stay sharp.
-      const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
       u.uClear.value = 0.85 * port * (1 - Math.min(1, w.fog + w.rain + w.snow));
       u.uHaze.value *= 1 - 0.82 * u.uClear.value;
-      u.uExposure.value = s.exposure * (1 + 0.2 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
+      u.uExposure.value = s.exposure * (1 + 0.05 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
       u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night);
     } else if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(s.haze);
       this.scene.fog.near = 140 * (1 - w.fog * 0.85);
       const distance = Math.max(Math.abs(this.camera.position.z), Math.abs(this.camera.position.x - 900) - 900);
       const valley = 1 - THREE.MathUtils.smoothstep(distance, 520, 960);
-      const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
       this.scene.fog.near += 260 * port * (1 - w.fog);
       this.scene.fog.far = (850 + 620 * valley + 2600 * port) * (1 - w.fog * 0.7);
     }

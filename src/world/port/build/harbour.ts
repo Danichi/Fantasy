@@ -1,7 +1,7 @@
-import { AURELLE, BRIDGE_SPAN, CITY_QUAY, LADDERS, LEVEL, MOLE_LINE, PIER_HALF, PIER_LINE, toLocal, type P2 } from '../../portCity';
+import { AURELLE, CITY_QUAY, LADDERS, LEVEL, MOLE_LINE, PIER_HALF, PIER_LINE, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import { Mason, TINT, tone, type V3 } from './mason';
-import { boulder, eachBay, pointOn, shift, smoothLine, turret, wallRun } from './harbour-kit';
+import { boulder, eachBay, niche, pointOn, shift, smoothLine, turret, wallRun } from './harbour-kit';
 import { framedHull, galleon, lugger, schooner } from './harbour-ship';
 import { treadCrane, warehouse } from './harbour-works';
 import { barrel, basket, bollard, chimney, crate, house, lampPost, ropeCoil, sack, seeded, stall, wallLantern } from './parts';
@@ -11,7 +11,6 @@ import { barrel, basket, bollard, chimney, crate, house, lampPost, ropeCoil, sac
 
 const SEA = -1.2, BED = -7.5, FACE = 1.5;
 const WET = 0x7f8570, DRIP = 0xb9ae90, DEEP = 0x5b6350;
-export const SHIP_LANES = BRIDGE_SPAN.deck; // masts lower than the bridge deck pass beneath it
 
 export function buildHarbour(y: PortYard) {
   quayWalls(y);
@@ -25,7 +24,7 @@ export function buildHarbour(y: PortYard) {
 
 /** The section every quay shares: paved lip, coping, weathered face, weed at the tide, dark below. */
 const quaySection = (top: number, inland: number) => [
-  { off: -inland, y: top + 0.03, mat: 'paving' as const, tint: 0xf4ead6 }, { off: FACE - 0.9, y: top + 0.05, mat: 'paving' as const, tint: 0xf4ead6 },
+  { off: -inland, y: top + 0.03, mat: 'paving' as const, tint: 0xe2e8f2 }, { off: FACE - 0.9, y: top + 0.05, mat: 'paving' as const, tint: 0xe2e8f2 },
   { off: FACE - 0.9, y: top + 0.2, tint: TINT.pale }, { off: FACE + 0.14, y: top + 0.2, tint: TINT.pale }, { off: FACE + 0.14, y: top - 0.25, tint: TINT.cream }, { off: FACE, y: top - 0.25, tint: TINT.aged },
   { off: FACE + 0.06, y: 0.1, tint: DRIP }, { off: FACE + 0.12, y: SEA + 0.15, tint: WET }, { off: FACE + 0.3, y: BED, tint: DEEP },
 ];
@@ -46,7 +45,7 @@ function dressFace(y: PortYard, line: readonly P2[], side: 1 | -1, top: number, 
 function quayWalls(y: PortYard) {
   const { m } = y, line = CITY_QUAY;
   wallRun(m, line, -1, quaySection(LEVEL.quay, 5.2));
-  eachBay(m, line, (len) => m.solid(len + 1.5, LEVEL.quay - BED, FACE + 4.6, 0, BED, -(FACE - 4.6) / 2 - 0.05 - 0));
+  eachBay(m, line, (len) => m.solid(len + 1.5, LEVEL.quay - BED, FACE + 4.6, 0, BED, 1.5));
   dressFace(y, line, -1, LEVEL.quay, 3, (u, v) => v > -344 && v < 6 && Math.abs(v + 74) > 9 && Math.abs(v + 114) > 9 && Math.abs(v + 296) > 21);
   for (const i of [0, 1, 4]) ladder(y, i, i === 4 ? LEVEL.pier : LEVEL.quay);
   // Two stairs down to the water, let into the quay.
@@ -55,12 +54,11 @@ function quayWalls(y: PortYard) {
   wallRun(m, [[56, -9], [62, 2], [80, 20]], -1, [{ off: FACE - 0.9, y: 2 }, { off: FACE - 0.9, y: 2.85, tint: TINT.cream }, { off: FACE - 0.2, y: 2.85, tint: TINT.pale }, { off: FACE - 0.2, y: 1.9, tint: TINT.cream }]);
 }
 function ladder(y: PortYard, i: number, top: number) {
-  const { m } = y, a = toLocal(...LADDERS[i][0]), b = toLocal(...LADDERS[i][1]), d = Math.hypot(b[0] - a[0], b[1] - a[1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
+  const { m } = y, a = toLocal(...LADDERS[i][0]), b = toLocal(...LADDERS[i][1]), yaw = Math.atan2(b[0] - a[0], b[1] - a[1]);
   // find the wall face between the dry and the wet side
   let t = 0.5; const line = i === 4 ? shift(PIER_LINE, PIER_HALF) : CITY_QUAY;
   for (let s = 1; s < line.length; s++) { const p = line[s - 1], q = line[s], ex = q[0] - p[0], ey = q[1] - p[1], dx = b[0] - a[0], dy = b[1] - a[1], den = dx * ey - dy * ex; if (Math.abs(den) < 1e-6) continue; const k = ((p[0] - a[0]) * ey - (p[1] - a[1]) * ex) / den, w = ((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / den; if (w >= 0 && w <= 1 && k > -0.5 && k < 1.5) t = k; }
   m.at(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0, yaw, () => { const z = FACE + 0.4; for (const s of [-0.32, 0.32]) { m.beam('timber', [s, -3.2, z + 0.1], [s, top + 1, z - 0.05], 0.13, 0.13, 0x9a7a58); m.beam('metal', [s, top + 1, z - 0.05], [s, top + 0.3, z - 0.9], 0.06, 0.06, TINT.iron); } for (let k = 0; k < 13; k++) m.beam('timber', [-0.32, -2.8 + k * 0.38, z + 0.07], [0.32, -2.8 + k * 0.38, z + 0.07], 0.09, 0.09, 0xb08c66); });
-  void d;
 }
 function stair(y: PortYard, v: number) {
   const { m } = y; let s = 0;
@@ -101,24 +99,24 @@ function pier(y: PortYard) {
   });
   // The warehouses stand along the seaward half, their arcades looking over the road to the ships.
   const back = -13.2, dep = 14;
-  onPier(m, 44, back, () => warehouse(m, 42, dep, 8.6, { n: 1 }));
-  onPier(m, 101, back, () => warehouse(m, 33, dep, 8.6, { n: 2 }));
-  onPier(m, 137.5, back, () => warehouse(m, 33, dep, 9.2, { n: 3, tint: TINT.honey }));
-  onPier(m, 189, back, () => warehouse(m, 34, dep, 9.4, { n: 4 }));
-  onPier(m, 224.5, back, () => warehouse(m, 33, dep, 9.4, { n: 5, tint: 0xfff0d4 }));
-  onPier(m, 271, back + 3.4, () => warehouse(m, 25, dep, 8.2, { n: 6, gate: '+' }));
+  onPier(m, 44, back, () => warehouse(m, 42, dep, 9.8, { n: 1 }));
+  onPier(m, 101, back, () => warehouse(m, 33, dep, 9.8, { n: 2 }));
+  onPier(m, 137.5, back, () => warehouse(m, 33, dep, 10.2, { n: 3, tint: TINT.honey }));
+  onPier(m, 189, back, () => warehouse(m, 34, dep, 10.4, { n: 4 }));
+  onPier(m, 224.5, back, () => warehouse(m, 33, dep, 10.4, { n: 5, tint: 0xfff0d4 }));
+  onPier(m, 271, back + 3.4, () => warehouse(m, 25, dep, 9.4, { n: 6, gate: '+' }));
   // The hoist tower between the ranges.
-  onPier(m, 162.5, back, () => { m.box('ashlar', 9, 13, 9, 0, 0, 0, { tint: TINT.cream, foot: TINT.shade, solid: true, batter: 0.15 }); m.hip(9, 9, 4.6, 0, 13, 0, { over: 0.6 }); for (const yaw of [0, Math.PI]) m.at(0, 0, 0, yaw, () => { m.decal('gate', 2.8, 3.2, 0, 0.02, 4.55); m.archTrim('ashlar', 0, 0, 4.5, 2.8, 1.8, 0.34, 1, 'round', TINT.pale); for (const x of [-2, 2]) m.decal('casement', 1, 1.6, x, 6, 4.5); m.decal('plank', 1.6, 2.2, 0, 8.6, 4.46); m.beam('timber', [0, 11.6, 3.8], [0, 11.6, 6.6], 0.3, 0.34, TINT.oak); m.beam('plain', [0, 11.5, 6.4], [0, 6, 6.4], 0.05, 0.05, TINT.rope, 4); }); });
+  onPier(m, 162.5, back, () => { m.box('ashlar', 9, 14.4, 9, 0, 0, 0, { tint: TINT.cream, foot: TINT.shade, solid: true, batter: 0.15 }); m.hip(9, 9, 4.6, 0, 14.4, 0, { over: 0.6 }); for (const yaw of [0, Math.PI]) m.at(0, 0, 0, yaw, () => { m.decal('gate', 2.8, 3.2, 0, 0.02, 4.55); m.archTrim('ashlar', 0, 0, 4.5, 2.8, 1.8, 0.34, 1, 'round', TINT.pale); for (const x of [-2, 2]) m.decal('casement', 1, 1.6, x, 6, 4.5); m.decal('plank', 1.6, 2.2, 0, 8.6, 4.46); m.beam('timber', [0, 11.6, 3.8], [0, 11.6, 6.6], 0.3, 0.34, TINT.oak); m.beam('plain', [0, 11.5, 6.4], [0, 6, 6.4], 0.05, 0.05, TINT.rope, 4); }); });
   // The bonded warehouse's own door, sign and lamps.
   onPier(m, 182.3, back, () => {
     const z = dep / 2 - 4.4; y.door(0, 0.05, z + 1, { kind: 'hall', name: 'Renn Maritime Bonded Warehouse', keeper: 'aurelle-factor', w: 22, d: 15 });
-    y.landmarks.set('warehouseSign', y.sign('RENN MARITIME', 'Bonded warehouse', 0, 6.15, dep / 2 + 0.35, 5)); for (const x of [-2.9, 2.9]) wallLantern(m, x, 4.6, dep / 2 + 0.1, 1);
+    y.landmarks.set('warehouseSign', y.sign('RENN MARITIME', 'Bonded warehouse', 0, 7.05, dep / 2 + 0.3, 5)); for (const x of [-2.9, 2.9]) wallLantern(m, x, 4.6, dep / 2 + 0.1, 1);
   });
   // Banners on the hall at the head.
-  onPier(m, 271, back + 3.4, () => { for (const x of [-9.7, 9.7]) m.banner(1.2, 3.8, x, 7.7, dep / 2 + 0.35); });
+  onPier(m, 271, back + 3.4, () => { for (const x of [-9.7, 9.7]) m.banner(1.2, 3.8, x, 9, dep / 2 + 0.35); });
   // The yard behind the hall: open sheds, awnings, a carter's stand.
   onPier(m, 296, -9, () => { stall(m, 0, 0, 0, 0.3, 'gold', 'fish'); stall(m, 6, 0, 1.5, 0.1, 'navy', 'bread'); });
-  y.fish('The Great Quays', 'sea', ...((q) => [q[0], LEVEL.pier + 0.1, q[1]] as const)(pointOn(PIER_LINE, PIER_LEN, 0).at.map((c, i) => c + [2, 19][i]) as P2), 192, -28);
+  y.fish('The Great Quays', 'sea', 190, P + 0.1, -43, 192, -28);
   for (const s of [60, 120, 245]) { const a = pointOn(PIER_LINE, s, 21).at, b = pointOn(PIER_LINE, s, 31).at; y.fish('The Great Quays', 'sea', a[0], P + 0.1, a[1], b[0], b[1]); }
 }
 
@@ -127,7 +125,7 @@ function breakwater(y: PortYard) {
   const { m } = y, M = LEVEL.mole, W = 6.9, bayLen = 9, deep = 1.1, line = smoothLine([[199, -69], ...MOLE_LINE.slice(1)], bayLen), n = line.length - 1, r = seeded(31);
   // The walk itself, ramping up off the pier head.
   const lift = (i: number) => (i === 0 ? LEVEL.pier - M : i === 1 ? (LEVEL.pier - M) * 0.25 : 0);
-  const strip = shift(line, 0); wallRun(m, strip, 1, [{ off: -W + 0.1, y: M, mat: 'paving' }, { off: 0, y: M + 0.05, mat: 'paving', tint: 0xf4ead6 }, { off: W - 0.1, y: M, mat: 'paving', tint: 0xf4ead6 }], { y: lift });
+  const strip = shift(line, 0); wallRun(m, strip, 1, [{ off: -W + 0.1, y: M, mat: 'paving', tint: 0xe2e8f2 }, { off: 0, y: M + 0.05, mat: 'paving', tint: 0xe2e8f2 }, { off: W - 0.1, y: M, mat: 'paving', tint: 0xe2e8f2 }], { y: lift });
   for (let i = 0; i < n; i++) m.ramp([line[i][0], M + lift(i) + 0.03, line[i][1]], [line[i + 1][0], M + lift(i + 1) + 0.03, line[i + 1][1]], W * 2, 1.4);
   for (const side of [1, -1] as const) {
     const face = shift(line, W * side), len = face.length - 1;
@@ -148,7 +146,7 @@ function breakwater(y: PortYard) {
         const tall = side < 0, ph = tall ? 2.05 : 1.02, th = tall ? 0.8 : 0.62, y0 = top + (i === 0 && tall === false ? -0.3 : 0);
         if (i > 0 || tall) {
           m.box('ashlar', L + 0.06, ph, th, 0, y0, -th / 2 - 0.05, { tint: TINT.cream, foot: TINT.aged, solid: true }); m.box('ashlar', L + 0.1, 0.2, th + 0.26, 0, y0 + ph, -th / 2 - 0.05, { tint: TINT.pale });
-          if (tall) m.at(0, -th - 0.05, y0, Math.PI, () => { for (const x of [-L / 4, L / 4]) { m.decal('voidArch', 1.7, 1.35, x, 0.15, 0.03); m.archTrim('ashlar', x, 0.15, 0, 1.7, 0.5, 0.2, 1, 'round', TINT.pale); } });
+          if (tall) m.at(0, -th - 0.05, y0, Math.PI, () => { for (const x of [-L / 4, L / 4]) { niche(m, x, 0.15, 0, 1.7, 0.55); } });
         }
       });
       // Piers between bays, carried up through the parapet as squat posts.
@@ -205,11 +203,11 @@ function foundry(y: PortYard) {
   const { m } = y, [fu, fv] = toLocal(...AURELLE.forge), g = 10.6;
   m.at(-45.6, -302, g, Math.PI / 2, () => {
     const w = 17, d = 11.5; m.box('rubble', w + 0.3, 9, d + 0.3, 0, -8.6, 0, { tint: TINT.aged, foot: TINT.shade });
-    m.wall('rubble', w, 5.2, 0.8, 0, 0.3, d / 2 - 0.4, [{ x: -5, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 0, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 5, w: 3.6, spring: 2.2, trim: 0.36 }], { tint: TINT.honey, foot: TINT.shade, trimTint: TINT.cream, solid: true });
-    m.box('rubble', w, 5.2, d - 4.8, 0, 0.3, -2.4, { tint: 0xb8a486, solid: true }); for (const s of [-1, 1]) m.box('rubble', 0.8, 5.2, 4, s * (w / 2 - 0.4), 0.3, d / 2 - 2.6, { tint: TINT.honey }); m.box('timber', w, 0.3, d, 0, 5.4, 0, { tint: TINT.dark });
+    m.wall('rubble', w, 6.2, 0.8, 0, 0.3, d / 2 - 0.4, [{ x: -5, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 0, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 5, w: 3.6, spring: 2.2, trim: 0.36 }], { tint: TINT.honey, foot: TINT.shade, trimTint: TINT.cream, solid: true });
+    m.box('rubble', w, 6.2, d - 4.8, 0, 0.3, -2.4, { tint: 0xb8a486, solid: true }); for (const s of [-1, 1]) m.box('rubble', 0.8, 6.2, 4, s * (w / 2 - 0.4), 0.3, d / 2 - 2.6, { tint: TINT.honey }); m.box('timber', w, 0.3, d, 0, 6.4, 0, { tint: TINT.dark });
     m.box('plain', 3.4, 1.1, 0.4, 0, 1.3, 1.1, { tint: 0x2b211a }); m.box('glow', 2.6, 0.7, 0.2, 0, 1.5, 1.3, { tint: 0xff9a3c }); m.box('ashlar', 4.4, 1, 1.4, 0, 0.3, 1.7, { tint: TINT.shade }); m.decal('plank', 1.2, 2.2, -5, 0.35, 1.03); 
-    m.gable(w, d, 5, 0, 5.6, 0, { wall: 'rubble', wallTint: TINT.honey, coping: true, tint: TINT.slateDark }); chimney(m, 0, 7, -3.2, 9, 3, 0xb8a68a); chimney(m, -6, 7, -1, 5.4, 1, 0xb8a68a);
-    y.sign('FORGEWATER FOUNDRY', 'Anchors · Chain · Fine steel', 0, 5, d / 2 + 0.2, 5.4); for (const x of [-2.5, 2.5]) wallLantern(m, x, 3.8, d / 2, 0.9);
+    m.gable(w, d, 5, 0, 6.6, 0, { wall: 'rubble', wallTint: TINT.honey, coping: true, tint: TINT.slateDark }); chimney(m, 0, 8, -3.2, 9, 3, 0xb8a68a); chimney(m, -6, 8, -1, 5.4, 1, 0xb8a68a);
+    y.sign('FORGEWATER FOUNDRY', 'Anchors · Chain · Fine steel', 0, 5.2, d / 2 + 0.2, 4.4); for (const x of [-2.5, 2.5]) wallLantern(m, x, 3.8, d / 2, 0.9);
     y.door(-5, 0.4, d / 2 + 1, { kind: 'smithy', name: 'Forgewater Foundry', keeper: 'ragna', w: 16, d: 11 });
   });
   // The forge that works in the open: hearth, hood, anvil on its block, quenching trough.
@@ -226,7 +224,7 @@ function cranes(y: PortYard) {
   // Each city crane stands on its own bastion, built out from the quay.
   for (const [u, v, k, yaw, load] of [[43, -74, 1.12, 0.32, 'sling'], [28.8, -114, 0.9, -0.1, 'barrels']] as const) m.at(u, v, 0, 0.26, () => {
     m.box('ashlar', 15, Q + 0.9 - BED, 11.5, 0, BED, 0, { tint: TINT.cream, foot: DEEP, solid: true, batter: 0.15 }); m.box('ashlar', 15.2, 0.3, 11.7, 0, Q + 0.75, 0, { tint: TINT.pale }); m.box('ashlar', 15.6, SEA + 0.5 - BED, 12.1, 0, BED, 0, { tint: WET, foot: DEEP });
-    for (const z of [-3.4, 3.4]) m.at(7.45, z, 0, Math.PI / 2, () => { m.decal('voidArch', 2.6, 2.7, 0, -0.9, 0.12); m.archTrim('ashlar', 0, -0.9, 0.02, 2.6, 1.4, 0.4, 1, 'round', TINT.pale); });
+    for (const z of [-3.4, 3.4]) m.at(7.45, z, 0, Math.PI / 2, () => { niche(m, 0, -0.9, 0.1, 2.6, 1.4, 0.4, 0x5a5340); });
     m.at(-7.5, 0, Q, -Math.PI / 2, () => { for (let i = 0; i < 5; i++) m.box('ashlar', 3, 0.2 * (i + 1), 0.36, 0, 0, 1.8 - i * 0.36, { tint: TINT.pale }); m.ramp([0, 0, 2], [0, 1.02, 0], 3); });
     m.at(-0.5, 0, Q + 1.05, yaw, () => treadCrane(y, k, load)); ropeCoil(m, 5.8, Q + 1.05, 4.2, 1.2); crate(m, -5.6, Q + 1.05, 4.5, 1); crate(m, -4.5, Q + 1.05, 4.7, 0.9, 0.3);
   });
@@ -243,7 +241,6 @@ function shipping(y: PortYard) {
   const moored = Mason.model(m, 'Galleon', (n) => galleon(n, false)), brown = Mason.model(m, 'Galleon', (n) => galleon(n, false, 'brown')), sailing = Mason.model(m, 'Galleon under sail', (n) => galleon(n, true)), far = Mason.model(m, 'Schooner', schooner), boat = Mason.model(m, 'Lugger', (n) => lugger(n, false)), under = Mason.model(m, 'Lugger under sail', (n) => lugger(n, true));
   // Alongside the pier's outer length, the north docks, and in the stream.
   const tall: [number, number, number, boolean][] = [];
-  for (const s of [198, 288] as const) void s;
   { const q = pointOn(PIER_LINE, 262, PIER_HALF + 13.2); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, true]); }
   { const q = pointOn(PIER_LINE, 46, PIER_HALF + 12.4); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, false]); }
   tall.push([26, -226, 0.06, true], [31, -176, -0.02, false], [58, -318, 0.55, false]);
@@ -252,11 +249,10 @@ function shipping(y: PortYard) {
   for (const [u, v, yaw, k] of [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]] as const) { const g = far.clone(); g.scale.setScalar(k); float(g, u, v, yaw, { bob: 0.25, roll: 0.07 }); }
   for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05 });
   for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw);
-  for (const s of [104, 212] as const) { const q = pointOn(PIER_LINE, s, PIER_HALF + 7.2); void q; }
 }
 function goods(y: PortYard) {
   const { m } = y, r = seeded(64);
-  const heap = (n: number) => { const k = n % 5; if (k === 0) { crate(m, 0, 0, 0, 1, r()); crate(m, 1.15, 0, 0.1, 0.9, r()); crate(m, 0.5, 0.9, 0, 0.85, r()); barrel(m, -1.1, 0, 0.2); } else if (k === 1) { for (const [x, z] of [[0, 0], [0.86, 0.1], [0.4, 0.78]]) barrel(m, x, 0, z); m.at(-1.2, 0.3, 0.4, 0.4, () => {}); ropeCoil(m, -1.1, 0, 0.3, 1.1); } else if (k === 2) { for (const [x, h, z] of [[0, 0, 0], [0.8, 0, 0.1], [0.4, 0.55, 0], [-0.7, 0, 0.3]]) sack(m, x, h, z, 1.1); basket(m, 1.7, 0, 0.3, 1.1, 0xe8862a); } else if (k === 3) { for (let i = 0; i < 5; i++) m.beam('planks', [-1.8, 0.15 + Math.floor(i / 3) * 0.26, (i % 3) * 0.36], [1.8, 0.15 + Math.floor(i / 3) * 0.26, (i % 3) * 0.36], 0.34, 0.24, 0xd8b488); } else { crate(m, 0, 0, 0, 1.1, r()); basket(m, 1.1, 0, 0.1, 1.2, 0x9fb4bd); basket(m, 1.9, 0, 0.4, 1, 0x9fb4bd); ropeCoil(m, -1.2, 0, 0.2); } };
+  const heap = (n: number) => { const k = n % 5; if (k === 0) { crate(m, 0, 0, 0, 1, r()); crate(m, 1.15, 0, 0.1, 0.9, r()); crate(m, 0.5, 0.9, 0, 0.85, r()); barrel(m, -1.1, 0, 0.2); } else if (k === 1) { for (const [x, z] of [[0, 0], [0.86, 0.1], [0.4, 0.78]]) barrel(m, x, 0, z); ropeCoil(m, -1.1, 0, 0.3, 1.1); } else if (k === 2) { for (const [x, h, z] of [[0, 0, 0], [0.8, 0, 0.1], [0.4, 0.55, 0], [-0.7, 0, 0.3]]) sack(m, x, h, z, 1.1); basket(m, 1.7, 0, 0.3, 1.1, 0xe8862a); } else if (k === 3) { for (let i = 0; i < 5; i++) m.beam('planks', [-1.8, 0.15 + Math.floor(i / 3) * 0.26, (i % 3) * 0.36], [1.8, 0.15 + Math.floor(i / 3) * 0.26, (i % 3) * 0.36], 0.34, 0.24, 0xd8b488); } else { crate(m, 0, 0, 0, 1.1, r()); basket(m, 1.1, 0, 0.1, 1.2, 0x9fb4bd); basket(m, 1.9, 0, 0.4, 1, 0x9fb4bd); ropeCoil(m, -1.2, 0, 0.2); } };
   let n = 0;
   for (let s = 20; s < 385; s += 11 + r() * 5) { const q = pointOn(CITY_QUAY, s, 1.6), [u, v] = q.at; if (v < -338 || v > -30 || Math.abs(v + 74) < 10 || Math.abs(v + 114) < 10 || Math.abs(v + 296) < 20) continue; m.at(u, v, LEVEL.quay + 0.04, q.yaw + Math.PI, () => heap(n++)); }
   for (let s = 14; s < PIER_LEN; s += 8 + r() * 5) if (Math.abs(s - 162) > 10 && Math.abs(s - 295) > 9) onPier(m, s, 15.5 + r() * 2, () => heap(n++), 0, LEVEL.pier + 0.05);

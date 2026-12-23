@@ -1,4 +1,4 @@
-import { ACADEMY_FRAME, LEVEL } from '../../portCity';
+import { ACADEMY_FRAME, BELVEDERE, LEVEL } from '../../portCity';
 import { arcade, gothicDormer, gothicWindow, groinVault, pinnacle, blossoms, capital, urn } from './academy-kit';
 import type { PortYard } from './context';
 import type { Mason, V3 } from './mason';
@@ -17,7 +17,7 @@ const LOG_Z = 32, FRONT = 60;
 
 /** Terrace paving over masonry, walkable. */
 function deck(m: Mason, x0: number, x1: number, z0: number, z1: number, y: number, thick = 0.6) {
-  m.box('paving', x1 - x0, thick, z1 - z0, (x0 + x1) / 2, y - thick, (z0 + z1) / 2, { tint: 0xf4ead4, foot: 0xc9b894 });
+  m.box('ashlar', x1 - x0, thick, z1 - z0, (x0 + x1) / 2, y - thick, (z0 + z1) / 2, { tint: 0xf2dfbe, foot: 0xc9b894 });
   m.solid(x1 - x0, thick, z1 - z0, (x0 + x1) / 2, y - thick, (z0 + z1) / 2);
 }
 /** A retaining wall along x facing +z (turn with at): plinth, string course, optional blind arches. */
@@ -176,7 +176,7 @@ function lookout(m: Mason) {
   const x0 = -36, bay = 7, n = 4, x1 = x0 + n * bay, za = 52.4, zb = 59.4, ch = 4.6, r = 0.5, w = bay - r * 2.5, t = 0xfff3dc, xc = (x0 + x1) / 2, H = w / 2 + 0.9;
   for (let i = 0; i <= n; i++) for (const z of [za, zb]) column(m, x0 + i * bay, z, ch, r);
   for (const z of [za, zb]) { m.wall('ashlar', x1 - x0 + 1, H, 1, xc, FLOOR + ch, z, Array.from({ length: n }, (_, i) => ({ x: (i + 0.5 - n / 2) * bay, w, spring: 0.03, trim: 0.36 })), { tint: t, trimTint: TINT.pale, seg: 20 }); m.solid(x1 - x0, 1, 1, xc, FLOOR + ch + w / 2, z); }
-  for (let i = 0; i <= n; i++) m.at(x0 + i * bay, (za + zb) / 2, FLOOR + ch, Math.PI / 2, () => m.wall('ashlar', bay - 1, i % n ? w / 2 + 0.25 : H, i % n ? 0.62 : 1, 0, 0, 0, [{ x: 0, w: bay - 1.02, spring: 0.03, trim: 0.3 }], { tint: t, trimTint: TINT.pale, seg: 20 }));
+  for (let i = 0; i <= n; i++) m.at(x0 + i * bay, (za + zb) / 2, FLOOR + ch, Math.PI / 2, () => m.wall('ashlar', bay - 1, i % n ? w / 2 + 0.25 : H, i % n ? 0.62 : 1, 0, 0, 0, [{ x: 0, w: bay - 1.02, spring: 0.03 }], { tint: t, seg: 20 }));
   for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * bay; groinVault(m, x, (za + zb) / 2, bay, bay, FLOOR + ch, w / 2 + 0.1, { n: 12, rib: 0.26, tint: 0xf8ebcf }); chandelier(m, x, FLOOR + ch + 0.5, (za + zb) / 2); if (i) balustrade(m, [x - bay / 2 + 0.5, FLOOR, zb + 0.1], [x + bay / 2 - 0.5, FLOOR, zb + 0.1], { posts: 6, h: 1.1 }); }
   balustrade(m, [x0 + 0.5, FLOOR, zb + 0.1], [x0 + bay - 0.5, FLOOR, zb + 0.1], { posts: 3, h: 1.1 });
   // Roof walk with its own balustrade.
@@ -199,7 +199,7 @@ function chandelier(m: Mason, x: number, y: number, z: number) {
 function terraces(m: Mason, y: PortYard) {
   const back = 30.5, st0 = 36, st1 = 44; // the great stair down to the training ground
   // High terrace: chapel end, middle, east. The middle front is an arcade below; the ends are retaining walls.
-  deck(m, -84, -36, back, 50, FLOOR); deck(m, -36.6, -20.5, back, 60.4, FLOOR); deck(m, -20.5, st0, LOG_Z + 0.9, FRONT, FLOOR); deck(m, st0, st1, LOG_Z + 0.9, 42, FLOOR); deck(m, st1, 86, back, FRONT, FLOOR);
+  deck(m, -84, -36, back, 50, FLOOR); deck(m, -36.6, -20.5, back, 60.4, FLOOR); deck(m, -20.5, st0, LOG_Z + 0.9, FRONT, FLOOR); deck(m, st0, st1, LOG_Z + 0.9, 42.85, FLOOR); deck(m, st1, 86, back, FRONT, FLOOR);
   retaining(m, -84, -36, 50, -0.4, -10, 7, 4.2);
   m.at(-84, 0, 0, -Math.PI / 2, () => retaining(m, -50, 14, 0, -0.4, -12)); m.at(86, 0, 0, Math.PI / 2, () => retaining(m, -FRONT, -8, 0, -0.4, -22, 6, 6));
   // The prow under the Lookout, with the city's banner on it.
@@ -275,13 +275,37 @@ function garden(m: Mason) {
 
 export function buildAcademy(y: PortYard) {
   const { m } = y, F = ACADEMY_FRAME;
+  belvedere(y);
   m.at(F.at[0], F.at[1], LEVEL.academy, F.yaw, () => {
     chapel(m, y); range(m, y); belfry(m); eastWing(m, y); lookout(m); terraces(m, y); parade(m); garden(m);
-    // Navy banners swung out over the terrace from the Lookout and the loggia.
-    for (const x of [-29, -22, -15, -8]) poleBanner(m, x, 5, 59.9, 1.9, 5, 0.18);
+    // Navy banners swung out over the terrace from the loggia, and the Lookout's own.
     for (const x of [-9, 1, 11.2, 21.3]) poleBanner(m, x, 5.6, LOG_Z + 0.45, 1.3, 3.6);
+    dressLookout(m);
+  });
+}
+function dressLookout(m: Mason) {
+    for (const x of [-29, -22, -15, -8]) poleBanner(m, x, 5, 59.9, 1.9, 5, 0.18);
     for (const x of [-26.6, -19.4, -12.4]) { rack(m, x, 58.6, Math.PI); urn(m, x + 1.9, FLOOR, 58.5, 'lavender'); }
-    for (const x of [-34.4, -31.6]) { blossoms(m, x, FLOOR + 1.25, 59.6, 0.42, 'white', { sx: 1.8, trail: 10 }); creeper(m, 2.4, 2.6, x, 1.2, 60.75, seeded(x)); } urn(m, -30.1, FLOOR, 58.2, 'white'); urn(m, -33, FLOOR, 53, 'lavender');
+    for (const x of [-34.4, -31.6]) { blossoms(m, x, FLOOR + 1.1, 59.7, 0.24, 'white', { sx: 1.8, trail: 10 }); creeper(m, 2.4, 2.6, x, 1.2, 60.75, seeded(x)); } urn(m, -33, FLOOR, 53, 'lavender');
     wisteria(m, 6, -25.5, 6, 52, { fall: 2.6 }); wisteria(m, 6, -11.5, 6, 52, { fall: 2.6 });
+}
+
+/**
+ * The Belvedere: the Academy's western fencing terrace, a second vaulted walk on
+ * its own spur above the gate. This is where the third painting stands: plaza,
+ * gate, bridge, basin, pier and light in one sweep.
+ */
+function belvedere(y: PortYard) {
+  const { m } = y, B = BELVEDERE;
+  m.at(B.at[0], B.at[1], LEVEL.belvedere, B.yaw, () => {
+    m.at(22, -53, 0, 0, () => { lookout(m); dressLookout(m); });
+    const f = 7.6;
+    retaining(m, -B.hu, B.hu, f, -0.4, -22, 8, 5); m.at(-B.hu, 0, 0, -Math.PI / 2, () => retaining(m, -9, f, 0, -0.4, -20)); m.at(B.hu, 0, 0, Math.PI / 2, () => retaining(m, -f, -1, 0, -0.4, -20));
+    deck(m, -B.hu, B.hu, -8.5, f, FLOOR);
+    balustrade(m, [14.6, FLOOR, f - 0.8], [B.hu - 0.3, FLOOR, f - 0.8], { posts: 4 }); balustrade(m, [B.hu - 0.3, FLOOR, f - 0.8], [B.hu - 0.3, FLOOR, 1.5], { posts: 4 });
+    balustrade(m, [-B.hu + 0.3, FLOOR, f - 0.8], [-14.6, FLOOR, f - 0.8], { posts: 4 }); balustrade(m, [-B.hu + 0.3, FLOOR, f - 0.8], [-B.hu + 0.3, FLOOR, -8], { posts: 4 });
+    balustrade(m, [-B.hu + 0.3, FLOOR, -8.2], [14, FLOOR, -8.2], { posts: 5 });
+    for (const x of [-23, -18.5, 18.5, 23]) { urn(m, x, FLOOR, 5.4, x % 2 ? 'lavender' : 'white'); }
+    for (const x of [-20, 20]) bench(m, x, FLOOR, -6.8, 0, 2.2, true);
   });
 }

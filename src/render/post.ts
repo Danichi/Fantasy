@@ -307,7 +307,7 @@ const FINAL_FRAG = /* glsl */ `
     } else {
       // Soft horizon haze on the sky itself.
       float horizon = 1.0 - smoothstep(0.0, 0.22, ray.y);
-      col = mix(col, haze * 1.05, horizon * 0.55 * (1.0 - 0.7 * uClear));
+      col = mix(col, haze * 1.05, horizon * 0.55 * (1.0 - uClear));
       col = mix(col, haze, uMist);
     }
 

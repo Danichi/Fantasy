@@ -96,7 +96,7 @@ function dressStories(y: PortYard, kit: PortKit) {
   const crate = () => new THREE.BoxGeometry(0.8, 0.8, 0.8);
   prop('kitchen', new THREE.BoxGeometry(4, 0.15, 1.2), y.mats.planks, AURELLE.kitchen, 0, 0.8, -3);
   for (let i = 0; i < 6; i++) prop('kitchen', new THREE.CylinderGeometry(0.16, 0.12, 0.1, 10), kit.cream, AURELLE.kitchen, -1.5 + i * 0.6, 0.93, -2.8);
-  for (let i = 0; i < 4; i++) prop('repairs', new THREE.BoxGeometry(0.25, 1.2, 1), kit.teal, AURELLE.drydock, -4 + i * 2, 1, 3);
+  for (let i = 0; i < 4; i++) prop('repairs', new THREE.BoxGeometry(0.25, 1.2, 1), kit.teal, AURELLE.forgeOffice, -4 + i * 2, 0.6, 5);
   for (let i = 0; i < 6; i++) prop('warehouseFamilies', crate(), y.mats.planks, AURELLE.warehouse, 4 + (i % 3), 0.4 + Math.floor(i / 3) * 0.8, 6);
   const boat = buildShip('fishing', 0x3a7d89).group, [bu, bv] = toLocal(...AURELLE.warehouse);
   boat.scale.setScalar(0.35);

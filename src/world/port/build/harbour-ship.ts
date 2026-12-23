@@ -103,7 +103,7 @@ export function galleon(m: Mason, set: boolean, livery: 'navy' | 'brown' = 'navy
   if (set) { // the lateen on the mizzen and a jib
     m.beam('timber', [0.3, 8, -5.6], [0.3, 17, -14.4], 0.24, 0.24, 0xcaad84, 6); m.cloth('canvas', [[0.4, 8, -14.6], [0.4, 8.2, -5.8], [1.1, 12.6, -10], [0.6, 16.6, -14.2]]); m.cloth('canvas', [[0.2, 11, 25.6], [1, 9.4, 13.4], [0.4, 15, 14.6], [0.2, 20, 11]]);
   } else m.beam('plain', [0.3, 8.6, -6.2], [0.3, 16.4, -13.8], 0.42, 0.5, 0xe2dfc1, 6);
-  pennant(m, 0.1, 32.6, 6.4); pennant(m, 9.7, 27.9, 3.4, true); pennant(m, -10.7, 24.9, 3.2, true);
+  for (const [z, h, w, plain] of [[0.1, 33.6, 8.4, false], [9.7, 27.9, 3.6, true], [-10.7, 24.9, 3.4, true]] as const) m.at(0, z, 0, set ? -0.9 : 0.35, () => pennant(m, 0, h, w, plain));
   // Deck furniture.
   m.box('planks', 2.6, 0.7, 3.4, 0, 2.8, 4.8, { tint: 0xab8f6e }); m.box('planks', 2.2, 1.1, 5, 0, 3, -3.6, { tint: 0x96795c, batter: 0.3 }); for (const x of [-1, 0, 1]) m.lathe('timber', [[0.24, 0], [0.3, 0.7], [0.2, 0.9]], x * 1.9, 2.8, 7.6, 7, { tint: TINT.oak });
   for (const s of [1, -1]) lantern(m, s * 1.6, 7.6, -4.2, 0.8);
@@ -121,7 +121,7 @@ export function schooner(m: Mason) {
 /** A harbour lugger: one mast and a tall tan-cream sail, set or furled. */
 export function lugger(m: Mason, set: boolean) {
   const h: Hull = { L: 8.6, B: 2.9, draught: 0.7, sheer: [1.5, 1, 1.7], tumble: 0.02, stern: 0.55, paint: [0x4c3d30, 0xbea07a, 0x715b46, 0xf5bf86] };
-  hull(m, h, 10, 6); deck(m, h, 0.03, 0.95, 0.45); for (const z of [-2.2, 0.2]) m.box('planks', 2.3, 0.08, 0.4, 0, 0.85, z, { tint: 0xfad19d });
+  hull(m, h, 10, 6); deck(m, h, 0.03, 0.95, 0.72); for (const z of [-2.2, 0.2]) m.box('planks', 2.2, 0.08, 0.4, 0, 0.98, z, { tint: 0xfad19d });
   m.beam('timber', [0, 0.4, 0.9], [0, 8.6, 0.5], 0.2, 0.2, 0xcaad84, 6); m.beam('timber', [0, 1.4, 0.8], [0.5, 1.7, -3.6], 0.13, 0.13, 0xcaad84, 5);
   if (set) { m.cloth('canvas', [[0.5, 1.8, -3.6], [0.25, 1.6, -1.2], [0.75, 5.2, -1.2], [0.6, 6.4, -2.6]]); m.cloth('canvas', [[0.25, 1.6, -1.2], [0, 1.6, 0.8], [0, 8.2, 0.5], [0.75, 5.2, -1.2]]); m.cloth('canvas', [[0.5, 1.4, 3.9], [0.4, 1.7, 1.2], [0.1, 4, 0.9], [0, 7.4, 0.6]]); m.cloth('canvas', [[0.6, 6.4, -2.6], [0.75, 5.2, -1.2], [0, 8.2, 0.5], [0.3, 7.8, -0.6]]); }
   else m.beam('plain', [0.05, 1.65, 0.5], [0.5, 1.95, -3.4], 0.34, 0.3, 0xe2dfc1, 6);

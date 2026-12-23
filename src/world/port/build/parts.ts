@@ -302,7 +302,7 @@ export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
   if (o.banner) m.banner(1.15, 3.6, w * 0.3, floors * fh - 0.5, zf + 0.35);
   // Roof, dormers, chimneys.
   const ow = w + (timbered ? 0.56 : 0), od = d + (timbered ? 0.56 : 0), rise = Math.min(ow, od) * (0.42 + r() * 0.1), y = timbered ? top + fh : H;
-  m.box('ashlar', ow + 0.3, 0.2, od + 0.3, 0, y - 0.18, 0, { tint: TINT.pale });
+  m.box('ashlar', ow + 0.3, 0.2, od + 0.3, 0, y - 0.94, 0, { tint: TINT.pale });
   let ridgeAlongX = ow >= od;
   if (roof === 'hip') m.hip(ow, od, rise, 0, y, 0, { tint: slate });
   else if (roof === 'gable') { ridgeAlongX = true; m.gable(ow, od, od * 0.5, 0, y, 0, { tint: slate, wall, wallTint: tint }); for (const s of [-1, 1]) if (!o.rowHouse) m.decal('small', 0.8, 0.9, s * (ow / 2 + 0.03), y + od * 0.14, 0, { yaw: (s * Math.PI) / 2 }); }

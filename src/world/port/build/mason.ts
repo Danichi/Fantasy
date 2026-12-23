@@ -37,7 +37,7 @@ export const TINT = {
   // slates
   slate: 0xffffff, slateDark: 0xc9ccd6, slateWarm: 0xe6ddd2, slateGreen: 0xd2dccd,
   // timber
-  oak: 0xb88a62, dark: 0x7a5a42, silver: 0xd8cfc0, tar: 0x4a4038,
+  oak: 0xb09370, dark: 0x75604c, silver: 0xd8cfc0, tar: 0x4a4038,
   // plain & metal
   iron: 0x2c2d31, bronze: 0x8a6434, gold: 0xd9a53a, verdigris: 0x5f8f7c, rope: 0xb8965e, marble: 0xf2ece0, terracotta: 0xb9683f, navy: 0x1f2f58, glass: 0xffc873, water: 0x3f8c92,
   // leaves

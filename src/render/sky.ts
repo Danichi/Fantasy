@@ -96,7 +96,7 @@ export class Sky {
         vec3 clearSky=firmament(d);
         // Retain a hint of the original high cloud and its palette.
         vec3 veil=sRGBTransferEOTF(vec4(atmosphere(d),1.)).rgb;
-        clearSky=mix(clearSky,veil,.17*(1.-night)*(1.-rain));
+        clearSky=mix(clearSky,veil,.17*(1.-night)*(1.-rain)*(1.-seaAir));
         vec3 col=cloudSky(d,clearSky);
         vec3 display=sRGBTransferOETF(vec4(max(col,vec3(0.)),1.)).rgb;
         gl_FragColor=sRGBTransferEOTF(vec4(highlands(display,d)+flash*.33,1.));

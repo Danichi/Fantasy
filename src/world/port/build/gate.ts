@@ -16,7 +16,7 @@ export function buildGate(y: PortYard) {
   yards(y);
   roadWall(y.m);
   outcrops(y.m);
-  y.m.at(-8.4, 214.6, 0, Math.atan2(-10, -23), () => wagon(y.m));
+  y.m.at(-9.4, 215.6, 0, Math.atan2(0.16, -0.99), () => wagon(y.m));
   verge(y.m);
 }
 
@@ -88,7 +88,7 @@ function yards(y: PortYard) {
  */
 function block(m: Mason, x: number, y: number, z: number, w: number, h: number, d: number, r: Rnd, o: { yaw?: number; round?: number; tint?: Colour; lichen?: number; seg?: number; mat?: Mat; rough?: number } = {}) {
   const n = o.seg ?? 5, k = o.round ?? 0.24, yaw = o.yaw ?? 0, c = Math.cos(yaw), s = Math.sin(yaw), base = o.tint ?? 0xe6dcc6, sd = r() * 50, rough = o.rough ?? 0.05;
-  const spots: V3[] = Array.from({ length: Math.round((o.lichen ?? 0) * 7) }, () => [(r() - 0.5) * w * 0.9, h * (0.55 + r() * 0.5), (r() - 0.5) * d]);
+  const spots: V3[] = Array.from({ length: Math.round((o.lichen ?? 0) * 7) }, () => { const q = (r() - 0.5) * 2.6; return [(r() - 0.5) * w * 0.9, h / 2 + Math.cos(q) * h * 0.5, Math.sin(q) * d * 0.48]; });
   const wob = (a: number, b: number, e: number) => Math.sin(a * 5.1 + sd) * Math.cos(b * 4.3 + sd * 2) + 0.6 * Math.sin(e * 6.7 + a * 3 + sd * 3) + 0.35 * Math.sin(a * 13 + b * 11 + e * 12 + sd);
   const geo = new THREE.BoxGeometry(1, 1, 1, n + 1, n, n), p = geo.attributes.position, V: V3[] = [], T: Colour[] = [];
   for (let i = 0; i < p.count; i++) {
@@ -96,7 +96,7 @@ function block(m: Mason, x: number, y: number, z: number, w: number, h: number, 
     if (l > 1e-5) { const q = f / l; a = ca + (a - ca) * q; b = cb + (b - cb) * q; e = ce + (e - ce) * q; }
     const g = wob(a, b, e) * rough, L = Math.hypot(a / w, b / h, e / d) || 1; a += (a / w / L) * g * 1.3; b += (b / h / L) * g * 1.3; e += (e / d / L) * g * 1.3; b += h / 2;
     V.push([x + a * c + e * s, y + b, z - a * s + e * c]);
-    let q = tone(base, 0.86 + 0.09 * wob(a * 1.7, b * 2, e * 1.3) + 0.1 * (b / h)); q = mix(q, 0x77705f, Math.max(0, Math.min(0.5, 0.28 * wob(a * 2.2 + 3, b * 2.7, e * 2) * (0.35 + (0.8 * b) / h)))); for (const [u, v2, t] of spots) { const D = Math.hypot(a - u, (b - v2) * 0.8, e - t), R0 = 0.1 + 0.16 * Math.abs(Math.sin(u * 40)); if (D < R0 * 1.35) q = mix(q, 0xdb8420, Math.min(0.95, (R0 * 1.35 - D) / (R0 * 0.6)) * (0.75 + 0.25 * wob(a * 9, b * 9, e * 9))); }
+    let q = tone(base, 0.95 + 0.05 * wob(a * 1.7, b * 2, e * 1.3) + 0.05 * (b / h)); q = mix(q, 0xa09a8c, Math.max(0, Math.min(0.5, 0.26 * wob(a * 2.2 + 3, b * 2.7, e * 2) * (0.35 + (0.8 * b) / h)))); for (const [u, v2, t] of spots) { const D = Math.hypot(a - u, (b - v2) * 0.8, e - t), R0 = 0.14 + 0.17 * Math.abs(Math.sin(u * 40)); if (D < R0 * 1.25) q = mix(q, 0xf08c1e, Math.max(0, Math.min(0.9, (R0 * 1.25 - D) / (R0 * 0.5)) * (0.8 + 0.2 * wob(a * 9, b * 9, e * 9)))); }
     if (b < h * 0.18) q = mix(q, 0x7f8a55, 0.22); T.push(q);
   }
   const N = V.map(() => [0, 0, 0] as [number, number, number]), key = new Map<string, number[]>(), id = geo.index!;
@@ -120,14 +120,14 @@ function roadWall(m: Mason) {
   const roadY = (u: number, v: number) => { let best = 1e9, h = 0; for (const p of raw2) { const d = (p.u - u) ** 2 + (p.v - v) ** 2; if (d < best) { best = d; h = p.y; } } return h; }, raw2 = descent(0.5);
   let s = 0.2;
   while (s < total - 1.6) {
-    const near = s < 34, w = (near ? 1.35 : 1.5) + r() * 0.75, p = path[Math.floor((s + w / 2) / 0.1)]; if (!p) break;
-    const yaw = Math.atan2(-p.dir[1], p.dir[0]), h = roadY(p.u, p.v), low = Math.min(h, localGround(p.u + p.dir[1] * -0.6, p.v + p.dir[0] * 0.6)), seg = s < 16 ? 11 : near ? 6 : 3, dy = r() * 0.12;
+    // most finely cut where the view over the city is taken
+    const w = 1.3 + r() * 0.75, p = path[Math.floor((s + w / 2) / 0.1)]; if (!p) break;
+    const yaw = Math.atan2(-p.dir[1], p.dir[0]), h = roadY(p.u, p.v), low = Math.min(h, localGround(p.u + p.dir[1] * -0.6, p.v + p.dir[0] * 0.6)), seg = p.v < 249 && p.v > 227 ? 9 : p.v > 205 ? 5 : 3, dy = r() * 0.12;
     // two courses, split at random, then the big rounded coping
     m.at(p.u, p.v, h, yaw, () => {
       m.box('rubble', w, h - low + 1.6, 0.66, 0, low - h - 1.6, 0.03, { tint: 0xcfc3a8, foot: TINT.moss });
-      const sl = (raw2[0].y - raw2[30].y) / 15; void sl;
-      const split = 0.4 + r() * 0.25; for (const [a, b] of [[-w / 2, -w / 2 + w * split], [-w / 2 + w * split, w / 2]]) block(m, (a + b) / 2, -0.12, 0, b - a - 0.02, 0.66, 0.84 + r() * 0.08, r, { seg: Math.max(2, seg - 4), round: 0.2, tint: r() < 0.4 ? 0xf0e2c2 : 0xdfd3ba, rough: 0.035, lichen: 0.05, mat: 'rubble' });
-      block(m, 0, 0.5 + dy * 0.4, 0, w - 0.03, 0.74 + dy, 0.98 + r() * 0.12, r, { seg, round: 0.44, tint: r() < 0.5 ? 0xd9d0bd : 0xc9c2b2, lichen: r() < 0.65 ? 0.5 + r() * 0.9 : 0.15, rough: 0.055 });
+      const split = 0.4 + r() * 0.25; for (const [a, b] of [[-w / 2, -w / 2 + w * split], [-w / 2 + w * split, w / 2]]) block(m, (a + b) / 2, -0.12, 0, b - a + 0.03, 0.74, 0.9 + r() * 0.08, r, { seg: Math.max(2, seg - 4), round: 0.13, tint: r() < 0.4 ? 0xf2ead8 : 0xe2dac8, rough: 0.03, lichen: seg > 5 ? 0.2 : 0 });
+      block(m, 0, 0.5 + dy * 0.4, 0, w + 0.02, 0.76 + dy, 1 + r() * 0.1, r, { seg, round: 0.32, tint: r() < 0.5 ? 0xf6f0e2 : 0xe8e2d4, lichen: seg < 5 ? 0.2 : r() < 0.6 ? 0.45 + r() * 0.6 : 0.15, rough: 0.034 });
       m.solid(w, 1.5 + h - low, 0.85, 0, low - h, 0);
     });
     s += w;
@@ -139,43 +139,52 @@ function outcrops(m: Mason) {
   for (let i = 0; i < 44; i++) {
     const q = road[Math.floor(8 + (i / 44) * (road.length - 36))], out = 9.4 + r() * 9 + (i % 3) * 1.6, u = q.u + q.dir[1] * out, v = q.v - q.dir[0] * out, size = 2.6 + r() * 3.6 - (out < 11 ? 1.2 : 0), g = localGround(u, v), top = Math.max(g, q.y - 3.5 + (out - 9) * 0.5);
     if (Math.hypot(u + 58, v - 119) < 6 || v < 112) continue;
-    m.at(u, v, 0, 0, () => { block(m, 0, g - 1.5, 0, size * (1.2 + r() * 0.5), top - g + 1.5 + size * 0.55, size * (1 + r() * 0.4), r, { yaw: r() * 3, seg: 7, round: 0.34, rough: 0.3, tint: r() < 0.5 ? 0xd8d2c4 : 0xc8c3b6, lichen: 0.3 }); const n = 1 + Math.floor(r() * 2); for (let k = 0; k < n; k++) { const a = r() * TAU; block(m, Math.cos(a) * size * 0.7, g - 0.6, Math.sin(a) * size * 0.7, size * 0.6, size * (0.4 + r() * 0.4), size * 0.5, r, { yaw: r() * 3, seg: 5, round: 0.36, rough: 0.2, tint: 0xcfc9ba }); } if (r() < 0.5) bush(m, size * 0.6, top + size * 0.1, 0.5, 1.4 + r(), 'broad', 0xd8dcb0); });
+    m.at(u, v, 0, 0, () => { block(m, 0, g - 1.5, 0, size * (1.2 + r() * 0.5), top - g + 1.5 + size * 0.55, size * (1 + r() * 0.4), r, { yaw: r() * 3, seg: 5, round: 0.34, rough: 0.3, tint: r() < 0.5 ? 0xf4efe4 : 0xe6e1d6, lichen: 0.3 }); const n = 1 + Math.floor(r() * 2); for (let k = 0; k < n; k++) { const a = r() * TAU; block(m, Math.cos(a) * size * 0.7, g - 0.6, Math.sin(a) * size * 0.7, size * 0.6, size * (0.4 + r() * 0.4), size * 0.5, r, { yaw: r() * 3, seg: 3, round: 0.36, rough: 0.2, tint: 0xeee9de }); } for (let k = 0; k < 5; k++) tuft(m, r, (r() - 0.5) * size * 1.3, (r() - 0.5) * size * 1.1, top + size * (0.3 + r() * 0.16), 0.75, 10); if (r() < 0.5) bush(m, size * 0.6, top + size * 0.1, 0.5, 1.4 + r(), 'broad', 0xd8dcb0); });
   }
   // kerb stones along the upper verge
-  for (const p of descent(1.1, 2)) { if (p.v < 125 || r() < 0.2) continue; const u = p.u + p.dir[1] * 5.1, v = p.v - p.dir[0] * 5.1; m.at(u, v, localGround(u, v), 0, () => block(m, 0, -0.12, 0, 0.5 + r() * 0.35, 0.3 + r() * 0.18, 0.4 + r() * 0.2, r, { yaw: r() * 3, seg: 2, round: 0.38, tint: 0xe0d8c6 })); }
+  for (const p of descent(1.1, 2)) { if (p.v < 125 || r() < 0.2) continue; const u = p.u + p.dir[1] * 5.1, v = p.v - p.dir[0] * 5.1; m.at(u, v, localGround(u, v), 0, () => block(m, 0, -0.12, 0, 0.5 + r() * 0.35, 0.3 + r() * 0.18, 0.4 + r() * 0.2, r, { yaw: r() * 3, seg: 2, round: 0.38, tint: 0xf6efe0 })); }
+}
+/** A tuft of dry grass: n blades about h tall. */
+function tuft(m: Mason, r: Rnd, u: number, v: number, g: number, h: number, n: number, fine = false) {
+  const N: V3 = [0.25, 0.9, 0.35], up5 = [N, N, N, N, N], up3 = [N, N, N];
+  m.at(u, v, g, 0, () => {
+    for (let i = 0; i < n; i++) {
+      const a = r() * TAU, d = r() * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d, l = h * (0.6 + r() * 0.6), bx = (r() - 0.35) * 0.5 * l, bz = (r() - 0.5) * 0.5 * l, ya = r() * 3, w = (fine ? 0.012 : 0.02) + r() * 0.011, cx = Math.cos(ya) * w, cz = Math.sin(ya) * w, c = mix(0xc4a65a, 0xf0dc9c, r()), dk = mix(0x6f7434, c, 0.3), tip = mix(c, 0xfff0c0, 0.4);
+      const A: V3 = [x - cx, -0.05, z - cz], B: V3 = [x + cx, -0.05, z + cz], T: V3 = [x + bx, l, z + bz];
+      if (fine) { const C: V3 = [x + cx * 0.7 + bx * 0.35, l * 0.6, z + cz * 0.7 + bz * 0.35], D: V3 = [x - cx * 0.7 + bx * 0.35, l * 0.6, z - cz * 0.7 + bz * 0.35]; m.face('plain', [A, B, C, T, D], [dk, dk, c, tip, c], undefined, up5); m.face('plain', [D, T, C, B, A], [c, tip, c, dk, dk], undefined, up5); }
+      else { m.face('plain', [A, B, T], [dk, dk, tip], undefined, up3); m.face('plain', [T, B, A], [tip, dk, dk], undefined, up3); }
+    }
+  });
 }
 /** Dry summer grass, thistle and cornflowers along both verges. */
 function verge(m: Mason) {
-  const r = seeded(77), tuft = (u: number, v: number, h: number, n: number) => {
-    const g = localGround(u, v); m.at(u, v, g, 0, () => { for (let i = 0; i < n; i++) { const a = r() * TAU, d = r() * 0.42, x = Math.cos(a) * d, z = Math.sin(a) * d, l = h * (0.6 + r() * 0.6), b = (r() - 0.35) * 0.55 * l, ya = r() * 3, w = 0.022 + r() * 0.016, cx = Math.cos(ya) * w, cz = Math.sin(ya) * w, bx = b * 0.9, bz = (r() - 0.5) * 0.5 * l, c = mix(0xb99a4a, 0xe8cf86, r()), dk = mix(0x6f7434, c, 0.3), f: V3[] = [[x - cx, -0.05, z - cz], [x + cx, -0.05, z + cz], [x + cx * 0.7 + bx * 0.35, l * 0.6, z + cz * 0.7 + bz * 0.35], [x + bx, l, z + bz], [x - cx * 0.7 + bx * 0.35, l * 0.6, z - cz * 0.7 + bz * 0.35]]; const up: V3[] = f.map(() => [0.25, 0.9, 0.35]); m.face('plain', f, [dk, dk, c, mix(c, 0xfff0c0, 0.4), c], undefined, up); m.face('plain', [...f].reverse(), [c, mix(c, 0xfff0c0, 0.4), c, dk, dk], undefined, up); } });
-  };
+  const r = seeded(77);
   const road = descent(0.5);
-  for (let i = 0; i < 620; i++) { const q = road[Math.floor(r() ** 1.7 * (road.length - 60))], left = r() < 0.62, out = left ? 5.5 + r() ** 1.5 * 7 : 6.9 + r() ** 1.5 * 6, u = q.u + (left ? 1 : -1) * q.dir[1] * out, v = q.v - (left ? 1 : -1) * q.dir[0] * out; tuft(u, v, left ? 0.7 + r() * 0.55 : 0.5 + r() * 0.5, q.v > 205 ? 13 : 6); if (left && r() < 0.22) for (let k = 0; k < 2; k++) m.leaves('cornflower', 0.5, 0.75, u + r() - 0.5, localGround(u, v), v + r() - 0.5, r() * 3); }
+  for (let i = 0; i < 760; i++) { const q = road[Math.floor(r() ** 1.7 * (road.length - 60))], left = r() < 0.62, out = left ? 5.5 + r() ** 1.5 * 7 : 6.9 + r() ** 1.5 * 6, u = q.u + (left ? 1 : -1) * q.dir[1] * out, v = q.v - (left ? 1 : -1) * q.dir[0] * out; tuft(m, r, u, v, localGround(u, v), left ? 0.7 + r() * 0.55 : 0.5 + r() * 0.5, q.v > 226 ? 20 : q.v > 190 ? 15 : 7, q.v > 232); if (left && r() < 0.22) for (let k = 0; k < 2; k++) m.leaves('cornflower', 0.5, 0.75, u + r() - 0.5, localGround(u, v), v + r() - 0.5, r() * 3); }
   for (const p of road) if (r() < 0.3 && p.v > 125) { const u = p.u - p.dir[1] * 4.95, v = p.v + p.dir[0] * 4.95; m.leaves('ivy', 0.6, 0.35, u, p.y - 0.08, v, Math.atan2(-p.dir[1], p.dir[0]), 0xd8e8a0); }
   // the slope between wall and town
-  for (const [u, v, h] of [[14.5, 226, 8.5], [-2, 192, 9], [-15, 165, 8]] as const) cypress(m, u, localGround(u, v), v, h);
-  for (const [u, v, h] of [[9.5, 214, 6.4], [-8, 182, 5.4]] as const) tree(m, u, localGround(u, v), v, h, 'olive');
+  for (const [k, out, over, olive] of [[0.4, 9.6, 4.4, 0], [0.34, 11.4, 2.2, 1], [0.44, 9.4, 5, 0], [0.56, 9.4, 5.6, 0], [0.5, 11, 2, 1], [0.7, 9.8, 5, 0]]) { const q = road[Math.floor(k * road.length)], u = q.u - q.dir[1] * out, v = q.v + q.dir[0] * out, g = localGround(u, v), h = Math.min(13, q.y - g + over); if (olive) tree(m, u, g, v, h, 'olive'); else cypress(m, u, g, v, h); }
   for (let i = 0; i < 26; i++) { const q = road[Math.floor((0.12 + 0.75 * (i / 26)) * road.length)], out = 7.6 + r() * 7, u = q.u - q.dir[1] * out, v = q.v + q.dir[0] * out; bush(m, u, localGround(u, v), v, 1.1 + r() * 1.1, r() < 0.7 ? 'broad' : 'white', 0xe4ecc0); }
 }
 
 /** The covered wagon and its pair, on the hill. The frame's +z points down the road. */
 function wagon(m: Mason) {
-  const slope = -0.36, w = TINT.oak, at = (z: number) => m.ground(0, z);
+  const slope = -0.36, w = 0xdcc09c, at = (z: number) => m.ground(0, z);
   const L = (z: number, h: number) => at(0) + slope * z + h, y0 = at(0);
   const plank = (x: number, y: number, z0: number, z1: number, ww: number, h: number, c: Colour = w) => m.beam('planks', [x, y0 + slope * z0 + y, z0], [x, y0 + slope * z1 + y, z1], ww, h, c);
-  for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) plank(s * (0.92 + i * 0.03), 1.18 + i * 0.2, -2, 2, 0.07, 0.185, i % 2 ? 0xa87c56 : w); plank(s * 0.5, 0.86, -2, 2, 0.16, 0.18, TINT.dark); for (const z of [-1.9, -0.7, 0.6, 1.9]) m.beam('timber', [s * 1.06, L(z, 0.95), z], [s * 1.1, L(z, 2.0), z], 0.09, 0.09, TINT.dark); }
-  m.beam('planks', [0, y0 + slope * -2 + 1.05, -2], [0, y0 + slope * 2 + 1.05, 2], 1.85, 0.1, w); for (const z of [-2, 2]) for (let i = 0; i < 4; i++) m.box('planks', 1.9 + i * 0.05, 0.185, 0.07, 0, L(z, 1.1 + i * 0.2), z, { tint: i % 2 ? 0xa87c56 : w });
-  for (const [z, R0] of [[-1.45, 0.74], [1.5, 0.6]]) { m.beam('timber', [-1.2, L(z, 0) + R0 - 0.0, z], [1.2, L(z, 0) + R0, z], 0.14, 0.14, TINT.dark); for (const s of [-1, 1]) wheel(m, s * 1.25, at(z) + R0, z, R0, 12, 0x9a6f4c); }
+  for (const s of [-1, 1]) { for (let i = 0; i < 4; i++) plank(s * (0.92 + i * 0.03), 1.18 + i * 0.2, -2, 2, 0.07, 0.185, i % 2 ? 0xc99a6c : w); plank(s * 0.5, 0.86, -2, 2, 0.16, 0.18, TINT.dark); for (const z of [-1.9, -0.7, 0.6, 1.9]) m.beam('timber', [s * 1.06, L(z, 0.95), z], [s * 1.1, L(z, 2.0), z], 0.09, 0.09, TINT.dark); }
+  m.beam('planks', [0, y0 + slope * -2 + 1.05, -2], [0, y0 + slope * 2 + 1.05, 2], 1.85, 0.1, w); for (const z of [-2, 2]) for (let i = 0; i < 4; i++) m.box('planks', 1.9 + i * 0.05, 0.185, 0.07, 0, L(z, 1.1 + i * 0.2), z, { tint: i % 2 ? 0xc99a6c : w });
+  for (const [z, R0] of [[-1.45, 0.74], [1.5, 0.6]]) { m.beam('timber', [-1.2, L(z, 0) + R0 - 0.0, z], [1.2, L(z, 0) + R0, z], 0.14, 0.14, TINT.dark); for (const s of [-1, 1]) wheel(m, s * 1.25, at(z) + R0, z, R0, 12, 0xc79a6c); }
   // canvas over five bows, gathered at the back
   const n = 16, k = 12, P = (i: number, j: number): V3 => { const a = Math.PI * (i / n), z = -2.25 + (j / k) * 4.3, puff = 1 - 0.035 * Math.sin((j / k) * Math.PI * 5) ** 2, flare = 1 + 0.06 * Math.abs(j / k - 0.5) * 2; return [Math.cos(a) * 1.12 * puff, L(z, 1.86) + Math.sin(a) * 1.5 * puff * flare, z]; };
   for (let i = 0; i < n; i++) for (let j = 0; j < k; j++) m.cloth('linen', [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)], [tone(0xfff6e4, 0.92 + 0.08 * Math.sin(j * 1.3)), 0xfff6e4, 0xfff6e4, 0xf6e8cc]);
-  for (let i = 0; i < n; i++) { const q = (e: number, r0: number): V3 => { const a = Math.PI * (e / n), p = P(e, 0); return [p[0] * r0, L(-2.25, 1.86) + (p[1] - L(-2.25, 1.86)) * r0, -2.25 + (1 - r0) * 0.35 + Math.sin(a * 14) * 0.03]; }; m.cloth('linen', [q(i, 1), q(i + 1, 1), q(i + 1, 0.42), q(i, 0.42)], [0xf2e6cc, 0xf2e6cc, 0xc9b894, 0xc9b894]); m.face('plain', [q(i, 0.44), [0, L(-1.9, 1.86), -1.95], q(i + 1, 0.44)], 0x2a2018); m.face('plain', [q(i + 1, 0.44), [0, L(-1.9, 1.86), -1.95], q(i, 0.44)], 0x2a2018); }
+  for (let i = 0; i < n; i++) { const q = (e: number, r0: number): V3 => { const a = Math.PI * (e / n), p = P(e, 0); return [p[0] * r0, L(-2.25, 1.86) + (p[1] - L(-2.25, 1.86)) * r0, -2.25 + (1 - r0) * 0.35 + Math.sin(a * 14) * 0.03]; }; m.cloth('linen', [q(i, 1), q(i + 1, 1), q(i + 1, 0.2), q(i, 0.2)], [0xfbf0d8, 0xfbf0d8, 0xe2d2ae, 0xe2d2ae]); m.face('plain', [q(i, 0.21), [0, L(-1.9, 1.86), -1.95], q(i + 1, 0.21)], 0x2a2018); m.face('plain', [q(i + 1, 0.21), [0, L(-1.9, 1.86), -1.95], q(i, 0.21)], 0x2a2018); }
   for (let j = 0; j <= 4; j++) for (let i = 0; i < 12; i++) { const z = j * 3, a = P((i / 12) * n, z), b = P(((i + 1) / 12) * n, z); m.beam('plain', [a[0] * 1.012, a[1] + 0.012, a[2]], [b[0] * 1.012, b[1] + 0.012, b[2]], 0.035, 0.035, 0xb79a68, 4); }
   // box seat, brake, pole
   m.box('planks', 1.7, 0.1, 0.5, 0, L(2.3, 1.75), 2.3, { tint: w }); m.box('planks', 1.6, 0.5, 0.08, 0, L(2.75, 1.15), 2.8, { tint: w }); m.beam('timber', [0, L(2, 0.8), 2], [0, L(6, 0.95), 6], 0.12, 0.12, TINT.dark); m.beam('timber', [-0.9, L(3.3, 0.85), 3.3], [0.9, L(3.3, 0.85), 3.3], 0.1, 0.1, TINT.dark);
   // the carter waits on the box
   m.at(-0.2, 2.35, L(2.35, 1.82), 0, () => { limb(m, [[0, 0, 0, 0.2], [0, 0.35, 0.02, 0.21], [0, 0.6, 0.04, 0.17], [0, 0.7, 0.05, 0.07]], 0x4b4a38, 10); lump(m, 0, 0.84, 0.07, 0.1, 0.13, 0.11, 0xb98a66); m.lathe('plain', [[0.24, 0.9], [0.13, 0.93], [0.12, 1.04], [0, 1.06]], 0, 0, 0.06, 12, { tint: 0x7a5a38 }); for (const s of [-1, 1]) { limb(m, [[s * 0.2, 0.55, 0.03, 0.08], [s * 0.27, 0.3, 0.15, 0.065], [s * 0.1, 0.2, 0.42, 0.05]], 0x4b4a38, 7); limb(m, [[s * 0.1, 0.05, 0.05, 0.1], [s * 0.13, 0.06, 0.42, 0.085], [s * 0.13, -0.35, 0.55, 0.07], [s * 0.13, -0.42, 0.68, 0.05]], 0x3a3026, 7); } });
-  for (const [s, c, sd] of [[-1, 0x6b4226, 5], [1, 0x7d4e2c, 8]]) m.at(s * 0.62, 4.9, at(4.9), 0, () => horse(m, sd, c));
+  for (const [s, c, sd] of [[-1, 0x9c6c46, 5], [1, 0xb07c50, 8]]) m.at(s * 0.62, 4.9, at(4.9), 0, () => horse(m, sd, c));
   for (const s of [-1, 1]) m.rope([s * 0.5, at(5.8) + 1.6, 5.8], [-0.2, L(2.7, 2.05), 2.8], 0.15, 0.025, 0x3a2416, 5);
   m.solid(2.3, 3, 4.2, 0, y0, 0);
 }

@@ -9,13 +9,14 @@ import { barrel, crate, lantern, pick, ropeCoil, sack, seeded, wallLantern } fro
 export interface WarehouseOpts { n?: number; bays?: number; /** a great cart arch in the +x / -x gable */ gate?: '+' | '-' | 'both'; hoist?: boolean; tint?: number }
 /** An arcaded stone warehouse: `len` along x, front arcade on +z, slate roof between coped gables. */
 export function warehouse(m: Mason, len: number, dep: number, H: number, o: WarehouseOpts = {}) {
-  const r = seeded(o.n ?? len), zf = dep / 2, walk = 3.6, arcade = 5.4, bays = o.bays ?? Math.round(len / 4.7), bay = len / bays, aw = bay * 0.66, t = o.tint ?? TINT.cream, sh = tone(t, 0.84), foot = tone(t, 0.72);
+  const r = seeded(o.n ?? len), zf = dep / 2, walk = 3.6, arcade = 6.5, bays = o.bays ?? Math.round(len / 4.7), bay = len / bays, aw = bay * 0.72, t = o.tint ?? TINT.cream, sh = tone(t, 0.5), foot = tone(t, 0.72);
   // The open arcade.
-  m.wall('ashlar', len, arcade, 0.8, 0, 0, zf - 0.4, Array.from({ length: bays }, (_, i) => ({ x: (i + 0.5) * bay - len / 2, w: aw, spring: 2.5, trim: 0.34 })), { tint: t, foot, trimTint: TINT.pale, solid: true, top: false, ends: false });
-  for (let i = 0; i <= bays; i++) { const x = i * bay - len / 2; m.box('ashlar', 0.62, 2.5, 0.24, x, 0, zf + 0.1, { tint: t, foot, skip: 'Z' }); m.box('ashlar', 0.8, 0.22, 0.34, x, 2.4, zf + 0.12, { tint: TINT.pale, skip: 'Z' }); }
+  m.wall('ashlar', len, arcade, 0.8, 0, 0, zf - 0.4, Array.from({ length: bays }, (_, i) => ({ x: (i + 0.5) * bay - len / 2, w: aw, spring: 3.05, trim: 0.36 })), { tint: t, foot, trimTint: TINT.pale, solid: true, top: false, ends: false });
+  for (let i = 0; i <= bays; i++) { const x = i * bay - len / 2; m.box('ashlar', 0.62, 3.05, 0.24, x, 0, zf + 0.1, { tint: t, foot, skip: 'Z' }); m.box('ashlar', 0.8, 0.22, 0.34, x, 2.95, zf + 0.12, { tint: TINT.pale, skip: 'Z' }); }
   m.box('ashlar', len + 0.2, 0.3, 0.3, 0, arcade, zf + 0.06, { tint: TINT.pale, skip: 'Z' });
   // Upper storey, body, and the shaded inner wall with its doors.
-  m.box('ashlar', len, H - arcade, dep, 0, arcade, 0, { tint: t, skip: 'y' });
+  m.box('ashlar', len, H - arcade, dep, 0, arcade, 0, { tint: t, skip: 'yY' }); m.box('timber', len, 0.24, walk + 0.8, 0, arcade - 0.24, zf - (walk + 0.8) / 2 - 0.02, { tint: 0x4a3a2c });
+  for (let i = 0; i < len / 1.5; i++) m.box('ashlar', 0.34, 0.42, 0.42, -len / 2 + 0.7 + i * 1.5, H - 0.5, zf + 0.12, { tint: TINT.pale, skip: 'Z' });
   m.box('ashlar', len, arcade, dep - walk - 0.8, 0, 0, -(walk + 0.8) / 2, { tint: sh, foot, skip: 'yY' });
   m.solid(len, H, dep - walk - 0.8, 0, 0, -(walk + 0.8) / 2);
   const zi = zf - walk - 0.8;
@@ -27,15 +28,16 @@ export function warehouse(m: Mason, len: number, dep: number, H: number, o: Ware
     if (i % 2 === 0) lantern(m, x, arcade - 0.5, zf - 1.9, 0.9, 0.5);
     const g = r(); if (g < 0.3) { crate(m, x - 0.9, 0, zi + 0.7, 0.9, r()); crate(m, x + 0.1, 0, zi + 0.6, 0.8, r()); crate(m, x - 0.6, 0.82, zi + 0.6, 0.7, r()); } else if (g < 0.55) { barrel(m, x + 1.2, 0, zi + 0.6); barrel(m, x + 1.9, 0, zi + 0.8, 0.95); } else if (g < 0.75) { sack(m, x - 1.2, 0, zi + 0.6, 1.1); sack(m, x - 0.6, 0, zi + 0.8); }
     // lights over the arcade
-    m.decal(r() < 0.25 ? 'smallLit' : 'small', 0.8, 1, x, arcade + 1.1, zf + 0.03); m.box('ashlar', 1.2, 0.14, 0.22, x, arcade + 0.96, zf + 0.06, { tint: TINT.pale, skip: 'Z' }); m.box('ashlar', 1.2, 0.18, 0.18, x, arcade + 2.1, zf + 0.04, { tint: TINT.pale, skip: 'Z' });
+    m.decal(r() < 0.25 ? 'smallLit' : 'small', 0.8, 1, x, arcade + 0.95, zf + 0.03); m.box('ashlar', 1.2, 0.14, 0.22, x, arcade + 0.81, zf + 0.06, { tint: TINT.pale, skip: 'Z' }); m.box('ashlar', 1.2, 0.18, 0.18, x, arcade + 1.95, zf + 0.04, { tint: TINT.pale, skip: 'Z' });
     // the back: blind arches between buttresses
-    m.decal('small', 0.8, 0.9, x, arcade + 1.1, -zf - 0.03, { yaw: Math.PI }); m.at(x, -zf, 0, Math.PI, () => { m.decal('voidArch', aw * 0.8, 3.6, 0, 0.1, 0.03); m.archTrim('ashlar', 0, 0.1, 0, aw * 0.8, 3.6 - aw * 0.4, 0.28, 1, 'round', TINT.pale); });
+    m.decal('small', 0.8, 0.9, x, arcade + 0.95, -zf - 0.03, { yaw: Math.PI }); m.at(x, -zf, 0, Math.PI, () => { m.decal('voidArch', aw * 0.8, 3.6, 0, 0.1, 0.03); m.archTrim('ashlar', 0, 0.1, 0, aw * 0.8, 3.6 - aw * 0.4, 0.28, 1, 'round', TINT.pale); });
     m.box('ashlar', 0.7, H - 1.2, 0.7, i * bay - len / 2 + (i ? 0 : 0.35), 0, -zf - 0.3, { tint: t, foot, batter: 0.08 });
   }
   // Gables: arcade return, cart arch, loading door and hoist beam.
   const rise = dep * 0.46;
   for (const s of [1, -1] as const) m.at((s * len) / 2, 0, 0, (s * Math.PI) / 2, () => {
     m.wall('ashlar', walk + 0.8, arcade, 0.7, s * (dep / 2 - (walk + 0.8) / 2) * -1, 0, -0.35, [{ x: 0, w: 2.4, spring: 2.6, trim: 0.28 }], { tint: t, foot, trimTint: TINT.pale, solid: true, top: false });
+    m.box('ashlar', dep - walk - 0.7, arcade + 0.1, 0.12, (s * (walk + 0.7)) / 2, 0, -0.05, { tint: t, foot });
     const big = o.gate === 'both' || o.gate === (s > 0 ? '+' : '-'), gx = s * walk * 0.5;
     if (big) { m.decal('voidArch', 4.4, 6.2, gx * 0.6, 0.05, 0.05); m.archTrim('ashlar', gx * 0.6, 0, 0.02, 4.4, 4, 0.55, 1, 'round', TINT.pale, 14, 0.16); }
     else { m.decal('gate', 2.6, 3, gx, 0.02, 0.03); m.archTrim('ashlar', gx, 0, 0, 2.6, 1.7, 0.3, 1, 'round', TINT.pale); }

@@ -21,7 +21,7 @@ export interface BoatOpts {
  * Lay it with m.at(x, z, SEA, yaw, ...).
  */
 export function boat(m: Mason, L: number, o: BoatOpts = {}) {
-  const r = seeded(o.n ?? L * 13), B = L * 0.185, D = 0.3 + L * 0.028, F = 0.34 + L * 0.045, N = o.fine ? 14 : 10, K = o.fine ? 6 : 5, th = 0.07;
+  const r = seeded(o.n ?? L * 13), B = L * 0.185, D = 0.42 + L * 0.028, F = 0.34 + L * 0.045, N = o.fine ? 14 : 10, K = o.fine ? 6 : 5, th = 0.07;
   const wood = pickWood(r), paint = o.paint ?? wood;
   // Stations run 0 (stern) to 1 (bow); strakes 0 (keel) to 1 (gunwale).
   const beam = (t: number) => B * Math.pow(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 0.94) / 1.06, 2.5)), 0.72);
@@ -53,17 +53,21 @@ export function boat(m: Mason, L: number, o: BoatOpts = {}) {
   m.beam('timber', [0, -D * 0.4, -L * 0.455], [0, stern[1] + 0.22, -L * 0.5 - 0.04], 0.13, 0.2, tone(wood, 0.85));
   m.box('timber', 0.05, D + 0.5, 0.42, 0, -D * 0.9, -L * 0.5 - 0.24, { tint: tone(wood, 0.7) });
   // Bottom boards (kept clear of the ripples), ribs, thwarts.
-  const fl = 0.13, slats = o.fine ? 5 : 3;
-  for (let i = -slats; i <= slats; i++) { const x = (i / slats) * B * 0.62, l = L * (0.74 - Math.abs(i / slats) * 0.2); m.box('planks', (B * 0.6) / slats, 0.05, l, x, fl, -L * 0.02, { tint: tone(wood, 0.78 + ((i + 9) % 2) * 0.12), skip: 'Y' }); }
+  const fl = F * (o.fine ? 0.46 : 0.55), half = (t: number) => { let w = 0; for (let k = 0; k <= 12; k++) { const p = hull(t, k / 12, th); if (p[1] <= fl + 0.05) w = p[0]; } return w; };
+  for (let i = 0; i < N; i++) {
+    const t0 = 0.02 + (i / N) * 0.96, t1 = 0.02 + ((i + 1) / N) * 0.96, w0 = half(t0) + 0.05, w1 = half(t1) + 0.05, z0 = (t0 - 0.5) * L, z1 = (t1 - 0.5) * L, S = o.fine ? 8 : 5;
+    for (let k = 0; k < S; k++) { const f = (q: number) => (q / S) * 2 - 1, g = 0.012, c = tone(wood, 0.8 + ((k * 5) % 3) * 0.09); m.face('planks', [[w0 * f(k) + g, fl, z0], [w0 * f(k + 1) - g, fl, z0], [w1 * f(k + 1) - g, fl, z1], [w1 * f(k) + g, fl, z1]].reverse() as unknown as V3[], c); }
+    m.face('plain', [[-w0, fl - 0.02, z0], [-w1, fl - 0.02, z1], [w1, fl - 0.02, z1], [w0, fl - 0.02, z0]], 0x2c2018);
+  }
   const ribs = o.fine ? 11 : 7;
   for (let i = 1; i < ribs; i++) for (const s of [1, -1]) { let p = hull(0.06 + (i / ribs) * 0.86, 0.35, th); for (const k of [0.62, 0.99]) { const q = hull(0.06 + (i / ribs) * 0.86, k, th + 0.02); m.beam('timber', [p[0] * s, p[1], p[2]], [q[0] * s, q[1], q[2]], 0.07, 0.08, tone(wood, 0.75)); p = q; } }
-  for (const t of L > 6 ? [0.2, 0.44, 0.68] : [0.24, 0.56]) { const b = beam(t) * 1.86; m.box('planks', b, 0.06, 0.26, 0, F * 0.66, (t - 0.5) * L, { tint: tone(wood, 1.08) }); }
+  for (const t of L > 6 ? [0.2, 0.44, 0.68] : [0.24, 0.56]) { const b = beam(t) * 1.86; m.box('planks', b, 0.06, 0.26, 0, F * 0.86, (t - 0.5) * L, { tint: tone(wood, 1.08) }); }
   m.face('planks', [[-beam(0.86), sheer(0.86) * 0.86, L * 0.36], [beam(0.86), sheer(0.86) * 0.86, L * 0.36], [0, bow[1] * 0.93, L * 0.485]], tone(wood, 0.95));
   // Gear.
-  if (o.cargo === 'nets' || o.cargo === undefined) { heap(m, 0.05, F * 0.42, L * 0.1, B * 0.75, 0.42, 0x8d5236, r); for (let i = 0; i < 5; i++) m.sphere('plain', 0.1, (r() - 0.5) * B, F * 0.85, L * 0.1 + (r() - 0.5) * 0.8, 0xc79a62, 7); }
+  if (o.cargo === 'nets' || o.cargo === undefined) { heap(m, 0.05, fl, L * 0.1, B * 0.62, 0.4, 0xa8603c, r, true); for (let i = 0; i < 5; i++) m.sphere('plain', 0.1, (r() - 0.5) * B, F * 0.85, L * 0.1 + (r() - 0.5) * 0.8, 0xc79a62, 7); }
   if (o.cargo === 'pots') { pot(m, B * 0.2, fl, L * 0.12, 0.5, 0.62, false); pot(m, -B * 0.3, fl, -L * 0.1, 0.44, 0.55, false); }
   if (o.cargo === 'crates') { m.box('planks', 0.7, 0.45, 0.55, 0.1, fl, L * 0.1, { tint: TINT.oak }); m.box('planks', 0.55, 0.4, 0.5, -0.2, fl, -L * 0.12, { tint: 0xc9a478 }); }
-  if (o.oars !== false) for (const s of [1, -1]) oar(m, [s * B * 0.42, F * 0.8, -L * 0.33], [s * B * 0.3, F * 0.95, L * 0.3]);
+  if (o.oars !== false) for (const s of [1, -1]) oar(m, [s * B * 0.42, F * 0.98, -L * 0.33], [s * B * 0.3, F * 1.05, L * 0.3]);
   if (o.mast) {
     const H = L * 1.02, z = L * 0.12;
     m.cyl('timber', 0.1, 0.055, H, 0, fl, z, 7, { tint: 0xc09a70 });
@@ -78,7 +82,7 @@ export function boat(m: Mason, L: number, o: BoatOpts = {}) {
         const top: V3 = [0.1, lo[1] + (hi[1] - lo[1]) * a, lo[2] + (hi[2] - lo[2]) * a], foot: V3 = [tack[0] + (clew[0] - tack[0]) * a, tack[1] + (clew[1] - tack[1]) * a, tack[2] + (clew[2] - tack[2]) * a];
         const belly = Math.sin(a * Math.PI) * Math.sin(b * Math.PI) * L * 0.1; return [top[0] + (foot[0] - top[0]) * b + belly, top[1] + (foot[1] - top[1]) * b, top[2] + (foot[2] - top[2]) * b];
       };
-      for (let i = 0; i < G; i++) for (let k = 0; k < G; k++) { const sh = (a: number) => tone(0xf0dcb2, 0.84 + 0.2 * Math.sin(a * Math.PI)); m.cloth('canvas', [p(i / G, (k + 1) / G), p((i + 1) / G, (k + 1) / G), p((i + 1) / G, k / G), p(i / G, k / G)], [sh(i / G), sh((i + 1) / G), sh((i + 1) / G), sh(i / G)]); }
+      for (let i = 0; i < G; i++) for (let k = 0; k < G; k++) { const sh = (a: number) => tone(0xfff6e4, 0.88 + 0.14 * Math.sin(a * Math.PI)); m.cloth('canvas', [p(i / G, (k + 1) / G), p((i + 1) / G, (k + 1) / G), p((i + 1) / G, k / G), p(i / G, k / G)], [sh(i / G), sh((i + 1) / G), sh((i + 1) / G), sh(i / G)]); }
       m.rope(clew, [B * 0.5, F, -L * 0.36], 0.05, 0.03, TINT.rope, 2);
     } else if (o.sail === 'furled') {
       const a: V3 = [0.12, H * 0.32, z + L * 0.24], b: V3 = [0.12, H * 0.72, z - L * 0.34];
@@ -98,10 +102,13 @@ export function oar(m: Mason, a: V3, b: V3) {
   m.beam('timber', c, b, 0.17, 0.03, 0xd6b68c);
 }
 /** A soft heap: folded net or canvas. */
-export function heap(m: Mason, x: number, y: number, z: number, w: number, h: number, tint: Colour, r = seeded(x * 9 + z)) {
-  const S = 11, R = 5, p = (i: number, j: number): V3 => { const a = (i / S) * TAU, k = j / R, q = Math.cos(k * 1.5) * w, l = 1 + 0.16 * Math.sin(a * 3 + x * 3) + 0.1 * Math.sin(a * 5 + j * 1.7); return [x + Math.cos(a) * q * l, y + Math.sin(k * 1.55) * h * (0.86 + 0.2 * Math.sin(a * 2 + j)), z + Math.sin(a) * q * l]; };
-  for (let j = 0; j < R; j++) for (let i = 0; i < S; i++) { const c = tone(tint, 0.62 + (j / R) * 0.3 + r() * 0.2); m.face('plain', [p(i + 1, j), p(i, j), p(i, j + 1), p(i + 1, j + 1)], c); }
+export function heap(m: Mason, x: number, y: number, z: number, w: number, h: number, tint: Colour, r = seeded(x * 9 + z), mesh = false) {
+  const S = 18, R = 8, p = (i: number, j: number): V3 => { const a = (i / S) * TAU, k = j / R, q = Math.cos(k * 1.5) * w, l = 1 + 0.16 * Math.sin(a * 3 + x * 3) + 0.1 * Math.sin(a * 5 + j * 1.1); return [x + Math.cos(a) * q * l, y + Math.sin(k * 1.55) * h * (0.86 + 0.2 * Math.sin(a * 2 + j)), z + Math.sin(a) * q * l]; };
+  for (let j = 0; j < R; j++) for (let i = 0; i < S; i++) { const c = tone(tint, 0.72 + (j / R) * 0.28 + (mesh ? r() * 0.12 : 0.03 * Math.sin(i * 2.1 + j * 1.3))); m.face('plain', [p(i + 1, j), p(i, j), p(i, j + 1), p(i + 1, j + 1)], mesh ? tone(c, 0.6) : c, undefined, [p(i + 1, j), p(i, j), p(i, j + 1), p(i + 1, j + 1)].map((q) => { const a = (q[0] - x) / w ** 2, b = (q[1] - y + 0.02) / h ** 2, c2 = (q[2] - z) / w ** 2, l = Math.hypot(a, b, c2) || 1; return [a / l, b / l, c2 / l] as V3; }));
+    if (mesh) { const o = (q: V3): V3 => [x + (q[0] - x) * 1.06, q[1] + 0.035, z + (q[2] - z) * 1.06]; m.face('cloth', [o(p(i + 1, j)), o(p(i, j)), o(p(i, j + 1)), o(p(i + 1, j + 1))], tone(tint, 1.35), [netUV((i % 4) + 1, j % 4), netUV(i % 4, j % 4), netUV(i % 4, (j % 4) + 1), netUV((i % 4) + 1, (j % 4) + 1)]); }
+  }
 }
+const netUV = (i: number, j: number): [number, number] => { const [cx, cy, cw] = CLOTH.net; return [(cx + 2 + ((cw - 4) * i) / 4) / CLOTH_SIZE, 1 - (cy + 2 + ((cw - 4) * j) / 4) / CLOTH_SIZE]; };
 /** A domed wicker crab pot. `woven` draws every withy; otherwise a banded shell for the middle distance. */
 export function pot(m: Mason, x: number, y: number, z: number, R: number, H: number, woven = true, lean = 0) {
   const prof = (k: number): [number, number] => { const a = k * Math.PI * 0.5; return [R * (k < 0.35 ? 0.94 + k * 0.17 : Math.cos(((k - 0.35) / 0.65) * Math.PI * 0.5) ** 0.62), H * (k < 0.35 ? k * 1.25 : 0.4375 + 0.5625 * Math.sin(((k - 0.35) / 0.65) * Math.PI * 0.5)) + a * 0]; };
@@ -115,10 +122,10 @@ export function pot(m: Mason, x: number, y: number, z: number, R: number, H: num
 }
 /** A net draped between two points on a beam, falling to `foot` (y) and swagged. Cork floats along its head if asked. */
 export function netDrape(m: Mason, a: V3, b: V3, foot: number, o: { belly?: number; gather?: number; floats?: boolean; tint?: Colour; nx?: number; nz?: number } = {}) {
-  const G = 8, V = 7, belly = o.belly ?? 0.5, g = o.gather ?? 0.12, nx = o.nx ?? 0, nz = o.nz ?? 1, t0 = o.tint ?? 0xe2c48e;
+  const G = 8, V = 7, belly = o.belly ?? 0.5, g = o.gather ?? 0.12, nx = o.nx ?? 0, nz = o.nz ?? 1, t0 = o.tint ?? 0xfff0d2;
   const p = (i: number, j: number): V3 => { const s = i / G, k = j / V, sag = Math.sin(s * Math.PI) * 0.35 * (1 - k * 0.4), y0 = a[1] + (b[1] - a[1]) * s - sag, pinch = 0.5 + (s - 0.5) * (1 - g * Math.sin(k * Math.PI) * 2), w = Math.sin(k * Math.PI * 0.9) * belly * (0.6 + 0.4 * Math.sin(s * 9)); return [a[0] + (b[0] - a[0]) * pinch + nx * w, y0 + (foot + 0.28 * Math.sin(s * 7) - y0) * k, a[2] + (b[2] - a[2]) * pinch + nz * w]; };
   // Two or three meshes to a quad, so the cords still read across the basin.
-  const [cx, cy, cw] = CLOTH.net, q = (i: number, j: number): [number, number] => [(cx + 2 + ((cw - 4) * i) / 4) / CLOTH_SIZE, 1 - (cy + 2 + ((cw - 4) * j) / 4) / CLOTH_SIZE];
+  const q = netUV;
   for (let i = 0; i < G; i++) for (let j = 0; j < V; j++) { const c = tone(t0, 0.95 + 0.25 * Math.sin(i * 1.9) ** 2), a4 = i % 4, b4 = j % 4; m.face('cloth', [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)], c, [q(a4, b4 + 1), q(a4 + 1, b4 + 1), q(a4 + 1, b4), q(a4, b4)]); }
   if (o.floats) for (let i = 0; i <= G; i++) { const q = p(i, 0); m.lathe('plain', [[0.02, -0.12], [0.1, -0.06], [0.1, 0.06], [0.02, 0.12]], q[0], q[1] + 0.02, q[2], 7, { tint: 0xa9713e }); }
   for (let i = 0; i < G; i++) m.beam('plain', p(i, 0), p(i + 1, 0), 0.04, 0.04, TINT.rope, 4);

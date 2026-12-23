@@ -1,4 +1,4 @@
-import { ACADEMY_FRAME, CASTLE_FRAME, PARADE, PLAZA_RECT, STREETS, along, shoreAt, streetAt, localGround, type P2 } from '../../portCity';
+import { ACADEMY_FRAME, BELVEDERE, CASTLE_FRAME, PARADE, PLAZA_RECT, STREETS, along, shoreAt, streetAt, localGround, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import type { Cloth } from './atlas';
 import { TINT, gardenWall, house, seeded, type HouseOpts } from './parts';
@@ -16,11 +16,16 @@ export const RESERVED: readonly [number, number, number, number, number][] = [
   [-55, 101, 20, 10, 0], // Kingsgate
   [ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu + 5, ACADEMY_FRAME.hv + 5, ACADEMY_FRAME.yaw],
   [PARADE.at[0], PARADE.at[1], PARADE.hu + 4, PARADE.hv + 4, PARADE.yaw],
+  [BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu + 4, BELVEDERE.hv + 4, BELVEDERE.yaw],
   [CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu + 12, CASTLE_FRAME.hv + 12, CASTLE_FRAME.yaw],
   [10, 92, 11, 44, 0], // the tavern row, west of the basin
   [78, 176, 42, 11, 0], // fish market and kitchen, south of the basin
-  [2, -300, 14, 22, 0], // dry dock
-  [-30, -300, 10, 12, 0], // the foundry
+  [23, -296, 20, 22, 0], // building slip and dry dock
+  [-43, -302, 9, 9, 0], // the foundry
+  [17.6, -61, 8.5, 6, 1.33], // customs house
+  [-30.5, -161, 7.5, 6.5, 1.57], // sail loft
+  [-29.2, -274, 7, 6, -1.57], // expedition office
+  [-3.2, -309, 8, 6, 1.1], // shipwrights
 ];
 const corners = (l: { u: number; v: number; w: number; d: number; yaw: number }, pad = 0): P2[] => {
   const c = Math.cos(l.yaw), s = Math.sin(l.yaw), a = l.w / 2 + pad, b = l.d / 2 + pad;

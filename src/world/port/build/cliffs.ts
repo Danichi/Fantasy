@@ -38,7 +38,7 @@ export function buildCliffs(y: PortYard) {
       return [x - PORT_ORIGIN[0], j ? h * high : -5, z - PORT_ORIGIN[1]] as V3;
     });
   });
-  const white = 0xfbf8ee, grey = 0xc9c8ba, wet = 0x9aa08e, turf = 0xa8b26c;
+  const white = 0xe6e2d4, grey = 0xb4b2a3, wet = 0x9aa08e, turf = 0xa8b26c;
   for (let i = 1; i < grid.length; i++) for (let j = 1; j < rows.length; j++) {
     const shade = (a: number, b: number) => {
       const k = F(stations[a].s * 4, 9) + F(stations[a].s * 0.8 + b * 40, 12) * 0.7, c = b < 1 ? wet : b < 2 ? mix(wet, grey, 0.7) : mix(white, grey, Math.max(0, Math.min(1, 0.3 + k * 1.7)));

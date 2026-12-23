@@ -2,7 +2,7 @@ import type { P2 } from '../../portCity';
 import type { PortYard } from './context';
 import { Mason, TINT, mix, tone, type Colour, type V3 } from './mason';
 import type { Cloth } from './atlas';
-import { balustrade, barrel, basket, bench, bush, chimney, column, crate, house, ivy, lampPost, lantern, planter, sack, seeded, stall, steps, tree, wisteria, type HouseOpts } from './parts';
+import { balustrade, barrel, basket, bench, bush, chimney, column, crate, house, ivy, lampPost, lantern, planter, seeded, stall, steps, tree, wisteria, type HouseOpts } from './parts';
 import { drape, lady, limb, lion, lump, reliefFigure, scaled, sunDisc, wreath } from './exchange-sculpt';
 
 // The Grand Exchange: the merchants' colonnade along the north of the square,
@@ -53,7 +53,7 @@ function colonnade(y: PortYard) {
     m.box('ashlar', W, SHAFT, 14.2, mid, BASE, (zW - 0.9 + zB) / 2, { tint: stone, skip: 'yY', solid: true });
     m.face('plain', [[cols[0] - 1, BASE, zW - 0.88], [cols[16] + 1, BASE, zW - 0.88], [cols[16] + 1, top, zW - 0.88], [cols[0] - 1, top, zW - 0.88]], 0x3a2c1c);
     open.forEach((o, i) => {
-      const door = [1, 3, 7, 11, 13].includes(i), z = zW - 0.8;
+      const door = [1, 3, 7, 11, 13].includes(i), z = zW - 0.32;
       // tall glazed doors, lamplit within
       m.decal('casementLit', 2.7, 3.2, o.x, BASE + 3.3, z, { tint: 0xcdb693 }); m.decal('voidArch', 3.1, 3.3, o.x, BASE, z + 0.02, { tint: 0xffffff });
       if (door) { for (const s of [-1, 1]) m.decal('panel', 1.2, 3.2, o.x + s * 0.78, BASE, z + 0.06, { tint: 0xc9b48e }); m.box('ashlar', 3.1, 0.3, 0.4, o.x, BASE + 3.2, z + 0.15, { tint: trim }); }
@@ -147,10 +147,10 @@ function fountain(y: PortYard) {
   for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU, c = Math.cos(a), s = Math.sin(a); limb(m, [[c * 0.3, 5.45, s * 0.3, 0.13], [c * 0.32, 5.75, s * 0.32, 0.14], [c * 0.26, 5.98, s * 0.26, 0.06]], t, 8); lump(m, c * 0.27, 6.1, s * 0.27, 0.1, 0.12, 0.1, t); limb(m, [[c * 0.3 - s * 0.12, 5.9, s * 0.3 + c * 0.12, 0.05], [c * 0.2 - s * 0.2, 6.15, s * 0.2 + c * 0.2, 0.04], [c * 0.08, 6.35, s * 0.08, 0.035]], t, 6, 2); }
   m.lathe('plain', [[0.1, 6.2], [0.24, 6.36], [0.22, 6.6], [0, 6.86]], 0, 0, 0, 10, { tint: t });
   // falling water: a broken curtain from the rim, jets above
-  for (let i = 0; i < 30; i++) {
-    const a = (i / 30) * TAU + Math.sin(i * 7) * 0.06, w = 0.05 + ((i * 7) % 5) * 0.03, c = Math.cos(a), s = Math.sin(a), f = (q: number): V3 => [c * (2.8 + q * 0.42), 4.72 - q * q * 3, s * (2.8 + q * 0.42)], o = (p: V3, k: number): V3 => [p[0] - s * k, p[1], p[2] + c * k];
+  for (let i = 0; i < 46; i++) {
+    const a = (i / 46) * TAU + Math.sin(i * 7) * 0.05, w = 0.014 + ((i * 7) % 5) * 0.011, c = Math.cos(a), s = Math.sin(a), f = (q: number): V3 => [c * (2.8 + q * 0.42), 4.72 - q * q * 3, s * (2.8 + q * 0.42)], o = (p: V3, k: number): V3 => [p[0] - s * k, p[1], p[2] + c * k];
     for (let k = 0; k < 4; k++) { const p = f(k / 4), q = f((k + 1) / 4), e = w * (1 - k * 0.12), h = w * (1 - (k + 1) * 0.12); const F: V3[] = [o(p, e), o(p, -e), o(q, -h), o(q, h)]; m.face('water', F, 0xf4fcff); m.face('water', [...F].reverse(), 0xf4fcff); }
-    lump(m, c * 3.24, 1.72, s * 3.24, 0.16, 0.07, 0.16, 0xffffff, [0, 0, 0], 'water', 6);
+    if (i % 2) lump(m, c * 3.24, 1.72, s * 3.24, 0.16, 0.07, 0.16, 0xffffff, [0, 0, 0], 'water', 6);
   }
   for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU + 0.3; for (let k = 0; k < 4; k++) { const f = (q: number): V3 => [Math.cos(a) * (0.7 + q * 0.9), 5.5 + q * 0.5 - q * q * 1.25, Math.sin(a) * (0.7 + q * 0.9)]; m.beam('water', f(k / 4), f((k + 1) / 4), 0.06, 0.06, 0xf4fcff, 5); } }
   for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU; m.solid(2.7, 1.9, 0.9, Math.sin(a) * 4.8, 0, Math.cos(a) * 4.8, a); }
@@ -227,49 +227,72 @@ export function wheel(m: Mason, x: number, y: number, z: number, R0: number, spo
   for (let i = 0; i < spokes; i++) { const a = (i / spokes) * TAU; m.beam('timber', [x, y + Math.sin(a) * R0 * 0.12, z + Math.cos(a) * R0 * 0.12], [x, y + Math.sin(a) * R0 * 0.88, z + Math.cos(a) * R0 * 0.88], R0 * 0.075, R0 * 0.075, wood); }
   m.beam('timber', [x - R0 * 0.2, y, z], [x + R0 * 0.2, y, z], R0 * 0.28, R0 * 0.28, tone(wood, 0.8), 10); m.beam('metal', [x - R0 * 0.24, y, z], [x + R0 * 0.24, y, z], R0 * 0.12, R0 * 0.12, 0x3b3630, 8);
 }
+/** A burlap sack standing open, its lip rolled down, heaped with grain or spice. */
+function openSack(m: Mason, x: number, z: number, s: number, fill: Colour, seed = 1) {
+  const t = 0xcbb389; m.at(x, z, 0, seed, () => {
+    drape(m, [{ y: 0, rx: 0.27 * s, rz: 0.25 * s, fold: 0.012 }, { y: 0.1 * s, rx: 0.34 * s, rz: 0.31 * s, fold: 0.016 }, { y: 0.34 * s, rx: 0.35 * s, rz: 0.33 * s, fold: 0.022 }, { y: 0.56 * s, rx: 0.29 * s, rz: 0.28 * s, fold: 0.022 }, { y: 0.63 * s, rx: 0.33 * s, rz: 0.32 * s, fold: 0.018 }, { y: 0.69 * s, rx: 0.34 * s, rz: 0.33 * s, fold: 0.014 }, { y: 0.7 * s, rx: 0.29 * s, rz: 0.28 * s, fold: 0.01 }, { y: 0.6 * s, rx: 0.26 * s, rz: 0.25 * s }], (h) => mix(0xa58c62, t, Math.min(1, h / (0.5 * s))), { seg: 28, folds: 7, seed: seed + 2 });
+    lump(m, 0, 0.62 * s, 0, 0.28 * s, 0.12 * s, 0.27 * s, tone(fill, 0.9), [0, 0, 0], 'plain', 16);
+    const r = seeded(seed * 5 + 1); for (let i = 0; i < 30; i++) { const a = i * 2.4, q = Math.sqrt(i / 30) * 0.25 * s; lump(m, Math.cos(a) * q, 0.62 * s + 0.115 * s * Math.sqrt(Math.max(0, 1 - (q / (0.28 * s)) ** 2)), Math.sin(a) * q, 0.034 * s, 0.022 * s, 0.03 * s, tone(fill, 0.8 + r() * 0.45), [0, a, 0], 'plain', 5); }
+    m.solid(0.6 * s, 0.7 * s, 0.6 * s, 0, 0, 0);
+  });
+}
+/** A wicker basket, woven round upright stakes. */
+function wicker(m: Mason, x: number, z: number, s: number) {
+  const n = 20, rows = 8, R = (t: number) => (0.27 + 0.13 * t) * s, H = 0.46 * s, P = (i: number, t: number, k: number): V3 => { const a = (i / n) * TAU, q = R(t) + k; return [x + Math.sin(a) * q, t * H, z + Math.cos(a) * q]; };
+  for (let j = 0; j < rows; j++) for (let i = 0; i < n; i++) { const o = (e: number) => ((e + j) % 2 ? 0.02 : -0.006) * s, c = [0xb98a4e, 0x94683a, 0xc79a5c][(i * 3 + j) % 3]; m.face('plain', [P(i, j / rows, o(i) * 0.4), P(i + 1, j / rows, o(i + 1) * 0.4), P(i + 1, (j + 0.9) / rows, o(i + 1)), P(i, (j + 0.9) / rows, o(i))], [tone(c, 0.55), tone(c, 0.55), c, c]); }
+  for (let i = 0; i < n; i++) m.beam('plain', P(i, 1, 0.01), P(i + 1, 1, 0.01), 0.055 * s, 0.05 * s, i % 2 ? 0xc79a5c : 0x9a6d3c, 5);
+  m.disc('plain', R(0.9), x, H * 0.86, z, 14, 0x4a3420);
+}
 /** A big basket heaped with smooth fruit, a few leaves among them. */
 function heaped(m: Mason, x: number, z: number, s: number, fill: Colour, leafy = true) {
-  basket(m, x, 0, z, s); const r = seeded(x * 9 + z);
+  wicker(m, x, z, s); const r = seeded(x * 9 + z);
   for (let i = 0; i < 22; i++) { const a = i * 2.4, q = Math.sqrt(i / 22) * 0.33 * s, h = (0.42 + 0.24 * (1 - (q / (0.34 * s)) ** 2)) * s; lump(m, x + Math.cos(a) * q, h, z + Math.sin(a) * q, 0.095 * s, 0.09 * s, 0.095 * s, tone(fill, 0.88 + r() * 0.2), [0, 0, 0], 'plain', 12); }
   if (leafy) for (let i = 0; i < 6; i++) m.leaves('broad', 0.34 * s, 0.34 * s, x + (r() - 0.5) * 0.6 * s, 0.42 * s, z + (r() - 0.5) * 0.6 * s, r() * 3, 0xf0ffd0);
 }
 /** The spice weigher's stall at the west end of the square (left of painting 4). */
 function weigher(y: PortYard) {
   const { m } = y;
-  m.at(-55.6, 6, m.ground(-55.6, 6), -0.12, () => {
+  m.at(-52.7, 3, m.ground(-52.7, 3), -0.236, () => {
     const w = 4.4, d = 3; for (const a of [-1, 1]) for (const [z, h] of [[d / 2, 2.6], [-d / 2, 3.35]]) { m.box('timber', 0.2, h, 0.2, (a * w) / 2, 0, z, { tint: TINT.dark, solid: true }); m.beam('timber', [(a * w) / 2, h - 0.75, z], [(a * w) / 2 - a * 0.7, h - 0.05, z], 0.12, 0.12, TINT.dark); }
     m.beam('timber', [-w / 2 - 0.4, 2.62, d / 2 + 0.1], [w / 2 + 0.4, 2.62, d / 2 + 0.1], 0.16, 0.16, TINT.dark, 7); m.beam('timber', [-w / 2 - 0.4, 3.4, -d / 2], [w / 2 + 0.4, 3.4, -d / 2], 0.16, 0.16, TINT.dark, 7);
     const n = 5, x0 = -w / 2 - 0.35, s = (w + 0.7) / n, zf = d / 2 + 0.55; for (let i = 0; i < n; i++) { const a = x0 + i * s, id: Cloth = i % 2 ? 'linen' : 'plainNavy'; m.cloth(id, [[a, 2.68, 0.4], [a + s, 2.68, 0.4], [a + s, 3.5, -d / 2], [a, 3.5, -d / 2]]); m.cloth(id, [[a, 2.42, zf], [a + s, 2.42, zf], [a + s, 2.68, 0.4], [a, 2.68, 0.4]]); m.cloth(id, [[a, 1.98, zf + 0.04], [a + s, 1.98, zf + 0.04], [a + s, 2.42, zf], [a, 2.42, zf]]); }
     fringe(m, [x0, 1.98, zf + 0.05], [x0 + s * n, 1.98, zf + 0.05]);
-    m.box('planks', w - 0.4, 0.86, 1, 0, 0, 0.75, { tint: TINT.oak, solid: true }); m.box('planks', w - 0.2, 0.08, 1.15, 0, 0.86, 0.75, { tint: 0xc79d74 });
-    m.cloth('rugBlue', [[0.4, 0.2, 1.36], [1.5, 0.2, 1.36], [1.5, 0.96, 1.34], [0.4, 0.96, 1.34]]);
+    m.box('planks', w - 0.4, 0.86, 1, 0, 0, 1.2, { tint: TINT.oak, solid: true }); m.box('planks', w - 0.2, 0.08, 1.15, 0, 0.86, 1.2, { tint: 0xc79d74 });
+    m.cloth('rugBlue', [[1.2, 0.2, 1.81], [2.05, 0.2, 1.81], [2.05, 0.96, 1.79], [1.2, 0.96, 1.79]]);
     // the scales
+    m.at(1, 0.42, 0, 0, () => {
     const g = TINT.gold; m.cyl('metal', 0.16, 0.05, 0.1, 0.5, 0.94, 0.85, 10, { tint: g }); m.beam('metal', [0.5, 0.95, 0.85], [0.5, 1.75, 0.85], 0.045, 0.045, g, 6); m.beam('metal', [0.05, 1.74, 0.85], [0.95, 1.66, 0.85], 0.035, 0.035, g, 6); for (const [x, h] of [[0.05, 1.74], [0.95, 1.66]]) { for (const a of [-0.17, 0.17]) m.beam('metal', [x, h, 0.85], [x + a, h - 0.5, 0.85], 0.012, 0.012, g); m.lathe('metal', [[0, 0], [0.12, 0.02], [0.2, 0.09]], x, h - 0.56, 0.85, 14, { tint: g }); m.lathe('metal', [[0.195, 0.09], [0.1, 0.03], [0, 0.02]], x, h - 0.56, 0.85, 14, { tint: 0xb98a34 }); }
-    for (let i = 0; i < 7; i++) m.lathe('metal', [[0.09, 0], [0.1, 0.2], [0.04, 0.25], [0.05, 0.3], [0, 0.33]], -1.75 + i * 0.24, 0.94, 0.6 + (i % 3) * 0.17, 10, { tint: i % 2 ? TINT.gold : TINT.bronze });
-    for (const [x, c] of [[-1.2, 0xd8c79a], [-0.6, 0x9c2f22]] as const) sack(m, x, 0.92, 1.0, 0.5, c);
+    for (let i = 0; i < 7; i++) m.lathe('metal', [[0.09, 0], [0.1, 0.2], [0.04, 0.25], [0.05, 0.3], [0, 0.33]], -1.0 + i * 0.24, 0.94, 1.0 + (i % 3) * 0.17, 10, { tint: i % 2 ? TINT.gold : TINT.bronze });
+    for (const [x, c] of [[-1.6, 0xd8c79a], [0.85, 0x9c2f22]] as const) m.at(0, 0, 0.93, 0, () => openSack(m, x, 1.35, 0.42, c, x + 3));
+    });
     // before it: the sun jar with its olive, oranges, sacks
-    m.at(-2.75, 1.6, 0, 0, () => drape(m, [{ y: 0, rx: 0.3, rz: 0.3 }, { y: 0.45, rx: 0.48, rz: 0.48 }, { y: 0.8, rx: 0.52, rz: 0.52 }, { y: 1.08, rx: 0.34, rz: 0.34 }, { y: 1.2, rx: 0.27, rz: 0.27 }, { y: 1.3, rx: 0.36, rz: 0.36 }], 0x4b5f7c, { seg: 26 })); m.decal('sun', 0.5, 0.5, -2.75, 0.45, 2.13); for (let i = 0; i < 4; i++) m.leaves('olive', 1.5, 1.7, -2.75, 1.2, 1.6, i * 0.8, 0xf4ffe0);
-    heaped(m, -1.55, 2.05, 1.5, 0xf08a20); sack(m, -0.45, 0, 2.05, 1.25, 0x9c2f22); sack(m, 0.4, 0, 2.0, 1.15, 0xd9c796); sack(m, -2.1, 0, 2.9, 1, 0xcdb47c); heaped(m, -2.7, 2.6, 1.2, 0x6f8c3a); barrel(m, 2.6, 0, 0.6); crate(m, 2.7, 0, -0.6, 1, 0.3);
+    m.at(0.45, 2.45, 0, 0, () => { drape(m, [{ y: 0, rx: 0.24, rz: 0.24 }, { y: 0.4, rx: 0.38, rz: 0.38 }, { y: 0.72, rx: 0.41, rz: 0.41 }, { y: 0.98, rx: 0.27, rz: 0.27 }, { y: 1.08, rx: 0.21, rz: 0.21 }, { y: 1.16, rx: 0.29, rz: 0.29 }], 0x4b5f7c, { seg: 26 }); m.at(0, 0, 0, 0.75, () => m.decal('sun', 0.44, 0.44, 0, 0.42, 0.43)); for (let i = 0; i < 4; i++) m.leaves('olive', 1.15, 1.2, 0, 1.05, 0, i * 0.8, 0xf4ffe0); });
+    heaped(m, 0.95, 2.95, 1.25, 0xf39222); heaped(m, 0.2, 3.3, 1.1, 0x6f8c3a); openSack(m, 1.52, 3.1, 1, 0x9c1f1c, 1); openSack(m, 1.72, 2.38, 1.3, 0xe2cf9c, 2.2); openSack(m, 2.2, 2.95, 0.75, 0xcaa968, 3.1); barrel(m, 2.7, 0, 0.3); crate(m, 2.7, 0, -0.7, 1, 0.3);
+    // the old pergola piers behind, hung with wisteria
+    for (const x of [2.3, -2.9]) { m.box('ashlar', 1.5, 0.5, 1.5, x, 0, -2.9, { tint: TINT.cream }); m.box('ashlar', 1.2, 5.2, 1.2, x, 0, -2.9, { tint: TINT.cream, solid: true }); m.box('ashlar', 1.5, 0.26, 1.5, x, 5.2, -2.9, { tint: TINT.pale }); }
+    for (const z of [-3.2, -2.6]) m.beam('timber', [-3.9, 5.58, z], [3.5, 5.58, z], 0.18, 0.22, TINT.oak); for (let i = 0; i < 9; i++) m.beam('timber', [-3.6 + i * 0.85, 5.76, -3.7], [-3.6 + i * 0.85, 5.76, -1.9], 0.1, 0.13, TINT.oak);
+    wisteria(m, 6.6, 0.1, 5.7, -2.1, { fall: 2.1 }); m.at(3.1, -2.7, 0, Math.PI / 2, () => wisteria(m, 1.6, 0, 5.7, 0.25, { fall: 1.7 }));
     lantern(m, 1.4, 2.4, 0.9, 0.9);
   });
 }
 /** The cloth seller under a vine-hung canopy (right of painting 4). */
 function clothSeller(m: Mason) {
-  m.at(-53.2, 15.6, m.ground(-53.2, 15.6), -0.3, () => {
-    const P: V3[] = [[-2.6, 0, -1.7], [2.8, 0, -1.7], [2.8, 0, 2.6], [-2.6, 0, 2.6]], h = 3.7;
+  m.at(-49.1, 12.4, m.ground(-49.1, 12.4), 1.407, () => {
+    const P: V3[] = [[-2.6, 0, -1.7], [1.2, 0, -1.7], [1.2, 0, 2.6], [-2.6, 0, 2.6]], h = 3.7;
     for (const [x, , z] of P) { m.cyl('timber', 0.17, 0.13, h, x, 0, z, 8, { tint: TINT.oak }); m.solid(0.3, h, 0.3, x, 0, z); }
-    for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], e = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, h - 0.1, p[2] + (q[2] - p[2]) * k]; m.beam('timber', e(a, b, -0.12), e(a, b, 1.12), 0.17, 0.17, TINT.oak, 8); m.beam('timber', [a[0], h - 1, a[2]], [a[0] + (b[0] - a[0]) * 0.18, h - 0.15, a[2] + (b[2] - a[2]) * 0.18], 0.12, 0.12, TINT.oak, 6); }
+    for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], e = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, h - 0.1, p[2] + (q[2] - p[2]) * k]; m.beam('timber', e(a, b, i === 2 ? -0.45 : -0.12), e(a, b, i === 0 ? 1.45 : 1.12), 0.17, 0.17, TINT.oak, 8); m.beam('timber', [a[0], h - 1, a[2]], [a[0] + (b[0] - a[0]) * 0.18, h - 0.15, a[2] + (b[2] - a[2]) * 0.18], 0.12, 0.12, TINT.oak, 6); }
     const n = 7, q = (i: number, k: number): V3 => { const s = i / n, t = k / n; return [-2.75 + s * 5.7, h + 0.05 - Math.sin(s * Math.PI) * Math.sin(t * Math.PI) * 0.75, -1.85 + t * 4.6]; };
-    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) m.cloth('linen', [q(i, k + 1), q(i + 1, k + 1), q(i + 1, k), q(i, k)]);
+    for (let i = 0; i < n; i++) for (let k = 0; k < n; k++) m.cloth('linen', [q(i, k + 1), q(i + 1, k + 1), q(i + 1, k), q(i, k)], 0xffe6b8);
+    m.beam('timber', [2.9, h - 0.1, -1.9], [2.9, h - 0.1, 2.8], 0.17, 0.17, TINT.oak, 8);
     // vines climbing the posts and trailing off the edge
-    const r = seeded(4); for (let i = 0; i < 22; i++) m.leaves('broad', 1.1 + r() * 0.7, 0.9 + r() * 0.8, -2.8 + r() * 5.8, h - 0.7 - r() * 0.3, -1.95 - r() * 0.3, r() * 1.2 - 0.6, 0xf0ffc0); for (let i = 0; i < 10; i++) m.leaves('broad', 0.9, 1, -2.6 + (r() - 0.5) * 0.5, 2.2 + r() * 1.3, -1.7 + (r() - 0.5) * 0.4, r() * 3, 0xf0ffc0);
-    lantern(m, -1.9, h - 0.3, -1.75, 1.35, 0.15);
+    const r = seeded(4); for (let i = 0; i < 16; i++) m.leaves('broad', 0.8 + r() * 0.5, 0.7 + r() * 0.5, 3.0 + r() * 0.35, h - 0.55 - r() * 0.45, -1.9 + r() * 2.6, 1.57 + r() * 1.2 - 0.6, 0xf4ffc0); for (let i = 0; i < 12; i++) m.leaves('broad', 0.8, 0.8, 1.3 + (r() - 0.5) * 1.1, 2.7 + r() * 0.9, 2.6 + (r() - 0.5) * 0.4, r() * 3, 0xf4ffc0); for (let i = 0; i < 6; i++) m.leaves('broad', 0.8, 0.9, -2.6 + (r() - 0.5) * 0.4, 1.5 + r() * 1.7, 2.6, r() * 3, 0xf0ffc0);
+    lantern(m, 1.25, h - 0.35, -0.05, 1.25, 0.3);
     // tables of cloth
     m.box('planks', 3.8, 0.09, 1.2, 0.5, 0.85, -0.9, { tint: 0xc79d74, solid: false }); for (const x of [-1.2, 2.2]) for (const z of [-1.35, -0.45]) m.box('timber', 0.12, 0.85, 0.12, x, 0, z, { tint: TINT.oak }); m.solid(3.8, 0.95, 1.2, 0.5, 0, -0.9);
-    const T: [Cloth, Colour][] = [['linen', 0xffffff], ['rugBlue', 0xffffff], ['linen', 0xf0e4cc], ['rugRed', 0xffffff], ['sack', 0xffd9a0], ['plainNavy', 0xffffff]]; T.forEach(([id, t], i) => { const x = -1.35 + i * 0.63; m.cloth(id, [[x + 0.6, 0.12, -1.6], [x, 0.12, -1.6], [x, 0.98, -1.54], [x + 0.6, 0.98, -1.54]], t); m.cloth(id, [[x, 0.96, -0.6], [x + 0.6, 0.96, -0.6], [x + 0.6, 0.98, -1.54], [x, 0.98, -1.54]], t); });
+    const T: [Cloth, Colour][] = [['plainNavy', 0xffffff], ['sack', 0xffd9a0], ['linen', 0xf0e4cc], ['rugRed', 0xffffff], ['rugBlue', 0xffffff], ['linen', 0xffffff]]; T.forEach(([id, t], i) => { const x = -1.35 + i * 0.63; m.cloth(id, [[x + 0.6, 0.12, -1.6], [x, 0.12, -1.6], [x, 0.98, -1.54], [x + 0.6, 0.98, -1.54]], t); m.cloth(id, [[x, 0.96, -0.6], [x + 0.6, 0.96, -0.6], [x + 0.6, 0.98, -1.54], [x, 0.98, -1.54]], t); });
     [0x2c4478, 0x8d3a2b, 0xd8c8a0, 0x24365c, 0xb07a3c].forEach((c, i) => { m.beam('plain', [-1.1 + (i % 3) * 1.25, 1.08 + (i > 2 ? 0.2 : 0), -0.75 + (i > 2 ? 0.1 : (i % 2) * 0.24)], [-0.05 + (i % 3) * 1.25, 1.08 + (i > 2 ? 0.2 : 0), -0.75 + (i > 2 ? 0.1 : (i % 2) * 0.24)], 0.22, 0.22, c, 10); });
-    for (let i = 0; i < 5; i++) m.cloth((['rugBlue', 'linen', 'rugRed', 'teal', 'plainNavy'] as Cloth[])[i], [[-1.9 + i * 0.95, 0.7, 2.45], [-1.1 + i * 0.95, 0.7, 2.45], [-1.1 + i * 0.95, 3.3, 2.5], [-1.9 + i * 0.95, 3.3, 2.5]]);
-    bench(m, -1.95, 0, -1.2, 1.57, 1, false); crate(m, 2.3, 0, 1.6, 0.9, 0.2); basket(m, 1.2, 0, 1.5, 1.2);
+    for (let i = 0; i < 5; i++) m.cloth((['rugBlue', 'linen', 'rugRed', 'teal', 'plainNavy'] as Cloth[])[i], [[-1.8 + i * 0.6, 0.7, 2.45], [-2.35 + i * 0.6, 0.7, 2.45], [-2.35 + i * 0.6, 3.3, 2.5], [-1.8 + i * 0.6, 3.3, 2.5]]);
+    bench(m, 2.9, 0, 0.1, 1.57, 1, false); crate(m, 2.3, 0, 1.6, 0.9, 0.2); basket(m, 1.2, 0, 1.5, 1.2);
   });
 }
 

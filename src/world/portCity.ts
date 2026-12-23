@@ -123,6 +123,7 @@ export const LEVEL = {
   parade: 46,
   academy: 60,
   castle: 64,
+  belvedere: 78,
   crest: 67,
   light: 7,
 } as const;
@@ -183,6 +184,8 @@ export const ACADEMY_FRAME = { at: [-185, -150] as P2, yaw: 0.52, hu: 80, hv: 33
 /** The training ground below the Academy terrace. */
 export const PARADE = { at: [-132, -92] as P2, yaw: 0.52, hu: 42, hv: 14 };
 export const CASTLE_FRAME = { at: [-20, -500] as P2, yaw: 0.12, hu: 50, hv: 32 };
+/** The Academy's western fencing terrace, high over the gate: the whole port in one look. */
+export const BELVEDERE = { at: [-285, 85] as P2, yaw: 1.396, hu: 27, hv: 8 };
 export const PLAZA_RECT = { at: [6, 14] as P2, hu: 52, hv: 38 };
 
 /** Turn a frame's local (x, z) into city (u, v). */
@@ -228,6 +231,9 @@ export const STREETS: Street[] = [
   ] },
   { id: 'northLow', name: 'Chandlers’ Lane', half: 3, pts: [[-42, -110, 10], [-22, -118, 5], [4, -124, L.quay]] },
   { id: 'northMid', name: 'Capstan Lane', half: 3, pts: [[-52, -204, 11], [-30, -210, 5.5], [-8, -212, L.quay]] },
+  { id: 'belvedere', name: 'Fencers’ Walk', half: 2.8, pts: [
+    [-186, -36, 40], [-214, -30, 47], [-240, -10, 55], [-258, 14, 63], [-268, 38, 71], [-272, 62, L.belvedere],
+  ] },
   { id: 'castle', name: 'Castle Climb', half: 3.8, pts: [
     [-46, -252, 12], [-78, -276, 18], [-110, -312, 26], [-122, -356, 34], [-108, -400, 42], [-78, -430, 50], [-52, -446, 57], [-32, -458, 62], [-24, -470, L.castle],
   ] },
@@ -306,6 +312,10 @@ function hills(u: number, v: number) {
   // The castle's green hill, broken off in a cliff toward the sea.
   const c = rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw);
   h = Math.max(h, lerp(5, L.castle, 1 - smooth(3, 104 + w * 12, c)));
+  const b = rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw);
+  // Its city side falls away sheer, so the terrace looks clean over the roofs.
+  const sheer = smooth(4, 12, (u - BELVEDERE.at[0]) * Math.sin(BELVEDERE.yaw) + (v - BELVEDERE.at[1]) * Math.cos(BELVEDERE.yaw));
+  h = Math.max(h, lerp(6, L.belvedere - 16 * sheer, 1 - smooth(2, lerp(118, 66, sheer) + w * 10, b)));
   // A saddle joins the two hills, so the skyline never drops to the plain behind.
   h = Math.max(h, 34 * (1 - smooth(20, 120, Math.abs(u + 190 - (v + 330) * 0.35))) * smooth(-120, -230, v) * smooth(-640, -500, v));
   // The approach hill, where the King's Road comes over and the whole harbour opens below.
@@ -373,6 +383,7 @@ export function localGround(u: number, v: number) {
   court(rect(u, v, PARADE.at[0], PARADE.at[1], PARADE.hu, PARADE.hv, PARADE.yaw), L.parade, 5);
   court(rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw), L.academy, 4);
   court(rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw), L.castle, 5);
+  court(rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw), L.belvedere, 4);
   court(rect(u, v, -55, 101, 20, 7), L.gate, 6); // the gate's footings
   // Streets cut and fill through everything.
   const st = streetAt(u, v);
@@ -390,7 +401,7 @@ export function localGround(u: number, v: number) {
 /** 0..1 paving: streets, squares, courts and the ground between houses. */
 export function pavingAt(x: number, z: number) {
   const [u, v] = toLocal(x, z);
-  if (u < -300 || u > 480 || v < -520 || v > 300) return 0;
+  if (u < -345 || u > 480 || v < -520 || v > 300) return 0;
   const sh = shoreAt(u, v);
   if (sh.rock > sh.land && sh.rock > 0) return smooth(15, 12, Math.hypot(u - LIGHTHOUSE_LOCAL[0], v - LIGHTHOUSE_LOCAL[1]));
   if (sh.d < -1) return 0;
@@ -402,6 +413,7 @@ export function pavingAt(x: number, z: number) {
   fill(rect(u, v, PLAZA_RECT.at[0], PLAZA_RECT.at[1], PLAZA_RECT.hu + 5, PLAZA_RECT.hv + 4));
   fill(rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw));
   fill(rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw));
+  fill(rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw));
   // Yards behind the low town's houses are flagged; the hills keep their green.
   if (v < 125 && v > -350) p = Math.max(p, 0.9 * smooth(12, 7.5, localGroundLow(u, v)) * smooth(-120, -90, u));
   return p;
@@ -429,9 +441,9 @@ export const AURELLE = {
   drownedLantern: at(4, 134),
   bell: at(...inFrame(ACADEMY_FRAME, 26, -2)),
   customs: at(26, -46),
-  warehouse: at(132, -176),
+  warehouse: at(149, -179),
   sailLoft: at(-24, -160),
-  drydock: at(2, -300),
+  drydock: at(23.6, -292),
   forgeOffice: at(-36, -276),
   kitchen: at(96, 168),
   lighthouse: LIGHTHOUSE,
@@ -454,6 +466,7 @@ export const AURELLE = {
   signalRoom: LIGHTHOUSE,
   lens: LIGHTHOUSE,
   waystone: at(-58, 119),
+  belvedere: at(...inFrame(BELVEDERE, 0, 2)),
   overlook: at(-2, 256),
   castleGate: at(-24, -470),
   statue: at(-22, -12),

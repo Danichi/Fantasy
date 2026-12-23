@@ -1,6 +1,6 @@
 # Elder Glen to Port Aurelle
 
-The King’s Road runs 3.03 km along the carriageway from Elder Glen to the port gate. Its regional surface is 8.5 m wide. The crop belts end on the Millbrook side of Lantern Beck. The city, causeway, quays and sailing routes keep their existing positions.
+The King’s Road runs 2.7 km along the carriageway from Elder Glen to the sea, where the coast road takes over for the last 2.1 km to Port Aurelle’s Kingsgate. Its regional surface is 8.5 m wide. The crop belts end on the Millbrook side of Lantern Beck. The city is described in [its own guide](port-aurelle.md).
 
 | Stretch | Route and landmarks |
 | --- | --- |
@@ -8,7 +8,7 @@ The King’s Road runs 3.03 km along the carriageway from Elder Glen to the port
 | Lantern Narrows | A customs yard overlooks the west approach. Five stone arches span 90 m above the beck. The deck has 12.6 m of clearance above the water surface at its centre, with lower clearance under the actual arches. |
 | Wayfarer’s Rest | The red tiled inn has a projecting gable beside the tavern entrance. The stable gate, trough, well and freight bays are set back from through traffic. |
 | Hollow Ridge and Gull Ridge | The road follows two rising bends between limestone shelves. Scattered pines, heather, standing stones and a low wall break up the open ridge before the descent. |
-| Coast | The final bend leads to the existing causeway. The tour ends above the approach. |
+| Coast | The final bend comes down to the shore and turns north onto the coast road. The tour’s last four stops follow it to the brow above the city. |
 
 ## Playing and inspecting
 
