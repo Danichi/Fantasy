@@ -351,6 +351,9 @@ function poser(m: MotionSpec) {
       const s = resolve({ g: [-0.3 - Math.max(0, g[2] - 0.2) * 0.35, 1.0 + (g[1] - 1.1) * 0.3, 0.26 - (g[2] - 0.2) * 0.75] }, c.left);
       left = flipHand({ ...s, w: w * 0.85 });
     }
+    // He sinks, and his shoulders with him: hands held high go down too (hands near the ground are where they're meant to be).
+    const sink = (body.hipsDrop ?? 0) * 0.75 + Math.max(0, body.spinePitch ?? 0) * 0.12;
+    for (const h of [right, left]) h.grip = [h.grip[0], h.grip[1] - sink * Math.max(0, Math.min(1, (h.grip[1] - 0.95) / 0.3)), h.grip[2]];
     // A shield stays on its arm unless the move is made with that arm.
     const pose: ProcPose = { ...body, right, left: c.shield && !own ? undefined : left, curl: { r: c.right ? undefined : m.open ? 0.1 : 0.95, l: c.left || c.shield ? undefined : m.open ? 0.1 : own || m.l ? 0.75 : 0.45 } };
     return m.side && c.flip ? mirrorPose(pose) : pose;

@@ -135,7 +135,19 @@ export class RigLayer {
     return worldQuat(h.hand, out).multiply(h.frameLocal);
   }
 
-  private curlFingers(h: HandRig, curl = h.curl) {
+  private curlFingers(h: HandRig, own?: number, w = 1) {
+    let curl = h.curl;
+    if (own !== undefined) {
+      // The pose says how closed the hand is. An open hand starts from straight
+      // fingers, since most clips (the fighting stance above all) hold a fist.
+      const rest = this.char.restPose;
+      if (rest && own < 0.4) for (const b of [...h.fingers.flat(), ...h.thumb]) {
+        const open = rest.get(b.name)?.local;
+        if (open) b.quaternion.slerp(open, w);
+      }
+      h.hand.updateMatrixWorld(true);
+      curl = h.curl + (own - h.curl) * w;
+    }
     if (curl <= 0.001) return;
     // Axis across the knuckles; rotating fingers about it closes the fist.
     const gq = this.gripWorldQuat(h.side, _q2);
@@ -188,8 +200,8 @@ export class RigLayer {
       if (pose.leftFollows && pose.leftFollows.w > 0.001) this.solveHand(this.hands.Left, this.followRight(pose.leftFollows, root, rootQ), root, rootQ);
       else if (pose.left) this.solveHand(this.hands.Left, pose.left, root, rootQ);
     }
-    this.curlFingers(this.hands.Right, pose?.curl?.r);
-    this.curlFingers(this.hands.Left, pose?.curl?.l);
+    this.curlFingers(this.hands.Right, pose?.curl?.r, pose?.right?.w);
+    this.curlFingers(this.hands.Left, pose?.curl?.l, pose?.left?.w);
   }
 
   /**

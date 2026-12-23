@@ -48,6 +48,8 @@ async function start() {
   const rig = new RigLayer(char);
   rig.setup();
   scene.add(char.root);
+  // full: his real surface, even on the CPU (slow); otherwise the light copy stands in there.
+  if (q.has('full')) char.model.traverse((o) => { if ((o as THREE.Mesh).isMesh) o.visible = !o.name.endsWith('Light'); });
   const h = HOLDS[hold]();
   if (h.main) rig.hands.Right.socket.add(h.main);
   if (h.off) rig.hands.Left.socket.add(h.off);
