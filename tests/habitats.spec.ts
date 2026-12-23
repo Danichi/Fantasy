@@ -84,8 +84,8 @@ test('limestone detail retains every coarse shelf vertex and closes each face', 
   await page.evaluate(async () => {
     const { cragModel } = await import('/src/world/glen/limestone.ts' as string);
     for (const seed of [11, 12, 13]) {
-      const low = cragModel(seed, false),
-        high = cragModel(seed, true);
+      const low = cragModel(seed, 10),
+        high = cragModel(seed, 30);
       const positions = (g: typeof low) =>
         Array.from({ length: g.attributes.position.count }, (_, i) =>
           g.attributes.position.array.slice(3 * i, 3 * i + 3).join(','),
