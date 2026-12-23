@@ -18,7 +18,7 @@ const { PI, atan, atan2, hypot, sin, max, min, floor } = Math;
 const V = T.Vector3;
 
 /** Where this rock replaces the plain outcrops. */
-export const inScar = (x: number, z: number) => x > -470 && x < 40 && z > -640 && z < -286;
+export const inScar = (x: number, z: number) => (x > -470 && x < 40 && z > -640 && z < -286) || (x > -850 && x <= -470 && z > -620 && z < -300);
 
 /** x, z, foot (absolute metres), width, height, depth, yaw of the photographed side, lean */
 type Slab = [key: 'cliff' | 'boulder', x: number, z: number, y: number, w: number, h: number, d: number, yaw: number, lean: number];
@@ -59,8 +59,8 @@ export function scarSlabs() {
   wall(28, H.mouth + 1.5, 0.35, 14, 9, 4, 7);
   // Everywhere else the scarp breaks out in beds, one line of ledges over another.
   const taken: number[][] = [], q = mulberry32(8117);
-  for (let i = 0; i < 9000 && taken.length < 190; i++) {
-    const x = -460 + 490 * q(), z = -630 + 330 * q(), a = q(), b = q(), turn = q();
+  for (let i = 0; i < 16000 && taken.length < 330; i++) {
+    const x = -840 + 870 * q(), z = -630 + 330 * q(), a = q(), b = q(), turn = q();
     const y = ground(x, z);
     if (y < 10 || hypot(x - cx, z - cz - 16) < 44 || reserved(x, z, 11) || wayGap(x, z) < 8 || landscapeTrailDistance(x, z) < 8) continue;
     const dx = ground(x + 5, z) - ground(x - 5, z), dz = ground(x, z + 5) - ground(x, z - 5), steep = hypot(dx, dz) / 10;

@@ -1,3 +1,4 @@
+import { GRAVEWOOD_GL } from './glenlands';
 // Both grass layers use the terrain's moving directional shadow. The village
 // also has a separate cached depth pass, which contains no woodland meshes.
 export const grassLightVertex = `
@@ -8,7 +9,7 @@ float woodShade(vec4 plot){
  return (1.-smoothstep(.02,.05,plot.r))*(1.-smoothstep(.1,.4,plot.b))*smoothstep(.1,.3,plot.g);
 }
 void grassLight(vec3 p, float openness, float wood){
- fenWeight = 1.-smoothstep(150.,218.,length((p.xz-vec2(-340.,330.))*vec2(.96,1.05)));
+ fenWeight = 1.-smoothstep(150.,218.,length((p.xz-${GRAVEWOOD_GL})*vec2(.96,1.05)));
  woodlandWeight = max(wood,1.-smoothstep(.78,1.,length((p.xz-vec2(242.,-33.))/vec2(66.,105.))))
                  *smoothstep(.01,.25,1.-openness);
  #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0

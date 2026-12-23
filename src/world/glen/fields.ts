@@ -3,7 +3,7 @@ export { fieldMap };
 import { columns, rows, landCell } from './environment';
 import { tread, woodland, cover } from './woodlot';
 import { deadwoodAt, woodAt } from './woods';
-import { CRYPT_AT, campShelves, greyBeck, orcPaths } from './glenlands';
+import { CRYPT_AT, campShelves, GRAVEWOOD_GL, greyBeck, meadowAt, orcPaths } from './glenlands';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
@@ -68,7 +68,7 @@ function holdings() {
   // after the rolls so the holdings elsewhere keep their shapes.
   return plots.filter(({ edge }) => {
     for (const [x, z] of edge) {
-      if (deadwoodAt(x, z) > 0 || woodAt(x, z) > 0.2) return false;
+      if (deadwoodAt(x, z) > 0 || woodAt(x, z) > 0.2 || meadowAt(x, z) > 0) return false;
       if (x < -300 && x > -470 && greyBeck.some((k) => Math.hypot(k[0] - x, k[1] - z) < 24)) return false;
     }
     return true;
@@ -383,7 +383,7 @@ export const countryGL = `
  road*=1.-compression(m)*(.075+.18*uWet);
  natural=mix(natural,road,fringe);
  // Sour black peat under the dead wood; pale waste round the quarry.
- float fen=1.-smoothstep(150.,214.,length((m-vec2(-340.,330.))*vec2(.96,1.05))+38.*dither+30.*(broad-.5));
+ float fen=1.-smoothstep(150.,214.,length((m-${GRAVEWOOD_GL})*vec2(.96,1.05))+38.*dither+30.*(broad-.5));
  if(fen>.004){
    vec3 peat=mix(vec3(.071,.053,.041),vec3(.168,.133,.079),patchN.r+.3*dither);
    natural=mix(natural,peat*(.55+.7*streaks+.4*dither+.5*foot.g),fen*.9*(1.-fringe*.6));

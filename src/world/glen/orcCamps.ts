@@ -24,6 +24,7 @@ import { LairKit } from '../wilds/lairKit';
 import { StaticBatch } from '../cityKit';
 import { finish } from './masonry';
 import { campShelves, CRYPT_AT, HOLLOW, orcPaths } from './glenlands';
+import { ROAD_SPECS } from '../roadData';
 const { sin, cos, PI, hypot, atan2, abs, min, max } = Math;
 const V = T.Vector3;
 
@@ -50,6 +51,10 @@ const BANDS: Record<CampId, Band> = {
   den: { hp: 70, chest: 1, gold: 60, who: [['horn', 'fire', 'sit'], ['grunt', 'lair', 'sleep'], ['grunt', 'lair', 'sleep'], ['grunt', 'lair', 'sleep']] },
   gap: { hp: 70, chest: 1, gold: 70, who: [['archer', 'perch'], ['grunt', 'fire', 'sit'], ['grunt', 'round']] },
   dip: { hp: 75, chest: 1, gold: 70, who: [['horn', 'gate'], ['grunt', 'fire', 'sit'], ['grunt', 'tent', 'sleep'], ['grunt', 'tent', 'sleep']] },
+  hanger: { hp: 65, chest: 1, gold: 60, who: [['horn', 'gate'], ['archer', 'perch'], ['grunt', 'fire', 'sit'], ['grunt', 'tent', 'sleep']] },
+  downs: { hp: 65, chest: 1, gold: 60, who: [['archer', 'perch'], ['horn', 'fire', 'sit'], ['grunt', 'round'], ['grunt', 'tent', 'sleep']] },
+  pines: { hp: 80, chest: 2, gold: 130, chief: { name: 'Hurga Pinebreaker', kind: 'scarHewer', hp: 340, hit: 23, level: 6 },
+    who: [['chief', 'fire'], ['horn', 'gate'], ['archer', 'perch'], ['grunt', 'round'], ['grunt', 'fire', 'sit'], ['grunt', 'tent', 'sleep'], ['grunt', 'tent', 'sleep']] },
   coombe: { hp: 85, chest: 2, gold: 140, chief: { name: 'Vrask Halftusk', kind: 'scarChief', hp: 300, hit: 23, level: 6 },
     who: [['chief', 'fire'], ['horn', 'gate'], ['archer', 'perch'], ['grunt', 'round'], ['grunt', 'fire', 'sit'], ['grunt', 'fire', 'sit'], ['grunt', 'tent', 'sleep']] },
   court: { hp: 85, chest: 2, gold: 160, chief: { name: 'Morg Ironjaw, Grukk’s Doorward', kind: 'scarWarden', hp: 420, hit: 24, level: 7 },
@@ -192,6 +197,12 @@ export function flame(size: number) {
   }
   return g;
 }
+/** The road through the toll, as a unit vector back towards the village. */
+const TOLL = campShelves.find((c) => c.id === 'toll')!;
+const tollRoad = (() => {
+  const line = ROAD_SPECS.find((r) => r.id === 'crypt')!.pts, i = line.findIndex((p) => hypot(p[0] - TOLL.x, p[1] - TOLL.z) < 3), dx = line[i - 1][0] - line[i + 1][0], dz = line[i - 1][1] - line[i + 1][1], l = hypot(dx, dz);
+  return { u: dx / l, v: dz / l };
+})();
 /** The way the wall of the Hollow lets one through: stair, court, gate. */
 const [CX, CZ] = CRYPT_AT;
 function throughHollow(from: T.Vector3, to: T.Vector3): T.Vector3 | null {
@@ -254,7 +265,7 @@ export class OrcCamps {
     for (const path of orcPaths)
       for (const [end, next] of [[path[0], path[1]], [path.at(-1)!, path.at(-2)!]])
         if (hypot(end[0] - at.x, end[1] - at.z) < 3) gates.push(atan2(next[1] - at.z, next[0] - at.x));
-    if (at.id === 'toll') gates.push(atan2(16, 20), atan2(-16, -20)); // (the crypt road runs right through it)
+    if (at.id === 'toll') gates.push(atan2(tollRoad.v, tollRoad.u), atan2(-tollRoad.v, -tollRoad.u)); // (the crypt road runs right through it)
     if (court) gates.push(PI / 2, -PI / 2);
     const gateGap = (a: number) => Math.min(9, ...gates.map((g) => abs(atan2(sin(a - g), cos(a - g)))));
 
@@ -274,7 +285,7 @@ export class OrcCamps {
     for (let k = 0; k < count; k++) {
       const a = (k / count) * 2 * PI, open = gateGap(a) * wall;
       // The small camps are only half fenced, against the wind.
-      const stake = fenced && open > (at.id === 'toll' ? 3.4 : 2.7) && (at.id === 'coombe' || sin(a * 2 + at.x) > -0.35);
+      const stake = fenced && open > (at.id === 'toll' ? 3.4 : 2.7) && (at.id === 'coombe' || at.id === 'pines' || sin(a * 2 + at.x) > -0.35);
       stands.push(stake);
       if (!stake) { rail = null; continue; }
       const w = wall + 0.35 * sin(k * 2.7), h = 2.5 + 0.85 * abs(sin(k * 12.9898)), foot = ground(at.x + cos(a) * w, at.z + sin(a) * w, -0.4);
@@ -338,18 +349,20 @@ export class OrcCamps {
       const u = 0.9;
       posts.tent.push({ at: ground(x + fx * (R + 1.1) + fz * u, z + fz * (R + 1.1) - fx * u, 0.1), yaw: yaw + 1.7 });
     };
-    const tents = { coombe: 6, dip: 3, gap: 2, toll: 1, perch: 0, den: 0, court: 0 }[at.id], ring = at.r * 0.62;
+    const tents = { coombe: 6, pines: 5, dip: 3, hanger: 3, downs: 3, gap: 2, toll: 1, perch: 0, den: 0, court: 0 }[at.id], ring = at.r * 0.62;
     for (let k = 0, n = 0; n < tents && k < 40; k++) {
       const a = (k / (tents * 2)) * 2 * PI + 0.5;
       if (gateGap(a) * ring < (at.id === 'toll' ? 5.4 : 4.4) || (k % 2 && k < tents * 2)) continue;
       const x = at.x + cos(a) * ring, z = at.z + sin(a) * ring;
       if (taken.some((s) => hypot(s.x - x, s.z - z) < 4.6)) continue;
-      tent(x, z, atan2(at.x - x, at.z - z), at.id === 'coombe' && n === 0 ? 1.55 : 0.95 + 0.16 * sin(k * 5));
+      tent(x, z, atan2(at.x - x, at.z - z), (at.id === 'coombe' || at.id === 'pines') && n === 0 ? 1.55 : 0.95 + 0.16 * sin(k * 5));
       n++;
     }
 
     // The fire, a spit across it, and split logs to sit on.
-    const f = at.id === 'toll' ? { x: at.x + 3.3, z: at.z - 4.4 } : court ? { x: at.x + 7.6, z: at.z - 0.5 } : { x: at.x + 1.2, z: at.z - 0.6 };
+    // (at the toll, everything stands to one side or the other of the road)
+    const { u: tu, v: tv } = tollRoad, beside = (along: number, side: number) => ({ x: at.x + tu * along + tv * side, z: at.z + tv * along - tu * side });
+    const f = at.id === 'toll' ? beside(-0.2, 5.5) : court ? { x: at.x + 7.6, z: at.z - 0.5 } : { x: at.x + 1.2, z: at.z - 0.6 };
     kit.campfire(f.x, f.z, true);
     if (!court) for (const s of [-1, 1]) {
       const foot = ground(f.x + s * 1.25, f.z, -0.2), top = foot.clone().add(new T.Vector3(0, 1.65, 0));
@@ -377,7 +390,7 @@ export class OrcCamps {
     }
     // What they have carried off, and what they have eaten.
     kit.bones(at.x - 3, at.z + 4, at.id === 'coombe' ? 12 : at.id === 'den' ? 16 : 6, 7);
-    for (let k = 0; k < ({ coombe: 9, court: 0, perch: 2, den: 2, toll: 5, gap: 4, dip: 4 }[at.id]); k++) {
+    for (let k = 0; k < ({ coombe: 9, pines: 8, court: 0, perch: 2, den: 2, toll: 5, gap: 4, dip: 4, hanger: 4, downs: 5 }[at.id]); k++) {
       const a = 2.1 + k * 0.32, d = at.r * 0.4, x = at.x + cos(a) * d + sin(k * 7) * 0.7, z = at.z + sin(a) * d + cos(k * 5) * 0.7;
       if (gateGap(a) * d < (at.id === 'toll' ? 3 : 2)) continue;
       if (k % 3) kit.add(new T.CylinderGeometry(0.34, 0.3, 0.88, 14), m.planks, x, 0.44, z, k);
@@ -459,18 +472,41 @@ export class OrcCamps {
     else if (at.id === 'gap') {
       lookout(6.3, -5.2, 5.4, 0);
       box = ground(at.x - 5, at.z + 0.6);
+    } else if (at.id === 'hanger') {
+      lookout(-5.6, 5.2, 5, 0.4);
+      kit.stake(at.x + 5.8, at.z - 3.4, 3.2, true);
+      box = ground(at.x + 5, at.z + 1.4);
+      boxYaw = -1.2;
+    } else if (at.id === 'downs') {
+      // Up among the beeches, looking out over the vale and the road below.
+      lookout(6.4, 4.6, 5.8, PI / 2);
+      kit.cage(at.x - 5.4, at.z + 4.2);
+      box = ground(at.x - 5.2, at.z - 2.6);
+    } else if (at.id === 'pines') {
+      // The timber yard of the warbands: their stakes, gate and towers are cut here.
+      lookout(9.4, 5.6, 6.2, 0.9);
+      kit.totem(at.x - 5.2, at.z - 4.4, 5.6);
+      kit.ribcage(at.x + 1, at.z - 9.2, 0.7, 1.2);
+      for (let k = 0; k < 9; k++) {
+        const row = k < 5 ? 0 : 1, n = row ? k - 5 : k, x = at.x - 9 + 0.52 * (n + row * 0.5), y = 0.3 + row * 0.44;
+        pole(ground(x, at.z + 4.4, y), ground(x + 0.1, at.z + 8.6, y), 0.25, 0.21, m.bark, 9);
+      }
+      physics.addBox(ground(at.x - 8, at.z + 6.5, 0.45), new V(1.3, 0.45, 2.1));
+      box = ground(at.x - 4.6, at.z + 2.4);
     } else if (at.id === 'dip') {
       kit.totem(at.x + 5, at.z + 3.6, 4.4);
       shelter(at.x - 6.6, at.z + 1.6, 1.3);
       box = ground(at.x - 4.4, at.z + 5.4);
     } else if (at.id === 'toll') {
       // Stakes run out from either side of the road, staggered: a cart has to stop.
-      const along = atan2(20, 16), u = sin(along), v = cos(along);
+      const along = atan2(tu, tv), u = tu, v = tv;
       for (const [d, side] of [[13, 1], [10, -1], [-13, -1], [-10, 1]]) barricade(at.x + u * d + v * side * 2.5, at.z + v * d - u * side * 2.5, along + 0.16 * side, 3.3);
-      lookout(-4.7, 4.4, 4.1, atan2(1, 0.6));
+      const post = beside(-0.6, -6.4);
+      lookout(post.x - at.x, post.z - at.z, 4.1, along);
       standard(at.x + u * 7.4 - v * 3.7, at.z + v * 7.4 + u * 3.7, along, 5.2);
-      box = ground(at.x + 6.6, at.z - 2.4);
-      boxYaw = -0.7;
+      const plunder = beside(3.7, 6);
+      box = ground(plunder.x, plunder.z);
+      boxYaw = along - PI / 2;
     } else if (at.id === 'perch') {
       // A windbreak of hides on the lip of the crag, looking down on the road.
       for (const [a, k] of [[0.35, 0], [1.25, 1], [2.2, 2]]) {
@@ -857,7 +893,7 @@ export class OrcCamps {
     flags['orcs:broken:' + id] = this.hooks.day();
     c.fallen.clear();
     const left = this.strength;
-    this.hooks.card(id === 'court' ? 'The court is taken' : `${c.at.name} broken`, left ? `${left === 1 ? 'One band still holds' : left + ' bands still hold'} the Scar` : 'Only Grukk is left, down in the dark');
+    this.hooks.card(id === 'court' ? 'The court is taken' : `${c.at.name} broken`, left ? `${left === 1 ? 'One band still holds' : left + ' bands still hold'} the hills` : 'Only Grukk is left, down in the dark');
     this.hooks.save();
   }
   private empty(c: Camp) {

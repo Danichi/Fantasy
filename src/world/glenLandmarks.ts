@@ -19,7 +19,7 @@ export const LANDMARK_CLEARINGS: [number, number, number][] = [[-180, -262, 24],
 // ancient civilisation's motif (§17); every ruin in the world will share it.
 
 export const QUARRY = new THREE.Vector3(-180, 0, -262);
-export const STELE = new THREE.Vector3(-97.5, 0, -375.5);
+export const STELE = new THREE.Vector3(-625.5, 0, -367.5);
 export const STANDING_STONES = new THREE.Vector3(-300, 0, -350);
 
 /** The Sunwheel: a ring, an inner eye, eight bent rays. */

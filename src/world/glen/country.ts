@@ -64,8 +64,7 @@ export function countryBase(x: number, z: number, h: number) {
   const upland = 6 + Math.max(1, swell) * ease(65, 302, d) + 37 * scarp + 25 * bell((z - 320 - 43 * sin(0.012 * x)) / 112);
   const keep =
     ease(40, 105, Math.hypot(x, z + 318)) *
-    ease(44, 92, Math.hypot(x + 180, z + 262)) *
-    ease(82, 165, Math.hypot(x + 340, z - 330));
+    ease(44, 92, Math.hypot(x + 180, z + 262));
   const w = border * keep * ease(2620, 2440, x) * ease(0, 1, 1 - ease(2000, 2600, x) * ease(80, 285, dz));
   let y = h + w * (upland + h * 0.26 - h);
   // The road crests at Gull Ridge so the first view of the harbour is from above.

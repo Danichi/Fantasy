@@ -73,32 +73,36 @@ Lantern Beck tests a rippled reflection ray against the front and back arch prof
 
 ## Elder Glen's own country
 
-`src/world/glen/glenlands.ts` is the ground west of the river, within about 700 m of the village. It is a pure height function that the main thread and the tile worker share. The order matters:
+`src/world/glen/glenlands.ts` is the ground west of the river, within about 800 m of the village, and the Gravewood's basin behind the north-east hills. It is a pure height function that the main thread and the tile worker share. The order matters:
 
-1. `land`: the Scar and its coombes to the north, the Downs to the west, the Gravewood basin to the south-west and Barrow Hill to the south.
+1. `land`: the Scar and its coombes to the north, the Downs to the west, Kingscar behind them both, the Beck Meadow to the south-west and Barrow Hill to the south.
 2. `pads`: level ground for the camp shelves, Sunwheel Stones and quarry.
 3. `corridors`: roads and paths. Each way gets a smoothed profile held to its own maximum grade, then opens the ground beside it like a valley. Side paths go first, so a road keeps its level at a junction.
-4. `hollow`: the Kings' Hollow, a ravine sawn into the foot of the Scar with the crypt at its head. It is cut after the ways, and stands clear of the road at its mouth.
+4. `hollow`: the Kings' Hollow, a ravine sawn into the foot of Kingscar with the crypt at its head. It is cut after the ways, and stands clear of the road at its mouth.
 5. `waterworn`: the Grey Beck, three fen pools and the flooded quarry floor.
 
 | Place | At | Notes |
 | --- | --- | --- |
-| The Old Crypt | -112, -438 | A temple front at the head of the Kings' Hollow. `CRYPT` follows `CRYPT_AT`. |
+| The Old Crypt | -640, -430 | A temple front at the head of the Kings' Hollow. `CRYPT` follows `CRYPT_AT`. |
 | Coombe Warcamp | -212, -372 | Vrask Halftusk and six orcs. Palisade, lookout, tents, cage. |
 | Gap Watch | -66, -512 | Three orcs and a lookout over Greenwood Road. |
 | Backslope Camp | -206, -528 | Four orcs behind the Scar. |
-| The Toll Stakes | -46, -350 | Three orcs with a barricade across the crypt road. |
-| Crow Perch | -78, -334 | Two bows and a horn above the toll. |
+| Hanger Camp | -362, -274 | Four orcs in Scar Hanger. |
+| Downs Camp | -500, -138 | Four orcs in the West Downs. |
+| Blackpine Warcamp | -346, -560 | Hurga Pinebreaker and six orcs in the Backslope Pines. |
+| The Toll Stakes | -556, -271 | Three orcs with a barricade across the crypt road, at the top of the pass. |
+| Crow Perch | -536, -300 | Two bows and a horn above the toll. |
 | Warden Wood Den | -132, -352 | Four orcs asleep or idling under the trees. |
-| Grukk's Court | -112, -411 | Morg Ironjaw and six orcs, inside the Hollow, behind the war gate. |
+| Grukk's Court | -640, -403 | Morg Ironjaw and six orcs, inside the Hollow, behind the war gate. |
 | The Old Quarry | -180, -262 | Dry yard with ore, benches, a flooded floor at -228, -300. |
-| The Gravewood | -340, 330 | `GRAVEWOOD_R` is 190 (it was 115). |
+| The Gravewood | 700, -560 | Follows `GRAVEWOOD_AT`. `GRAVEWOOD_R` is 190. Its trail leaves the King's Road at Millbrook. |
+| The Beck Meadow | -340, 330 | Where the Gravewood used to be. `beckMeadow.ts` plants its flowers, thickest where `meadowAt` is 1. |
 
 `woods.ts` names the woods and plants every stem, living and dead, from one plan. `groves.ts` draws them: far silhouettes in fixed 96 m blocks, near trees instanced by detail. `forestFloor.ts` streams litter and undergrowth under any canopy, and the ground, grass and trees read the same canopy survey. To add a wood, add an entry to `woods`. To keep a site clear, add it to `reserved`.
 
 `orcCamps.ts` builds the camps, one orc at a time as the player comes within 130 m, and empties them beyond 215 m. `survey()` runs the fires and smoke without a player, which the flythrough uses. The water in `narrows.ts` (`brookGL`) covers every beck and pool that is not Lantern Narrows, and turns to black peat water inside the Gravewood.
 
-Stops 14 to 27 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second plays through the systems below.
+Stops 14 to 37 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second plays through the systems below.
 
 ### Orc country
 

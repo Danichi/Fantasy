@@ -1,5 +1,5 @@
 import { channel, countryBase, riverBed } from "./glen/country";
-import { CRYPT_AT, YARD, beckMouth, glenlands } from './glen/glenlands';
+import { CRYPT_AT, GRAVEWOOD_AT, YARD, beckMouth, glenlands } from './glen/glenlands';
 import { blendHeight, inValley, valleyStone, valleyRoad } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
@@ -51,11 +51,11 @@ export const SINKHOLE = { x: -480, z: -980, r: 15, floor: 7 };
  */
 export const DROWNED_MERE = { x: -1100, z: -1460, r: 40, water: 3.2, tower: { x: -1100, z: -1428, yaw: Math.PI } };
 /**
- * The Gravewood: a dead, fog-bound wood south-west of Elder Glen with a walled
+ * The Gravewood: a dead, fog-bound wood in a basin behind the hills north-east of Elder Glen, with a walled
  * graveyard at its heart (world/gravewood.ts). GRAVEYARD holds the interior
  * half extents; the gate is in the north wall, where the trail arrives.
  */
-export const GRAVEWOOD = new THREE.Vector2(-340, 330);
+export const GRAVEWOOD = new THREE.Vector2(...GRAVEWOOD_AT);
 export const GRAVEWOOD_R = 190;
 export const GRAVEYARD = { hx: 20, hz: 16 };
 /** Signed distance (m) from the graveyard's inner wall line: negative inside. */
@@ -396,6 +396,13 @@ export function normalAt(x: number, z: number, out = new THREE.Vector3()) {
   return out.set(heightAt(x - e, z) - heightAt(x + e, z), 2 * e, heightAt(x, z - e) - heightAt(x, z + e)).normalize();
 }
 
+/** The stone apron in front of the crypt, the graveyard's trodden earth, and bare patches under the dead wood. */
+function darkGround(x: number, z: number, n: number): [number, number, number] {
+  const stone = smoothstep(15, 11, Math.hypot(x - CRYPT.x, (z - (CRYPT.y + 6)) * 0.9) + (n - 0.5) * 7);
+  const bare = smoothstep(GRAVEWOOD_R, GRAVEWOOD_R - 35, Math.hypot(x - GRAVEWOOD.x, z - GRAVEWOOD.y)) * smoothstep(0.42, 0.58, fbm(x * 0.07 + 11, z * 0.07 - 4, 3)) * 0.9;
+  const dirt = Math.max(0.1, smoothstep(1.5, -1.5, graveyardDist(x, z) + (n - 0.5) * 3) * 0.85, bare) * (1 - stone);
+  return [stone, dirt, 1 - stone - dirt];
+}
 /** Surface weights [stone, dirt, grass], summing to 1 (rock comes from slope in the shader). */
 export function splatAt(x: number, z: number): [number, number, number] {
   if (inValley(x, z)) {
@@ -408,6 +415,7 @@ export function splatAt(x: number, z: number): [number, number, number] {
     const rel = reliefAt(x, z);
     if (rel === RELIEF.mountain || rel === RELIEF.snow || rel === RELIEF.volcanic || rel === RELIEF.lava) return [1, 0, 0];
     if (rel === RELIEF.sand || rel === RELIEF.mesa || rel === RELIEF.beach || rel === RELIEF.deep || rel === RELIEF.shelf) return [0, 1, 0];
+    if (Math.hypot(x - CRYPT.x, z - CRYPT.y) < 24 || Math.hypot(x - GRAVEWOOD.x, z - GRAVEWOOD.y) < GRAVEWOOD_R) return darkGround(x, z, fbm(x * 0.11, z * 0.11, 3));
     return [0, 0.1, 0.9];
   }
   const dx = x - PLAZA_CENTER.x, dz = z - PLAZA_CENTER.y;
@@ -415,8 +423,6 @@ export function splatAt(x: number, z: number): [number, number, number] {
   const n = fbm(x * 0.11, z * 0.11, 3);
   const inTown = Math.hypot(x, z) < TOWN_R - 2;
   let stone = smoothstep(PLAZA_R + 0.6, PLAZA_R - 0.6, r + (n - 0.5) * 2.2);
-  // Stone apron in front of the crypt.
-  stone = Math.max(stone, smoothstep(15, 11, Math.hypot(x - CRYPT.x, (z - (CRYPT.y + 6)) * 0.9) + (n - 0.5) * 7));
   const fieldEdge = 15.5 + (fbm(x * 0.05 + 9, z * 0.05, 3) - 0.5) * 5;
   let dirt = Math.max(
     smoothstep(fieldEdge + 3, fieldEdge - 3, r),
@@ -427,10 +433,6 @@ export function splatAt(x: number, z: number): [number, number, number] {
   // River banks: mud and gravel.
   const dr = Math.abs(x - riverX(z));
   dirt = Math.max(dirt, smoothstep(17, 11, dr + (n - 0.5) * 4) * (1 - smoothstep(360, 420, Math.abs(z))));
-  // The graveyard's trodden earth, and bare patches under the dead wood.
-  dirt = Math.max(dirt, smoothstep(1.5, -1.5, graveyardDist(x, z) + (n - 0.5) * 3) * 0.85);
-  const gw = Math.hypot(x - GRAVEWOOD.x, z - GRAVEWOOD.y);
-  dirt = Math.max(dirt, smoothstep(GRAVEWOOD_R, GRAVEWOOD_R - 35, gw) * smoothstep(0.42, 0.58, fbm(x * 0.07 + 11, z * 0.07 - 4, 3)) * 0.9);
   // Worn patches scattered in the grass.
   dirt = Math.max(dirt, smoothstep(0.68, 0.76, fbm(x * 0.045 - 3, z * 0.045 + 5, 3)) * 0.8);
   for (const [px, pz, r] of GLEN_WEAR) {

@@ -1,8 +1,8 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// Orc country (src/world/glen/orcCamps.ts, orcRaids.ts): seven bands round the
-// Old Crypt that have to notice you, the horns that join them up, the war gate
+// Orc country (src/world/glen/orcCamps.ts, orcRaids.ts): ten bands on the
+// Scar, the West Downs, in the pines and round the Old Crypt behind them, that have to notice you, the horns that join them up, the war gate
 // and the barred door on the way to Grukk, and the raids on the north field.
 
 const setup = (page: Page) => page.evaluate(async () => {
@@ -33,32 +33,37 @@ test('orc camps: the bands take their posts, sleepers sleep, and nobody stirs fo
   const res = await page.evaluate(async () => {
     const g = window.__game, o = (window as any).orc, { heightAt } = await import('/src/world/terrainHeight.ts' as string);
     g.time.hour = 12;
-    o.put(-150, -478);
-    await o.fill();
-    const all = g.orcCamps.camps.flatMap((c: any) => c.orcs);
-    await Promise.all(all.map((q: any) => q.ready));
-    const from = all.map((q: any) => q.position.clone());
-    // (a beat has rests in it: how far each gets, not where he is at the end)
-    const went = all.map(() => 0);
-    for (let k = 0; k < 8; k++) { g.stepSim(100); all.forEach((q: any, i: number) => (went[i] = Math.max(went[i], q.position.distanceTo(from[i])))); }
-    return {
-      stats: g.orcCamps.stats(), asleep: all.filter((q: any) => q.asleep).length, roused: all.filter((q: any) => q.alerted).length,
-      walked: all.filter((q: any, i: number) => q.duty.round && went[i] > 2).length,
+    const out: Record<string, any> = { stats: {}, asleep: 0, roused: 0, walked: 0, adrift: [], slid: [] };
+    // A camp far behind the player is emptied, so look at them a district at a time.
+    for (const [x, z, ...ids] of [[-150, -478, 'coombe', 'gap', 'dip', 'den'], [-420, -410, 'pines', 'hanger'], [-600, -205, 'toll', 'perch', 'downs', 'court']] as [number, number, ...string[]][]) {
+      g.orcCamps.clear();
+      o.put(x, z);
+      await o.fill();
+      const all = ids.flatMap((id) => o.camp(id).orcs);
+      await Promise.all(all.map((q: any) => q.ready));
+      const from = all.map((q: any) => q.position.clone());
+      // (a beat has rests in it: how far each gets, not where he is at the end)
+      const went = all.map(() => 0);
+      for (let k = 0; k < 8; k++) { g.stepSim(100); all.forEach((q: any, i: number) => (went[i] = Math.max(went[i], q.position.distanceTo(from[i])))); }
+      for (const id of ids) out.stats[id] = g.orcCamps.stats()[id];
+      out.asleep += all.filter((q: any) => q.asleep).length;
+      out.roused += all.filter((q: any) => q.alerted).length;
+      out.walked += all.filter((q: any, i: number) => q.duty.round && went[i] > 2).length;
       // Everyone stands on the ground, on a lookout or on the crypt's terrace.
-      adrift: all.filter((q: any) => { const lift = q.position.y - heightAt(q.position.x, q.position.z); return lift < -0.4 || lift > (q.duty.perch ? 6.4 : 0.8); }).map((q: any) => [q.duty.role, q.position.toArray().map(Math.round)]),
-      slid: all.filter((q: any, i: number) => !q.duty.round && q.position.distanceTo(from[i]) > 0.7).map((q: any) => [q.duty.role, q.duty.home, q.position.toArray().map(Math.round)]),
-      chief: o.camp('coombe').orcs.filter((q: any) => q.kind === 'scarChief').map((q: any) => q.maxHp), ward: o.camp('court').orcs.filter((q: any) => q.kind === 'scarWarden').map((q: any) => q.maxHp),
-    };
+      out.adrift.push(...all.filter((q: any) => { const lift = q.position.y - heightAt(q.position.x, q.position.z); return lift < -0.4 || lift > (q.duty.perch ? 6.9 : 0.8); }).map((q: any) => [q.duty.role, q.position.toArray().map(Math.round), +(q.position.y - heightAt(q.position.x, q.position.z)).toFixed(1)]));
+      out.slid.push(...all.filter((q: any, i: number) => !q.duty.round && q.position.distanceTo(from[i]) > 0.7).map((q: any) => [q.duty.role, q.duty.home, q.position.toArray().map(Math.round)]));
+      for (const q of all) if (q.duty.role === 'chief') out[q.kind] = q.maxHp;
+    }
+    return out;
   });
   console.log(JSON.stringify(res));
-  expect(res.stats).toEqual({ coombe: 7, gap: 3, dip: 4, toll: 3, perch: 3, den: 4, court: 7 });
-  expect(res.asleep).toBe(7);
+  expect(res.stats).toEqual({ coombe: 7, gap: 3, dip: 4, toll: 3, perch: 3, den: 4, hanger: 4, downs: 4, pines: 7, court: 7 });
+  expect(res.asleep).toBe(11);
   expect(res.roused).toBe(0);
-  expect(res.walked).toBe(3);
+  expect(res.walked).toBe(5);
   expect(res.adrift).toEqual([]);
   expect(res.slid).toEqual([]);
-  expect(res.chief).toEqual([300]);
-  expect(res.ward).toEqual([420]);
+  expect([res.scarChief, res.scarHewer, res.scarWarden]).toEqual([300, 340, 420]);
   expect(game.errors).toEqual([]);
 });
 
@@ -68,9 +73,9 @@ test('orc camps: they see what is in front of them, hear a runner, and a horn br
   const res = await page.evaluate(async () => {
     const g = window.__game, o = (window as any).orc, out: Record<string, any> = {};
     g.time.hour = 12;
-    o.put(-150, -300);
+    o.put(-600, -205);
     await o.fill();
-    const den = o.camp('den'), perch = o.camp('perch'), toll = o.camp('toll');
+    const den = o.camp('den'), toll = o.camp('toll');
     // Standing still behind the toll's watchman is not noticed; standing before him is.
     const guard = toll.orcs.find((q: any) => q.duty.role === 'grunt' && q.duty.pose === 'stand'), s = Math.sin(guard.duty.yaw), c = Math.cos(guard.duty.yaw);
     for (const q of toll.orcs) if (q !== guard) q.dispose();
@@ -82,7 +87,7 @@ test('orc camps: they see what is in front of them, hear a runner, and a horn br
     o.put(guard.position.x + s * 9, guard.position.z + c * 9);
     g.stepSim(120);
     out.before = guard.alerted;
-    // The horn-blower: cut short he wakes nobody else; left alone he brings Crow Perch down.
+    // The horn-blower: cut short he wakes nobody else; left alone he brings the Coombe down.
     o.put(-150, -300);
     g.orcCamps.clear();
     await o.fill();
@@ -92,7 +97,7 @@ test('orc camps: they see what is in front of them, hear a runner, and a horn br
     horn.spot();
     g.stepSim(30);
     out.blowing = horn.state;
-    const others = () => [...perch.orcs, ...o.camp('coombe').orcs, ...toll.orcs].filter((q: any) => q.alerted).length;
+    const others = () => [...o.camp('coombe').orcs, ...o.camp('gap').orcs].filter((q: any) => q.alerted).length;
     horn.takeHit({ damage: 1000, poise: 10, dir: new g.THREE.Vector3(1, 0, 0), at: horn.center.clone(), crit: false, source: 'melee' });
     g.stepSim(200);
     out.cut = others();
@@ -101,7 +106,7 @@ test('orc camps: they see what is in front of them, hear a runner, and a horn br
     const again = den.orcs.find((q: any) => q.duty.role === 'horn');
     again.spot();
     let most = 0;
-    for (let k = 0; k < 30; k++) { g.stepSim(10); most = Math.max(most, toll.orcs.filter((q: any) => q.alerted).length); }
+    for (let k = 0; k < 30; k++) { g.stepSim(10); most = Math.max(most, o.camp('coombe').orcs.filter((q: any) => q.alerted).length); }
     out.den = den.orcs.filter((q: any) => q.asleep).length;
     out.answered = most;
     return out;
@@ -149,7 +154,7 @@ test('orc camps: a broken camp gives up its chest, stays empty three days, then 
   await setup(page);
   const res = await page.evaluate(async () => {
     const g = window.__game, o = (window as any).orc, out: Record<string, any> = {}, f = g.worldFlags;
-    o.put(-70, -372);
+    o.put(-590, -240);
     await o.fill();
     const toll = o.camp('toll'), gold = g.player.prog.gold;
     o.put(toll.chest.pos.x + 1, toll.chest.pos.z + 1);
@@ -161,7 +166,7 @@ test('orc camps: a broken camp gives up its chest, stays empty three days, then 
     out.opened = o.use(/chest/i);
     out.gold = g.player.prog.gold - gold;
     g.stepSim(300);
-    o.put(-90, -300);
+    o.put(-600, -215);
     g.stepSim(60);
     out.empty = g.orcCamps.stats().toll;
     out.fire = toll.kit.fires[0].flame.visible;
@@ -172,7 +177,7 @@ test('orc camps: a broken camp gives up its chest, stays empty three days, then 
     return out;
   });
   console.log(JSON.stringify(res));
-  expect(res).toMatchObject({ locked: 'War chest (the band still holds it)', stillShut: true, broken: 'number', strength: 6, opened: 'Open the war chest', empty: 0, fire: false, back: 3, chest: true });
+  expect(res).toMatchObject({ locked: 'War chest (the band still holds it)', stillShut: true, broken: 'number', strength: 9, opened: 'Open the war chest', empty: 0, fire: false, back: 3, chest: true });
   expect(res.gold).toBeGreaterThan(60);
   expect(game.errors).toEqual([]);
 });
@@ -249,7 +254,7 @@ test('orc raids: a party comes down for the ricks, burns one if let, is paid for
     g.time.day += 5;
     g.stepSim(60);
     out.rebuilt = raids.stats().burnt;
-    for (const id of ['coombe', 'gap', 'dip', 'toll', 'den']) f['orcs:broken:' + id] = g.time.day + g.time.hour / 24;
+    for (const id of ['coombe', 'gap', 'dip', 'toll', 'den', 'hanger', 'downs']) f['orcs:broken:' + id] = g.time.day + g.time.hour / 24;
     raids.raid();
     out.fewer = raids.stats().band;
     const gold = g.player.prog.gold;

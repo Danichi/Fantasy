@@ -25,6 +25,7 @@ import { wildMaterial } from './specimen';
 import { species, type Species } from './species';
 import { groves } from './groves';
 import { forestFloor } from './forestFloor';
+import { meadowFlowers } from './beckMeadow';
 import { deadwoodAt, layCanopy, planWoods, woodAt } from './woods';
 import { CRYPT_AT, dampness, glenlandWeight, graveyardGap, quarryLake, reserved } from './glenlands';
 const { sin, cos, abs, hypot, floor, max, min } = Math;
@@ -498,6 +499,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   scatter.build();
   const sward = distantGrass(root);
   const banks = margins(root, film, fast);
+  const flowers = meadowFlowers(root);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
@@ -516,6 +518,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     contacts.update(p);
     sward(p);
     banks(p);
+    flowers(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;

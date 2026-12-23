@@ -1197,7 +1197,7 @@ async function boot() {
   realm.overworldInteractables.push(...portLife.interactables);
   hideHooks.push(h=>portLife.setVisible(!h));
 
-  // The Gravewood: the graveyard trap in the dead wood south-west of the glen.
+  // The Gravewood: the graveyard trap in the dead wood behind the north-east hills.
   const gravewood = new Gravewood(r.scene, world.mats, fx, {
     toast: (m) => hud.toast(m),
     card: (title, sub) => hud.regionCard(title, sub, true),

@@ -4,7 +4,7 @@
 import { fbm, mulberry32, smoothstep as s } from '../../core/math';
 import { ROAD_SPECS } from '../roadData';
 import { inValley } from './layout.js';
-import { dampness, graveyardGap, gravewoodReach, greyBeck, reserved } from './glenlands';
+import { CRYPT_AT, dampness, meadowAt, GRAVEWOOD_AT, graveyardGap, gravewoodReach, greyBeck, reserved } from './glenlands';
 import type { TreeKind } from './deadwood';
 const { hypot, max, min, floor, abs } = Math;
 
@@ -25,11 +25,15 @@ export const woods: Wood[] = [
   { id: 'scar-hanger', name: 'Scar Hanger', x: -386, z: -262, rx: 112, rz: 40, turn: -0.42, gap: 5.6, tall: [9, 21], mix: [[1, 0.55], [0, 0.3], [2, 0.15]] },
   { id: 'backslope', name: 'Backslope Pines', x: -345, z: -560, rx: 132, rz: 116, gap: 6.3, tall: [9, 21], mix: [[16, 0.5], [7, 0.4], [2, 0.1]] },
   { id: 'crypt-wood', name: 'Warden Wood', x: -132, z: -330, rx: 64, rz: 46, turn: 0.2, gap: 5.4, tall: [8, 19], mix: [[0, 0.52], [1, 0.2], [19, 0.16], [2, 0.12]] },
+  // At the foot of the Scar.
+  { id: 'scar-foot', name: 'Kingside Wood', x: -116, z: -420, rx: 66, rz: 34, turn: 0.35, gap: 5.1, tall: [8, 19], mix: [[16, 0.3], [2, 0.2], [0, 0.26], [1, 0.18], [19, 0.06]] },
   // Round the Kings' Hollow: the warbands have ringed and burnt half of what stood here.
-  { id: 'hollow-west', name: 'Hollow Hanger', x: -166, z: -416, rx: 27, rz: 36, turn: 0.1, gap: 5, tall: [8, 18], mix: [[16, 0.26], [2, 0.18], [19, 0.24], [21, 0.18], [20, 0.14]] },
-  { id: 'hollow-east', name: 'Kingside Wood', x: -62, z: -428, rx: 25, rz: 40, turn: -0.1, gap: 5.1, tall: [8, 19], mix: [[16, 0.3], [2, 0.2], [0, 0.16], [19, 0.2], [21, 0.14]] },
+  { id: 'hollow-west', name: 'Hollow Hanger', x: CRYPT_AT[0] - 56, z: CRYPT_AT[1] + 24, rx: 27, rz: 36, turn: 0.1, gap: 5, tall: [8, 18], mix: [[16, 0.26], [2, 0.18], [19, 0.24], [21, 0.18], [20, 0.14]] },
+  { id: 'hollow-east', name: 'Doorward Wood', x: CRYPT_AT[0] + 54, z: CRYPT_AT[1] + 14, rx: 25, rz: 40, turn: -0.1, gap: 5.1, tall: [8, 19], mix: [[16, 0.3], [2, 0.2], [0, 0.16], [19, 0.2], [21, 0.14]] },
   { id: 'scar-crown', name: 'Scar Crown Pines', x: -124, z: -512, rx: 62, rz: 24, gap: 5.8, tall: [9, 20], mix: [[16, 0.5], [7, 0.4], [19, 0.1]] },
-  { id: 'toll-wood', name: 'Toll Wood', x: -34, z: -392, rx: 34, rz: 27, turn: -0.5, gap: 5.4, tall: [8, 19], mix: [[0, 0.44], [1, 0.26], [2, 0.16], [19, 0.14]] },
+  { id: 'hollow-crown', name: 'Kingscar Pines', x: CRYPT_AT[0] - 6, z: CRYPT_AT[1] - 78, rx: 104, rz: 30, gap: 5.8, tall: [9, 20], mix: [[16, 0.5], [7, 0.4], [19, 0.1]] },
+  { id: 'lee-wood', name: 'Lee Wood', x: -660, z: -292, rx: 56, rz: 62, turn: 0.3, gap: 5.6, tall: [8, 20], mix: [[0, 0.3], [1, 0.3], [16, 0.2], [19, 0.12], [21, 0.08]] },
+  { id: 'toll-wood', name: 'Fork Wood', x: -34, z: -392, rx: 34, rz: 27, turn: -0.5, gap: 5.4, tall: [8, 19], mix: [[0, 0.44], [1, 0.26], [2, 0.16], [19, 0.14]] },
   { id: 'ledger-wood', name: 'Ledger Wood', x: -94, z: -330, rx: 34, rz: 24, turn: 0.4, gap: 5.3, tall: [8, 18], mix: [[0, 0.5], [1, 0.3], [2, 0.12], [19, 0.08]] },
   { id: 'coombe-wood', name: 'Coombe Wood', x: -250, z: -398, rx: 24, rz: 26, gap: 5.3, tall: [8, 18], mix: [[16, 0.4], [2, 0.3], [1, 0.2], [19, 0.1]] },
   { id: 'gap-wood', name: 'Gap Wood', x: 12, z: -548, rx: 48, rz: 74, turn: -0.2, gap: 5.6, tall: [7, 17], mix: [[2, 0.45], [7, 0.3], [14, 0.25]] },
@@ -56,7 +60,7 @@ export function woodAt(x: number, z: number) {
 }
 /** The dead wood, 0..1, thinning into sick living trees at its border. */
 export function deadwoodAt(x: number, z: number) {
-  if (x < -575 || x > -105 || z < 95 || z > 560) return 0;
+  if (abs(x - GRAVEWOOD_AT[0]) > 235 || abs(z - GRAVEWOOD_AT[1]) > 235) return 0;
   return 1 - s(0.9, 1.06, gravewoodReach(x, z) + (fbm(x / 24, z / 24, 3) - 0.44) * 0.3);
 }
 const paths = ROAD_SPECS.filter((r) => ['south', 'crypt', 'west', 'capital', 'forest', 'gravewood'].includes(r.id));
@@ -102,7 +106,7 @@ export function planWoods(allowed: (x: number, z: number, pad: number) => boolea
   const g = mulberry32(90210);
   for (const [tries, lo, hi, gap] of [[2400, 10, 15, 6.2], [24000, 6, 11, 4.1], [20000, 2.6, 6, 3.3]] as const)
     for (let i = 0; i < tries; i++) {
-      const x = -340 + (g() - 0.5) * 460, z = 330 + (g() - 0.5) * 440, n = g(), k = g(), seed = g();
+      const x = GRAVEWOOD_AT[0] + (g() - 0.5) * 460, z = GRAVEWOOD_AT[1] + (g() - 0.5) * 440, n = g(), k = g(), seed = g();
       const d = deadwoodAt(x, z);
       if (n > d || graveyardGap(x, z) < 6.5 || wayGap(x, z) < 1.6) continue;
       const edge = s(0.78, 1.02, gravewoodReach(x, z));
@@ -127,28 +131,34 @@ export function planWoods(allowed: (x: number, z: number, pad: number) => boolea
     const a = 1 + floor(c() * (greyBeck.length - 1)), t = c(), side = c() < 0.5 ? -1 : 1, off = 3.6 + 12 * c() ** 1.6, k = c(), size = c(), seed = c();
     const p = greyBeck[a - 1], q = greyBeck[a], dx = q[0] - p[0], dz = q[1] - p[1], l = hypot(dx, dz);
     const x = p[0] + dx * t - (dz / l) * side * off, z = p[1] + dz * t + (dx / l) * side * off;
+    // (only a few willows through the open meadow)
+    if (seed > 0.35 && meadowAt(x, z) > 0.4) continue;
     if (deadwoodAt(x, z) > 0.1 || wayGap(x, z) < 3 || fbm(x / 21, z / 21, 2) < 0.34) continue;
     stand(x, z, 4.5 + 9 * size, k < 0.6 ? 14 : k < 0.82 ? 15 : 2, false, 7.5, seed);
   }
   return stems;
 }
 
-// One canopy survey for the district, a metre and a half to the cell.
-const span = 1.5, x0 = -768, z0 = -768, wide = 720, deep = 940;
-const shade = new Float32Array(wide * deep);
+// Two canopy surveys, one for the district and one for the Gravewood, a metre and a half to the cell.
+const span = 1.5;
+const survey = (x0: number, z0: number, wide: number, deep: number) => ({ x0, z0, wide, deep, shade: new Float32Array(wide * deep) });
+const surveys = [survey(-768, -768, 720, 940), survey(GRAVEWOOD_AT[0] - 240, GRAVEWOOD_AT[1] - 240, 320, 320)];
 export function layCanopy(stems: Stem[]) {
-  shade.fill(0);
-  for (const t of stems) {
+  for (const { x0, z0, wide, deep, shade } of surveys) {
+   shade.fill(0);
+   for (const t of stems) {
     const bare = t.kind >= 19, r = t.h * (bare ? 0.36 : t.kind === 16 ? 0.26 : t.kind === 2 ? 0.27 : 0.38), k = (bare ? 0.44 : 0.84) * s(1, 9, t.h);
     for (let j = max(0, floor((t.z - r - z0) / span)); j <= min(deep - 1, (t.z + r - z0) / span); j++)
       for (let i = max(0, floor((t.x - r - x0) / span)); i <= min(wide - 1, (t.x + r - x0) / span); i++) {
         const q = hypot(x0 + i * span - t.x, z0 + j * span - t.z) / r;
         if (q < 1) shade[j * wide + i] += (1 - shade[j * wide + i]) * (1 - s(0.3, 1, q)) * k;
       }
+   }
   }
 }
 /** Shade of the planted woods at a point, 0 open sky .. 1 closed. */
 export function canopy(x: number, z: number) {
+  const { x0, z0, wide, deep, shade } = surveys[x > 400 ? 1 : 0];
   const u = (x - x0) / span, v = (z - z0) / span;
   if (u < 0 || v < 0 || u >= wide - 1 || v >= deep - 1) return 0;
   const i = floor(u), j = floor(v), a = u - i, b = v - j, k = j * wide + i;

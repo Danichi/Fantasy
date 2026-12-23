@@ -222,10 +222,10 @@ const riverAt = (z: number, off: number) => riverX(z) + off;
 export const RARE_SPOTS: RareSpot[] = [
   // Elder Glen and the Cresha heartland
   { herb: 'bloodcap', x: -252, z: 38, n: 3, place: 'the old oak hollow in the west woods' },
-  { herb: 'ghostcap', x: -238, z: 292, n: 4, place: 'the edge of the Gravewood' },
+  { herb: 'ghostcap', x: 562, z: -512, n: 4, place: 'the edge of the Gravewood' },
   { herb: 'stoneroot', x: QUARRY_PIT.x + 34, z: QUARRY_PIT.z + 18, n: 2, place: 'the rim of the old quarry' },
   { herb: 'stoneroot', x: QUARRY_PIT.x - 30, z: QUARRY_PIT.z - 26, n: 2, place: 'the rim of the old quarry' },
-  { herb: 'wolfsbane', x: 34, z: -352, n: 2, place: 'the crypt hill' },
+  { herb: 'wolfsbane', x: 34, z: -352, n: 2, place: 'the hill above the river gap' },
   { herb: 'moonpetal', x: riverAt(-392, -20), z: -392, n: 2, place: 'the north bend of the river' },
   { herb: 'glowmoss', x: riverAt(-380, 19), z: -380, n: 3, place: 'the north bend of the river' },
   { herb: 'glowmoss', x: 318, z: -14, n: 3, place: 'the mouth of the old mine' },

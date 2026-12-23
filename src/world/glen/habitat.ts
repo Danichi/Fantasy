@@ -20,6 +20,8 @@ export type Habitat = keyof typeof habitats;
 // water and building masks remain hard exclusions in the placement passes.
 export type Patch = { kind: Exclude<Habitat, 'water'>; x: number; z: number; rx: number; rz: number };
 export const patches: Patch[] = [
+  // The Beck Meadow: open grass, hardly a tree.
+  { kind: 'meadow', x: -340, z: 330, rx: 176, rz: 160 },
   { kind: 'pasture', x: 557, z: 161, rx: 66, rz: 38 },
   { kind: 'grove', x: 393, z: 32, rx: 42, rz: 23 },
   { kind: 'meadow', x: 477, z: 138, rx: 58, rz: 42 },

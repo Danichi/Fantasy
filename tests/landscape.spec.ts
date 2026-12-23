@@ -23,9 +23,9 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
     });
     const protectedPoints = [
       [0, 0],
-      [-112, -424],
+      [-640, -416],
       [-180, -262],
-      [-340, 330],
+      [700, -560],
       [2760, 150],
       [2940, 150],
       [-3440, -1060],

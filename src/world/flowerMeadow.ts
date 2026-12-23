@@ -8,9 +8,9 @@ import { buildKey } from './gravewoodKey';
 import type { FX } from '../fx/particles';
 import type { Interactable } from '../dungeon/instance';
 
-// The Road to Riches (the north road from Elder Glen up to the crypt hill):
-// half-way up, a meadow so thick with flowers it looks painted, and an empty
-// cottage in the middle of it. Nothing points you here. The Gravewood
+// The Road to Riches (the road from Elder Glen to the crypt): beside its first
+// stretch, north of the village, a meadow so thick with flowers it looks
+// painted, and an empty cottage in the middle of it. Nothing points you here. The Gravewood
 // pedestal's riddle does, if you read it right: "The prettiest people do the
 // ugliest things on the road to riches and diamond rings." The iron key that
 // opens the pedestal lies in the grass by the cottage until it has been used.

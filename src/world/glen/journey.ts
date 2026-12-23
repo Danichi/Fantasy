@@ -42,12 +42,16 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['The coast road', 2415, 148, 15, 2500, 8, 178],
   [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
   // The Glen's own country. Heights here are metres above the ground looked at.
-  ['Under the Scar', -16, -262, 9, -112, 12, -438],
-  ['The Kings’ Hollow', -112, -384, 2.4, -112, 12, -438],
-  ['The Old Crypt', -108, -405, 2.1, -112, 9, -440],
-  ['The Toll Stakes', -23, -327, 2.6, -60, 1, -360],
+  ['Under the Scar', -150, -206, 12, -290, 12, -378],
+  ['Hanger Camp', -372, -246, 3, -362, 1.5, -276],
+  ['The Toll Stakes', -526, -260, 2.6, -566, 1, -275],
   ['Warden Wood Den', -121, -345, 2.2, -135, 1, -354],
-  ['Crow Perch', -63, -322, 6, -80, 2, -336],
+  ['Crow Perch', -514, -286, 8, -538, 2, -302],
+  ['Behind the Scar', -588, -298, 9, -640, 10, -430],
+  ['The Kings’ Hollow', -640, -376, 2.4, -640, 12, -430],
+  ['The Old Crypt', -636, -397, 2.1, -640, 9, -432],
+  ['Blackpine Warcamp', -318, -536, 9, -346, 1, -560],
+  ['Downs Camp', -474, -118, 8, -500, 1, -138],
   ['The North Field', 1, -140, 2.6, -26, 1, -180],
   ['Coombe Warcamp', -186, -345, 9, -212, 1, -372],
   ['Gap Watch', -40, -492, 7, -66, 3, -512],
@@ -56,13 +60,14 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Scar Hanger', -372, -248, 1.8, -398, 6, -268],
   ['Grey Beck', -421, 34, 3, -396, 1, 70],
   ['The Crown Road', -430, 90, 7, -590, 12, 92],
-  ['The Gravewood Trail', -296, 214, 2, -330, 4, 288],
-  ['The Deadwood', -404, 330, 1.8, -372, 5, 306],
-  ['The Walled Graveyard', -338, 296, 7, -340, 1, 332],
-  ['Black Lyn', -216, 280, 2.2, -240, 1, 298],
+  ['The Beck Meadow', -276, 226, 3, -372, 1, 312],
+  ['The Gravewood Trail', 522, -304, 3, 560, 4, -430],
+  ['The Deadwood', 636, -560, 1.8, 668, 5, -584],
+  ['The Walled Graveyard', 702, -594, 7, 700, 1, -558],
+  ['Black Lyn', 576, -578, 2.2, 600, 1, -596],
   ['Barrow Hill and the Meadow Lane', -4, 214, 9, -30, 4, 330],
 ];
-const HOME = 13;
+const HOME = stops.findIndex((s) => s[0] === 'Under the Scar');
 export async function journey() {
   const params = new URLSearchParams(location.search),
     clean = params.has('clean');
@@ -289,7 +294,7 @@ export async function journey() {
     eye.z -= speed * (cos(yaw) * f + sin(yaw) * s);
     if (ground) slide?.(eye);
     eye.y += speed * (held('E') - held('Q'));
-    eye.x = T.MathUtils.clamp(eye.x, -730, 3070);
+    eye.x = T.MathUtils.clamp(eye.x, -850, 3070);
     eye.z = T.MathUtils.clamp(eye.z, -730, 600);
     // Free flight can pass below bridges. Only walking snaps to the deck.
     const level=cameraWaterLevel(eye.x,eye.z);

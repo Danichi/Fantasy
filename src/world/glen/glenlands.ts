@@ -4,8 +4,11 @@
 // One drainage explains the whole district. The Scar, a limestone escarpment,
 // faces south across the north of the vale and the river has sawn a gap through
 // it. Greenwood Road follows the river through that gap. The Grey Beck rises
-// under the western Scar, crosses beneath the Crown Road, and soaks into the
-// Gravewood hollow before it finds the river across the Meadow Lane.
+// under the western Scar, crosses beneath the Crown Road, and winds through the
+// Beck Meadow before it finds the river across the Meadow Lane. Behind the Scar
+// and the Downs a second scarp shuts in the crypt: all of that is orc country.
+//
+// The Gravewood is a basin of its own, out of sight behind the north-east hills.
 import { fbm, smoothstep as s } from '../../core/math';
 import { ROAD_SPECS } from '../roadData';
 const { hypot, sin, cos, max, min, abs, exp } = Math;
@@ -13,7 +16,10 @@ type P = readonly [number, number];
 type K = readonly [number, number, number];
 type Height = (x: number, z: number) => number;
 
-export const CRYPT_AT: P = [-112, -438];
+export const CRYPT_AT: P = [-640, -430];
+/** Middle of the dead wood and of its graveyard, and the graveyard's level. */
+export const GRAVEWOOD_AT: P = [700, -560];
+const GRAVES = 16.2;
 /**
  * The Kings' Hollow: a ravine sawn into the foot of the Scar, closed by the crypt's
  * front. Metres from CRYPT_AT, +z towards the vale. The court lies at `floor`, the
@@ -30,17 +36,21 @@ export const campShelves = [
   { id: 'coombe', name: 'Coombe Warcamp', x: -212, z: -372, r: 23, y: 37 },
   { id: 'gap', name: 'Gap Watch', x: -66, z: -512, r: 14, y: 31 },
   { id: 'dip', name: 'Backslope Camp', x: -206, z: -528, r: 15, y: 53 },
-  { id: 'toll', name: 'The Toll Stakes', x: -46, z: -350, r: 10, y: 19 },
-  { id: 'perch', name: 'Crow Perch', x: -78, z: -334, r: 7.5, y: 26.6 },
-  { id: 'den', name: 'Warden Wood Den', x: -132, z: -352, r: 9, y: 22.2 },
+  // Both ends of the pass, where the road goes over behind the Scar.
+  { id: 'toll', name: 'The Toll Stakes', x: -556, z: -271, r: 10, y: 39 },
+  { id: 'perch', name: 'Crow Perch', x: -536, z: -300, r: 7.5, y: 44 },
+  // And one band in each of the western woods.
+  { id: 'hanger', name: 'Hanger Camp', x: -362, z: -274, r: 13, y: 19 },
+  { id: 'downs', name: 'Downs Camp', x: -500, z: -138, r: 14, y: 20 },
+  { id: 'pines', name: 'Blackpine Warcamp', x: -346, z: -560, r: 20, y: 27 },
+  { id: 'den', name: 'Warden Wood Den', x: -132, z: -352, r: 9, y: 20.8 },
   { id: 'court', name: 'Grukk’s Court', x: CRYPT_AT[0], z: CRYPT_AT[1] + 27, r: 13, y: HOLLOW.floor },
 ] as const;
 export const stonesAt: P = [-300, -350];
 
 /** The Grey Beck: x, z, water level. */
 export const greyBeck: K[] = [
-  [-452, -254, 17.5],
-  [-436, -226, 13],
+  [-432, -208, 12.6],
   [-420, -176, 10.2],
   [-430, -118, 8.7],
   [-406, -62, 7.5],
@@ -49,10 +59,10 @@ export const greyBeck: K[] = [
   [-388, 111, 4.6],
   [-402, 166, 3.6],
   [-384, 214, 2.7],
-  // Level through Grey Fen, and again through Reed Hole.
-  [-385.5, 234, 2.08],
-  [-388, 256, 2],
-  [-399, 281, 2],
+  // Slow water, looping through the Beck Meadow.
+  [-385.5, 234, 2.45],
+  [-388, 256, 2.25],
+  [-399, 281, 2.05],
   [-410, 300, 1.9],
   [-396, 356, 1.6],
   [-346, 396, 1.33],
@@ -65,10 +75,15 @@ export const greyBeck: K[] = [
   [44, 314, 0],
 ];
 export const beckHalf = 2.3;
+/** The Gravewood's own water, black with peat: out of one pool and into another, going nowhere. */
+const mire = (x: number, z: number): P => [GRAVEWOOD_AT[0] + x, GRAVEWOOD_AT[1] + z];
+export const blackBeck: K[] = [
+  [...mire(48, -74), 12], [...mire(59, -49), 12], [...mire(70, -30), 11.9], [...mire(56, 26), 11.6], [...mire(6, 66), 11.33], [...mire(-22, 68), 11.3],
+];
 export const fenPools = [
-  { id: 'grey-fen', name: 'Grey Fen', at: [-392, 262] as P, radius: 19, level: 2, depth: 1.3 },
-  { id: 'reed-hole', name: 'Reed Hole', at: [-318, 398] as P, radius: 15, level: 1.3, depth: 1.2 },
-  { id: 'black-lyn', name: 'Black Lyn', at: [-238, 296] as P, radius: 13, level: 2.1, depth: 1.2 },
+  { id: 'grey-fen', name: 'Grey Fen', at: mire(52, -68), radius: 19, level: 12, depth: 1.3 },
+  { id: 'reed-hole', name: 'Reed Hole', at: mire(-22, 68), radius: 15, level: 11.3, depth: 1.2 },
+  { id: 'black-lyn', name: 'Black Lyn', at: mire(-102, -34), radius: 13, level: 12.1, depth: 1.2 },
 ];
 export const quarryLake = { id: 'lower-workings', name: 'Flooded Workings', at: [-228, -300] as P, radius: 17, level: 18, depth: 4 };
 export const YARD = { x: -180, z: -262, level: 21 };
@@ -87,7 +102,7 @@ const ridges: Ridge[] = [
   // The Scar, west to east, ending in a bluff above the river gap.
   {
     line: [
-      [-566, -262, 50], [-486, -322, 71], [-396, -366, 76], [-300, -378, 70], [-226, -430, 72], [-160, -474, 79], [-104, -482, 76], [-62, -486, 44],
+      [-566, -262, 44], [-486, -322, 71], [-396, -366, 76], [-300, -378, 70], [-226, -430, 72], [-160, -474, 79], [-104, -482, 76], [-62, -486, 44],
     ],
     face: 62, dip: 235, crag: 1,
   },
@@ -95,11 +110,13 @@ const ridges: Ridge[] = [
   { line: [[-352, -316, 42], [-296, -332, 60], [-262, -318, 48], [-232, -276, 38], [-150, -250, 27]], face: 58, dip: 78, crag: 0.5 },
   { line: [[-160, -474, 70], [-262, -590, 55], [-330, -690, 42], [-400, -790, 34]], face: 125, dip: 130 },
   { line: [[-396, -366, 70], [-456, -480, 56], [-490, -620, 40], [-560, -760, 28]], face: 120, dip: 140 },
+  // Kingscar, the hidden scarp: west to east behind the Downs and the pines, over the crypt.
+  { line: [[-820, -420, 24], [-744, -452, 56], [-672, -474, 80], [-606, -476, 78], [-520, -472, 60], [-456, -480, 56]], face: 62, dip: 170, crag: 1 },
   // Spur between Greenwood Road and the river's head.
   { line: [[-10, -742, 40], [44, -676, 66], [118, -664, 82]], face: 105, dip: 90, crag: 0.6 },
   // West Downs. The Crown Road uses the low saddle at z 94.
   {
-    line: [[-566, -262, 50], [-600, -160, 58], [-566, -62, 54], [-590, 22, 35], [-606, 90, 21], [-600, 158, 34], [-588, 250, 47], [-596, 380, 50], [-556, 470, 47], [-470, 540, 40], [-360, 566, 43], [-250, 540, 37], [-168, 470, 31]],
+    line: [[-566, -262, 44], [-600, -160, 58], [-566, -62, 54], [-590, 22, 35], [-606, 90, 21], [-600, 158, 34], [-588, 250, 47], [-596, 380, 50], [-556, 470, 47], [-470, 540, 40], [-360, 566, 43], [-250, 540, 37], [-168, 470, 31]],
     face: 150, dip: 122, crag: 0.25,
   },
   { line: [[-566, -62, 50], [-506, -76, 33], [-456, -50, 17]], face: 62, dip: 66 },
@@ -108,7 +125,7 @@ const ridges: Ridge[] = [
   // Meadow Downs, crossed by the lane at its notch.
   { line: [[-168, 470, 31], [-104, 500, 36], [-44, 548, 33], [14, 566, 21], [66, 560, 34], [126, 580, 42]], face: 128, dip: 105 },
   { line: [[-250, 540, 34], [-240, 640, 28], [-170, 720, 20]], face: 100, dip: 100 },
-  // Barrow Hill, between the Gravewood and the lane.
+  // Barrow Hill, between the Beck Meadow and the lane.
   { line: [[-138, 224, 15], [-104, 268, 24], [-92, 296, 17]], face: 72, dip: 66, crag: 0.2 },
   // Low whalebacks left across the western pastures.
   { line: [[-330, -196, 23], [-292, -150, 20], [-276, -104, 11]], face: 60, dip: 72 },
@@ -173,16 +190,27 @@ const beckBox = box(greyBeck, 130);
 
 /** How much of the district's own ground applies here; the old country beyond. */
 export function glenlandWeight(x: number, z: number) {
-  if (x < -800 || x > 235 || z < -768 || z > 760) return 0;
+  if (x < -900 || x > 235 || z < -768 || z > 760) return 0;
   const east = z < 0 ? s(212, 118, x) : s(190, 96, x);
-  return s(-800, -664, x) * east * s(-768, -672, z) * s(760, 640, z);
+  // Further out north of the Crown Road, to hold the crypt and its hills.
+  const west = 100 * s(-150, -260, z);
+  return s(-800 - west, -664 - west, x) * east * s(-768, -672, z) * s(760, 640, z);
 }
 
+/** The same point for shaders. */
+export const GRAVEWOOD_GL = `vec2(${GRAVEWOOD_AT.map((v) => v.toFixed(1)).join(',')})`;
 /** An uneven boundary: 0 at the heart of the dead wood, 1 along its edge. */
 export function gravewoodReach(x: number, z: number) {
-  const dx = x + 340, dz = z - 330, a = Math.atan2(dz, dx);
+  const dx = x - GRAVEWOOD_AT[0], dz = z - GRAVEWOOD_AT[1], a = Math.atan2(dz, dx);
   const r = 196 + 17 * sin(a * 3 + 0.7) + 12 * sin(a * 5 - 1.1) + 7 * cos(a * 9 + 2);
   return hypot(dx / 1.04, dz / 0.95) / r;
+}
+
+/** The Beck Meadow, open grass and flowers between the Downs and Barrow Hill: 1 inside, 0 beyond. */
+export function meadowAt(x: number, z: number) {
+  if (x < -580 || x > -100 || z < 100 || z > 550) return 0;
+  const dx = x + 340, dz = z - 330, a = Math.atan2(dz, dx);
+  return 1 - s(0.8, 1.05, hypot(dx, dz * 1.1) / (188 + 15 * sin(a * 3 + 0.7) + 10 * sin(a * 5 - 1.1)));
 }
 
 function land(x: number, z: number) {
@@ -217,21 +245,30 @@ function land(x: number, z: number) {
     const y = crest * p - max(0, rill) * min(5.5, crest * 0.13) * 4 * p * (1 - p);
     // Smooth union: ranges join in saddles rather than overlapping cones.
     const k = 9, e = max(0, k - abs(up - y)) / k;
-    up = max(up, y) + e * e * k * 0.25;
+    up = max(up, y) + e * e * k * 0.25 * s(0, k, min(up, y));
   }
   h += up * 0.985;
-  // The dead wood lies low, full of root hummocks and old drains.
-  const wood = 1 - s(0.72, 1.12, gravewoodReach(x, z));
-  if (wood > 0) {
-    const hummock = fbm(x / 17 + 3, z / 15, 3) - 0.44, bank = fbm(x / 52 - 8, z / 47, 3) - 0.44;
-    const floor = 4.6 + bank * 15 + hummock * 3.8;
-    const knoll = s(74, 24, hypot((x + 340) * 0.9, z - 330));
-    h += (max(2.6, floor) * (1 - knoll) + 6.2 * knoll + up * 0.34 - h) * wood;
-  }
+  // The Beck Meadow rolls more gently than the pastures round it.
+  const open = meadowAt(x, z);
+  if (open > 0) h += (5.4 + broad * 8 + fine * 1.1 + up * 0.5 - h) * open;
   // The river terrace, wide enough for the road and the water meadows.
   const river = riverLine(z);
   const rd = abs(x - river) - 17;
   h = min(h, 1.5 + max(0, rd) * 0.1 + max(0, rd - 34) * (z < -330 ? 0.62 : 0.3) + fine * 1.4);
+  return h;
+}
+/** The dead wood lies low between the hills, full of root hummocks and old drains. */
+function deadland(x: number, z: number, h: number) {
+  const wood = 1 - s(0.72, 1.12, gravewoodReach(x, z));
+  if (wood > 0) {
+    const hummock = fbm(x / 17 + 3, z / 15, 3) - 0.44, bank = fbm(x / 52 - 8, z / 47, 3) - 0.44;
+    const floor = GRAVES - 1.6 + bank * 15 + hummock * 3.8;
+    const knoll = s(74, 24, hypot((x - GRAVEWOOD_AT[0]) * 0.9, z - GRAVEWOOD_AT[1]));
+    h += (max(GRAVES - 3.6, floor) * (1 - knoll) + GRAVES * knoll - h) * wood;
+  }
+  // Graves need level ground, a little above the fen.
+  const gy = graveyardGap(x, z);
+  if (gy < 20) h += (GRAVES + (fbm(x / 9, z / 9, 2) - 0.37) * 0.35 - h) * s(20, 5, gy);
   return h;
 }
 // The same reaches as country.ts channel(), without its import cycle.
@@ -256,12 +293,12 @@ function hollow(x: number, z: number, h: number) {
     const back = s(46 + (dx < 0 ? 0 : -8), 11, out);
     const top = H.floor + crest * face;
     // The cliff foot stands clear of the ways that come in at the mouth.
-    const clear = dz > H.mouth - 9 ? s(4.5, 9, nearest(x, z, MOUTH_ROAD).d) * s(1.8, 5, nearest(x, z, orcPaths[0]).d) : 1;
-    h += (max(h, top) - h) * reach * back * clear;
+    const clear = dz > H.mouth - 9 ? s(4.5, 9, nearest(x, z, MOUTH_ROAD).d) : 1;
+    h += (max(h, top) - h) * reach * back * clear * s(-52, -40, dz);
     h += (min(h, H.floor + 26 * s(0, 7, out) + 1.2 * max(0, out - 7)) - h) * reach * s(9, 0, out) * s(-20, -6, dz);
   }
   // The headwall behind the temple front climbs straight into the Scar.
-  if (dz < H.back + 1) h = max(h, H.floor + (5 + 24 * s(H.back, H.back - 5, dz) + 0.62 * max(0, H.back - 5 - dz)) * s(half + 24, half, ax));
+  if (dz < H.back + 1) h += max(0, H.floor + 5 + 24 * s(H.back, H.back - 5, dz) + 0.62 * max(0, H.back - 5 - dz) - h) * s(half + 24, half, ax) * s(-52, -40, dz);
   // The court, the terrace above it and the ramp under the stair.
   const inside = s(0.4, -1.6, out) * s(H.back - 2, H.back, dz) * s(H.mouth + 8, H.mouth + 1, dz);
   if (inside > 0) {
@@ -288,21 +325,18 @@ function pads(x: number, z: number, h: number) {
     if (pd < 26) h += (max(h, 14 + 5.4 * s(9, 17, r)) - h) * s(26, 20, pd);
   }
   if (yd < 40) h += (YARD.level + grain * 0.6 - h) * s(40, 19, yd);
-  // Graves need level ground, a little above the fen.
-  const gy = max(abs(x + 340) - 20, abs(z - 330) - 16);
-  if (gy < 20) h += (6.2 + grain * 0.35 - h) * s(20, 5, gy);
   return h;
 }
 /** Valley sides and bed of the beck and the standing pools. */
-function waterworn(x: number, z: number, h: number) {
-  if (inside(beckBox, x, z)) {
+function waterworn(x: number, z: number, h: number, beck = greyBeck, reach = beckBox, pools: readonly (typeof quarryLake)[] = [quarryLake]) {
+  if (inside(reach, x, z)) {
     const wander = 0.75 + 0.5 * fbm(x / 23, z / 21, 2);
-    h = over(x, z, greyBeck, (d) => (d < 13 ? -0.42 * s(beckHalf, beckHalf + 3, d) : 0.09 * (d - 13) - 0.42), h);
-    h = under(x, z, greyBeck, (d) => 0.55 + max(0, d - 4) * 0.17 * wander + 0.0042 * max(0, d - 9) ** 2, h);
-    const q = nearest(x, z, greyBeck), out = q.d - beckHalf;
+    h = over(x, z, beck, (d) => (d < 13 ? -0.42 * s(beckHalf, beckHalf + 3, d) : 0.09 * (d - 13) - 0.42), h);
+    h = under(x, z, beck, (d) => 0.55 + max(0, d - 4) * 0.17 * wander + 0.0042 * max(0, d - 9) ** 2, h);
+    const q = nearest(x, z, beck), out = q.d - beckHalf;
     if (out < 2.2) h = min(h, q.level - 0.75 + 1.2 * s(-1.6, 2.2, out));
   }
-  for (const p of [...fenPools, quarryLake]) {
+  for (const p of pools) {
     const d = hypot(x - p.at[0], z - p.at[1]);
     if (d > p.radius + 26) continue;
     const r = d * (1 + 0.16 * sin(Math.atan2(z - p.at[1], x - p.at[0]) * 3 + p.at[0]));
@@ -320,37 +354,47 @@ export function beckMouth(x: number, z: number, h: number) {
 }
 const ungraded: Height = (x, z) => waterworn(x, z, pads(x, z, land(x, z)));
 
-interface Way { id: string; line: P[]; half: number; grade: number; side: number }
+interface Way { id: string; line: P[]; half: number; grade: number; side: number; /** runs to the Gravewood, over ground of its own */ mire?: boolean }
 const road = (id: string) => ROAD_SPECS.find((r) => r.id === id)!.pts as P[];
-export const quarryDrift: P[] = [[-3, -225], [-49, -223], [-91, -238], [-124, -234], [-155, -248], [-180, -262], [-212, -254], [-250, -262], [-279, -291], [-282, -322], [-300, -350]];
-/** Beaten paths between the crypt, the camps and Greenwood Road. */
+export const quarryDrift: P[] = [[-150, -222], [-168, -240], [-180, -262], [-212, -254], [-250, -262], [-279, -291], [-282, -322], [-300, -350]];
+/** Beaten paths between the camps, the crypt road and Greenwood Road. */
 export const orcPaths: P[][] = [
-  [[-88, -376], [-108, -367], [-128, -371], [-152, -383], [-184, -384], [-212, -372]],
+  [[2, -296], [-26, -334], [-62, -358], [-98, -366], [-128, -371], [-152, -383], [-184, -384], [-212, -372]],
   [[-52.8, -569.9], [-66, -544], [-66, -512]],
   [[-71, -596], [-98, -612], [-138, -612], [-172, -590], [-190, -558], [-206, -528]],
   [[-212, -372], [-206, -336], [-196, -296], [-180, -262]],
-  [[-46, -350], [-62, -345], [-78, -334]],
   [[-128, -371], [-134, -363], [-132, -352]],
+  // West: through the pines and over the ridge to the crypt, and spurs off the crypt road.
+  [[-206, -528], [-236, -541], [-268, -560], [-300, -570], [-346, -560]],
+  [[-346, -560], [-392, -532], [-438, -492], [-486, -452], [-530, -408], [-566, -372], [-594, -358]],
+  [[-368, -240], [-375, -254], [-362, -274]],
+  [[-522, -258], [-514, -230], [-507, -190], [-500, -138]],
+  [[-556, -271], [-561, -288], [-553, -304], [-536, -300]],
 ];
 const ways: Way[] = [
   { id: 'crypt', line: road('crypt'), half: 5, grade: 0.16, side: 0.3 },
-  { id: 'forest', line: road('forest').slice(0, 9), half: 5, grade: 0.12, side: 0.34 },
+  { id: 'forest', line: road('forest').slice(0, 10), half: 5, grade: 0.12, side: 0.34 },
   { id: 'west', line: road('west'), half: 5, grade: 0.1, side: 0.26 },
   { id: 'capital', line: road('capital').slice(0, 4), half: 6.5, grade: 0.1, side: 0.27 },
   { id: 'south', line: road('south').slice(0, 7), half: 5, grade: 0.29, side: 0.28 },
-  { id: 'gravewood', line: road('gravewood'), half: 2.6, grade: 0.2, side: 0.4 },
+  { id: 'gravewood', line: road('gravewood'), half: 2.6, grade: 0.2, side: 0.4, mire: true },
   { id: 'quarry-drift', line: quarryDrift, half: 3, grade: 0.4, side: 0.75 },
-  ...orcPaths.map((line, i) => ({ id: 'orc-' + i, line, half: 1.8, grade: i ? 0.42 : 0.3, side: 0.7 })),
+  // (the ways up from the fork and over from the pines ease into the roads' own cuttings)
+  ...orcPaths.map((line, i) => ({ id: 'orc-' + i, line, half: 1.8, grade: i === 0 || i === 6 ? 0.3 : 0.42, side: 0.7 })),
 ];
 /** Decks that ways meet at a set level: x, z, level, half length. */
 export const beckBridges = [
   { id: 'greybeck-bridge', name: 'Grey Beck Bridge', at: [-388, 112.1] as P, level: 6.5, half: 8, width: 8 },
   { id: 'fenwater-bridge', name: 'Fenwater Bridge', at: [-8, 326] as P, level: 2.1, half: 7.5, width: 6.4 },
 ];
-const FOREST = road('forest').slice(0, 9);
+const FOREST = road('forest').slice(0, 10);
 const MOUTH_ROAD = road('crypt').slice(-5);
 interface Graded { box: Box; pts: K[]; way: Way; reaches: { box: Box; pts: K[] }[] }
 let graded: Graded[] | null = null;
+/** Ground of the Gravewood basin and its trail, over the hills that hide it. */
+const mireLine = [...road('gravewood'), ...[[-1, -1], [1, 1]].map(([i, j]) => mire(i * 175, j * 160))];
+const mireBox = box(mireLine, 62);
+const blackBox = box(blackBeck, 130);
 function grade(outer: Height) {
   graded = [];
   for (const way of ways) {
@@ -359,6 +403,7 @@ function grade(outer: Height) {
       const a = way.line[i - 1], b = way.line[i], n = Math.ceil(hypot(b[0] - a[0], b[1] - a[1]) / 7);
       for (let j = i === 1 ? 0 : 1; j <= n; j++) {
         const x = a[0] + ((b[0] - a[0]) * j) / n, z = a[1] + ((b[1] - a[1]) * j) / n, w = glenlandWeight(x, z);
+        if (way.mire) { pts.push([x, z, deadland(x, z, outer(x, z))]); continue; }
         const o = w < 1 ? outer(x, z) : 0;
         pts.push([x, z, o + (w > 0 ? (ungraded(x, z) - o) * w : 0)]);
       }
@@ -382,7 +427,7 @@ function grade(outer: Height) {
       for (let j = max(0, i - span); j <= min(raw.length - 1, i + span); j++) { sum += raw[j]; n++; }
       pts[i][2] = sum / n;
       for (const b of beckBridges) if (hypot(pts[i][0] - b.at[0], pts[i][1] - b.at[1]) < b.half + 5) pin.set(i, b.level - 0.18);
-      for (const c of campShelves) if (hypot(pts[i][0] - c.x, pts[i][1] - c.z) < c.r) pin.set(i, c.y);
+      for (const c of campShelves) if (hypot(pts[i][0] - c.x, pts[i][1] - c.z) < c.r + 4) pin.set(i, c.y);
       if (abs(pts[i][0] - CRYPT_AT[0]) < 8 && pts[i][1] - CRYPT_AT[1] < HOLLOW.mouth + 7) pin.set(i, HOLLOW.floor);
       // The lane leaves the village's south terrace, which is its own fixed ground.
       if (way.id === 'south' && pts[i][1] < 190) pin.set(i, 39.2);
@@ -409,11 +454,11 @@ function grade(outer: Height) {
   }
 }
 /** Cuttings open like valleys: the ground may only rise so fast beside a way. */
-function corridors(x: number, z: number, h: number) {
+function corridors(x: number, z: number, h: number, mired = false) {
   // Side paths first, so a road always keeps its own level at a junction.
   for (let i = graded!.length - 1; i >= 0; i--) {
     const g = graded![i];
-    if (!inside(g.box, x, z)) continue;
+    if (!inside(g.box, x, z) || !!g.way.mire !== mired) continue;
     const half = g.way.half;
     let side = 0, d = Infinity, level = 0, low = -Infinity, top = Infinity;
     for (const r of g.reaches) {
@@ -428,6 +473,7 @@ function corridors(x: number, z: number, h: number) {
     h = min(top, max(low, h));
     h += (level - h) * s(half + 3, half - 0.5, d);
   }
+  if (mired) return h;
   // A road's cutting must not shave the edge off a camp that overlooks it.
   for (const c of campShelves) {
     if (c.id !== 'gap') continue;
@@ -439,13 +485,14 @@ function corridors(x: number, z: number, h: number) {
 let working = false;
 export function glenlands(x: number, z: number, outer: Height) {
   if (working) return outer(x, z);
-  const w = glenlandWeight(x, z);
-  if (w <= 0) return outer(x, z);
+  const w = glenlandWeight(x, z), mired = inside(mireBox, x, z);
+  if (w <= 0 && !mired) return outer(x, z);
   if (!graded) {
     working = true;
     grade(outer);
     working = false;
   }
+  if (mired) return waterworn(x, z, corridors(x, z, deadland(x, z, outer(x, z)), true), blackBeck, blackBox, fenPools);
   let y = hollow(x, z, corridors(x, z, pads(x, z, land(x, z))));
   y = waterworn(x, z, y);
   if (w >= 1) return y;
@@ -465,9 +512,10 @@ export function reserved(x: number, z: number, pad = 0) {
 /** Peat and standing damp around the beck and pools, 0..1. */
 export function dampness(x: number, z: number) {
   let w = 0;
-  if (inside(beckBox, x, z)) w = 0.75 * exp(-((max(0, nearest(x, z, greyBeck).d - 3) / 11) ** 2));
+  for (const [reach, beck] of [[beckBox, greyBeck], [blackBox, blackBeck]] as const)
+    if (inside(reach, x, z)) w = 0.75 * exp(-((max(0, nearest(x, z, beck).d - 3) / 11) ** 2));
   for (const p of fenPools) w = max(w, s(p.radius + 20, p.radius, hypot(x - p.at[0], z - p.at[1])));
   return w;
 }
 /** Metres outside the graveyard's inner wall line. */
-export const graveyardGap = (x: number, z: number) => max(abs(x + 340) - 20, abs(z - 330) - 16);
+export const graveyardGap = (x: number, z: number) => max(abs(x - GRAVEWOOD_AT[0]) - 20, abs(z - GRAVEWOOD_AT[1]) - 16);
