@@ -21,7 +21,7 @@ export function buildLighthouse(y: PortYard) {
       // Shaft: a battered plinth, then even courses, each a little differently weathered.
       m.lathe('ashlar', [[R0 + 0.7, -TERRACE], [R0 + 0.62, 0.9], [R0 + 0.3, 1.2], [R0 + 0.1, 1.35]], 0, 0, 0, 36, { tint: [TINT.shade, TINT.aged, TINT.cream, TINT.cream] });
       const n = 26, rad = (h: number) => R0 + (R1 - R0) * Math.pow(h / SHAFT, 0.86), prof: P2[] = [], tints: number[] = [];
-      for (let i = 0; i <= n; i++) { const h = 1.35 + ((SHAFT - 1.35) * i) / n; prof.push([rad(h) + (i % 2 ? 0.015 : 0), h]); tints.push(tone(mix(TINT.cream, TINT.pale, r()), 0.93 + r() * 0.07)); }
+      for (let i = 0; i <= n; i++) { const h = 1.35 + ((SHAFT - 1.35) * i) / n; prof.push([rad(h) + (i % 2 ? 0.015 : 0), h]); tints.push(tone(mix(TINT.honey, TINT.pale, 0.25 + r() * 0.6), 0.94 + r() * 0.06)); }
       m.lathe('ashlar', prof, 0, 0, 0, 36, { tint: tints });
       // Slits winding up with the stair inside, and the sun over harbour and sea.
       for (const [a, h] of [[-0.55, 3.6], [0.1, 6.9], [0.75, 10], [1.4, 13], [2.3, 4.6], [3, 8], [3.6, 11.4], [4.2, 14], [4.9, 6], [5.5, 9.4]] as const) m.at(0, 0, h, a, () => { const f = rad(h) + 0.02; m.decal('dark', 0.55, 1.1, 0, 0, f + 0.02); m.box('ashlar', 0.95, 0.2, 0.3, 0, 1.1, f - 0.05, { tint: TINT.pale }); m.box('ashlar', 0.95, 0.16, 0.34, 0, -0.16, f - 0.03, { tint: TINT.pale }); for (const s of [-1, 1]) m.box('ashlar', 0.18, 1.1, 0.24, s * 0.37, 0, f - 0.04, { tint: TINT.pale }); });
@@ -122,11 +122,12 @@ function rocks(y: PortYard) {
   const ring = (n: number, R: number, y0: number, size: number, jit: number, squash = 0.85) => {
     for (let i = 0; i < n; i++) {
       const a = ((i + r() * 0.7) / n) * TAU; if (lane(a) && R > 12) continue;
-      const q = R + (r() - 0.5) * jit, s = size * (0.75 + r() * 0.55);
-      boulder(m, lu + Math.cos(a) * q, y0 + (r() - 0.5) * s * 0.35, lv + (Math.sin(a) * q) / 1.12, s, i * 7 + Math.round(R), { sx: 1 + r() * 0.35, sz: 1 + r() * 0.35, sy: squash + r() * 0.35, solid: s > 3 });
+      const low = R > 30 && a > 1.75 && a < 2.75; // the near shoulder stays low, so the breakwater shows past it from the sea
+      const q = R + (r() - 0.5) * jit, s = size * (0.75 + r() * 0.55) * (low ? 0.55 : 1);
+      boulder(m, lu + Math.cos(a) * q, y0 - (low ? 0.6 : 0) + (r() - 0.5) * s * 0.35, lv + (Math.sin(a) * q) / 1.12, s, i * 7 + Math.round(R), { sx: 1 + r() * 0.35, sz: 1 + r() * 0.35, sy: squash + r() * 0.35, solid: s > 3 });
     }
   };
-  ring(13, 38, -1.6, 4.6, 7, 0.8); ring(17, 31.5, 0.2, 5.4, 5, 0.95); ring(16, 25, 2.8, 5, 4, 0.95); ring(15, 18.8, 4, 3.6, 3, 0.85);
+  ring(24, 38, -1.7, 5, 4, 0.8); ring(20, 32, 0.2, 6, 4, 0.95); ring(18, 25.5, 2.6, 5.6, 3, 0.95); ring(16, 18.8, 3.8, 4.2, 2, 0.85);
   for (const [du, dv, s] of [[52, 8, 4.4], [49, 22, 3.2], [59, -6, 2.6], [30, 44, 3.4], [12, 47, 2.4], [-22, -36, 3]] as const) boulder(m, lu + du, -1.5, lv + dv, s, du + dv, { sy: 0.9 });
   for (let i = 0; i < 46; i++) { const a = r() * TAU, q = 13.5 + r() * 9; if (lane(a)) continue; const u = lu + Math.cos(a) * q, v = lv + Math.sin(a) * q; bush(m, u, 6.6 - (q - 13.5) * 0.12 + r() * 0.8, v, 1 + r() * 0.9, r() < 0.8 ? 'ivy' : 'broad', mix(0xe6f0b0, 0xc8d890, r())); }
 }

@@ -192,10 +192,11 @@ test('island expedition: every island, four sanctuary bosses, diving, economies 
       const g = (window as any).__game,
         T = await import('/src/world/terrainHeight.ts' as string),
         N = await import('/src/world/sea/navigation.ts' as string),
+        { HARBOUR_ROADS, PORT_LANDING } = await import('/src/world/portCity.ts' as string),
         a = g.archipelagos;
       const port = (id: string) => a.d.ports.find((p: any) => p.def.id === id);
-      const routes = a.d.ports.map((p: any) => ({ id: p.def.id, route: !!N.chartRoute(new g.THREE.Vector3(3000, 0, 150), p.zone, 2.4, p.def.name) }));
-      g.player.teleport(new g.THREE.Vector3(2930, T.heightAt(2930, 150) + 0.3, 150));
+      const routes = a.d.ports.map((p: any) => ({ id: p.def.id, route: !!N.chartRoute(new g.THREE.Vector3(HARBOUR_ROADS[0], 0, HARBOUR_ROADS[1]), p.zone, 2.4, p.def.name) }));
+      g.player.teleport(new g.THREE.Vector3(PORT_LANDING[0], T.heightAt(...(PORT_LANDING as [number, number])) + 0.3, PORT_LANDING[1]));
       g.player.swimming = false;
       g.player.prog.addGold(5000);
       const sailed = a.sail('portAurelle', 'azureHaven'),

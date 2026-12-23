@@ -40,11 +40,13 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
     const r = await page.evaluate(async () => {
       const g = (window as any).__game, P = g.player, S = g.sailing, m = g.mountains;
       const T = await import('/src/world/terrainHeight.ts' as string);
-      P.teleport(new g.THREE.Vector3(2930, T.heightAt(2930, 150) + 0.5, 150));
+      const { AURELLE, at } = await import('/src/world/portCity.ts' as string);
+      const [qx, qz] = AURELLE.kettle, [bx, bz] = at(141, -82); // her passengers' quay, and her berth beside it
+      P.teleport(new g.THREE.Vector3(qx, T.heightAt(qx, qz) + 0.5, qz));
       g.stepSim(20);
       const sailed = m.kettle.sail('north');
       g.stepSim(600);
-      const moving = S.autopilot ? S.autopilot.ship.pos.distanceTo(new g.THREE.Vector3(2990, 0, 156)) : 0;
+      const moving = S.autopilot ? S.autopilot.ship.pos.distanceTo(new g.THREE.Vector3(bx, 0, bz)) : 0;
       const aboard = S.aboard;
       m.kettle.rest();
       for (let k = 0; k < 120 && S.autopilot; k++) g.stepSim(30);

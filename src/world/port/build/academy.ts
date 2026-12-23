@@ -1,5 +1,5 @@
 import { ACADEMY_FRAME, LEVEL } from '../../portCity';
-import { arcade, gothicDormer, gothicWindow, groinVault, pinnacle } from './academy-kit';
+import { arcade, gothicDormer, gothicWindow, groinVault, pinnacle, blossoms, capital, urn } from './academy-kit';
 import type { PortYard } from './context';
 import type { Mason, V3 } from './mason';
 import { TINT, balustrade, barrel, bench, bush, chimney, cypress, lantern, mix, planter, seeded, steps, sunwheel, tone, tree, wallLantern, window, wisteria } from './parts';
@@ -171,23 +171,21 @@ function eastWing(m: Mason, y: PortYard) {
   });
 }
 
-/** The vaulted Lookout at the terrace's west end: three great groined bays open to the sea (the view of the third painting). */
+/** The vaulted Lookout along the terrace's western edge: four groined bays above the city (the view of the third painting). */
 function lookout(m: Mason) {
-  const x0 = -34, x1 = -22.5, zs = [35, 47.5, 60], ch = 4.7, r = 0.56, w = 12.5 - r * 2.5, wx = x1 - x0 - r * 2.5, xc = (x0 + x1) / 2, t = 0xfff3dc;
-  for (const z of zs) for (const x of [x0, x1]) column(m, x, z, ch, r);
-  // Outer arches: open to the sea, to the chapel terrace, and to the city at the prow.
-  for (const x of [x0, x1]) m.at(x, 47.5, FLOOR + ch, Math.PI / 2, () => { m.wall('ashlar', 25, w / 2 + 1.1, 1.1, 0, 0, 0, [-6.25, 6.25].map((q) => ({ x: q, w, spring: 0.03, trim: 0.42 })), { tint: t, trimTint: TINT.pale, seg: 24 }); m.solid(25, 1.2, 1.1, 0, w / 2, 0); });
-  for (const z of zs) m.at(xc, z, FLOOR + ch, 0, () => m.wall('ashlar', x1 - x0 + (z === 47.5 ? -1.1 : 1.1), w / 2 + (z === 47.5 ? 0.3 : 1.1), z === 47.5 ? 0.7 : 1.1, 0, 0, 0, [{ x: 0, w: wx, spring: (w - wx) / 2, trim: 0.36 }], { tint: t, trimTint: TINT.pale, seg: 24 }));
-  for (const z of [41.25, 53.75]) { groinVault(m, xc, z, x1 - x0, 12.5, FLOOR + ch, w / 2, { n: 16, rib: 0.34, tint: 0xf8ebcf }); chandelier(m, xc, FLOOR + ch + 0.9, z); }
-  // Roof terrace with its own balustrade.
-  const top = FLOOR + ch + w / 2 + 1.1; m.box('paving', x1 - x0 + 1.4, 0.4, 26.4, xc, top - 0.05, 47.5, { tint: 0xf4ead4 }); m.box('plain', x1 - x0 + 1.9, 0.3, 26.9, xc, top - 0.4, 47.5, { tint: 0xf0e2c4 });
-  balustrade(m, [x0 - 0.5, top + 0.35, 60.5], [x1 + 0.5, top + 0.35, 60.5], { posts: 4.5, solid: false }); for (const x of [x0 - 0.5, x1 + 0.5]) balustrade(m, [x, top + 0.35, 34.5], [x, top + 0.35, 60.5], { posts: 4.5, solid: false });
+  const x0 = -36, bay = 7, n = 4, x1 = x0 + n * bay, za = 52.4, zb = 59.4, ch = 4.6, r = 0.5, w = bay - r * 2.5, t = 0xfff3dc, xc = (x0 + x1) / 2, H = w / 2 + 0.9;
+  for (let i = 0; i <= n; i++) for (const z of [za, zb]) column(m, x0 + i * bay, z, ch, r);
+  for (const z of [za, zb]) { m.wall('ashlar', x1 - x0 + 1, H, 1, xc, FLOOR + ch, z, Array.from({ length: n }, (_, i) => ({ x: (i + 0.5 - n / 2) * bay, w, spring: 0.03, trim: 0.36 })), { tint: t, trimTint: TINT.pale, seg: 20 }); m.solid(x1 - x0, 1, 1, xc, FLOOR + ch + w / 2, z); }
+  for (let i = 0; i <= n; i++) m.at(x0 + i * bay, (za + zb) / 2, FLOOR + ch, Math.PI / 2, () => m.wall('ashlar', bay - 1, i % n ? w / 2 + 0.25 : H, i % n ? 0.62 : 1, 0, 0, 0, [{ x: 0, w: bay - 1.02, spring: 0.03, trim: 0.3 }], { tint: t, trimTint: TINT.pale, seg: 20 }));
+  for (let i = 0; i < n; i++) { const x = x0 + (i + 0.5) * bay; groinVault(m, x, (za + zb) / 2, bay, bay, FLOOR + ch, w / 2 + 0.1, { n: 12, rib: 0.26, tint: 0xf8ebcf }); chandelier(m, x, FLOOR + ch + 0.5, (za + zb) / 2); if (i) balustrade(m, [x - bay / 2 + 0.5, FLOOR, zb + 0.1], [x + bay / 2 - 0.5, FLOOR, zb + 0.1], { posts: 6, h: 1.1 }); }
+  balustrade(m, [x0 + 0.5, FLOOR, zb + 0.1], [x0 + bay - 0.5, FLOOR, zb + 0.1], { posts: 3, h: 1.1 });
+  // Roof walk with its own balustrade.
+  const top = FLOOR + ch + H; m.box('paving', x1 - x0 + 1.5, 0.35, bay + 1.5, xc, top - 0.03, (za + zb) / 2, { tint: 0xf4ead4 }); m.box('plain', x1 - x0 + 2, 0.3, bay + 2, xc, top - 0.34, (za + zb) / 2, { tint: 0xf0e2c4 });
+  const A = x0 - 0.5, B = x1 + 0.5, C = za - 0.5, D = zb + 0.5, Y = top + 0.32; for (const [p, q] of [[[A, D], [B, D]], [[A, C], [B, C]], [[A, C], [A, D]], [[B, C], [B, D]]] as const) balustrade(m, [p[0], Y, p[1]], [q[0], Y, q[1]], { posts: 4.6, solid: false });
   function column(q: Mason, x: number, z: number, h: number, rr: number) {
     // A stout shaft on an octagonal base; two tiers of curling leaves under a square abacus.
     q.box('ashlar', rr * 2.7, 0.55, rr * 2.7, x, FLOOR, z, { tint: T, foot: TINT.aged }); q.lathe('ashlar', [[rr * 1.35, 0.55], [rr * 1.3, 0.95], [rr * 1.12, 1.05], [rr * 1.18, 1.2], [rr, 1.3], [rr * 0.95, h - 1.35]], x, FLOOR, z, 18, { tint: T });
-    const c = FLOOR + h - 1.35, a = 0xf3e4c4, b = 0xb79d72; q.lathe('plain', [[rr * 1.12, 0], [rr * 1.12, 0.1], [rr, 0.14], [rr * 1.02, 0.6], [rr * 1.45, 1.08]], x, c, z, 18, { tint: [a, a, b, b, a] });
-    for (const [row, y0, hh] of [[0, 0.12, 0.5], [1, 0.48, 0.52]] as const) for (let i = 0; i < 10; i++) { const g = ((i + row * 0.5) / 10) * Math.PI * 2, k = Math.cos(g), s = Math.sin(g), k0 = rr * (1.05 + row * 0.12), p = (o: number, yy: number, e: number): V3 => [x + k * (k0 + o) - s * e, c + yy, z + s * (k0 + o) + k * e], W = rr * 0.3; q.face('plain', [p(0, y0, W * 0.8), p(0, y0, -W * 0.8), p(0.1, y0 + hh * 0.75, -W), p(0.1, y0 + hh * 0.75, W)], [b, b, a, a]); q.face('plain', [p(0.1, y0 + hh * 0.75, W), p(0.1, y0 + hh * 0.75, -W), p(0.24, y0 + hh, -W * 0.6), p(0.24, y0 + hh, W * 0.6)], a); q.sphere('plain', 0.1, x + k * (k0 + 0.24), c + y0 + hh - 0.06, z + s * (k0 + 0.24), a, 5); }
-    q.box('ashlar', rr * 2.5, 0.14, rr * 2.5, x, c + 1.06, z, { tint: a }); q.box('ashlar', rr * 2.8, 0.18, rr * 2.8, x, c + 1.18, z, { tint: TINT.pale }); q.solid(rr * 2, h, rr * 2, x, FLOOR, z);
+    capital(q, x, FLOOR + h - 1.35, z, rr, 1.35); q.solid(rr * 2, h, rr * 2, x, FLOOR, z);
   }
 }
 /** A ring of candles on chains. */
@@ -201,12 +199,12 @@ function chandelier(m: Mason, x: number, y: number, z: number) {
 function terraces(m: Mason, y: PortYard) {
   const back = 30.5, st0 = 36, st1 = 44; // the great stair down to the training ground
   // High terrace: chapel end, middle, east. The middle front is an arcade below; the ends are retaining walls.
-  deck(m, -84, -36, back, 50, FLOOR); deck(m, -36, -20.5, back, 62, FLOOR); deck(m, -20.5, st0, LOG_Z + 0.9, FRONT, FLOOR); deck(m, st0, st1, LOG_Z + 0.9, 42, FLOOR); deck(m, st1, 86, back, FRONT, FLOOR);
+  deck(m, -84, -36, back, 50, FLOOR); deck(m, -36.6, -20.5, back, 60.4, FLOOR); deck(m, -20.5, st0, LOG_Z + 0.9, FRONT, FLOOR); deck(m, st0, st1, LOG_Z + 0.9, 42, FLOOR); deck(m, st1, 86, back, FRONT, FLOOR);
   retaining(m, -84, -36, 50, -0.4, -10, 7, 4.2);
   m.at(-84, 0, 0, -Math.PI / 2, () => retaining(m, -50, 14, 0, -0.4, -12)); m.at(86, 0, 0, Math.PI / 2, () => retaining(m, -FRONT, -8, 0, -0.4, -22, 6, 6));
   // The prow under the Lookout, with the city's banner on it.
-  retaining(m, -36, -20.5, 62, -0.4, P - 3); for (const s of [-1, 1]) m.at(s < 0 ? -36 : -20.5, 0, 0, (s * Math.PI) / 2, () => retaining(m, s < 0 ? 48 : -62, s < 0 ? 62 : -48, 0, -0.4, P - 3));
-  for (const s of [-1, 1]) m.box('ashlar', 1.5, -P + 2, 1, -28.2 + s * 6.9, P - 2.5, 62.3, { tint: TINT.pale, foot: TINT.aged }); m.banner(3.6, 9, -28.2, -2, 62.6);
+  retaining(m, -37, -20.5, 60.8, -0.4, P - 3); m.at(-37, 0, 0, -Math.PI / 2, () => retaining(m, 48, 60.8, 0, -0.4, P - 3)); m.at(-20.5, 0, 0, Math.PI / 2, () => retaining(m, -60.8, -54, 0, -0.4, P - 3));
+  for (const s of [-1, 1]) m.box('ashlar', 1.5, -P + 2, 1, -28.2 + s * 6.9, P - 2.5, 61.1, { tint: TINT.pale, foot: TINT.aged }); m.banner(3.6, 9, -28.2, -2, 61.4);
   // East block: blind arches and a square angle turret over the slope.
   retaining(m, st1, 86, FRONT, -0.4, -21, 7, 6.4);
   m.box('ashlar', 5, 26, 5, 85, -22, 59, { tint: T, foot: tone(TINT.aged, 0.7) }); m.box('plain', 5.6, 0.4, 5.6, 85, 3.7, 59, { tint: 0xf0e2c4 }); m.hip(5, 5, 3, 85, 4.1, 59, {}); m.solid(5, 27, 5, 85, -22, 59); for (const yy of [-6, -1]) m.decal('lancet', 1, 2.4, 85, yy, 61.53); m.banner(2, 6, 80, -1.6, FRONT + 0.45);
@@ -225,21 +223,21 @@ function terraces(m: Mason, y: PortYard) {
   steps(m, st1 - st0 - 1.2, FLOOR - LOW, (st0 + st1) / 2, LOW, 60, { going: 0.325, tint: 0xf8ecd2 });
   for (const x of [st0 + 0.3, st1 - 0.3]) { m.box('ashlar', 0.6, 10, 18.4, x, LOW - 1, 51, { tint: T }); m.solid(0.6, 10, 18.4, x, LOW - 1, 51); balustrade(m, [x, FLOOR, 42], [x, FLOOR, 60], { posts: 4.5 }); }
   steps(m, 34, LOW - P, 18, P, 63 + 8.7, { going: 0.3, tint: 0xf4e6c8, cheeks: true });
-  for (const x of [0.4, 35.6]) { m.box('ashlar', 1.6, 1.6, 1.6, x, P + 0.2, 72.4, { tint: TINT.pale }); planter(m, x, P + 1.8, 72.4, 'urn', 'white'); }
+  for (const x of [0.4, 35.6]) { m.box('ashlar', 1.6, 1.6, 1.6, x, P + 0.2, 72.4, { tint: TINT.pale }); urn(m, x, P + 1.8, 72.4, 'white'); }
   // Fronts either side of the parade steps.
   retaining(m, a0, 0.6, 63, LOW, P - 4); retaining(m, 35.4, st1, 63, LOW, P - 4); m.at(st1, 0, 0, Math.PI / 2, () => retaining(m, -63, -59, 0, LOW, P - 4));
   balustrade(m, [a0, LOW, 62.6], [0.4, LOW, 62.6]); balustrade(m, [35.6, LOW, 62.6], [st1, LOW, 62.6]);
 
   // Terrace balustrades with urns and trailing flowers.
   const rail = (a: number, b: number, z: number) => { balustrade(m, [a, FLOOR, z], [b, FLOOR, z], { posts: 4.6 }); };
-  rail(-84, -35.9, 49.5); rail(-20.4, st0, FRONT - 0.4); rail(st1, 82.4, FRONT - 0.4); balustrade(m, [-83.6, FLOOR, 14], [-83.6, FLOOR, 49.5], { posts: 4.6 }); balustrade(m, [85.6, FLOOR, 15], [85.6, FLOOR, 56.5], { posts: 4.6 });
-  rail(-35.6, -20.9, 61.4); for (const x of [-35.6, -20.9]) balustrade(m, [x, FLOOR, 60.2], [x, FLOOR, 61.4], { posts: 2 }); balustrade(m, [-35.6, FLOOR, 50.2], [-35.6, FLOOR, 60.2], { posts: 4.8 });
+  rail(-84, -35.9, 49.5); rail(-7.4, st0, FRONT - 0.4); rail(st1, 82.4, FRONT - 0.4); balustrade(m, [-83.6, FLOOR, 14], [-83.6, FLOOR, 49.5], { posts: 4.6 }); balustrade(m, [85.6, FLOOR, 15], [85.6, FLOOR, 56.5], { posts: 4.6 });
+  balustrade(m, [-36.4, FLOOR, 50.2], [-36.4, FLOOR, 59], { posts: 4.4 });
   const r = seeded(31);
-  for (let i = 0; i < 10; i++) { const x = -17 + i * 5.4; if (x > st0 - 1) break; planter(m, x, FLOOR, 58.6, i % 3 === 1 ? 'trough' : 'urn', i % 2 ? 'lavender' : 'white', 1.8); if (i % 2 === 0) { bush(m, x + 2.2, FLOOR + 0.75, 59.7, 1.5, 'white'); creeper(m, 3, 3, x + 2, 0.3, FRONT + 0.2, r); } }
-  for (let i = 0; i < 8; i++) planter(m, st1 + 3 + i * 5, FLOOR, 58.5, 'urn', i % 2 ? 'white' : 'lavender');
-  for (let i = 0; i < 9; i++) planter(m, -81 + i * 5.6, FLOOR, 48.2, 'urn', i % 2 ? 'lavender' : 'white');
-  for (const x of [-16, -8, 6, 14, 25]) rack(m, x + 2, 57.9, Math.PI);
-  for (const [x, z] of [[-12, 44], [2, 46], [18, 45], [52, 46], [66, 47], [78, 48]] as const) bench(m, x, FLOOR, z, 0, 2, true);
+  for (let i = 0; i < 10; i++) { const x = -4.5 + i * 5.4; if (x > st0 - 1) break; urn(m, x, FLOOR, 58.6, i % 2 ? 'lavender' : 'white'); if (i % 2 === 0) { blossoms(m, x + 2.2, FLOOR + 1.2, 59.7, 0.5, 'white', { sx: 2, trail: 9 }); creeper(m, 3, 3, x + 2, 0.3, FRONT + 0.2, r); } }
+  for (let i = 0; i < 8; i++) urn(m, st1 + 3 + i * 5, FLOOR, 58.5, i % 2 ? 'white' : 'lavender');
+  for (let i = 0; i < 9; i++) urn(m, -81 + i * 5.6, FLOOR, 48.2, i % 2 ? 'lavender' : 'white');
+  for (const x of [6, 14, 25]) rack(m, x + 2, 57.9, Math.PI);
+  for (const [x, z] of [[-12, 44], [4, 46], [18, 45], [52, 46], [66, 47], [78, 48]] as const) bench(m, x, FLOOR, z, 0, 2, true);
 
   // Chapel garden below the west terrace: a lower bastion with trees.
   const gy = -4.7; deck(m, -84, -36, 49, 63, gy, 0.8); retaining(m, -84, -36, 63.4, gy - 0.4, -22, 5, 4.5); m.at(-84, 0, 0, -Math.PI / 2, () => retaining(m, 49, 63.4, 0, gy - 0.4, -22)); balustrade(m, [-83.6, gy, 63], [-36.4, gy, 63], { posts: 4.6 });
@@ -280,8 +278,10 @@ export function buildAcademy(y: PortYard) {
   m.at(F.at[0], F.at[1], LEVEL.academy, F.yaw, () => {
     chapel(m, y); range(m, y); belfry(m); eastWing(m, y); lookout(m); terraces(m, y); parade(m); garden(m);
     // Navy banners swung out over the terrace from the Lookout and the loggia.
-    for (const z of [35, 47.5]) poleBanner(m, -21.9, 5.9, z, 2, 5.2, Math.PI / 2 - 0.2); poleBanner(m, -34.6, 5.9, 47.5, 2, 5.2, -Math.PI / 2);
+    for (const x of [-29, -22, -15, -8]) poleBanner(m, x, 5, 59.9, 1.9, 5, 0.18);
     for (const x of [-9, 1, 11.2, 21.3]) poleBanner(m, x, 5.6, LOG_Z + 0.45, 1.3, 3.6);
-    planter(m, -23.4, FLOOR, 57.6, 'urn', 'lavender'); planter(m, -33, FLOOR, 57.6, 'urn', 'white'); planter(m, -21.2, FLOOR, 49.4, 'urn', 'lavender'); rack(m, -20.6, 45.4, -Math.PI / 2);
+    for (const x of [-26.6, -19.4, -12.4]) { rack(m, x, 58.6, Math.PI); urn(m, x + 1.9, FLOOR, 58.5, 'lavender'); }
+    for (const x of [-34.4, -31.6]) { blossoms(m, x, FLOOR + 1.25, 59.6, 0.42, 'white', { sx: 1.8, trail: 10 }); creeper(m, 2.4, 2.6, x, 1.2, 60.75, seeded(x)); } urn(m, -30.1, FLOOR, 58.2, 'white'); urn(m, -33, FLOOR, 53, 'lavender');
+    wisteria(m, 6, -25.5, 6, 52, { fall: 2.6 }); wisteria(m, 6, -11.5, 6, 52, { fall: 2.6 });
   });
 }

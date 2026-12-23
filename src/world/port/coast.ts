@@ -1,6 +1,6 @@
 // The country round Port Aurelle (worker-safe): the coast road up from the
 // King's Road, and the white chalk cliffs across the bay to the north.
-import { type P2, type P3, polyInside, portWeight, shoreAt, toLocal } from '../portCity';
+import { PORT_ORIGIN, type P2, type P3, polyInside, portWeight, shoreAt, toLocal } from '../portCity';
 
 const ease = (a: number, b: number, v: number) => {
   const t = Math.max(0, Math.min(1, (v - a) / (b - a)));
@@ -94,9 +94,47 @@ function chalk(x: number, z: number, h: number) {
   return h + (y - h) * w;
 }
 
+// ---- the hills behind the city --------------------------------------------------------------
+/** Rolling downs that close the skyline west and north-west of the port: x, z, height, reach. */
+const DOWNS: [number, number, number, number][] = [
+  [3640, -1560, 112, 330], [3440, -1330, 98, 250], [3560, -1880, 136, 360], [3300, -1680, 150, 420], [3700, -2060, 96, 270], [3060, -1420, 120, 330],
+];
+function downs(x: number, z: number, h: number) {
+  if (x < 2600 || x > 4080 || z < -2480 || z > -960) return h;
+  // Added to the lie of the land, and to each other softly, so there is never a crease.
+  let sum = 0;
+  for (const [hx, hz, y, r] of DOWNS) {
+    const d = Math.hypot(x - hx, (z - hz) * 1.12) / (r * 1.3);
+    if (d < 1) sum += ((1 - d * d) ** 2 * y) ** 2.5;
+  }
+  if (sum <= 0) return h;
+  const top = sum ** 0.4;
+  return h + (top * 0.86 + wave(x * 0.7, z * 0.7) * 7 * ease(8, 60, top)) * (1 - ease(-330, -190, x - PORT_ORIGIN[0]));
+}
+
+// ---- the bight below the coast road -------------------------------------------------------------
+/** Its shoreline, west to east (land lies north of it). */
+const BIGHT: P2[] = [
+  [2480, -400], [2590, -470], [2700, -500], [2790, -548], [2870, -628], [2960, -668], [3050, -742], [3120, -858], [3210, -950], [3310, -988], [3410, -972], [3490, -908], [3540, -826], [3610, -772], [3720, -752], [3860, -742],
+];
+const BIGHT_LAND: P2[] = [...BIGHT, [3860, -1400], [2480, -1400]];
+const BIGHT_LINE: P3[] = BIGHT.map(([x, z]) => [x, z, 0]);
+const inBight = (x: number, z: number) => x > 2520 && x < 3840 && z > -1130 && z < -300;
+/** Metres inland of the bight's shore (negative at sea). */
+const bightInland = (x: number, z: number) => (polyInside(BIGHT_LAND, x, z) > 0 ? 1 : -1) * (near(BIGHT_LINE, x, z, 340)?.d ?? 340) + wave(x * 1.4, z * 1.4) * 11 + wave(x * 4.2, z * 4.6) * 4;
+function bight(x: number, z: number, h: number) {
+  if (!inBight(x, z)) return h;
+  const s = bightInland(x, z), w = (s > 0 ? ease(150, 95, s) : ease(330, 240, -s)) * ease(2520, 2620, x) * (1 - ease(0.3, 0.9, portWeight(x, z))) * ease(3840, 3780, x);
+  if (w <= 0) return h;
+  // Coves of shingle between low broken bluffs.
+  const bluff = ease(-0.25, 0.4, wave(x * 0.9 + 40, z * 0.9)), top = Math.max(h, 7 + wave(x * 2, z * 2) * 1.5);
+  const y = s > 0 ? -1.6 + (top + 1.6) * (bluff * ease(-2, 15, s) + (1 - bluff) * ease(2, 78, s)) : -1.6 - 6.5 * ease(0, 85, -s);
+  return h + (y - h) * w;
+}
+
 /** Lay the coast's own shapes over the continent. */
 export function shapeCoast(x: number, z: number, h: number) {
-  h = chalk(x, z, h);
+  h = bight(x, z, chalk(x, z, downs(x, z, h)));
   if (x > 2360 && x < 3720 && z > -1180 && z < 170) {
     const r = near(COAST_ROAD, x, z, 64);
     if (r) h += (r.y - h) * ease(58, 5.5, r.d) * ease(2392, 2440, x);
@@ -113,5 +151,6 @@ export function coastWater(x: number, z: number) {
     const [u, v] = toLocal(x, z);
     return shoreAt(u, v).d < 5;
   }
+  if (inBight(x, z) && x > 2600 && bightInland(x, z) < 1) return true;
   return inChalkBay(x, z) && z > -2560 && chalkInland(x, z) < 6;
 }

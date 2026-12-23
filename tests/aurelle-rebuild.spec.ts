@@ -5,18 +5,27 @@ test('Aurelle has distinct districts, purposeful interiors and two safe harbour 
 }) => {
   const r = await game.page.evaluate(async () => {
     const g = (window as any).__game;
-    const { PORT_DISTRICTS, PORT_BERTHS, quayAt, LIGHTHOUSE } = await import(
-      '/src/world/portCity.ts' as string
-    );
+    const { PORT_DISTRICTS, PORT_BERTHS, AURELLE, LIGHTHOUSE, CITY_STREETS, STREETS, inPortZone } =
+      await import('/src/world/portCity.ts' as string);
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
+    // How far the quay street turns as it follows the fishing basin round (radians).
+    const quay: number[][] = CITY_STREETS[STREETS.findIndex((s: any) => s.id === 'tavern')];
+    let turn = 0;
+    for (let i = 2; i < quay.length; i++) {
+      const way = (k: number) => Math.atan2(quay[k][1] - quay[k - 1][1], quay[k][0] - quay[k - 1][0]);
+      const a = way(i) - way(i - 1);
+      turn += Math.atan2(Math.sin(a), Math.cos(a));
+    }
     return {
       districts: PORT_DISTRICTS.map((d: any) => d.name),
       doors: g.doors
-        .filter((d: any) => d.pos.x > 2690 && d.pos.x < 3000)
+        .filter((d: any) => inPortZone(d.pos.x, d.pos.z))
         .map((d: any) => [d.name, d.kind]),
       depths: PORT_BERTHS.map(([x, z]: number[]) => heightAt(x, z)),
       light: heightAt(...LIGHTHOUSE),
-      curvature: [quayAt(110), quayAt(200), quayAt(286)],
+      turn: Math.abs(turn),
+      // Quay, market and Academy stand on three levels.
+      levels: [AURELLE.memorial, AURELLE.marketBoard, AURELLE.cadetCourt].map((p: number[]) => heightAt(p[0], p[1])),
     };
   });
   expect(r.districts).toHaveLength(8);
@@ -26,7 +35,9 @@ test('Aurelle has distinct districts, purposeful interiors and two safe harbour 
   expect(r.doors.some((d: any) => d[1] === 'lighthouse')).toBe(true);
   for (const depth of r.depths) expect(depth).toBeLessThan(-2);
   expect(r.light).toBeGreaterThan(0.5);
-  expect(r.curvature[1] - r.curvature[0]).toBeGreaterThan(20);
+  expect(r.turn).toBeGreaterThan(Math.PI);
+  expect(r.levels[1] - r.levels[0]).toBeGreaterThan(3);
+  expect(r.levels[2] - r.levels[1]).toBeGreaterThan(30);
   expect(game.errors).toEqual([]);
 });
 
@@ -112,6 +123,7 @@ test('legacy saves relocate only the rebuilt port and retain ships, cargo and qu
     const { migrateAurelle } = await import(
       '/src/world/port/migration.ts' as string
     );
+    const { at, PORT_BERTHS, PORT_REVISION } = await import('/src/world/portCity.ts' as string);
     const save: any = {
       world: {
         pos: [2800, 4, 240],
@@ -138,7 +150,20 @@ test('legacy saves relocate only the rebuilt port and retain ships, cargo and qu
     migrateAurelle(save);
     const away: any = { world: { pos: [100, 4, 90], flags: {} } };
     migrateAurelle(away);
+    // The last revision's city stood on the old site too: those saves move as well.
+    const last: any = { world: { pos: [2792, 4, 172], flags: { 'pa:revision': 2 } } };
+    migrateAurelle(last);
+    // A save already made in the new city stays exactly where it was.
+    const now: any = { world: { pos: [...at(30, 100)], flags: { 'pa:revision': PORT_REVISION } } };
+    const kept = JSON.stringify(now);
+    migrateAurelle(now);
     return {
+      inn: at(24, 92),
+      market: at(-28, 6),
+      last: last.world.pos,
+      kept: kept === JSON.stringify(now),
+      berth: PORT_BERTHS[0],
+      revisions: [save.world.flags['pa:revision'], last.world.flags['pa:revision'], PORT_REVISION],
       pos: save.world.pos,
       ships: save.world.sailing.ships,
       flags: save.world.flags,
@@ -147,7 +172,11 @@ test('legacy saves relocate only the rebuilt port and retain ships, cargo and qu
       away: away.world.pos,
     };
   });
-  expect(r.pos).toEqual([2710, 2, 150]);
+  expect(r.pos).toEqual([r.inn[0], 2, r.inn[1]]);
+  expect(r.last).toEqual([r.market[0], 2, r.market[1]]);
+  expect(r.kept).toBe(true);
+  expect(r.revisions).toEqual([3, 3, 3]);
+  expect([r.ships[0].x, r.ships[0].z, r.ships[0].yaw]).toEqual(r.berth);
   expect(r.ships[0].cargo.spices).toBe(7);
   expect(r.ships[1].x).toBe(5500);
   expect(r.flags.ladder).toBe(4);
@@ -164,42 +193,32 @@ test('the public arrival, harbour loop and Academy approach can be walked withou
     const g = (window as any).__game,
       { heightAt } = await import('/src/world/terrainHeight.ts' as string);
     if (g.realm.interior) await g.realm.leaveInterior(); // (the test before this one ends indoors)
-    const routes = [
+    const { at } = await import('/src/world/portCity.ts' as string);
+    // City metres (east, south of the Exchange).
+    const routes: number[][][] = [
+      // Down from the brow, through Kingsgate to the Exchange, and round the fishing basin.
       [
-        [2708, 150],
-        [2734, 150],
-        [2762, 160],
-        [2786, 164],
-        [2802, 170],
-        [2840, 176],
-        [2886, 176],
-        [2924, 176],
-        [2928, 194],
-        [2928, 201],
-        [2886, 201],
-        [2886, 224],
-        [2894, 238],
-        [2924, 238],
-        [2924, 280],
-        [2918, 288],
-        [2912, 308],
+        [-10, 267], [4, 247], [-14, 205], [-40, 158], [-50, 118], [-55, 100], [-52, 78], [-44, 54], [-30, 34],
+        [-30, 6], [-8, -10], [40, -8], [60, 14], [76, 28], [104, 30], [131, 30], [147, 60], [151, 90], [147, 120],
+        [133, 145], [106, 159], [78, 161], [50, 152], [30, 132], [24, 106], [27, 78],
       ],
+      // From the gate up to the Academy's cadet court.
       [
-        [2786, 164],
-        [2795, 132],
-        [2800, 104],
-        [2822, 96],
-        [2822, 84],
-        [2826, 74],
-        [2826, 55],
+        [-54, 92], [-66, 62], [-78, 30], [-88, -4], [-96, -34], [-78, -58], [-66, -86], [-74, -112], [-92, -124],
+        [-108, -116], [-114, -104], [-132, -92],
       ],
-    ];
+      // Along the Great Quay and out to the end of the Bonded Pier.
+      [
+        [40, -24], [30, -62], [20, -102], [6, -144], [-6, -188], [-10, -232], [-3, -280], [18, -325], [48, -352],
+        [84, -366], [98, -352], [112, -280], [124, -235], [136, -190], [150, -149], [164, -108], [188, -64],
+      ],
+    ].map((route) => route.map(([u, v]) => at(u, v)));
     const blocked: any[] = [];
     for (const route of routes) {
       g.player.teleport(
         new g.THREE.Vector3(
           route[0][0],
-          heightAt(...route[0]) + 0.25,
+          heightAt(route[0][0], route[0][1]) + 0.25,
           route[0][1],
         ),
       );
@@ -270,7 +289,7 @@ test('a rented room, and stored equipment quality survive a real reload', async 
   });
   expect(r.room).toBe(true);
   expect(r.stash).toEqual([{ id: 'armingSword', qty: 1, q: 3 }]);
-  expect(r.revision).toBe(2);
+  expect(r.revision).toBe(3);
 });
 
 test('large fleets use separate moorings and leave the rental berth clear', async ({
@@ -325,6 +344,7 @@ test('migration brings a hero off a moved berth and leaves hired boats on voyage
     const { migrateAurelle } = await import(
       '/src/world/port/migration.ts' as string
     );
+    const { AURELLE } = await import('/src/world/portCity.ts' as string);
     const docked: any = {
       world: {
         pos: [3010, 5, 196],
@@ -356,13 +376,14 @@ test('migration brings a hero off a moved berth and leaves hired boats on voyage
     migrateAurelle(docked);
     migrateAurelle(voyage);
     return {
+      quay: AURELLE.kettle,
       docked: docked.world.pos,
       cargo: docked.world.sailing.ships[0].cargo,
       voyage: voyage.world.pos,
       rental: voyage.world.sailing.rental,
     };
   });
-  expect(r.docked).toEqual([2710, 2, 150]);
+  expect(r.docked).toEqual([r.quay[0], 2, r.quay[1]]);
   expect(r.cargo).toEqual({ spices: 7 });
   expect(r.voyage).toEqual([5500, 3, 4800]);
   expect(r.rental).toMatchObject({

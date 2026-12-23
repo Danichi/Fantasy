@@ -14,17 +14,16 @@ test('Elder Glen keeps its authored ground and the world is deterministic', asyn
     const a = T.computeTile(12, -9), b = T.computeTile(12, -9);
     let same = a.length === b.length;
     for (let k = 0; k < a.length && same; k++) same = a[k] === b[k];
-    // Port Aurelle is about a 10 minute walk (4.2 m/s) along the King's Road.
-    const road = T.ROAD_LINES.find((l: number[][]) => l[l.length - 1][0] > 2000)!;
-    let len = 0;
-    for (let k = 1; k < road.length; k++) len += Math.hypot(road[k][0] - road[k - 1][0], road[k][1] - road[k - 1][1]);
+    // Port Aurelle is about a 20 minute walk (4.2 m/s): the King's Road to the sea, then the coast road.
+    const N = await import('/src/world/roadNetwork.ts' as string);
+    const len = N.roadLength(N.road('kings')) + N.roadLength(N.road('coast'));
     return { town, same, walkMin: len / 4.2 / 60 };
   });
   expect(res.town[0]).toBeGreaterThan(-0.5);
   expect(res.town[0]).toBeLessThan(2);
   expect(res.same).toBe(true);
-  expect(res.walkMin).toBeGreaterThan(8.5);
-  expect(res.walkMin).toBeLessThan(12);
+  expect(res.walkMin).toBeGreaterThan(17);
+  expect(res.walkMin).toBeLessThan(22);
   expect(errors).toEqual([]);
 });
 
@@ -45,10 +44,11 @@ test('terrain and trees stream in and out without leaking', async ({ page }) => 
     });
     await settle(1500);
     for (let k = 0; k < 20 && g.terrain.tileCount < 81; k++) await settle(250);
-    // Travel 3 km east and north, then come home. The first trip uploads what is
+    // Travel out to the coast and north, then come home. The first trip uploads what is
     // built once and kept (Port Aurelle, the pooled townsfolk), so the baseline is
     // taken after it; a leak is whatever the second, identical trip adds.
-    const trip = [[1500, 150], [3000, 150], [2200, -1400], [600, -2600], [0, 10]];
+    const { AURELLE } = await import('/src/world/portCity.ts' as string);
+    const trip = [[1500, 150], AURELLE.arrival, [2200, -1400], [600, -2600], [0, 10]];
     const along: ReturnType<typeof snap>[] = [];
     const travel = async () => {
       for (const [x, z] of trip) {
@@ -95,7 +95,8 @@ test('exploring reveals the world map and names regions', async ({ game }) => {
     const found: string[] = [];
     const offR = g.events?.on?.('regionEntered', (e: any) => titles.push(e.id));
     const before = g.discovery.cells.reduce((a: number, b: number) => a + b.toString(2).split('1').length - 1, 0);
-    for (const [x, z] of [[1400, 150], [2760, 150]]) {
+    const { AURELLE } = await import('/src/world/portCity.ts' as string);
+    for (const [x, z] of [[1400, 150], AURELLE.arrival]) {
       g.player.teleport(new T.Vector3(x, heightAt(x, z) + 0.5, z));
       await settle(1200);
     }
@@ -135,7 +136,8 @@ test('a v5 save migrates to v6 and exploration persists across a reload', async 
     const T = g.THREE;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
     const gold = g.player.prog.gold;
-    g.player.teleport(new T.Vector3(2760, heightAt(2760, 150) + 0.5, 150));
+    const [ax, az] = (await import('/src/world/portCity.ts' as string)).AURELLE.arrival;
+    g.player.teleport(new T.Vector3(ax, heightAt(ax, az) + 0.5, az));
     await new Promise((r) => setTimeout(r, 1500));
     g.save();
     const raw = JSON.parse(localStorage.getItem('fantasy-rpg-save-v6') ?? '{}');

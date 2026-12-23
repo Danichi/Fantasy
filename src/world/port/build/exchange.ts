@@ -3,7 +3,7 @@ import type { PortYard } from './context';
 import { Mason, TINT, mix, tone, type Colour, type V3 } from './mason';
 import type { Cloth } from './atlas';
 import { balustrade, barrel, basket, bench, bush, chimney, column, crate, house, ivy, lampPost, lantern, planter, sack, seeded, stall, steps, tree, wisteria, type HouseOpts } from './parts';
-import { lady, limb, lion, lump, reliefFigure, sunDisc, wreath } from './exchange-sculpt';
+import { drape, lady, limb, lion, lump, reliefFigure, scaled, sunDisc, wreath } from './exchange-sculpt';
 
 // The Grand Exchange: the merchants' colonnade along the north of the square,
 // the Lady with the gold wreath, the lion fountain, the market, and the
@@ -125,7 +125,7 @@ function statue(m: Mason) {
   m.box('ashlar', 3.9, 0.3, 3.9, 0, 0, 0, { tint: t, solid: true }); m.box('ashlar', 3.2, 0.3, 3.2, 0, 0.3, 0, { tint: t }); m.box('ashlar', 2.5, 0.28, 2.5, 0, 0.6, 0, { tint: t, batter: 0.12 });
   m.box('ashlar', 2.05, 1.62, 2.05, 0, 0.88, 0, { tint: t, solid: true }); m.box('ashlar', 2.3, 0.14, 2.3, 0, 2.5, 0, { tint: t }); m.box('ashlar', 2.6, 0.2, 2.6, 0, 2.64, 0, { tint: t }); m.box('ashlar', 1.9, 0.16, 1.9, 0, 2.84, 0, { tint: t });
   for (let i = 0; i < 4; i++) m.at(0, 0, 0, (i * Math.PI) / 2, () => { for (const [w, h, x, yy] of [[1.6, 0.07, 0, 1.0], [1.6, 0.07, 0, 2.3], [0.07, 1.36, -0.78, 1], [0.07, 1.36, 0.78, 1]]) m.box('plain', w, h, 0.06, x, yy, 1.05, { tint: 0xe6dac0 }); m.decal('sun', 1.05, 1.05, 0, 1.16, 1.045); });
-  m.at(0, 0, 3, 0.62, () => lady(m));
+  m.at(0, 0, 3, 0.62, () => scaled(1.2, () => lady(m)));
 }
 
 // ---- the fountain ------------------------------------------------------------------------------------
@@ -180,7 +180,7 @@ function square(y: PortYard) {
   for (const [u, v] of [[-29.5, -12], [-14.5, -12]] as P2[]) tub(m, u, v, PLAZA, 0.9);
   // notices
   m.at(-22, -3.4, PLAZA, 0, () => {
-    for (const s of [-1, 1]) m.box('timber', 0.2, 2.9, 0.2, s * 1.5, 0, 0, { tint: TINT.oak }); m.box('planks', 2.9, 1.5, 0.12, 0, 0.95, 0, { tint: TINT.oak }); m.gable(1, 3.3, 0.7, 0, 0, 0, { over: 0.01, verge: 0 });
+    for (const s of [-1, 1]) m.box('timber', 0.2, 2.9, 0.2, s * 1.5, 0, 0, { tint: TINT.oak }); m.box('planks', 2.9, 1.5, 0.12, 0, 0.95, 0, { tint: TINT.oak });
     m.at(0, 0, 2.7, 0, () => m.gable(3.5, 1, 0.45, 0, 0, 0, { over: 0.2, verge: 0.15 }));
     const r = seeded(5); for (let i = 0; i < 11; i++) { const w = 0.3 + r() * 0.2, h = 0.38 + r() * 0.16, x = -1.1 + (i % 6) * 0.44, yy = 1.05 + Math.floor(i / 6) * 0.62; for (const s of [1, -1]) m.at(0, 0, 0, s > 0 ? 0 : Math.PI, () => m.box('plain', w, h, 0.02, x, yy, 0.075, { tint: r() < 0.7 ? 0xf0e4c4 : 0xe2cf9e })); }
     m.solid(3.2, 2.8, 0.4, 0, 0, 0);
@@ -193,10 +193,10 @@ function square(y: PortYard) {
 // ---- the market ----------------------------------------------------------------------------------------------
 type Goods = Parameters<typeof stall>[6];
 /** An awning's gold fringe: a zigzag band along a line. */
-function fringe(m: Mason, a: V3, b: V3, drop = 0.16) {
-  const n = Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.11), p = (t: number, d: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - d, a[2] + (b[2] - a[2]) * t];
+function fringe(m: Mason, a: V3, b: V3, drop = 0.13) {
+  const n = Math.round(Math.hypot(b[0] - a[0], b[2] - a[2]) / 0.055), p = (t: number, d: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - d, a[2] + (b[2] - a[2]) * t];
   m.beam('plain', a, b, 0.05, 0.07, 0xd8a640, 4);
-  for (let i = 0; i < n; i++) { const f: V3[] = [p(i / n, 0), p((i + 0.5) / n, drop), p((i + 1) / n, 0)]; m.face('plain', f, [0xe2b24c, 0xb98527, 0xe2b24c]); m.face('plain', [...f].reverse(), [0xe2b24c, 0xb98527, 0xe2b24c]); }
+  for (let i = 0; i < n; i++) { const f: V3[] = [p(i / n, 0), p((i + 0.5) / n, drop), p((i + 1) / n, 0)]; m.face('plain', f, [0xc89636, 0x8f641e, 0xc89636]); m.face('plain', [...f].reverse(), [0xc89636, 0x8f641e, 0xc89636]); }
 }
 function market(y: PortYard) {
   const { m } = y, goods: Goods[] = ['fruit', 'cloth', 'spice', 'bread', 'metal', 'fish'], row = (list: [number, number, number, Cloth][], k = 0) => list.forEach(([u, v, yaw, c], i) => stall(m, u, PLAZA - 0.1, v, yaw, c, goods[(i + k) % 6]));
@@ -227,10 +227,16 @@ export function wheel(m: Mason, x: number, y: number, z: number, R0: number, spo
   for (let i = 0; i < spokes; i++) { const a = (i / spokes) * TAU; m.beam('timber', [x, y + Math.sin(a) * R0 * 0.12, z + Math.cos(a) * R0 * 0.12], [x, y + Math.sin(a) * R0 * 0.88, z + Math.cos(a) * R0 * 0.88], R0 * 0.075, R0 * 0.075, wood); }
   m.beam('timber', [x - R0 * 0.2, y, z], [x + R0 * 0.2, y, z], R0 * 0.28, R0 * 0.28, tone(wood, 0.8), 10); m.beam('metal', [x - R0 * 0.24, y, z], [x + R0 * 0.24, y, z], R0 * 0.12, R0 * 0.12, 0x3b3630, 8);
 }
+/** A big basket heaped with smooth fruit, a few leaves among them. */
+function heaped(m: Mason, x: number, z: number, s: number, fill: Colour, leafy = true) {
+  basket(m, x, 0, z, s); const r = seeded(x * 9 + z);
+  for (let i = 0; i < 22; i++) { const a = i * 2.4, q = Math.sqrt(i / 22) * 0.33 * s, h = (0.42 + 0.24 * (1 - (q / (0.34 * s)) ** 2)) * s; lump(m, x + Math.cos(a) * q, h, z + Math.sin(a) * q, 0.095 * s, 0.09 * s, 0.095 * s, tone(fill, 0.88 + r() * 0.2), [0, 0, 0], 'plain', 12); }
+  if (leafy) for (let i = 0; i < 6; i++) m.leaves('broad', 0.34 * s, 0.34 * s, x + (r() - 0.5) * 0.6 * s, 0.42 * s, z + (r() - 0.5) * 0.6 * s, r() * 3, 0xf0ffd0);
+}
 /** The spice weigher's stall at the west end of the square (left of painting 4). */
 function weigher(y: PortYard) {
   const { m } = y;
-  m.at(-52.9, -0.4, m.ground(-52.9, -0.4), 0.62, () => {
+  m.at(-55.6, 6, m.ground(-55.6, 6), -0.12, () => {
     const w = 4.4, d = 3; for (const a of [-1, 1]) for (const [z, h] of [[d / 2, 2.6], [-d / 2, 3.35]]) { m.box('timber', 0.2, h, 0.2, (a * w) / 2, 0, z, { tint: TINT.dark, solid: true }); m.beam('timber', [(a * w) / 2, h - 0.75, z], [(a * w) / 2 - a * 0.7, h - 0.05, z], 0.12, 0.12, TINT.dark); }
     m.beam('timber', [-w / 2 - 0.4, 2.62, d / 2 + 0.1], [w / 2 + 0.4, 2.62, d / 2 + 0.1], 0.16, 0.16, TINT.dark, 7); m.beam('timber', [-w / 2 - 0.4, 3.4, -d / 2], [w / 2 + 0.4, 3.4, -d / 2], 0.16, 0.16, TINT.dark, 7);
     const n = 5, x0 = -w / 2 - 0.35, s = (w + 0.7) / n, zf = d / 2 + 0.55; for (let i = 0; i < n; i++) { const a = x0 + i * s, id: Cloth = i % 2 ? 'linen' : 'plainNavy'; m.cloth(id, [[a, 2.68, 0.4], [a + s, 2.68, 0.4], [a + s, 3.5, -d / 2], [a, 3.5, -d / 2]]); m.cloth(id, [[a, 2.42, zf], [a + s, 2.42, zf], [a + s, 2.68, 0.4], [a, 2.68, 0.4]]); m.cloth(id, [[a, 1.98, zf + 0.04], [a + s, 1.98, zf + 0.04], [a + s, 2.42, zf], [a, 2.42, zf]]); }
@@ -242,14 +248,14 @@ function weigher(y: PortYard) {
     for (let i = 0; i < 7; i++) m.lathe('metal', [[0.09, 0], [0.1, 0.2], [0.04, 0.25], [0.05, 0.3], [0, 0.33]], -1.75 + i * 0.24, 0.94, 0.6 + (i % 3) * 0.17, 10, { tint: i % 2 ? TINT.gold : TINT.bronze });
     for (const [x, c] of [[-1.2, 0xd8c79a], [-0.6, 0x9c2f22]] as const) sack(m, x, 0.92, 1.0, 0.5, c);
     // before it: the sun jar with its olive, oranges, sacks
-    m.lathe('plain', [[0.3, 0], [0.5, 0.5], [0.52, 0.8], [0.34, 1.12], [0.28, 1.22], [0.36, 1.3]], -2.75, 0, 1.6, 16, { tint: 0x4b5f7c }); m.decal('sun', 0.5, 0.5, -2.75, 0.45, 2.13); for (let i = 0; i < 4; i++) m.leaves('olive', 1.5, 1.7, -2.75, 1.2, 1.6, i * 0.8, 0xf4ffe0);
-    basket(m, -1.55, 0, 2.05, 1.5, 0xf08a20); basket(m, -0.45, 0, 2.05, 1.2, 0xa8301e); sack(m, 0.4, 0, 2.0, 1.15, 0xd9c796); sack(m, -2.1, 0, 2.9, 1, 0xcdb47c); basket(m, -2.7, 0, 2.6, 1.2, 0x6f8c3a); barrel(m, 2.6, 0, 0.6); crate(m, 2.7, 0, -0.6, 1, 0.3);
+    m.at(-2.75, 1.6, 0, 0, () => drape(m, [{ y: 0, rx: 0.3, rz: 0.3 }, { y: 0.45, rx: 0.48, rz: 0.48 }, { y: 0.8, rx: 0.52, rz: 0.52 }, { y: 1.08, rx: 0.34, rz: 0.34 }, { y: 1.2, rx: 0.27, rz: 0.27 }, { y: 1.3, rx: 0.36, rz: 0.36 }], 0x4b5f7c, { seg: 26 })); m.decal('sun', 0.5, 0.5, -2.75, 0.45, 2.13); for (let i = 0; i < 4; i++) m.leaves('olive', 1.5, 1.7, -2.75, 1.2, 1.6, i * 0.8, 0xf4ffe0);
+    heaped(m, -1.55, 2.05, 1.5, 0xf08a20); sack(m, -0.45, 0, 2.05, 1.25, 0x9c2f22); sack(m, 0.4, 0, 2.0, 1.15, 0xd9c796); sack(m, -2.1, 0, 2.9, 1, 0xcdb47c); heaped(m, -2.7, 2.6, 1.2, 0x6f8c3a); barrel(m, 2.6, 0, 0.6); crate(m, 2.7, 0, -0.6, 1, 0.3);
     lantern(m, 1.4, 2.4, 0.9, 0.9);
   });
 }
 /** The cloth seller under a vine-hung canopy (right of painting 4). */
 function clothSeller(m: Mason) {
-  m.at(-52.2, 10.6, m.ground(-52.2, 10.6), -0.42, () => {
+  m.at(-53.2, 15.6, m.ground(-53.2, 15.6), -0.3, () => {
     const P: V3[] = [[-2.6, 0, -1.7], [2.8, 0, -1.7], [2.8, 0, 2.6], [-2.6, 0, 2.6]], h = 3.7;
     for (const [x, , z] of P) { m.cyl('timber', 0.17, 0.13, h, x, 0, z, 8, { tint: TINT.oak }); m.solid(0.3, h, 0.3, x, 0, z); }
     for (let i = 0; i < 4; i++) { const a = P[i], b = P[(i + 1) % 4], e = (p: V3, q: V3, k: number): V3 => [p[0] + (q[0] - p[0]) * k, h - 0.1, p[2] + (q[2] - p[2]) * k]; m.beam('timber', e(a, b, -0.12), e(a, b, 1.12), 0.17, 0.17, TINT.oak, 8); m.beam('timber', [a[0], h - 1, a[2]], [a[0] + (b[0] - a[0]) * 0.18, h - 0.15, a[2] + (b[2] - a[2]) * 0.18], 0.12, 0.12, TINT.oak, 6); }
@@ -294,7 +300,7 @@ function houses(y: PortYard) {
     // beside the colonnade, above the quay: garden terrace and wisteria (painting 4)
     { u: 29.6, v: -36.4, w: 10.2, d: 8.6, yaw: 0, o: { n: 318, floors: 3, front: 'home', wall: 'ashlar', roof: 'hip', timbered: false, dormers: 3, chimneys: 2 }, name: 'The Harbourmaster’s House', foot: 6, extra: (_w, z) => { m.box('ashlar', 5, 6.6, 3.6, -2.4, -4.5, z + 1.8, { tint: TINT.cream, solid: true }); balustrade(m, [-4.8, 2.1, z + 3.4], [0, 2.1, z + 3.4], { solid: false }); wisteria(m, 5.2, -2.4, 2.9, z + 3.5, { fall: 2 }); for (const [x, h] of [[-3.8, 3.4], [-1.6, 2.8]]) tree(m, x, 2.1, z + 1.6, h + 1.4, 'olive'); ivy(m, 3, 4, 3.4, 1.5, z); } },
     // west corner
-    { u: -53.2, v: 26, w: 12, d: 9.4, yaw: S / 2, o: { n: 319, floors: 2, front: 'shop', wall: 'rubble', roof: 'gable', timbered: false, awning: 'canvas', dormers: 1 }, name: 'The Chandler’s Corner', kind: 'shop' },
+    { u: -53.2, v: 28.6, w: 12, d: 9.4, yaw: S / 2, o: { n: 319, floors: 2, front: 'shop', wall: 'rubble', roof: 'gable', timbered: false, awning: 'canvas', dormers: 1 }, name: 'The Chandler’s Corner', kind: 'shop' },
     // the back range, facing the low town
     { u: -14, v: 47, w: 12.6, d: 8.6, yaw: 0, o: { n: 331, floors: 2, roof: 'hip', wisteria: true }, name: 'A Court House' },
     { u: 0.4, v: 47.4, w: 11.6, d: 8.6, yaw: 0, o: { n: 332, floors: 2, roof: 'gable', timbered: true }, name: 'A Court House' },

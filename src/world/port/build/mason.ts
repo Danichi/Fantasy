@@ -297,9 +297,9 @@ export class Mason {
     for (let i = 0; i < n; i++) {
       const p = ring[i], q = ring[(i + 1) % n], s0 = o + (i * w * k) / 2, s1 = s0 + w * k;
       const nn = round ? [p, q].map((e) => { const l = Math.hypot(e[0], e[1]); return [(r[0] * e[0] + t[0] * e[1]) / l, (r[1] * e[0] + t[1] * e[1]) / l, (r[2] * e[0] + t[2] * e[1]) / l] as V3; }) : undefined;
-      this.face(mat, [pt(b, p), pt(b, q), pt(a, q), pt(a, p)].reverse() as unknown as V3[], tint, [[s0, 0], [s1, 0], [s1, len * k], [s0, len * k]], nn && [nn[0], nn[1], nn[1], nn[0]]);
+      this.face(mat, [pt(b, p), pt(b, q), pt(a, q), pt(a, p)], tint, [[s0, 0], [s1, 0], [s1, len * k], [s0, len * k]], nn && [nn[0], nn[1], nn[1], nn[0]]);
     }
-    this.face(mat, ring.map((q) => pt(b, q)), tint); this.face(mat, ring.map((q) => pt(a, q)).reverse(), tint);
+    this.face(mat, ring.map((q) => pt(b, q)).reverse(), tint); this.face(mat, ring.map((q) => pt(a, q)), tint);
   }
   /** A sagging rope or chain. */
   rope(a: V3, b: V3, sag = 0.4, w = 0.07, tint: Colour = TINT.rope, n = 6) {

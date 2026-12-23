@@ -3,23 +3,29 @@ import { test, expect, SLOW } from './fixtures';
 // World Expansion phase 4: the King's Road network, encounters, caravans
 // and foraging.
 
-test('the King\'s Road is painted, signed and reaches Port Aurelle; closed roads are barred', async ({ game }) => {
+test('the King\'s Road and the coast road are painted, signed and reach Port Aurelle; closed roads are barred', async ({ game }) => {
   const { page } = game;
   const errors = game.errors;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game;
     const N = await import('/src/world/roadNetwork.ts' as string);
     const kr = N.road('kings');
+    const { CITY_STREETS } = await import('/src/world/portCity.ts' as string);
     const end = kr.pts[kr.pts.length - 1];
+    const coast = N.road('coast'), gate = coast.pts[coast.pts.length - 1];
+    const painted = (r: any, at: number[]) => at.map((s) => { const p = N.pointAlong(r, s); return N.roadCoverage(p.x, p.z); });
     return {
       startsAtGlen: Math.hypot(kr.pts[0][0], kr.pts[0][1]) < 120,
-      reachesPort: Math.hypot(end[0] - 2760, end[1] - 150) < 120,
-      painted: [500, 1000, 1500, 2000, 2500].map((s: number) => { const p = N.pointAlong(kr, s); return N.roadCoverage(p.x, p.z); }),
+      // The coast road takes over where the King's Road meets the sea, and runs on into the city's first street.
+      joined: Math.hypot(end[0] - coast.pts[0][0], end[1] - coast.pts[0][1]) < 2,
+      reachesPort: Math.hypot(gate[0] - CITY_STREETS[0][0][0], gate[1] - CITY_STREETS[0][0][1]) < 12,
+      painted: [...painted(kr, [500, 1000, 1500, 2000, 2500]), ...painted(coast, [300, 900, 1500, 2000])],
       offRoad: N.roadCoverage(1000, 300),
       gates: g.roads.gates.map((x: any) => x.road).sort(),
     };
   });
   expect(res.startsAtGlen).toBe(true);
+  expect(res.joined).toBe(true);
   expect(res.reachesPort).toBe(true);
   for (const c of res.painted) expect(c).toBeGreaterThan(0.6);
   expect(res.offRoad).toBe(0);

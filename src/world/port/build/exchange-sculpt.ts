@@ -10,9 +10,12 @@ const TAU = Math.PI * 2;
 export type Joint = readonly [number, number, number, number]; // x, y, z, radius
 
 const cat = (a: number, b: number, c: number, d: number, t: number) => 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (3 * b - a - 3 * c + d) * t * t * t);
+let K = 1; // carving scale, set by `scaled`
+/** Carve everything in fn k times larger about the frame's origin. */
+export function scaled(k: number, fn: () => void) { const o = K; K = o * k; try { fn(); } finally { K = o; } }
 function grid(rows: V3[][], closed: boolean) {
   const n = rows[0].length, pos = new Float32Array(rows.length * n * 3), idx: number[] = [];
-  rows.forEach((r, i) => r.forEach((p, j) => pos.set(p, (i * n + j) * 3)));
+  rows.forEach((r, i) => r.forEach((p, j) => pos.set([p[0] * K, p[1] * K, p[2] * K], (i * n + j) * 3)));
   for (let i = 1; i < rows.length; i++) for (let j = 0; j < (closed ? n : n - 1); j++) { const k = (j + 1) % n, a = (i - 1) * n + j, b = (i - 1) * n + k, c = i * n + k, d = i * n + j; idx.push(a, d, c, a, c, b); }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
@@ -50,7 +53,7 @@ export function drape(m: Mason, rings: readonly Ring[], tint: Colour | ((y: numb
   m.mesh('plain', grid(rows, closed), 0, 0, 0, { tint });
 }
 /** Ellipsoid lump. */
-export const lump = (m: Mason, x: number, y: number, z: number, rx: number, ry: number, rz: number, tint: Colour, rot: V3 = [0, 0, 0], mat: Mat = 'plain', seg = 12) => m.mesh(mat, new THREE.SphereGeometry(1, seg, Math.max(6, seg - 3)), x, y, z, { scale: [rx, ry, rz], rx: rot[0], ry: rot[1], rz: rot[2], tint });
+export const lump = (m: Mason, x: number, y: number, z: number, rx: number, ry: number, rz: number, tint: Colour, rot: V3 = [0, 0, 0], mat: Mat = 'plain', seg = 12) => m.mesh(mat, new THREE.SphereGeometry(1, seg, Math.max(6, seg - 3)), x * K, y * K, z * K, { scale: [rx * K, ry * K, rz * K], rx: rot[0], ry: rot[1], rz: rot[2], tint });
 
 /** The Lady of the Exchange: 3.7 m, facing +z, a gold wreath held out on her left. */
 export function lady(m: Mason) {
@@ -73,7 +76,7 @@ export function lady(m: Mason) {
   limb(m, [[0.34, 2.88, 0, 0.115], [0.5, 2.55, 0.02, 0.1], [0.56, 2.28, 0.1, 0.085], [0.62, 2.34, 0.36, 0.066], [0.66, 2.44, 0.52, 0.05]], t); lump(m, 0.67, 2.5, 0.57, 0.05, 0.085, 0.05, t);
   for (const [x, y, z] of [[-0.4, 2.78, 0], [0.4, 2.78, 0]] as V3[]) lump(m, x, y, z, 0.14, 0.17, 0.14, t);
   // head: turned a little to her left, veil and gathered hair
-  m.at(0, 0.02, 3.3, 0.35, () => {
+  m.at(0, 0.02 * K, 3.3 * K, 0.35, () => {
     lump(m, 0, 0.2, 0, 0.145, 0.205, 0.165, t, [0, 0, 0], 'plain', 16); lump(m, 0, 0.09, 0.05, 0.1, 0.1, 0.1, t);
     limb(m, [[0, 0.27, 0.15, 0.022], [0, 0.2, 0.18, 0.026], [0, 0.17, 0.185, 0.03]], t, 6, 2); lump(m, 0, 0.115, 0.145, 0.045, 0.018, 0.02, lo);
     for (const s of [-1, 1]) { lump(m, s * 0.06, 0.225, 0.142, 0.03, 0.013, 0.014, lo); limb(m, [[s * 0.02, 0.265, 0.15, 0.014], [s * 0.065, 0.27, 0.142, 0.014], [s * 0.105, 0.25, 0.11, 0.01]], t, 5, 2); }
@@ -87,7 +90,7 @@ export function lady(m: Mason) {
   for (const s of [-1, 1]) lump(m, s * 0.17 + 0.03, 0.05, 0.5, 0.075, 0.06, 0.16, t);
 }
 export function wreath(m: Mason, x: number, y: number, z: number, R: number, yaw = 0) {
-  m.at(x, z, y, yaw, () => { for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, s = i % 2 ? 1 : -1; lump(m, Math.cos(a) * (R + s * 0.035), Math.sin(a) * (R + s * 0.035), s * 0.03, 0.035, 0.11, 0.022, i % 3 ? TINT.gold : 0xf0c65a, [0.2 * s, 0, a + 0.45 * s], 'metal', 7); } for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.2; lump(m, Math.cos(a) * R, Math.sin(a) * R, 0.06, 0.03, 0.03, 0.03, 0xffdc84, [0, 0, 0], 'metal', 6); } });
+  m.at(x * K, z * K, y * K, yaw, () => { for (let i = 0; i < 26; i++) { const a = (i / 26) * TAU, s = i % 2 ? 1 : -1; lump(m, Math.cos(a) * (R + s * 0.035), Math.sin(a) * (R + s * 0.035), s * 0.03, 0.035, 0.11, 0.022, i % 3 ? TINT.gold : 0xf0c65a, [0.2 * s, 0, a + 0.45 * s], 'metal', 7); } for (let i = 0; i < 9; i++) { const a = (i / 9) * TAU + 0.2; lump(m, Math.cos(a) * R, Math.sin(a) * R, 0.06, 0.03, 0.03, 0.03, 0xffdc84, [0, 0, 0], 'metal', 6); } });
 }
 /** A lion's mask on a wall, facing +z, about 1 m across at s = 1. */
 export function lion(m: Mason, x: number, y: number, z: number, s = 1, yaw = 0, tint: Colour = TINT.cream) {

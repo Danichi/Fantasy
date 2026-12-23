@@ -62,7 +62,9 @@ test('streamed and distant ground draw across the route within a WebGL2 sampler 
       [1530, 123],
       [1754, 5],
       [2183, 163],
-      [2415, 148],
+      [2400, 118], // where the King's Road meets the coast road
+      [3204, -690],
+      [4076, -1210], // Port Aurelle's Exchange
       [292, 76],
     ])
       missing.push(sample(x, z));

@@ -30,14 +30,18 @@ export function buildBasin(y: PortYard) {
 
 // ---- the quay ---------------------------------------------------------------------------------
 /** The basin's edge with the water on the frame's +z side: reversed so each run goes east bank to west. */
-const EDGE: P2[] = [...BASIN_QUAY].reverse();
+const EDGE: P2[] = BASIN_QUAY.map(([u, v], i, l): P2 => {
+  // The ground falls away over the last two metres of the plan's shoreline: the wall stands clear of that slope.
+  const a = l[Math.max(0, i - 1)], b = l[Math.min(l.length - 1, i + 1)], k = Math.hypot(b[0] - a[0], b[1] - a[1]), out = i === 0 || i === l.length - 1 ? 1 : 2.5;
+  return [u + ((b[1] - a[1]) / k) * out, v - ((b[0] - a[0]) / k) * out];
+}).reverse();
 /** Height of the coping along the quay: it climbs to the bridge at both ends. */
 function copingAt(u: number, v: number) {
   const d = Math.min(Math.hypot(u - 80, v - 38), Math.hypot(u - 128, v - 40));
   return Q + 0.06 + 2.5 * Math.max(0, 1 - d / 26) ** 1.3;
 }
 function quayWalls(y: PortYard) {
-  const { m } = y, W = 3.9;
+  const { m } = y, W = 6.3;
   // Fine points along the edge, with an inward (landward) normal at each.
   const pts: { p: P2; h: number }[] = [];
   for (let i = 1; i < EDGE.length; i++) { const a = EDGE[i - 1], b = EDGE[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = i === 1 ? 0 : 1; k <= n; k++) { const t = k / n, p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; pts.push({ p, h: copingAt(...p) }); } }
@@ -62,7 +66,7 @@ function quayWalls(y: PortYard) {
     const r = seeded(i * 17 + 3);
     m.at((a.p[0] + b.p[0]) / 2, (a.p[1] + b.p[1]) / 2, 0, yaw + (toWaterSide(a.p, b.p) ? 0 : Math.PI), () => {
       if (i % 3 === 1) ring(m, 0, 0.75, 0.1);
-      if (r() < 0.42) ivy(m, 2.4 + r() * 2.4, 1.6 + r() * 0.5, (r() - 0.5) * 2, -0.15, 0.02, r);
+      if (r() < 0.42) ivy(m, 1.6 + r() * 2, 1.5, (r() - 0.5) * 2, -0.1, 0, r);
       if (r() < 0.3) for (let k = 0; k < 3; k++) m.leaves('ivy', 1.3, 0.8, (r() - 0.5) * 3, Q - 0.75, 0.16, (r() - 0.5) * 0.4, tone(TINT.leaf, 0.85), 0.2);
     });
   }
@@ -92,9 +96,9 @@ function ring(m: Mason, x: number, yy: number, z: number, r = 0.24) {
 }
 /** Stone stairs down the face of the quay: foot of the flight at the far end. [u, v, yaw with +x along the descent, +z over the water] */
 const STAIRS: { u: number; v: number; yaw: number }[] = [
-  { u: 33.6, v: 88, yaw: Math.atan2(24, 2) }, // on Wisteria Quay, falling north toward the bridge
-  { u: 84, v: 151.6, yaw: Math.atan2(-2, -26) }, // by the fish market
-  { u: 139.8, v: 104, yaw: Math.atan2(-26, -4) },
+  { u: 36, v: 88, yaw: Math.atan2(24, 2) }, // on Wisteria Quay, falling north toward the bridge
+  { u: 84, v: 149.2, yaw: Math.atan2(-2, -26) }, // by the fish market
+  { u: 137.4, v: 104, yaw: Math.atan2(-26, -4) },
 ];
 const nearStair = (u: number, v: number) => STAIRS.some((s) => Math.hypot(s.u - u, s.v - v) < 5.5);
 function waterStair(m: Mason, s: { u: number; v: number; yaw: number }) {
@@ -106,7 +110,7 @@ function waterStair(m: Mason, s: { u: number; v: number; yaw: number }) {
     m.ramp([-2.4, Q + 0.1, w / 2], [-2.4 + n * go, -1.5, w / 2], w);
     for (const [x, yy] of [[-2.3, Q], [0.2, Q - 0.5]] as const) post(m, x, yy, w + 0.22, 1.2, 0.2, 6, true);
     m.rope([-2.3, Q + 0.75, w + 0.22], [0.2, Q + 0.25, w + 0.22], 0.25, 0.05);
-    m.at(-3.7, w, 0, 0, () => { ivy(m, 2.4, 2, 0, -0.3, 0.02); for (let k = 0; k < 4; k++) m.leaves('ivy', 1.4, 1, -1 + k * 0.7, Q - 0.55, 0.12, 0.2 * (k - 1.5), TINT.leaf, 0.35); });
+    m.at(-3.7, w, 0, 0, () => { ivy(m, 1.6, 1.6, 0.4, 0, 0); for (let k = 0; k < 4; k++) m.leaves('ivy', 1.4, 1, -1 + k * 0.7, Q - 0.55, 0.12, 0.2 * (k - 1.5), TINT.leaf, 0.35); });
   });
 }
 function ladder(m: Mason, u: number, v: number) {
@@ -296,13 +300,27 @@ function tavernRow(y: PortYard) {
     y.door(-3.4, 0.4, zf - 1.4, { kind: 'tavern', name: 'The Netmaker’s Arms', w: 11, d: 10, floors: 2 });
   });
   // 4. Pale house above the lane: two round arches, banner.
-  row(53.4, front - 1, 10, 5.5, () => {
-    const w = 10.4, d = 10, H = 6.5, zf = d / 2;
-    shell(m, { w, d, H, g: 3.4, n: 41, tint: 0xfff2da, bays: [{ x: -2.7, w: 2.5, spring: 1.75 }, { x: 2.3, w: 2.5, spring: 1.75 }], foot: 2.6, room: 2.8 });
-    lights(m, w, zf, 4.2, 3, () => false, 1.45, 0.35, 44); m.box('ashlar', w + 0.3, 0.24, d + 0.3, 0, H - 0.2, 0, { tint: TINT.pale });
-    balcony(m, 0, 3.55, zf, 8.6); m.banner(1.1, 2.2, -4.7, 6.1, zf + 0.3); m.hip(w, d, 4.6, 0, H, 0, { tint: 0xe4e8f2 }); dormer(m, -1.4, H + 0.7, zf - 1, 1.9); chimney(m, 3.4, H + 0.8, 0, 5, 2); wallLantern(m, 4.6, 3, zf); wallLantern(m, -4.7, 3, zf);
-    y.door(2.3, 0.4, zf - 1.3, { kind: 'shop', name: 'The Chart & Lantern', w: 10, d: 9, floors: 2 });
+  row(55.5, front - 1, 10, 5.4, () => {
+    const w = 7.8, d = 10, H = 6.5, zf = d / 2;
+    shell(m, { w, d, H, g: 3.4, n: 41, tint: 0xfff2da, bays: [{ x: -1.9, w: 2.3, spring: 1.75 }, { x: 1.7, w: 2.3, spring: 1.75 }], foot: 2.6, room: 2.8 });
+    lights(m, w, zf, 4.2, 2, () => false, 1.45, 0.35, 44); m.box('ashlar', w + 0.3, 0.24, d + 0.3, 0, H - 0.2, 0, { tint: TINT.pale });
+    balcony(m, 0, 3.55, zf, 6.4); m.banner(0.9, 2.2, 0, 6.2, zf + 0.3); m.hip(w, d, 4.6, 0, H, 0, { tint: 0xe4e8f2 }); dormer(m, -1.4, H + 0.7, zf - 1, 1.9); chimney(m, 2.4, H + 0.8, 0, 5, 2); wallLantern(m, 3.4, 3, zf); wallLantern(m, -3.5, 3, zf);
+    y.door(1.7, 0.4, zf - 1.3, { kind: 'shop', name: 'The Chart & Lantern', w: 10, d: 9, floors: 2 });
   });
+
+  // Under the square's south-east corner the quay is lined with vaults and rooms over them, facing the water aslant.
+  const slant = Math.atan2(0.61, 0.79);
+  m.at(47.5, 37.1, B, slant, () => {
+    const w = 9.2, d = 5.2, H = 6.7, zf = d / 2; shell(m, { w, d, H, g: 3.5, n: 71, tint: 0xfff0d6, bays: [{ x: -2.7, w: 2.5, spring: 1.8 }, { x: 1.5, w: 2.5, spring: 1.8 }], room: 2.2 });
+    lights(m, w, zf, 4.35, 3, () => false, 1.45, 0.35, 72); m.box('ashlar', w + 0.2, 0.18, d, 0, 3.6, 0.06, { tint: TINT.pale }); m.gable(w, d, 3.1, 0, H, 0, { wall: 'ashlar', wallTint: 0xfff0d6 }); dormer(m, 0.6, H + 0.6, zf - 0.7, 1.4); chimney(m, -3.8, H + 0.4, 0, 4.2, 2); m.banner(1.1, 3.2, -0.6, 3.5, zf + 0.35); awn(m, 'navy', 3.6, 2, 2.4, 3.6, zf + 0.04);
+    y.door(-2.7, 0.4, zf - 1, { kind: 'shop', name: 'The Bosun’s Locker', w: 9, d: 8, floors: 2 });
+  });
+  m.at(40.2, 42.7, B, slant, () => {
+    const w = 8.8, d = 5.4, H = 5.9, zf = d / 2 + 0.3; m.at(0, 0.3, 0, 0, () => shell(m, { w, d, H, g: 3.4, n: 81, tint: TINT.honey, wall: 'rubble', bays: [{ x: -2.3, w: 2.8, spring: 2.4, kind: 'segment' }, { x: 2.2, w: 2.3, spring: 2.4, kind: 'segment' }], room: 2.2 }));
+    window(m, -2.4, 4.1, zf, 1.6, 1.4, { lit: true }); window(m, 2, 4.1, zf, 1, 1.4, {}); m.at(-2.2, 0.3, H, EAST, () => m.gable(d + 0.2, 4.4, 3.2, 0, 0, 0, { wall: 'rubble', wallTint: TINT.honey })); m.gable(w, d, 3, 0, H, 0.3, { wall: 'rubble', wallTint: TINT.honey }); chimney(m, 3.6, H + 0.4, 0, 4, 2); awn(m, 'gold', 6.8, 2.2, -0.4, 3.5, zf + 0.04); bloom(m, 2.4, 4.6, zf + 0.2, () => 4, () => 1.3, 2);
+    y.door(-2.3, 0.4, zf - 1.1, { kind: 'shop', name: 'The Oyster Vault', w: 9, d: 8, floors: 2 });
+  });
+  planter(m, 46, B, 44.6, 'pot', 'white'); barrel(m, 52, B, 38.6); table(m, 43.6, B, 47.6, 0.6, true); table(m, 47.8, B, 43.8, 0.6, false);
 
   // 5. A narrow gabled lodging between the Anchor and the Lantern.
   row(108.4, front - 0.5, 10, B, () => {
@@ -452,20 +470,20 @@ function tub(m: Mason, x: number, yy: number, z: number, r: number, h: number, f
 /** Bow bearing: 0 looks south, PI north, PI/2 east. */
 const FLEET: [number, number, number, number, ('set' | 'furled' | 'bare' | null)?, ('nets' | 'pots' | 'crates')?, number?][] = [
   // under Wisteria Quay
-  [38.4, 82, NORTH - 0.35, 8.6, 'set', 'crates'], [43, 71.5, NORTH - 0.5, 7.4, null, 'pots'], [54, 60, 2.2, 9.4, 'furled', 'nets'], [70.5, 55, 2.5, 8.6, 'bare', 'nets'], [35.6, 116.5, 0.2, 7, null, 'pots'], [54, 104, NORTH + 0.1, 9, 'furled', 'nets'],
-  [44, 111.5, 1.7, 6.2, null, 'nets'], [51.4, 82.6, 2.1, 6, null, 'crates'],
+  [42, 84, NORTH - 0.35, 8.6, 'set', 'crates'], [46.5, 73, NORTH - 0.5, 7.4, null, 'pots'], [56.5, 62.4, 2.2, 9.4, 'furled', 'nets'], [71.5, 57, 2.5, 8.6, 'bare', 'nets'], [39.2, 116.5, 0.2, 7, null, 'pots'], [54, 104, NORTH + 0.1, 9, 'furled', 'nets'],
+  [46, 111.5, 1.7, 6.2, null, 'nets'], [51.4, 82.6, 2.1, 6, null, 'crates'],
   // out in the basin
   [73, 86, -1.9, 9.2, 'set', 'nets'], [82, 104, 1.2, 5, null, 'nets'], [120, 66, 2.6, 8.4, 'set', 'pots'],
   // the eastern docks
-  [106.6, 118.6, -1.25, 11.5, 'furled', 'crates', 0x3b4f66], [124, 119.6, 1.74, 7, null, 'pots'], [130, 73.4, 1.4, 8, 'bare', 'nets'], [131.6, 81.6, -1.7, 6.4, null, 'nets'], [118.6, 51, NORTH, 7.4, 'furled', 'nets', 0x7a3a2c],
+  [106.6, 118.6, -1.25, 11.5, 'furled', 'crates', 0x3b4f66], [124, 119.6, 1.74, 7, null, 'pots'], [128.4, 73.4, 1.4, 8, 'bare', 'nets'], [129.6, 82, -1.7, 6.4, null, 'nets'], [118.6, 51, NORTH, 7.4, 'furled', 'nets', 0x7a3a2c],
   // by the market
-  [66, 143.6, 1.75, 7.2, null, 'crates'], [101, 140, NORTH + 0.05, 8.4, 'furled', 'pots', 0x35584f],
+  [66, 142, 1.75, 7.2, null, 'crates'], [101, 140, NORTH + 0.05, 8.4, 'furled', 'pots', 0x35584f],
 ];
 function moorings(y: PortYard) {
   const { m } = y;
   FLEET.forEach(([u, v, yaw, L, sail, cargo, paint], i) => m.at(u, v, SEA, yaw, () => { boat(m, L, { mast: !!sail, sail: sail ?? undefined, cargo, paint: paint ?? [undefined, 0x4a4a48, undefined, 0x56707a, undefined][i % 5], n: i + 40 }); }));
   // Free-standing mooring poles with their lines.
-  for (const [u, v, h] of [[42, 84.5, 1.6], [47, 68, 1.8], [58, 64.6, 1.5], [74, 58, 1.7], [38, 121, 1.4], [57.6, 108, 2], [101.6, 121, 2.2], [119, 122.6, 1.5], [122, 70, 1.6], [115, 47, 1.6], [72, 141, 1.5], [104.6, 136, 1.7], [60, 140.4, 1.4]] as const) post(m, u, 0, v, h, 0.17, 5.5);
+  for (const [u, v, h] of [[44.6, 80, 1.6], [47, 68, 1.8], [58, 64.6, 1.5], [74, 58, 1.7], [38, 121, 1.4], [57.6, 108, 2], [101.6, 121, 2.2], [119, 122.6, 1.5], [122, 70, 1.6], [115, 47, 1.6], [72, 141, 1.5], [104.6, 136, 1.7], [60, 140.4, 1.4]] as const) post(m, u, 0, v, h, 0.17, 5.5);
 }
 
 // ---- the net yard, on the south-west corner of the quay --------------------------------------------------------------
@@ -484,7 +502,7 @@ function netYard(y: PortYard) {
 function underwater(m: Mason) {
   const r = seeded(909);
   // A shelf of mossy boulders off the fish-market steps, breaking the surface close in.
-  for (const [u, v, R, top] of [[88.6, 141.6, 1.5, -1.25], [86, 139.4, 1.2, -1.6], [84, 142.8, 1.7, -1.05], [88, 137.4, 1, -1.8], [85.4, 135.6, 1.3, -2], [82, 138, 1.4, -1.8], [80.4, 142.6, 1.5, -1.5], [87, 145, 1.8, -0.8], [82.6, 146.6, 1.9, -0.7], [78, 146, 1.6, -1.2], [83, 132.4, 1.2, -2.3], [79, 134.6, 1.1, -2.3], [89.6, 147.6, 1.4, -0.9], [76, 141, 1.2, -2]] as const) boulder(m, u, top - R * 0.62, v, R, 1);
+  for (const [u, v, R, top] of [[88.6, 141.6, 1.5, -1.25], [86, 139.4, 1.2, -1.6], [84, 142.8, 1.7, -1.05], [88, 137.4, 1, -1.8], [85.4, 135.6, 1.3, -2], [82, 138, 1.4, -1.8], [80.4, 142.6, 1.5, -1.5], [87, 144.4, 1.7, -0.95], [82.6, 145.4, 1.7, -0.9], [78, 145.4, 1.5, -1.3], [83, 132.4, 1.2, -2.3], [79, 134.6, 1.1, -2.3], [89.6, 147.6, 1.4, -0.9], [76, 141, 1.2, -2]] as const) boulder(m, u, top - R * 0.62, v, R, 1);
   for (let i = 0; i < 46; i++) { const u = 40 + r() * 94, v = 50 + r() * 92, R = 0.5 + r() * 1.1, bed = localGround(u, v); if (bed < -2.4 && bed > -4.6 && !(u > 94 && u < 116 && v < 100)) boulder(m, u, bed + R * 0.1, v, R, 0.8); }
   // Fallen stone at the spit side of the bridge.
   for (const [u, v, R] of [[137, 17, 2], [140.5, 14, 2.4], [134, 14.6, 1.7], [143, 10.4, 2.2], [138.6, 21, 1.6]] as const) boulder(m, u, -0.8, v, R, 0.5, 0.7);

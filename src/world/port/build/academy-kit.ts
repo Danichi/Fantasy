@@ -101,3 +101,29 @@ export function crenels(m: Mason, len: number, half: number, h: number, t: Colou
   const n = Math.max(2, Math.round(len / 2)), w = len / n;
   for (let i = 0; i < n; i++) m.box('ashlar', w * 0.58, 0.95, th, -len / 2 + (i + 0.5) * w, h + 0.92, half - th / 2, { tint: t });
 }
+
+/** A low cloud of small blossoms and leaves, for urns and railings seen from close by. */
+export function blossoms(m: Mason, x: number, y: number, z: number, r: number, id: 'white' | 'lavender', o: { sx?: number; trail?: number } = {}) {
+  const sx = o.sx ?? 1, n = Math.round(13 * Math.sqrt(sx));
+  for (let i = 0; i < n; i++) { const a = i * 2.4, q = Math.sqrt((i + 0.5) / n), s = id === 'white' ? 0.62 : 0.52; m.leaves(id, s * 1.25, s * 1.15, x + Math.cos(a) * q * r * sx, y - 0.12 + (1 - q * q) * r * 0.6, z + Math.sin(a) * q * r, a * 1.7, tone(0xffffff, 0.86 + ((i * 7) % 5) * 0.05), 0.12); if (i % 2) m.leaves('broad', s, s * 0.9, x + Math.cos(a + 1) * q * r * sx, y - 0.2 + (1 - q) * r * 0.3, z + Math.sin(a + 1) * q * r, a, 0xe0f0c8, 0.1); }
+  for (let i = 0; i < (o.trail ?? 0); i++) { const a = i * 2.4 + 0.4, s = 0.6; m.leaves(i % 3 ? 'ivy' : id, s, s * 1.4, x + Math.cos(a) * r * sx, y - 0.7 - (i % 3) * 0.3, z + Math.sin(a) * r, a, 0xf0ffe0); }
+}
+/** A turned stone urn on a foot, heaped with flowers. */
+export function urn(m: Mason, x: number, y: number, z: number, id: 'white' | 'lavender' = 'lavender', s = 1) {
+  m.lathe('plaster', [[0.4, 0], [0.42, 0.1], [0.3, 0.16], [0.17, 0.26], [0.2, 0.36], [0.42, 0.52], [0.56, 0.78], [0.55, 0.92], [0.64, 1], [0.62, 1.06], [0.52, 1.05], [0.46, 0.94], [0, 0.93]].map(([r, h]) => [r * s, h * s] as [number, number]), x, y, z, 18, { tint: 0xfff4de });
+  blossoms(m, x, y + 1.05 * s, z, 0.55 * s, id, { trail: 5 });
+}
+/** A carved capital: two tiers of curling acanthus under a moulded abacus. r is the shaft; c the foot, h the height. */
+export function capital(m: Mason, x: number, c: number, z: number, r: number, h: number) {
+  const a = 0xfff0d2, b = 0xa58c64, mid = 0xd9c49c, k = h / 1.2;
+  m.lathe('plaster', [[r * 1.1, 0], [r * 1.16, 0.05 * k], [r * 1.1, 0.1 * k], [r * 0.98, 0.14 * k], [r * 1.0, 0.6 * k], [r * 1.34, 1.0 * k]], x, c, z, 20, { tint: [a, a, mid, b, b, mid] });
+  for (const [row, n, y0, hh, out] of [[0, 8, 0.12, 0.46, 0.17], [1, 8, 0.42, 0.52, 0.27]] as const) for (let i = 0; i < n; i++) {
+    const g = ((i + row * 0.5) / n) * TAU, ca = Math.cos(g), sa = Math.sin(g), R0 = r * (1.02 + row * 0.05), W = r * 0.4;
+    // Profile of one leaf: rises close to the bell, bows out and curls over at the tip.
+    const prof = [[0.0, 0, 0.75], [0.03, 0.35, 1], [0.07, 0.65, 0.9], [out * 0.75, 0.9, 0.62], [out, 0.96, 0.4], [out * 1.02, 0.82, 0.2]] as const;
+    const P = (j: number, e: number): V3 => { const [o, t, w] = prof[j], q = R0 + o * k - Math.abs(e) * 0.05 * k; return [x + ca * q - sa * e * W * w, c + (y0 + t * hh) * k, z + sa * q + ca * e * W * w]; };
+    for (let j = 0; j < 5; j++) for (const s of [0, 1]) { const e0 = s ? 0 : -1, e1 = s ? 1 : 0, sh = (e: number, jj: number) => mix(e ? mid : a, b, jj < 1 ? 0.75 : jj < 3 ? 0.25 : 0); m.face('plaster', [P(j, e1), P(j, e0), P(j + 1, e0), P(j + 1, e1)], [sh(e1, j), sh(e0, j), sh(e0, j + 1), sh(e1, j + 1)]); }
+  }
+  for (let i = 0; i < 4; i++) { const g = (i + 0.5) * (TAU / 4), q = r * 1.52; m.lathe('plaster', [[0.02, 0], [0.12 * k, 0.05 * k], [0.12 * k, 0.17 * k], [0.02, 0.22 * k]], x + Math.cos(g) * q, c + 0.82 * k, z + Math.sin(g) * q, 8, { tint: a }); }
+  m.box('plaster', r * 2.5, 0.1 * k, r * 2.5, x, c + 0.98 * k, z, { tint: mid }); m.box('plaster', r * 2.85, 0.14 * k, r * 2.85, x, c + 1.08 * k, z, { tint: a });
+}

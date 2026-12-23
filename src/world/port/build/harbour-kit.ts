@@ -59,17 +59,22 @@ export function pointOn(line: readonly P2[], s: number, off = 0): { at: P2; yaw:
   return { at: [...line[0]] as P2, yaw: 0 };
 }
 
-const rockForms: THREE.BufferGeometry[] = [];
+const rocksAt = new Map<number, THREE.BufferGeometry[]>();
 /** Five weathered boulder shapes, one metre in radius, cut by flat joints like real limestone. */
-function forms() {
-  if (rockForms.length) return rockForms;
+function forms(detail: number) {
+  const known = rocksAt.get(detail); if (known) return known;
+  const rockForms: THREE.BufferGeometry[] = [];
   for (let f = 0; f < 6; f++) {
-    const r = mulberry32(91 + f * 17), g = new THREE.IcosahedronGeometry(1, 3), p = g.attributes.position, cuts = Array.from({ length: 15 }, () => { const n = new THREE.Vector3(r() - 0.5, (r() - 0.42) * 0.9, r() - 0.5).normalize(); return { n, d: 0.62 + r() * 0.26 }; });
-    const v = new THREE.Vector3();
+    // Overlapping blocks (each a cluster of flat joints) split by dark clefts: limestone breaks in slabs.
+    const r = mulberry32(91 + f * 17), g = new THREE.IcosahedronGeometry(1, detail), p = g.attributes.position, blocks = Array.from({ length: 7 }, () => ({ c: new THREE.Vector3((r() - 0.5) * 1.05, (r() - 0.45) * 0.8, (r() - 0.5) * 1.05), cuts: Array.from({ length: 9 }, () => ({ n: new THREE.Vector3(r() - 0.5, (r() - 0.4) * 0.8, r() - 0.5).normalize(), d: 0.36 + r() * 0.24 })) }));
+    const v = new THREE.Vector3(), q = new THREE.Vector3();
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i);
-      for (const c of cuts) { const e = v.dot(c.n) - c.d; if (e > 0) v.addScaledVector(c.n, -e * 0.94); }
-      const w = 1 + 0.045 * Math.sin(v.x * 7 + f) * Math.sin(v.y * 8 + 2 * f) + 0.03 * Math.sin(v.z * 15 + v.y * 11 + f);
+      v.fromBufferAttribute(p, i).normalize();
+      // march in along the ray to the outermost block, remembering how close the runner-up is
+      let best = 0.3, next = 0.3;
+      for (const b of blocks) { let lo = 1.25; for (const c of b.cuts) { const den = v.dot(c.n), num = c.d + b.c.dot(c.n); if (den > 0.05) lo = Math.min(lo, num / den); } q.copy(v).multiplyScalar(Math.max(0, lo)); if (lo > best) (next = best), (best = lo); else if (lo > next) next = lo; }
+      best = Math.min(best, 1.12);
+      const cleft = Math.max(0, 1 - (best - Math.min(next, best)) / 0.05) * 0.05, w = best - cleft + 0.02 * Math.sin(v.x * 9 + f) * Math.sin(v.y * 11 + 2 * f) + 0.012 * Math.sin(v.z * 27 + v.y * 21 + f);
       p.setXYZ(i, v.x * w, v.y * w, v.z * w);
     }
     g.computeVertexNormals();
@@ -77,18 +82,23 @@ function forms() {
     const n = g.attributes.normal, at = new Map<string, number[]>();
     for (let i = 0; i < p.count; i++) { const k = [p.getX(i), p.getY(i), p.getZ(i)].map((q) => q.toFixed(3)).join(); (at.get(k) ?? at.set(k, []).get(k)!).push(i); }
     const out = new Float32Array(p.count * 3), a = new THREE.Vector3(), b = new THREE.Vector3();
-    for (const list of at.values()) for (const i of list) { a.fromBufferAttribute(n, i); const sum = a.clone(); for (const j of list) if (j !== i) { b.fromBufferAttribute(n, j); if (a.dot(b) > 0.72) sum.add(b); } sum.normalize(); out.set([sum.x, sum.y, sum.z], i * 3); }
+    for (const list of at.values()) for (const i of list) { a.fromBufferAttribute(n, i); const sum = a.clone(); for (const j of list) if (j !== i) { b.fromBufferAttribute(n, j); if (a.dot(b) > 0.8) sum.add(b); } sum.normalize(); out.set([sum.x, sum.y, sum.z], i * 3); }
     g.setAttribute('normal', new THREE.BufferAttribute(out, 3));
     rockForms.push(g);
   }
+  rocksAt.set(detail, rockForms);
   return rockForms;
 }
 /** A boulder of radius r centred at y. Its foot is dark and weedy where the sea (y -1.2) wets it. */
 export function boulder(m: Mason, x: number, y: number, z: number, r: number, n: number, o: { sx?: number; sy?: number; sz?: number; solid?: boolean; tint?: Colour } = {}) {
-  const g = forms()[Math.abs(n) % 6], sx = o.sx ?? 1, sy = o.sy ?? 0.85, sz = o.sz ?? 1, base = o.tint ?? mix(0xd9d3c4, 0xc3b9a4, (Math.abs(n * 37) % 10) / 10);
-  // wet, weed-brown at the tide line, ochre lichen just above it, bare pale stone on top
-  const tint = (h: number) => (h < -0.9 ? 0x4a4335 : h < 0.7 ? mix(0x55492f, 0x9a7f52, (h + 0.9) / 1.6) : h < 2.6 ? mix(0x9a7f52, base, (h - 0.7) / 1.9) : base);
-  m.mesh('rock', g, x, y, z, { ry: n * 1.7, rx: ((n * 13) % 7) * 0.09 - 0.27, rz: ((n * 5) % 7) * 0.09 - 0.27, scale: [r * sx, r * sy, r * sz], tint });
+  const g = forms(r > 3 ? 5 : r > 1.7 ? 3 : 2)[Math.abs(n) % 6].clone(), sx = o.sx ?? 1, sy = o.sy ?? 0.85, sz = o.sz ?? 1, base = o.tint ?? mix(0xf6efe0, 0xd9cdb4, (Math.abs(n * 37) % 10) / 10);
+  // wet and weed-brown at the tide line, ochre lichen just above it, bare pale stone on top
+  const tint = (h: number) => (h < -0.8 ? 0x625e50 : h < 0.1 ? mix(0x6c6652, 0xb8a47c, (h + 0.8) / 0.9) : h < 1.1 ? mix(0xb8a47c, base, h - 0.1) : base);
+  // texture at a constant scale whatever the boulder's size
+  const p = g.attributes.position, q = g.attributes.normal, uv = new Float32Array(p.count * 2), k = r / 3.4;
+  for (let i = 0; i < p.count; i++) { const ax = Math.abs(q.getX(i)), ay = Math.abs(q.getY(i)), az = Math.abs(q.getZ(i)), a = ax > ay && ax > az ? p.getZ(i) : p.getX(i), b = ay >= ax && ay >= az ? p.getZ(i) : p.getY(i); uv[i * 2] = a * k * sx + n * 0.37; uv[i * 2 + 1] = b * k + n * 0.61; }
+  g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+  m.mesh('rock', g, x, y, z, { ry: n * 1.7, rx: ((n * 13) % 7) * 0.05 - 0.15, rz: ((n * 5) % 7) * 0.05 - 0.15, scale: [r * sx, r * sy, r * sz], tint, keepUV: true });
   if (o.solid) m.solid(r * 1.3 * sx, r * 1.55 * sy, r * 1.3 * sz, x, y - r * 0.85 * sy, z, n * 1.7);
 }
 /** A standing stone turret, crenellated: radius r, height h. */

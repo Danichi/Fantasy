@@ -169,9 +169,9 @@ function breakwater(y: PortYard) {
 }
 /** A covered carrier's wagon, 4 m long, shafts resting toward -x. */
 function wagon(m: Mason) {
-  const oak = 0xa5794f; m.box('planks', 3.9, 0.12, 1.7, 0, 0.98, 0, { tint: oak }); for (const s of [-1, 1]) { m.box('planks', 3.9, 0.62, 0.08, 0, 1.08, s * 0.84, { tint: 0x9a6c44 }); m.beam('timber', [-1.9, 0.9, s * 0.35], [-4.6, 0.55, s * 0.5], 0.1, 0.12, oak); }
-  for (const x of [-1.95, 1.95]) m.box('planks', 0.08, 0.5, 1.7, x, 1.08, 0, { tint: 0x9a6c44 }); m.solid(4, 2.6, 1.9, 0, 0, 0);
-  for (const [x, R] of [[-1.25, 0.55], [1.25, 0.68]] as const) { m.beam('timber', [x, R, -1.05], [x, R, 1.05], 0.13, 0.13, TINT.dark, 6); for (const s of [-1, 1]) { for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = ((i + 1) / 12) * Math.PI * 2; m.beam('timber', [x + Math.cos(a) * R, R + Math.sin(a) * R, s * 1.02], [x + Math.cos(b) * R, R + Math.sin(b) * R, s * 1.02], 0.1, 0.12, 0x6e4c30); } for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m.beam('timber', [x, R, s * 1.02], [x + Math.cos(a) * R, R + Math.sin(a) * R, s * 1.02], 0.07, 0.07, oak); } } }
+  const oak = 0xcdad84; m.box('planks', 3.9, 0.12, 1.7, 0, 0.98, 0, { tint: oak }); for (const s of [-1, 1]) { m.box('planks', 3.9, 0.62, 0.08, 0, 1.08, s * 0.84, { tint: 0xbe9c75 }); m.beam('timber', [-1.9, 0.9, s * 0.35], [-4.6, 0.55, s * 0.5], 0.1, 0.12, oak); }
+  for (const x of [-1.95, 1.95]) m.box('planks', 0.08, 0.5, 1.7, x, 1.08, 0, { tint: 0xbe9c75 }); m.solid(4, 2.6, 1.9, 0, 0, 0);
+  for (const [x, R] of [[-1.25, 0.55], [1.25, 0.68]] as const) { m.beam('timber', [x, R, -1.05], [x, R, 1.05], 0.13, 0.13, TINT.dark, 6); for (const s of [-1, 1]) { for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2, b = ((i + 1) / 12) * Math.PI * 2; m.beam('timber', [x + Math.cos(a) * R, R + Math.sin(a) * R, s * 1.02], [x + Math.cos(b) * R, R + Math.sin(b) * R, s * 1.02], 0.1, 0.12, 0x876d52); } for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2; m.beam('timber', [x, R, s * 1.02], [x + Math.cos(a) * R, R + Math.sin(a) * R, s * 1.02], 0.07, 0.07, oak); } } }
   const N = 8, S = 4, p = (i: number, j: number): V3 => { const a = (i / N) * Math.PI, k = j / S, sag = 1 - 0.05 * Math.sin(k * S * Math.PI) ** 2, out = (k - 0.5) * 4.3 * (1 + 0.06 * Math.sin(a)); return [out, 1.62 + Math.sin(a) * 1.3 * sag, -Math.cos(a) * 0.98 * sag]; };
   for (let i = 0; i < N; i++) for (let j = 0; j < S; j++) m.cloth('linen', [p(i, j), p(i, j + 1), p(i + 1, j + 1), p(i + 1, j)], tone(0xfff4dc, 0.9 + (j % 2) * 0.08));
 }
@@ -236,8 +236,8 @@ function cranes(y: PortYard) {
 }
 function shipping(y: PortYard) {
   const { m } = y, float = (g: ReturnType<typeof Mason.model>, x: number, z: number, yaw: number, o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
-    y.place(g, x, SEA, z, yaw); const p = x * 0.31 + z * 0.17, bob = o.bob ?? 0.1;
-    y.moving.push((t) => { g.position.y = SEA + Math.sin(t * 0.8 + p) * bob; g.rotation.z = Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0); g.rotation.x = Math.sin(t * 0.5 + p * 2) * bob * 0.06; });
+    y.place(g, x, SEA - 0.25, z, yaw); const p = x * 0.31 + z * 0.17, bob = o.bob ?? 0.1;
+    y.moving.push((t) => { g.position.y = SEA - 0.25 + Math.sin(t * 0.8 + p) * bob; g.rotation.z = Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0); g.rotation.x = Math.sin(t * 0.5 + p * 2) * bob * 0.06; });
     if (o.solid) m.solid(o.solid[0], o.solid[1], o.solid[2], x, -3.5, z, yaw);
   };
   const moored = Mason.model(m, 'Galleon', (n) => galleon(n, false)), brown = Mason.model(m, 'Galleon', (n) => galleon(n, false, 'brown')), sailing = Mason.model(m, 'Galleon under sail', (n) => galleon(n, true)), far = Mason.model(m, 'Schooner', schooner), boat = Mason.model(m, 'Lugger', (n) => lugger(n, false)), under = Mason.model(m, 'Lugger under sail', (n) => lugger(n, true));
@@ -248,7 +248,7 @@ function shipping(y: PortYard) {
   { const q = pointOn(PIER_LINE, 46, PIER_HALF + 12.4); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, false]); }
   tall.push([26, -226, 0.06, true], [31, -176, -0.02, false], [58, -318, 0.55, false]);
   tall.forEach(([u, v, yaw, navy], i) => float(i === 0 ? moored : (navy ? moored : brown).clone(), u, v, yaw, { solid: [8.4, 8, 32] }));
-  float(sailing, 462, -352, -Math.PI / 2 - 0.1, { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
+  float(sailing, 465, -361, -1.36, { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
   for (const [u, v, yaw, k] of [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]] as const) { const g = far.clone(); g.scale.setScalar(k); float(g, u, v, yaw, { bob: 0.25, roll: 0.07 }); }
   for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05 });
   for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw);

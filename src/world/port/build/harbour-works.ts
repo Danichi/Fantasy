@@ -52,22 +52,22 @@ export function warehouse(m: Mason, len: number, dep: number, H: number, o: Ware
 
 /** A spoked treadwheel standing in the x-y plane, centre at (x, y, z), with its broad tread along z. */
 function treadwheel(m: Mason, x: number, y: number, z: number, R: number, w: number) {
-  const n = 20, T = Math.PI * 2, oak = 0xa5794f;
+  const n = 20, T = Math.PI * 2, oak = 0xcdad84;
   for (const s of [-1, 1]) {
     const zz = z + (s * w) / 2;
     for (let i = 0; i < n; i++) { const a = (i / n) * T, b = ((i + 1) / n) * T; for (const [q, k] of [[R, 0.4], [R * 0.86, 0.2]] as const) m.beam('timber', [x + Math.cos(a) * q, y + Math.sin(a) * q, zz], [x + Math.cos(b) * q, y + Math.sin(b) * q, zz], 0.2, k, tone(oak, i % 2 ? 1 : 0.88)); }
     for (let i = 0; i < 8; i++) { const a = (i / 8) * T + 0.2; m.beam('timber', [x, y, zz], [x + Math.cos(a) * R, y + Math.sin(a) * R, zz], 0.22, 0.26, oak); }
-    for (let i = 0; i < 4; i++) { const a = (i / 4) * T + 0.6, c = Math.cos(a) * R * 0.55, d = Math.sin(a) * R * 0.55, l = R * 0.76; m.beam('timber', [x + c - Math.sin(a) * l, y + d + Math.cos(a) * l, zz], [x + c + Math.sin(a) * l, y + d - Math.cos(a) * l, zz], 0.16, 0.18, 0x8f6640); }
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * T + 0.6, c = Math.cos(a) * R * 0.55, d = Math.sin(a) * R * 0.55, l = R * 0.76; m.beam('timber', [x + c - Math.sin(a) * l, y + d + Math.cos(a) * l, zz], [x + c + Math.sin(a) * l, y + d - Math.cos(a) * l, zz], 0.16, 0.18, 0xb1926d); }
   }
-  for (let i = 0; i < n * 2; i++) { const a = ((i + 0.5) / (n * 2)) * T, q = R * 0.97; m.at(x, z, y, 0, () => m.beam('planks', [Math.cos(a) * q, Math.sin(a) * q, -w / 2], [Math.cos(a) * q, Math.sin(a) * q, w / 2], 0.3, 0.12, tone(0xb98d62, 0.85 + (i % 3) * 0.08))); }
-  m.beam('timber', [x, y, z - w * 0.95], [x, y, z + w * 0.95], 0.6, 0.6, 0x7a5638, 10); for (const s of [-1, 1]) m.lathe('metal', [[0.42, 0], [0.42, 0.12], [0, 0.12]], x, y - 0.06, z + s * w * 0.6, 8, { tint: TINT.iron });
+  for (let i = 0; i < n * 2; i++) { const a = ((i + 0.5) / (n * 2)) * T, q = R * 0.97; m.at(x, z, y, 0, () => m.beam('planks', [Math.cos(a) * q, Math.sin(a) * q, -w / 2], [Math.cos(a) * q, Math.sin(a) * q, w / 2], 0.3, 0.12, tone(0xf5bf8b, 0.85 + (i % 3) * 0.08))); }
+  m.beam('timber', [x, y, z - w * 0.95], [x, y, z + w * 0.95], 0.6, 0.6, 0x977c5e, 10); for (const s of [-1, 1]) m.lathe('metal', [[0.42, 0], [0.42, 0.12], [0, 0.12]], x, y - 0.06, z + s * w * 0.6, 8, { tint: TINT.iron });
 }
 /**
  * A great treadwheel crane, jib reaching out over +x. At scale 1 the wheel is
  * 8.4 m across and the jib head hangs 20 m up and 14 m out.
  */
 export function treadCrane(y: PortYard, k = 1, load: 'sling' | 'barrels' = 'sling') {
-  const { m } = y, oak = 0xa87c50, dk = 0x86603e, p = (x: number, h: number, z: number): V3 => [x * k, h * k, z * k], b = (a: V3, c: V3, w: number, h = w, t = oak) => m.beam('timber', p(...a), p(...c), w * k, h * k, t);
+  const { m } = y, oak = 0xd1b186, dk = 0xa68969, p = (x: number, h: number, z: number): V3 => [x * k, h * k, z * k], b = (a: V3, c: V3, w: number, h = w, t = oak) => m.beam('timber', p(...a), p(...c), w * k, h * k, t);
   // Sills and two braced trestles; the mast between them carries the jib.
   for (const z of [-2.6, 2.6]) { b([-6.4, 0.3, z], [4.4, 0.3, z], 0.6, 0.6, dk); b([-6, 0.4, z], [-3.2, 5.4, z], 0.5); b([-0.4, 0.4, z], [-3.2, 5.4, z], 0.5); b([-5, 2.4, z], [-1.5, 2.4, z], 0.34); b([0.4, 0.4, z], [1.1, 13.4, z * 0.42], 0.62, 0.7); b([4, 0.4, z], [1.2, 9.6, z * 0.58], 0.46); b([-0.2, 7, z * 0.75], [2.6, 5, z * 0.75], 0.3); b([-3.2, 5.4, z], [0.9, 9.4, z * 0.6], 0.4); }
   for (const x of [-6.2, -0.2, 4.2]) b([x, 0.32, -3.2], [x, 0.32, 3.2], 0.5, 0.5, dk);
@@ -86,7 +86,7 @@ export function treadCrane(y: PortYard, k = 1, load: 'sling' | 'barrels' = 'slin
   const drop = 11.5 * k, g = MasonModel(m, 'Crane load', (n) => {
     n.beam('plain', [0, 0, 0], [0, -drop, 0], 0.09, 0.09, TINT.rope, 5); n.lathe('metal', [[0.1, 0], [0.24, 0.1], [0.24, 0.5], [0.1, 0.6]], 0, -drop, 0, 7, { tint: TINT.iron });
     const s = 1.35; for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) n.beam('plain', [0, -drop, 0], [a * s * 0.8, -drop - 1.9, c * s * 0.8], 0.06, 0.06, TINT.rope, 4);
-    n.box('planks', s * 2, 0.14, s * 2, 0, -drop - 3.4, 0, { tint: 0xb98d62 });
+    n.box('planks', s * 2, 0.14, s * 2, 0, -drop - 3.4, 0, { tint: 0xf5bf8b });
     if (load === 'sling') { crate(n, -0.55, -drop - 3.26, -0.5, 1.15, 0.1); crate(n, 0.6, -drop - 3.26, 0.35, 1.05, -0.2); sack(n, 0.6, -drop - 3.26, -0.75, 1.1); } else for (const [a, c] of [[-0.6, -0.6], [0.6, -0.6], [0, 0.6]]) barrel(n, a, -drop - 3.26, c, 1.25);
     for (const [a, c] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) n.beam('plain', [a * s * 0.8, -drop - 1.9, c * s * 0.8], [a * s, -drop - 3.3, c * s], 0.06, 0.06, TINT.rope, 4);
   });

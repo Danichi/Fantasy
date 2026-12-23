@@ -49,7 +49,7 @@ test('the shipwright sells and refits ships, the broker finds crew, and it all s
     sl.rent('skiff');
     out.rental = sl.rental?.hull;
     // The sea gets wilder the further from Port Aurelle.
-    out.danger = [SS.dangerAt(2990, 200), SS.dangerAt(4200, 200), SS.dangerAt(7800, 600), SS.dangerAt(9300, 6600)].map((d: number) => +d.toFixed(2));
+    out.danger = [SS.dangerAt(...(await import('/src/world/portCity.ts')).HARBOUR_ROADS), SS.dangerAt(4900, 200), SS.dangerAt(7800, 600), SS.dangerAt(9300, 6600)].map((d: number) => +d.toFixed(2));
     // Saving and loading keeps the fleet, the refit, the crew and Seamanship.
     const j = JSON.parse(JSON.stringify(sl.toJSON()));
     sl.reset();
@@ -252,7 +252,7 @@ test('the Seamanship calling: skills open by level, the wheel can be lashed, tac
     }
     out.trawl = toasts.find((t) => /trawl/i.test(t)) ?? null;
     // The Aurelle Stream carries her (and is learned the first time).
-    s.pos.set(3900, 0, 620);
+    s.pos.set(4750, 0, 150);
     await wait(800);
     out.current = { id: s.currentId, speed: +s.currentSpeed.toFixed(2), known: sl.knownCurrents.has('aurelleStream') };
     out.hud = (document.querySelector('.helm') as HTMLElement | null)?.innerText ?? '';
@@ -504,7 +504,8 @@ test('the island harbours: landfall, trade by the hold, Guild contracts, the cus
     }
     // Contraband near Port Aurelle brings out the customs cutter.
     sl.holdOf(ship).demonGlass = 2;
-    ship.pos.set(3300, 0, 250);
+    const roads = (await import('/src/world/portCity.ts')).HARBOUR_ROADS;
+    ship.pos.set(roads[0], 0, roads[1]);
     ship.place();
     sl.board(ship);
     sl.customsChecked = false;
@@ -592,7 +593,8 @@ test('life on the sea: events, a treasure map, pearl beds, the storm log and the
     out.treasure = t ? t.kind : null;
     // Dig it up (or dive for it).
     if (t) {
-      sl.leaveShip(new T.Vector3(2940, 0, 196));
+      const [qx, qz] = (await import('/src/world/portCity.ts')).PORT_LANDING;
+      sl.leaveShip(new T.Vector3(qx, 0, qz));
       const { heightAt } = await import('/src/world/terrainHeight.ts');
       g.player.teleport(new T.Vector3(t.x, t.kind === 'dig' ? heightAt(t.x, t.z) + 1 : -3, t.z));
       await wait(800);
@@ -617,7 +619,8 @@ test('life on the sea: events, a treasure map, pearl beds, the storm log and the
     await wait(1500);
     out.log = toasts.find((x) => /blew you/.test(x)) ?? null;
     // The Harbour Cup: round the marks in order after the gun.
-    sl.leaveShip(new T.Vector3(2930, 0, 300));
+    const [px, pz] = (await import('/src/world/portCity.ts')).PORT_LANDING;
+    sl.leaveShip(new T.Vector3(px, 0, pz));
     sl.regatta.start('harbourCup');
     for (let i = 0; i < 60 && sl.regatta.race && sl.regatta.race.countdown > 0; i++) await wait(200);
     const race = sl.regatta.race;
@@ -696,8 +699,10 @@ test('a ship is a home: the cabin, the pumps and plugs, paint and a new name, a 
     out.pumped = ship.water < 0.5;
     out.plugged = ship.sections[0] > ship.stats.hull * 0.2;
     // Paint and a new name at the shipwright.
-    sl.leaveShip(new T.Vector3(2940, 0, 196));
-    const [x, z, yaw] = sl.freeBerth(sl.portAt(new T.Vector3(2996, 0, 200)));
+    const { PORT_LANDING, PORT_BERTHS } = await import('/src/world/portCity.ts');
+    const berth = new T.Vector3(PORT_BERTHS[0][0], 0, PORT_BERTHS[0][1]);
+    sl.leaveShip(new T.Vector3(PORT_LANDING[0], 0, PORT_LANDING[1]));
+    const [x, z, yaw] = sl.freeBerth(sl.portAt(berth));
     ship.pos.set(x, 0, z);
     ship.yaw = yaw;
     ship.place();
@@ -726,7 +731,7 @@ test('a ship is a home: the cabin, the pumps and plugs, paint and a new name, a 
     await wait(200);
     sl.voyageFrom.set(5200, 0, 200);
     ship.speed = 0;
-    sl.dock(sl.portAt(new T.Vector3(2996, 0, 200)));
+    sl.dock(sl.portAt(berth));
     out.wishes = sl.crew.filter((c: { wish?: unknown }) => !!c.wish).length;
     // A crew with no heart left downs tools; a bonus wins them back.
     ship.pos.set(4200, 0, 200);

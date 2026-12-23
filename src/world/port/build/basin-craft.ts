@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { TINT, mix, tone, type Colour, type Mason, type V3 } from './mason';
 import { seeded } from './parts';
+import { CLOTH, CLOTH_SIZE } from './atlas';
 
 // The small craft and working gear of Netters' Basin: clinker boats, nets on
 // their frames, wicker pots, oars, mossy boulders.
@@ -116,7 +117,9 @@ export function pot(m: Mason, x: number, y: number, z: number, R: number, H: num
 export function netDrape(m: Mason, a: V3, b: V3, foot: number, o: { belly?: number; gather?: number; floats?: boolean; tint?: Colour; nx?: number; nz?: number } = {}) {
   const G = 8, V = 7, belly = o.belly ?? 0.5, g = o.gather ?? 0.12, nx = o.nx ?? 0, nz = o.nz ?? 1, t0 = o.tint ?? 0xe2c48e;
   const p = (i: number, j: number): V3 => { const s = i / G, k = j / V, sag = Math.sin(s * Math.PI) * 0.35 * (1 - k * 0.4), y0 = a[1] + (b[1] - a[1]) * s - sag, pinch = 0.5 + (s - 0.5) * (1 - g * Math.sin(k * Math.PI) * 2), w = Math.sin(k * Math.PI * 0.9) * belly * (0.6 + 0.4 * Math.sin(s * 9)); return [a[0] + (b[0] - a[0]) * pinch + nx * w, y0 + (foot + 0.28 * Math.sin(s * 7) - y0) * k, a[2] + (b[2] - a[2]) * pinch + nz * w]; };
-  for (let i = 0; i < G; i++) for (let j = 0; j < V; j++) {  }
+  // Two or three meshes to a quad, so the cords still read across the basin.
+  const [cx, cy, cw] = CLOTH.net, q = (i: number, j: number): [number, number] => [(cx + 2 + ((cw - 4) * i) / 4) / CLOTH_SIZE, 1 - (cy + 2 + ((cw - 4) * j) / 4) / CLOTH_SIZE];
+  for (let i = 0; i < G; i++) for (let j = 0; j < V; j++) { const c = tone(t0, 0.95 + 0.25 * Math.sin(i * 1.9) ** 2), a4 = i % 4, b4 = j % 4; m.face('cloth', [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)], c, [q(a4, b4 + 1), q(a4 + 1, b4 + 1), q(a4 + 1, b4), q(a4, b4)]); }
   if (o.floats) for (let i = 0; i <= G; i++) { const q = p(i, 0); m.lathe('plain', [[0.02, -0.12], [0.1, -0.06], [0.1, 0.06], [0.02, 0.12]], q[0], q[1] + 0.02, q[2], 7, { tint: 0xa9713e }); }
   for (let i = 0; i < G; i++) m.beam('plain', p(i, 0), p(i + 1, 0), 0.04, 0.04, TINT.rope, 4);
 }

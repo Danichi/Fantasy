@@ -3,7 +3,8 @@
 //   node tools/build-worldmap.mjs
 //
 // Input:  tools/data/worldmap.webp (1536x1024, 1 px = 14.8 m) and
-//         src/world/data/regions.json (region outlines in map pixels).
+//         src/world/data/regions.json (region outlines in map pixels), and
+//         tools/data/aurelle-chart.webp (Port Aurelle's new site, laid over the painting).
 // Output: public/assets/world/macro.png   RGBA, one texel per 60 m cell:
 //           R = region index (regions.json order, 255 = open ocean)
 //           G = relief class (see RELIEF below)
@@ -381,7 +382,10 @@ await sharp(rgba, { raw: { width: GW, height: GH, channels: 4 } }).png({ compres
 const mgrey = Buffer.alloc(N);
 for (let c = 0; c < N; c++) mgrey[c] = Math.round(Math.max(0, Math.min(1, mountain[c])) * 255);
 await sharp(mgrey, { raw: { width: GW, height: GH, channels: 1 } }).png({ compressionLevel: 9 }).toFile(`${OUT}/macro-mountain.png`);
-await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).webp({ quality: 88 }).toFile(`${OUT}/map.webp`);
+// Port Aurelle moved up the coast after the map was painted: the new city, its coast road and the
+// clean coastline where it used to stand are a separate sheet laid over the painting.
+await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } })
+  .composite([{ input: 'tools/data/aurelle-chart.webp', left: 700, top: 210 }]).removeAlpha().webp({ quality: 88 }).toFile(`${OUT}/map.webp`);
 await sharp(data, { raw: { width: info.width, height: info.height, channels: 3 } }).png().toFile('screenshots/worldmap-clean.png');
 
 // Debug preview: relief colours, region borders darkened.
