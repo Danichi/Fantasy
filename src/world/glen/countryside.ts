@@ -6,6 +6,7 @@ import { woodland, tread } from './woodlot';
 import { RockContacts } from './rockCollision';
 import { habitats, habitatAt } from './habitat';
 import { roadside } from './roadside';
+import { inScar, scarStone } from './scarStone';
 import { dressTradeRoute } from './wayside';
 import { scan } from './masonry';
 import { distantGrass } from './sward';
@@ -339,6 +340,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const seam = 0.5 + 0.5 * sin(y * 0.74 + 0.8 * sin(x * 0.021) + 0.6 * sin(z * 0.03));
     if (steep < 0.44 || chance > (steep - 0.4) * (0.35 + 1.7 * seam) || landscapeTrailDistance(x, z) < 6) continue;
     const yaw = Math.atan2(dx, dz) + (turn - 0.5) * 0.4, w = 6 + 11 * a;
+    // (orc country has its own scanned rock: scarStone.ts)
+    if (inScar(x, z)) continue;
     outcrop(x, z, w, 2.6 + 6 * h * min(1.3, steep), 4.5 + 4 * a, yaw);
     const l = hypot(dx, dz), u = -dx / l, v = -dz / l;
     for (let j = 0; j < 4; j++) {
@@ -346,13 +349,14 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       outcrop(x + u * run - v * cross, z + v * run + u * cross, size, size * 0.7, size * 0.8, scar() * 6.28);
     }
   }
-  // Spoil and dressed blocks round the workings, and rubble at the crypt's headwall.
+  // Spoil and dressed blocks round the workings, and rubble under the crypt's bluffs.
   for (let i = 0; i < 150; i++) {
     const a = scar() * 6.28, out = scar(), d = 20 + 34 * out, w = 0.5 + 3.2 * scar() ** 2.5;
     outcrop(quarryLake.at[0] + cos(a) * d, quarryLake.at[1] + sin(a) * d, w, w * 0.8, w * 0.9, scar() * 6.28);
     if (i % 3) continue;
+    // Blocks shed from the bluffs either side of the road into the Hollow.
     const side = scar() < 0.5 ? -1 : 1, s = 0.5 + 2.6 * scar() ** 2;
-    outcrop(CRYPT_AT[0] + side * (13 + 15 * scar()), CRYPT_AT[1] - 4 + 26 * scar(), s, s * 0.7, s * 0.9, scar() * 6.28);
+    outcrop(CRYPT_AT[0] + side * (9 + 26 * scar()), CRYPT_AT[1] + 50 + 18 * scar(), s, s * 0.7, s * 0.9, scar() * 6.28);
   }
   // Boulders and scrub down the Grey Beck.
   for (let i = 0; i < 2600; i++) {
@@ -480,6 +484,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     scan(mat, true);
   }
   const scenery = roadside(root, contacts, film);
+  scarStone(root, contacts, film);
 
   const grove = groves(scatter, stems, leaves);
   const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);

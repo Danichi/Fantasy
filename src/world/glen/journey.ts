@@ -1,6 +1,7 @@
 import { Gravewood } from '../gravewood';
 import { buildGlenLandmarks } from '../glenLandmarks';
-import { OrcCamps } from './orcCamps';
+import { OrcCamps, QUIET } from './orcCamps';
+import { OrcRaids } from './orcRaids';
 import { Precipitation } from '../precipitation';
 import { STYLE } from '../../render/stylize';
 import { roadZ } from './country';
@@ -42,7 +43,12 @@ const stops: [string, number, number, number, number, number, number][] = [
   [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
   // The Glen's own country. Heights here are metres above the ground looked at.
   ['Under the Scar', -16, -262, 9, -112, 12, -438],
-  ['The Old Crypt', -109, -402, 2.1, -112, 4, -437],
+  ['The Kings’ Hollow', -112, -384, 2.4, -112, 12, -438],
+  ['The Old Crypt', -108, -405, 2.1, -112, 9, -440],
+  ['The Toll Stakes', -23, -327, 2.6, -60, 1, -360],
+  ['Warden Wood Den', -121, -345, 2.2, -135, 1, -354],
+  ['Crow Perch', -63, -322, 6, -80, 2, -336],
+  ['The North Field', 1, -140, 2.6, -26, 1, -180],
   ['Coombe Warcamp', -186, -345, 9, -212, 1, -372],
   ['Gap Watch', -40, -492, 7, -66, 3, -512],
   ['The Old Quarry', -166, -247, 9, -226, 1, -306],
@@ -86,7 +92,8 @@ export async function journey() {
   const world = await buildWorld(scene, renderer, fx);
   await tiles;
   const landmarks = buildGlenLandmarks(scene, world.mats, () => {}, () => 0);
-  const camps = new OrcCamps(scene, world.mats, fx, { bossBar() {} });
+  const camps = new OrcCamps(scene, world.mats, fx);
+  new OrcRaids(scene, world.mats, fx, { ...QUIET, hour: () => 12, gold() {}, strength: () => 0 });
   const gravewood = new Gravewood(scene, world.mats, fx, { flags: {}, save() {}, card() {}, toast() {}, bossBar() {} });
   await gravewood.ready;
   ui.querySelector('p')!.textContent = 'Following the road to Port Aurelle…';

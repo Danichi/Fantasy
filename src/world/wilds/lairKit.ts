@@ -91,14 +91,14 @@ export class LairKit {
   }
   bone(x: number, z: number, len = 0.7) {
     const yaw = this.rnd() * 6;
-    this.add(new THREE.CylinderGeometry(0.04, 0.05, len, 5).rotateZ(Math.PI / 2), this.col(0xe6dcc4, 0.8), x, 0.05, z, yaw);
-    for (const s of [-1, 1]) this.add(new THREE.SphereGeometry(0.07, 6, 4), this.col(0xe6dcc4, 0.8), x + Math.cos(yaw) * s * len * 0.5, 0.06, z - Math.sin(yaw) * s * len * 0.5);
+    this.add(new THREE.CylinderGeometry(0.04, 0.05, len, 5).rotateZ(Math.PI / 2), this.col(0xb3a684, 0.85), x, 0.05, z, yaw);
+    for (const s of [-1, 1]) this.add(new THREE.SphereGeometry(0.07, 6, 4), this.col(0xb3a684, 0.85), x + Math.cos(yaw) * s * len * 0.5, 0.06, z - Math.sin(yaw) * s * len * 0.5);
   }
   bones(x: number, z: number, n: number, spread: number) {
     for (let k = 0; k < n; k++) this.bone(x + (this.rnd() - 0.5) * spread, z + (this.rnd() - 0.5) * spread, 0.4 + this.rnd() * 0.6);
   }
   skull(x: number, z: number, dy = 0.12, s = 1, yaw = this.rnd() * 6) {
-    const bone = this.col(0xe8e0c8, 0.7);
+    const bone = this.col(0xafa27e, 0.85);
     const g = new THREE.SphereGeometry(0.17 * s, 9, 7);
     g.scale(1, 0.9, 1.15);
     this.add(g, bone, x, dy + 0.1 * s, z, yaw);
@@ -107,7 +107,7 @@ export class LairKit {
   }
   /** A great beast's ribcage arching out of the ground. */
   ribcage(x: number, z: number, yaw: number, s = 1) {
-    const bone = this.col(0xe0d6bc, 0.85);
+    const bone = this.col(0xb5a886, 0.88);
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
     this.add(new THREE.CylinderGeometry(0.09 * s, 0.11 * s, 3.4 * s, 6).rotateX(Math.PI / 2), bone, x, 0.25 * s, z, yaw);
     for (let k = 0; k < 7; k++) {

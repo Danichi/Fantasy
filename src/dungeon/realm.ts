@@ -207,9 +207,12 @@ export class Realm {
     this.overworldInteractables.push({
       pos: cryptDoor,
       radius: 3.2,
-      label: () => 'Enter the crypt',
+      label: () => (this.cryptBarred() ? 'Barred from outside' : 'Enter the crypt'),
       enabled: () => true,
-      action: () => void this.enter(1, 'entrance'),
+      action: () => {
+        if (this.cryptBarred()) this.hud.toast('Whole trunks, wedged and spiked. They come down when the one who guards them does.');
+        else void this.enter(1, 'entrance');
+      },
     });
     this.overworldInteractables.push({
       pos: mineDoor,
@@ -236,6 +239,9 @@ export class Realm {
     if (this.interior) return this.interior.spawn.clone();
     return new THREE.Vector3(5, heightAt(5, 13), 13);
   }
+
+  /** the orcs' bar is across the crypt's door (world/glen/orcCamps.ts) */
+  cryptBarred: () => boolean = () => false;
 
   mapKey(floor: number) {
     // (the rebuilt crypt's maps: the old maze's keys were `${seed}:${floor}`)

@@ -25,6 +25,13 @@ export const woods: Wood[] = [
   { id: 'scar-hanger', name: 'Scar Hanger', x: -386, z: -262, rx: 112, rz: 40, turn: -0.42, gap: 5.6, tall: [9, 21], mix: [[1, 0.55], [0, 0.3], [2, 0.15]] },
   { id: 'backslope', name: 'Backslope Pines', x: -345, z: -560, rx: 132, rz: 116, gap: 6.3, tall: [9, 21], mix: [[16, 0.5], [7, 0.4], [2, 0.1]] },
   { id: 'crypt-wood', name: 'Warden Wood', x: -132, z: -330, rx: 64, rz: 46, turn: 0.2, gap: 5.4, tall: [8, 19], mix: [[0, 0.52], [1, 0.2], [19, 0.16], [2, 0.12]] },
+  // Round the Kings' Hollow: the warbands have ringed and burnt half of what stood here.
+  { id: 'hollow-west', name: 'Hollow Hanger', x: -166, z: -416, rx: 27, rz: 36, turn: 0.1, gap: 5, tall: [8, 18], mix: [[16, 0.26], [2, 0.18], [19, 0.24], [21, 0.18], [20, 0.14]] },
+  { id: 'hollow-east', name: 'Kingside Wood', x: -62, z: -428, rx: 25, rz: 40, turn: -0.1, gap: 5.1, tall: [8, 19], mix: [[16, 0.3], [2, 0.2], [0, 0.16], [19, 0.2], [21, 0.14]] },
+  { id: 'scar-crown', name: 'Scar Crown Pines', x: -124, z: -512, rx: 62, rz: 24, gap: 5.8, tall: [9, 20], mix: [[16, 0.5], [7, 0.4], [19, 0.1]] },
+  { id: 'toll-wood', name: 'Toll Wood', x: -34, z: -392, rx: 34, rz: 27, turn: -0.5, gap: 5.4, tall: [8, 19], mix: [[0, 0.44], [1, 0.26], [2, 0.16], [19, 0.14]] },
+  { id: 'ledger-wood', name: 'Ledger Wood', x: -94, z: -330, rx: 34, rz: 24, turn: 0.4, gap: 5.3, tall: [8, 18], mix: [[0, 0.5], [1, 0.3], [2, 0.12], [19, 0.08]] },
+  { id: 'coombe-wood', name: 'Coombe Wood', x: -250, z: -398, rx: 24, rz: 26, gap: 5.3, tall: [8, 18], mix: [[16, 0.4], [2, 0.3], [1, 0.2], [19, 0.1]] },
   { id: 'gap-wood', name: 'Gap Wood', x: 12, z: -548, rx: 48, rz: 74, turn: -0.2, gap: 5.6, tall: [7, 17], mix: [[2, 0.45], [7, 0.3], [14, 0.25]] },
   { id: 'downs-wood', name: 'West Downs Wood', x: -515, z: -96, rx: 58, rz: 124, gap: 5.9, tall: [9, 21], mix: [[1, 0.6], [0, 0.32], [16, 0.08]] },
   { id: 'barrow-copse', name: 'Barrow Copse', x: -106, z: 262, rx: 46, rz: 36, turn: 0.6, gap: 5.8, tall: [9, 18], mix: [[0, 0.6], [1, 0.4]] },
