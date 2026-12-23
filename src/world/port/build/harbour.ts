@@ -163,7 +163,7 @@ function breakwater(y: PortYard) {
   turret(m, 206, LEVEL.pier, -52.5, 2.9, 8.2, { door: -2.2 });
   for (const [u, v, s, k] of [[214, -58, 3.6, 1], [219, -66, 3, 2], [213, -48, 2.4, 3], [226, -74, 3.3, 4], [222, -56, 2.2, 5], [236, -84, 2.8, 6], [207, -43, 1.9, 7], [231, -64, 1.7, 8], [243, -98, 2.4, 9]] as const) boulder(m, u, SEA + s * 0.12, v, s, k * 3, { sx: 1.15, sy: 1, solid: s > 2.8 });
   // A carter resting on the walk near the light, as every painter of the harbour puts one.
-  const w = line[n - 4], w2 = line[n - 3]; m.at(w[0], w[1], M + 0.05, Math.atan2(-(w2[1] - w[1]), w2[0] - w[0]), () => { wagon(m); for (const [x, z] of [[4.2, 1.8], [5.1, 1.2], [4.7, 2.7], [-8, 2.4], [-8.9, 2.1]] as const) (x < 0 ? barrel : crate)(m, x, 0, z); basket(m, 5.9, 0, 2.2, 1.2); });
+  const w = line[n - 4], w2 = line[n - 3]; m.at(w[0], w[1], M + 0.05, Math.atan2(-(w2[1] - w[1]), w2[0] - w[0]), () => { m.at(0, 4.2, 0, 0, () => wagon(m)); for (const [x, z] of [[4.2, 4.7], [5.3, 4.8], [4.7, 3.7], [-8, 4.8], [-8.9, 4.6]] as const) (x < 0 ? barrel : crate)(m, x, 0, z); basket(m, 6.2, 0, 4.4, 1.2); }); // drawn up by the wall: the walk stays clear
 }
 /** A covered carrier's wagon, 4 m long, shafts resting toward -x. */
 function wagon(m: Mason) {
