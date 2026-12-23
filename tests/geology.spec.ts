@@ -11,7 +11,7 @@ test('jointed rock shapes share their visual faces with streamed climbing contac
     const { erodedRise } = await import('/src/world/landscape/geology.ts' as string);
     await physics.init();
     const manager = new RockContacts(),
-      shape = cragModel(12, true);
+      shape = cragModel(12, 30);
     const mesh = new T.Mesh(shape, new T.MeshBasicMaterial({ side: T.DoubleSide }));
     mesh.position.set(820, 7, 15);
     mesh.rotation.y = 0.73;

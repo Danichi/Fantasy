@@ -66,7 +66,7 @@ function colliders(v: Valley) {
 }
 
 export async function district(scene: T.Scene, renderer: T.WebGLRenderer) {
-  const valley = await makeValley(renderer, !Q.post);
+  const valley = await makeValley(renderer, Q.detail < 0.6);
   scene.add(valley.group);
   const syncGates = colliders(valley);
   const door = registerPlots(valley);

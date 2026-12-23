@@ -29,9 +29,10 @@ function detailUniforms() {
 
 // Successive shelves share the same fault lines. The fine mesh inserts a
 // fractured edge between each pair of coarse vertices without moving either.
-export function cragModel(seed: number, detail: boolean) {
+/** `sides`: how many faces around (30 beside the path, 10 across a field, 5 far off, where shelves are merged too). */
+export function cragModel(seed: number, sides: number) {
   const random = mulberry32(seed);
-  const n = detail ? 30 : 10;
+  const n = sides, plain = sides < 8;
   const phase = random() * 6.28,
     dip = (random() - 0.5) * 0.36;
   const split = -0.08 + random() * 0.27;
@@ -45,6 +46,8 @@ export function cragModel(seed: number, detail: boolean) {
     [0.42, 0.69],
     [0.49, 0.36],
   ];
+  const light = plain ? [0.26, 0.6, 0.9, 1] : [0.26, 0.52, 0.83, 0.36, 0.8, 0.98, 0.95, 1];
+  if (plain) shelves.splice(0, 8, shelves[0], shelves[1], shelves[5], shelves[7]);
   const p: number[] = [],
     indices: number[] = [],
     crevices: number[] = [];
@@ -62,12 +65,12 @@ export function cragModel(seed: number, detail: boolean) {
           0.047 * Math.cos(7 * a + y * 3 + seed) +
           0.024 * Math.sin(9 * a + i * 2.2));
       const breakFace = Math.max(0, Math.cos(2 * a + seed * 0.45)) ** 6;
-      const step = breakFace * (i === 2 || i === 5 ? 0.095 : i === 3 ? -0.09 : 0.0);
+      const step = plain ? 0 : breakFace * (i === 2 || i === 5 ? 0.095 : i === 3 ? -0.09 : 0.0);
       const x = bevel(Math.sin(a)) * (scale + step),
         z = bevel(Math.cos(a)) * (scale + step);
       const stratum = dip * x - 0.113 * z + 0.054 * Math.cos(4 * a + phase);
       p.push(x + y * dip, y + stratum + 0.012 * Math.sin(i + 5 * a), z - 0.12 * y);
-      crevices.push([0.26, 0.52, 0.83, 0.36, 0.8, 0.98, 0.95, 1][i] * (1 - 0.37 * splitEdge));
+      crevices.push(light[i] * (1 - 0.37 * splitEdge));
       const k = i * n + j,
         m = i * n + ((j + 1) % n);
       if (i) indices.push(k - n, m - n, k, m - n, m, k);

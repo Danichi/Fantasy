@@ -1,4 +1,5 @@
 import { Temporal } from './temporal';
+import { G } from '../core/settings';
 import { Irradiance, indirectGL } from './irradiance';
 import { surfaceGL, surfaceUniforms } from './surfaceWeather';
 import {airUniforms,densityGL} from './atmosphere';
@@ -312,7 +313,7 @@ const FINAL_FRAG = /* glsl */ `
 
     // Short-range, world-space scattering through gaps in foliage and arches.
     // The directional depth map is shared with the submerged light pass.
-    #ifdef WATER_SHADOW
+    #if defined(WATER_SHADOW) && defined(AIR_LIGHT)
     if(waterLight>.02 && uCamPos.y>=waterLevel && dist>1.){
       float span=min(dist,36.);
       float stepSize=span/8.;
@@ -490,6 +491,27 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.finalMat);
     this.quad.frustumCulled = false;
     this.fsScene.add(this.quad);
+    this.configure();
+  }
+
+  /** Follow the graphics settings. */
+  configure() {
+    const u = this.finalMat.uniforms, defines = this.finalMat.defines;
+    u.uAO.value = G.ao ? 0.75 : 0;
+    u.uBloom.value = G.bloom ? 0.3 : 0;
+    if (G.airLight !== !!defines.AIR_LIGHT) {
+      if (G.airLight) defines.AIR_LIGHT = 1;
+      else delete defines.AIR_LIGHT;
+      this.finalMat.needsUpdate = true;
+    }
+    this.temporal.on = G.antialias !== 'off';
+    this.temporal.edges = G.antialias === 'smooth';
+    const samples = G.antialias === 'best' ? 4 : 0;
+    if (this.scene.samples !== samples) {
+      this.scene.samples = samples;
+      this.scene.dispose();
+    }
+    this.invalidate();
   }
 
   setSize(w: number, h: number) {
@@ -543,6 +565,7 @@ export class Post {
 
     this.indirect.update(R,scene,camera,this.scene,dt,(m,t)=>this.pass(m,t));
     // Bloom: bright pass, then separable blur twice at 1/4 resolution.
+    if (G.bloom) {
     this.brightMat.uniforms.tColor.value = this.scene.texture;
     this.pass(this.brightMat, this.bright);
     const bw = this.bright.width, bh = this.bright.height;
@@ -555,6 +578,7 @@ export class Post {
       (this.blurMat.uniforms.uDir.value as THREE.Vector2).set(0, (1 + i) / bh);
       this.pass(this.blurMat, this.blurB);
       src = this.blurB;
+    }
     }
 
     // Contact shading at half resolution, then a depth-aware blur.
@@ -575,7 +599,7 @@ export class Post {
     const facing = camera.getWorldDirection(new THREE.Vector3()).dot(sunDir);
     const sunUv = new THREE.Vector2(this.sunScreen.x * 0.5 + 0.5, this.sunScreen.y * 0.5 + 0.5);
     const onScreen = Math.max(0, 1 - Math.max(0, Math.max(Math.abs(sunUv.x - 0.5), Math.abs(sunUv.y - 0.5)) - 0.5) * 1.6);
-    const shafts = GRADE.shafts.value * Math.max(0, facing) * onScreen * THREE.MathUtils.smoothstep(sunDir.y, -0.02, 0.08);
+    const shafts = (G.sunRays ? GRADE.shafts.value : 0) * Math.max(0, facing) * onScreen * THREE.MathUtils.smoothstep(sunDir.y, -0.02, 0.08);
     u.uShafts.value = shafts * 0.45 * (1 - .9 * u.overcast.value);
     if (shafts > 0.01) {
       const m = this.shaftMaskMat.uniforms;
@@ -610,7 +634,7 @@ export class Post {
     (u.uCamPos.value as THREE.Vector3).copy(camera.position);
     (u.uSunDir.value as THREE.Vector3).copy(sunDir);
     u.uTime.value = this.time;
-    this.pass(this.finalMat, this.temporal.frame);
-    this.temporal.finish(this.scene.depthTexture!,this.water.image.depthTexture!,(m,t)=>this.pass(m,t));
+    this.pass(this.finalMat, this.temporal.on ? this.temporal.frame : null);
+    if (this.temporal.on) this.temporal.finish(this.scene.depthTexture!,this.water.image.depthTexture!,(m,t)=>this.pass(m,t));
   }
 }

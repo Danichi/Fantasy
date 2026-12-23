@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { compressedGltf } from '../../core/gltf';
-import { quality, SOFTWARE_GL } from '../../core/settings';
+import { G, Q, SOFTWARE_GL } from '../../core/settings';
 import { setStandIn } from '../../render/standIns';
 import { SCAN_EYES, SCAN_RIG } from './rig';
 
@@ -67,7 +67,7 @@ function skinFor(look: ScanLook) {
 
 /** The two wolves drawn in full (the nearest). */
 const closeUps = new Map<ScanBody, number>();
-const FULL_WITHIN = quality === 'low' || SOFTWARE_GL ? 0 : 7;
+const fullWithin = () => (G.creatures === 'light' || SOFTWARE_GL ? 0 : 7);
 
 export class ScanBody {
   readonly group = new THREE.Group();
@@ -120,13 +120,13 @@ export class ScanBody {
     if (!m) return;
     const d = dist / Math.max(0.6, this.size);
     let full = false;
-    if (d < FULL_WITHIN) {
+    if (d < fullWithin()) {
       full = closeUps.has(this) || closeUps.size < 2;
       if (!full) for (const [other, od] of closeUps) if (od > d + 1) (closeUps.delete(other), setStandIn(other, null), (full = true));
       if (full) (closeUps.set(this, d), setStandIn(this, { full: m.full, light: m.Light }));
     }
     if (!full && closeUps.delete(this)) setStandIn(this, null);
-    const near = !full && !SOFTWARE_GL && d < 20, far = d > 45;
+    const near = !full && !SOFTWARE_GL && d < 20 * Math.min(1, Q.detail + 0.1), far = d > 45 * Math.min(1, Q.detail + 0.1);
     m.full.visible = full;
     m.Near.visible = near;
     m.Far.visible = far;

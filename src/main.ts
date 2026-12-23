@@ -40,7 +40,8 @@ import { loadWorldMap } from './world/worldMap';
 import { Input } from './core/input';
 import { Player } from './player/player';
 import { ThirdPersonCamera } from './player/camera';
-import { DEBUG, TEST_MODE, LEAN_TEST, Q, quality } from './core/settings';
+import { DEBUG, G, TEST_MODE, LEAN_TEST, onGraphics, Q, setGraphics, usePreset } from './core/settings';
+import { fpsCounter } from './ui/graphicsMenu';
 import { setupLoadout } from './items/loadout';
 import { FX } from './fx/particles';
 import { BeastSpawner } from './enemies/beastSpawner';
@@ -281,7 +282,8 @@ async function boot() {
   population.placeDens(7, { x0: -820, z0: -820, x1: 820, z1: 820 }, 10);
   if (TEST_MODE) population.enabled = false;
   // Fur locks are the heaviest part of a creature: medium quality and up.
-  creatureView.fur = !LEAN_TEST && Q.msaa;
+  creatureView.fur = !LEAN_TEST && Q.fur;
+  onGraphics(() => (creatureView.fur = !LEAN_TEST && Q.fur));
   const spells = new Spells(r.scene, fx, player);
   const skillRt = new SkillRuntime(r.scene, player, fx, spells);
   // Mastery: earned by doing, with perks at every rank (paths/mastery.ts).
@@ -1791,22 +1793,6 @@ async function boot() {
       b.textContent = label();
     });
     if (saveData) row?.appendChild(b);
-    // Graphics quality: low, medium, high (it applies on a reload; the game is saved first).
-    const gq = document.createElement('button');
-    const NAMES: Record<string, string> = { low: 'Low', balanced: 'Balanced', medium: 'Medium', high: 'High' };
-    gq.textContent = `Graphics: ${NAMES[quality]}`;
-    gq.title = 'Balanced looks good and stays smooth; Low is smoothest. Changing it saves and reloads the game.';
-    gq.addEventListener('click', (e) => {
-      e.stopPropagation();
-      const order = ['low', 'balanced', 'medium', 'high'];
-      const next = order[(order.indexOf(quality) + 1) % order.length];
-      try {
-        localStorage.setItem('quality', next);
-      } catch { /* (no storage) */ }
-      if (started && !TEST_MODE) save();
-      location.reload();
-    });
-    row?.appendChild(gq);
   }
   // ---- Origins (feat/origins): a new game opens the character creator ----
   const creator = new CharacterCreator(origins);
@@ -1918,11 +1904,12 @@ async function boot() {
     const picker = buildSavePicker(overlays.start.querySelector('.title-card')!);
     overlays.start.querySelector('.cta')!.after(picker.el);
   }
+  let titleScreen: ReturnType<typeof createTitleScreen> | null = null;
   // The title screen (ui/titleScreen.ts): the first thing you see. The old start card stays as the pause screen.
   if (!TEST_MODE && !SANDBOX_MODE && !RETURNING_FROM_SANDBOX) {
     overlays.start.classList.add('hidden');
     const settings = menuSettings(!!saveData);
-    createTitleScreen({
+    titleScreen = createTitleScreen({
       begin: () => overlays.start.click(),
       sandbox: () => {
         save();
@@ -2255,7 +2242,10 @@ async function boot() {
   if (RETURNING_FROM_SANDBOX && saveData) overlays.start.click();
 
   const perf = { sim: 0, render: 0, frame: 0 };
+  let toldSlow = false;
   let wasInGhagrabba = false;
+  let frameDue = 0;
+  const showFps = fpsCounter(() => r.scaleNow * Q.pixelRatio);
   const frame = (now: number) => {
     // Ask for the next frame first: an exception in one system is reported but
     // does not stop the game loop.
@@ -2264,6 +2254,11 @@ async function boot() {
     if (asleep) {
       last = now;
       return;
+    }
+    // The player's frame rate limit: skip this one unless the next is due.
+    if (G.fpsLimit) {
+      if (now < frameDue - 1) return;
+      frameDue = Math.max(frameDue, now - 1000 / G.fpsLimit) + 1000 / G.fpsLimit;
     }
     const t0 = performance.now();
     // rAF timestamps can precede `last` after a long stall (shader compiles), so
@@ -2422,7 +2417,8 @@ async function boot() {
     physDebug?.update();
     origins.frame(paused ? 0 : dt); // ---- Origins (feat/origins) ----
     r.followShadow(creative.active ? creative.focus : renderPos);
-    if (!CATCH_UP || now - lastDraw > 250) {
+    // (behind the title's painting nobody sees the world: draw it now and then)
+    if ((!CATCH_UP && !titleScreen?.active) || now - lastDraw > 250) {
       lastDraw = now;
       const eye = r.camera.position;
       if(r.post)r.post.outdoors=realm.mode==='overworld'&&!realm.interior;
@@ -2435,7 +2431,12 @@ async function boot() {
     perf.sim = perf.sim * 0.9 + (t1 - t0) * 0.1;
     perf.render = perf.render * 0.9 + (t2 - t1) * 0.1;
     perf.frame = perf.frame * 0.9 + dtMs * 0.1;
-    r.trackFrame(dtMs, now);
+    if (!titleScreen?.active) r.trackFrame(dtMs, now);
+    showFps(dtMs);
+    if (r.struggling > 9 && !toldSlow && !overlayUp) {
+      toldSlow = true;
+      hud.toast('Running slowly? Pause, then Settings, Graphics has lighter options.');
+    }
 
     fpsAcc += dtMs;
     fpsFrames++;
@@ -2543,6 +2544,7 @@ async function boot() {
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay
       bestiary, bestiaryUI, reagentDrops, // the Wardens' Bestiary; kill loot on the ground
+      graphics: { G, Q, set: setGraphics, preset: usePreset }, // core/settings.ts
       lanterns, festivals, almanac, // the Lost Lanterns; the calendar's festivals; the Almanac
       ghLife, scrapTowns,
       wilds, roadLife, herbalism, meadow, gwKey, sanctum,

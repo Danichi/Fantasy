@@ -11,6 +11,7 @@
 // ---------------------------------------------------------------------------
 
 import './titleScreen.css';
+import { graphicsInto } from './graphicsMenu';
 import { listSlots, createSlot } from '../save';
 import { ORIGINS } from '../origins/data';
 import { buildSavePicker } from './savePicker';
@@ -51,9 +52,18 @@ export interface MenuItem {
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 /** The Settings panel's contents (title and pause screens). */
-export function settingsInto(body: HTMLElement, settings: TitleToggle[]) {
-  body.innerHTML = '<h2>Settings</h2><div class="ts-settings"></div>';
-  const box = body.querySelector('.ts-settings')!;
+export function settingsInto(body: HTMLElement, settings: TitleToggle[], restart: () => void) {
+  body.innerHTML = '<h2>Settings</h2><div class="ts-tabs"><button class="on">Graphics</button><button>Game</button></div><div class="gfx"></div><div class="ts-settings" hidden></div>';
+  const box = body.querySelector<HTMLElement>('.ts-settings')!, gfx = body.querySelector<HTMLElement>('.gfx')!;
+  const tabs = [...body.querySelectorAll<HTMLButtonElement>('.ts-tabs button')];
+  tabs.forEach((t, i) =>
+    t.addEventListener('click', () => {
+      tabs.forEach((x) => x.classList.toggle('on', x === t));
+      gfx.hidden = i !== 0;
+      box.hidden = i !== 1;
+    }),
+  );
+  graphicsInto(gfx, restart);
   for (const s of settings) {
     const b = document.createElement('button');
     b.className = 'ts-toggle';
@@ -218,7 +228,7 @@ export function createTitleScreen(o: TitleOptions) {
     panel.hidden = false;
   };
   const openSettings = () => {
-    settingsInto(body, o.settings);
+    settingsInto(body, o.settings, () => location.reload());
     panel.dataset.kind = 'settings';
     panel.hidden = false;
   };
@@ -266,6 +276,7 @@ export function createTitleScreen(o: TitleOptions) {
     const t = e.target as HTMLElement;
     if (t.closest('input, textarea, form')) return;
     e.stopPropagation();
+    if (t.closest('.ts-panel') && e.key !== 'Escape') return; // (the panel's own controls)
     if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') select(menu.sel + 1);
     else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') select(menu.sel - 1);
     else if (e.key === 'Enter' || e.key === ' ') {
