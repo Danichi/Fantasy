@@ -9,14 +9,16 @@ const skin = doc.createSkin(name).setInverseBindMatrices(acc(new Float32Array(ri
 const tex = (f) => doc.createTexture(f).setMimeType('image/webp').setImage(new Uint8Array(fs.readFileSync(`${tx}/${f}.webp`))); const mat = doc.createMaterial(name).setBaseColorTexture(tex('albedo')).setMetallicRoughnessTexture(tex('metallic_roughness')).setMetallicFactor(1).setRoughnessFactor(1);
 const K = [['pos', 'POSITION', 'VEC3', 3, Float32Array], ['nrm', 'NORMAL', 'VEC3', 3, Float32Array], ['uv', 'TEXCOORD_0', 'VEC2', 2, Float32Array], ['jnt', 'JOINTS_0', 'VEC4', 4, Uint8Array], ['wgt', 'WEIGHTS_0', 'VEC4', 4, Float32Array]];
 // lighter copies: the same surface and weights, thinned
-const LODS = { Body: [['Near', 250000], ['Light', 40000], ['Far', 10000]], BackBow: [['Light', 1500]], Sword: [['Light', 5000]], Bow: [['Light', 3000]] };
+// (a third number lets edges of the texture's islands merge, and says how dearly a slipped texture costs: without it the surface cannot be thinned that far)
+const LODS = { Body: [['Near', 250000], ['Mid', name === 'Orc' ? 90000 : 125000], ['Light', 40000, 2], ['Far', 10000, 3]], BackBow: [['Light', 1500]], Sword: [['Light', 5000]], Bow: [['Light', 3000]] };
 for (const part of rig.parts) {
   const skinned = part === 'Body' || part === 'BackBow', base = part === 'Body' ? name : name + part, ks = skinned ? K : K.slice(0, 3); const src = ks.map(([f, , , , T]) => rd(`${part}.${f}`, T)), idx = rd(`${part}.idx`, Uint32Array);
   const add = (nm, i, at) => { const p = doc.createPrimitive().setMaterial(mat).setIndices(acc(i, 'SCALAR')); ks.forEach(([, a, t], q) => p.setAttribute(a, acc(at[q], t))); const nd = doc.createNode(nm).setMesh(doc.createMesh(nm).addPrimitive(p)); if (skinned) nd.setSkin(skin); arm.addChild(nd); };
   add(base, idx, src);
   // which part of him a corner follows: his cloak, his legs, or neither
   const side = (v) => { let c = 0, l = 0; if (part === 'Body') for (let k = 0; k < 4; k++) { const n = rig.names[src[3][4 * v + k]], w = src[4][4 * v + k]; if (n.startsWith('cape')) c += w; else if (/^(thigh|calf|foot|ball|pelvis)/.test(n)) l += w; } return c > .5 ? 1 : l > .5 ? 2 : 0; };
-  for (const [lod, tris] of LODS[part]) { const [full, err] = S.simplify(idx, src[0], 3, tris * 3, .05, tris < 1e5 ? ['Permissive'] : []);
+  const nv = src[0].length / 3, look = new Float32Array(nv * 5); for (let i = 0; i < nv; i++) look.set([src[2][i * 2], src[2][i * 2 + 1], src[1][i * 3], src[1][i * 3 + 1], src[1][i * 3 + 2]], i * 5);
+  for (const [lod, tris, uv] of LODS[part]) { const [full, err] = uv ? S.simplifyWithAttributes(idx, src[0], 3, look, 5, [uv, uv, .1, .1, .1], null, tris * 3, .2, ['Permissive']) : S.simplify(idx, src[0], 3, tris * 3, .05, part === 'Body' ? [] : ['Permissive']);
     // thinning can sew the cloak to the legs behind it, which pulls out into strands when they part
     const si = full.filter((_, i) => { const t = i - (i % 3), q = [0, 1, 2].map((k) => side(full[t + k])); return !(q.includes(1) && q.includes(2)); }); if (si.length < full.length) console.log('cut free', (full.length - si.length) / 3);
     const u = new Map(), o = ks.map(() => []), ni = new Uint32Array(si.length);

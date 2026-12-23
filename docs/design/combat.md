@@ -107,7 +107,8 @@ you are near. His blade hits where it is drawn.
 | **Earthsplitter** | 60% | He buries the blade and the floor splits in a line, twelve metres a second. Step out of the line. His longest opening. |
 
 From 25% his big cuts run into each other (the Still Blade into a full circle or a
-backhand) and he rests less. The raises never get shorter. A parry throws him
+backhand) and he rests less. His raises do not get shorter as the fight goes on (a cut that
+follows straight on from another is a little quicker). A parry throws him
 wide and takes a large bite out of his stance; when the stance is gone he goes
 down on one knee, open to a critical.
 

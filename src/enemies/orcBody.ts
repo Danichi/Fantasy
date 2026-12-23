@@ -13,12 +13,12 @@ import { setStandIn } from '../render/standIns';
 // - grukk: the warlord. The sword and the war bow are pieces of their own, so
 //   they can change hands, and the hide cape hangs from three bones.
 //
-// Each file also holds three thinner copies. The real one is drawn up close,
+// Each file also holds four thinner copies. The real one is drawn up close,
 // for the two nearest; at a distance where its triangles are smaller than a
 // pixel, a copy takes over. The light copy always casts the shadow.
 
 export type OrcKind = 'orc' | 'grukk';
-type Part = 'full' | 'Near' | 'Light' | 'Far';
+type Part = 'full' | 'Near' | 'Mid' | 'Light' | 'Far';
 
 /** Where the orc's cleaver starts and ends, and the warlord's sword, in the right hand's grip frame (metres). */
 export const BLADE: Record<OrcKind, { base: THREE.Vector3; tip: THREE.Vector3 }> = {
@@ -53,8 +53,24 @@ function skin(kind: OrcKind, src: THREE.MeshStandardMaterial, tint?: number) {
   return m;
 }
 
-/** The orcs drawn in full: the nearest, with how far each is. */
-const closeUps = new Map<OrcBody, number>();
+type Slots = Map<OrcBody, { d: number; t: number }>;
+/** The orcs drawn in full, and those drawn with the fine (Near) copy: how far each is, and when it last said so. */
+const closeUps: Slots = new Map(), nearest: Slots = new Map();
+/** A place among the `max` nearest: a free one, one nobody has used for half a second (it is hidden), or that of an orc further off. */
+function claim(slots: Slots, me: OrcBody, d: number, max: number, drop: (o: OrcBody) => void) {
+  const t = performance.now();
+  if (!slots.has(me) && slots.size >= max) {
+    let worst: OrcBody | null = null, far = d + 1;
+    for (const [o, s] of slots) {
+      const od = t - s.t > 500 ? Infinity : s.d;
+      if (od > far) (worst = o), (far = od);
+    }
+    if (!worst) return false;
+    drop(worst);
+  }
+  slots.set(me, { d, t });
+  return true;
+}
 const fullWithin = () => (G.creatures === 'light' || SOFTWARE_GL ? 0 : 8);
 
 export class OrcBody {
@@ -81,7 +97,7 @@ export class OrcBody {
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
       m.boundingBox = new THREE.Box3(new THREE.Vector3(-4, -4, -4), new THREE.Vector3(4, 4, 4));
       if (m.name.includes('BackBow')) this.backBow.push(m);
-      else this.parts[(/(Near|Light|Far)$/.exec(m.name)?.[1] ?? 'full') as Part] = m;
+      else this.parts[(/(Near|Mid|Light|Far)$/.exec(m.name)?.[1] ?? 'full') as Part] = m;
       m.userData.noShadow = !/(Light|Far)$/.test(m.name);
     });
     if (kind === 'grukk') {
@@ -121,20 +137,21 @@ export class OrcBody {
     this.dist = dist;
     if (this.gone) return;
     const p = this.parts, d = dist / size;
-    let full = false;
-    if (d < fullWithin()) {
-      full = closeUps.has(this) || closeUps.size < 2;
-      if (!full) for (const [other, od] of closeUps) if (od > d + 1) (other.letGo(), (full = true));
-      if (full) (closeUps.set(this, d), setStandIn(this, { full: p.full, light: p.Light }));
-    }
-    if (!full) this.letGo();
-    const near = !full && !SOFTWARE_GL && d < 20 * Math.min(1, Q.detail + 0.1), far = d > 45 * Math.min(1, Q.detail + 0.1);
+    const keen = Math.min(1, Q.detail + 0.1), far = d > 45 * keen;
+    const full = d < fullWithin() && claim(closeUps, this, d, 2, (o) => o.letGo());
+    if (full) setStandIn(this, { full: p.full, light: p.Light });
+    else this.letGo();
+    // The few nearest get the fine copy, the rest of a crowd the middling one.
+    const near = !full && !SOFTWARE_GL && d < 14 * keen && claim(nearest, this, d, G.creatures === 'light' ? 2 : 4, (o) => nearest.delete(o));
+    if (!near) nearest.delete(this);
+    const mid = !full && !near && !SOFTWARE_GL && d < 24 * keen;
     p.full.visible = full;
     p.Near.visible = near;
+    p.Mid.visible = mid;
     p.Far.visible = far;
     p.Light.visible = !far;
-    p.Light.material = full || near ? casts : p.full.material;
-    for (const b of this.backBow) b.visible = this.bowOnBack && b.name.endsWith('Light') !== (full || near);
+    p.Light.material = full || near || mid ? casts : p.full.material;
+    for (const b of this.backBow) b.visible = this.bowOnBack && b.name.endsWith('Light') !== (full || near || mid);
   }
 
   private letGo() {
@@ -144,6 +161,7 @@ export class OrcBody {
   dispose() {
     this.gone = true;
     this.letGo();
+    nearest.delete(this);
   }
 }
 
