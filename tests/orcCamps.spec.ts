@@ -206,8 +206,8 @@ test('orc camps: the way to Grukk is the war gate, then Morg Ironjaw, then the d
     out.taken = typeof f['orcs:broken:court'];
     // The stair can be climbed to the door.
     o.put(CRYPT.x, CRYPT.y + 17);
-    walk(260);
-    out.terrace = [+(g.player.pos.y - 28).toFixed(1), g.player.pos.distanceTo(crypt.door) < 3.2];
+    walk(340);
+    out.terrace = [+(g.player.pos.y - 28).toFixed(1), g.player.pos.distanceTo(crypt.door) < 3.2, g.player.pos.toArray().map((v: number) => +v.toFixed(1)), crypt.door.toArray()];
     g.realm.progress.bossDead = true;
     g.stepSim(5);
     out.over = [f['orcs:over'], crypt.held, g.orcCamps.strength, Object.values(g.orcCamps.stats()).reduce((a: any, b: any) => a + b, 0)];

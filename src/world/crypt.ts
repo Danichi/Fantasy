@@ -560,7 +560,8 @@ export function buildCrypt(scene: THREE.Scene, m: WorldMats, fx: FX) {
     solid(s * (DOOR_W / 2 + 0.95), T + 3.6, FRONT + 0.1, 0.95, 3.6, 0.5);
   }
   solid(0, T + DOOR_H + 9, FRONT - 2.6, 8, 9, 2.7);
-  solid(0, T + DOOR_H / 2, FRONT - 1.6, DOOR_W / 2, DOOR_H / 2, 0.3);
+  // (the threshold: any deeper and the way in would be out of reach behind you)
+  solid(0, T + DOOR_H / 2, FRONT - 0.5, DOOR_W / 2, DOOR_H / 2, 0.4);
   void m;
 
   let held = true, barred = true, glow = 0, t = 0;

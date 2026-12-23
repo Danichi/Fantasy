@@ -511,7 +511,7 @@ export class OrcCamps {
     }
     // A beat: out by the first gate, along the path, and back.
     const start = orcPaths.find((l) => hypot(l[0][0] - at.x, l[0][1] - at.z) < 3 || hypot(l.at(-1)![0] - at.x, l.at(-1)![1] - at.z) < 3);
-    if (court) for (const [x, z] of [[2, -6], [-3.5, 2], [0, 9], [-4, 13], [4, 13]]) posts.round.push({ at: ground(at.x + x, at.z + z, 0.1), yaw: 0 });
+    if (court) for (const [x, z] of [[2, -6], [-3.5, 2], [0, 9], [3.6, 3.4]]) posts.round.push({ at: ground(at.x + x, at.z + z, 0.1), yaw: 0 });
     else if (start) {
       const line = hypot(start[0][0] - at.x, start[0][1] - at.z) < 3 ? start : [...start].reverse(), a = atan2(line[1][1] - at.z, line[1][0] - at.x);
       for (const d of [wall - 3, wall + 2.5]) posts.round.push({ at: ground(at.x + cos(a) * d, at.z + sin(a) * d, 0.1), yaw: 0 });
