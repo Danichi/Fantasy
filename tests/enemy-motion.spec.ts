@@ -148,7 +148,7 @@ test('orc warrior feet match the capsule floor; war-bow volleys release exactly 
     (document.getElementById('move') as HTMLSelectElement).value = 'bow'; await api.reset();
     const o = api.enemy; let releases = 0, seen = new Set<object>(), lockedYaw = 0, maxTurn = 0;
     const { peekCombat } = await import('/src/combat/core.ts');
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 480; i++) {
       api.step();
       for (const arrow of o.arrows) if (!seen.has(arrow)) { seen.add(arrow); releases++; }
       const read = peekCombat(o)?.read;
@@ -161,8 +161,8 @@ test('orc warrior feet match the capsule floor; war-bow volleys release exactly 
     await api.reset(); const crossing = api.enemy;
     crossing.hp = crossing.maxHp; crossing.startMove('bow', api.player);
     const before = new Set(crossing.arrows); let firstRelease = -1, crossingShots = 0;
-    for (let i = 0; i < 120; i++) {
-      if (i === 48) crossing.hp = crossing.maxHp * 0.3;
+    for (let i = 0; i < 260; i++) {
+      if (i === 48) crossing.hp = crossing.maxHp * 0.2;
       api.step();
       for (const arrow of crossing.arrows) if (!before.has(arrow)) { before.add(arrow); crossingShots++; if (firstRelease < 0) firstRelease = (i + 1) / 60; }
       if (crossing.state !== 'attack') break;
@@ -171,7 +171,62 @@ test('orc warrior feet match the capsule floor; war-bow volleys release exactly 
   });
   await page.screenshot({ path: info.outputPath('enemy-workshop.png') });
   expect(result.rigged).toBe(true); expect(Math.abs(result.floor)).toBeLessThan(0.1); expect(result.releases).toBe(3); expect(result.maxTurn).toBeLessThan(0.1);
-  expect(result.firstRelease).toBeGreaterThanOrEqual(1.1); expect(result.firstRelease).toBeLessThan(1.14); expect(result.crossingShots).toBe(1); expect(errors).toEqual([]);
+  // He plants the sword and takes the bow off his back first, then the full draw.
+  expect(result.firstRelease).toBeGreaterThanOrEqual(2.48); expect(result.firstRelease).toBeLessThan(2.56); expect(result.crossingShots).toBe(1); expect(errors).toEqual([]);
+});
+
+test('Grukk: every move is readable, commits to a lane, and can be answered', async ({ page }) => {
+  const errors: string[] = []; page.on('pageerror', (e) => errors.push(e.message));
+  await page.goto('/tools/enemy-motion.html');
+  await page.waitForFunction(() => (window as any).__enemyReview?.enemy, null, { timeout: 120_000 });
+  const r = await page.evaluate(async () => {
+    const api = (window as any).__enemyReview; api.setPaused(true);
+    (document.getElementById('enemy') as HTMLSelectElement).value = 'warlord'; await api.reset();
+    const { peekCombat } = await import('/src/combat/core.ts');
+    const { GRUKK_MOVES } = await import('/src/enemies/warMoves.ts');
+    const o = api.enemy, p = api.player;
+    const place = (dist: number, side = 0) => { const s = Math.sin(o.yaw), c = Math.cos(o.yaw); p.pos.set(o.position.x + s * dist + c * side, 0, o.position.z + c * dist - s * side); p.center.copy(p.pos).setY(0.9); };
+    const rows: any[] = [];
+    const go = (id: string, dist: number, sidestep: boolean) => {
+      o.stopMove(); o.setState('chase'); o.cooldown = 99; o.vel.set(0, 0, 0); o.clearShots(); o.placeBody(p.pos.clone().set(0, 0.02, 0)); api.step(); o.stopMove(); o.yaw = 0; place(dist);
+      const before = api.stats.hits; o.startMove(id, p);
+      let first = -1, yaw: number | null = null, turn = 0, low = 9;
+      for (let i = 0; i < 330 && o.state === 'attack' && o.move?.id === id; i++) {
+        api.step(); const read = peekCombat(o)?.read;
+        if (read?.phase === 'active' && first < 0) first = (i + 1) / 60;
+        if (read && read.blow === 1 && read.phase === 'commit' && yaw === null) { yaw = o.yaw; if (sidestep) place(dist, 4.5); }
+        if (yaw !== null && first < 0) turn = Math.max(turn, Math.abs(o.yaw - yaw));
+        low = Math.min(low, o.position.y);
+      }
+      return { id, tell: first, turn, low, hits: api.stats.hits - before };
+    };
+    for (const m of GRUKK_MOVES.filter((m: any) => !m.bow)) {
+      const dist = m.id === 'still' ? 6 : m.id === 'earth' ? 7 : m.id === 'slam' ? 7 : 2.6;
+      rows.push({ wanted: m.tell, stand: go(m.id, dist, false), step: go(m.id, dist, true) });
+    }
+    // Reach him while he has the bow out, and he takes the planted sword back through you.
+    o.stopMove(); o.setState('chase'); o.cooldown = 99; place(9); o.startMove('bow', p);
+    for (let i = 0; i < 100; i++) api.step();
+    const planted = o.planted, inGround = o.body.sword.parent !== o.rig.hands.Right.socket; place(3.2); api.step();
+    const answer = o.move?.id; for (let i = 0; i < 60; i++) api.step(); const back = !o.planted && o.body.sword.parent === o.rig.hands.Right.socket;
+    // Interrupted with the sword in the ground, he still has it afterwards.
+    o.stopMove(); o.setState('chase'); o.cooldown = 99; place(9); o.startMove('bow', p); for (let i = 0; i < 90; i++) api.step();
+    o.onBreak(3.6); const kept = !o.planted && !o.body.bow.visible && o.state === 'stagger' && o.kneeling;
+    // A parry throws him wide.
+    o.onBreak(0.01); o.setState('chase'); place(2.6);
+    const take = p.receiveAttack; p.receiveAttack = (a: any) => { a.onParried?.(); return 'parried'; };
+    o.startMove('cleave', p); for (let i = 0; i < 80 && o.state === 'attack'; i++) api.step();
+    const parried = o.state; p.receiveAttack = take;
+    return { rows, planted, inGround, answer, back, kept, parried };
+  });
+  for (const { wanted, stand, step } of r.rows) {
+    expect(Math.abs(stand.tell - wanted), `${stand.id} tell`).toBeLessThan(stand.id === 'still' ? 0.42 : 0.08);
+    expect(stand.tell, stand.id).toBeGreaterThan(0.55); expect(stand.hits, `${stand.id} lands`).toBeGreaterThan(0);
+    expect(step.turn, `${stand.id} turns`).toBeLessThan(1e-6); expect(stand.low, `${stand.id} floor`).toBeGreaterThan(-0.06);
+    if (stand.id !== 'slam') expect(step.hits, `${stand.id} sidestepped`).toBe(0);
+  }
+  expect(r).toMatchObject({ planted: true, inGround: true, answer: 'uproot', back: true, kept: true, parried: 'stagger' });
+  expect(errors).toEqual([]);
 });
 
 test('the enemy workshop runs the real attack families with visible preparation and finite skeletons', async ({ page }) => {

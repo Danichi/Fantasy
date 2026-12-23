@@ -166,9 +166,18 @@ test('a crypt orc attacks and can be killed', async ({ page }) => {
     inst.orcs = inst.orcs.slice(0, 1);
     const a = inst.orcs[0];
     const p = g.player;
-    p.teleport(a.position.clone().add(new g.THREE.Vector3(0, 0.3, 2)));
+    await a.ready;
+    // Two metres off, on open floor (the maze puts him by a wall on some sides).
+    const { physics } = await import('/src/physics/physics.ts');
+    const open = (yaw: number) => physics.castRay(a.center, new g.THREE.Vector3(Math.sin(yaw), 0, Math.cos(yaw)), 3) === null;
+    const yaw = [...Array(16).keys()].map((i) => (i / 16) * Math.PI * 2).find((y) => open(y - 0.3) && open(y) && open(y + 0.3)) ?? 0;
+    p.teleport(a.position.clone().add(new g.THREE.Vector3(Math.sin(yaw) * 2, 0.3, Math.cos(yaw) * 2)));
     const hp0 = p.hp;
-    for (let i = 0; i < 60 && p.hp === hp0; i++) await new Promise((r) => setTimeout(r, 100));
+    // (game time, so a slow machine still gives the orc its turn)
+    for (let i = 0; i < 150 && p.hp === hp0; i++) {
+      g.stepSim(6);
+      await new Promise((r) => setTimeout(r, 5));
+    }
     const hurt = hp0 - p.hp;
     a.takeHit({ damage: 999, poise: 0, dir: new g.THREE.Vector3(0, 0, -1), at: a.center.clone(), crit: true, source: 'melee' });
     return { hurt, alive: a.alive };

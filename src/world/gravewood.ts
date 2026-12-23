@@ -51,7 +51,7 @@ const BOSS_ADDS: UndeadKind[] = ['skeleton', 'zombie', 'skeleton'];
 const LULL_HEAL = 0.18;
 export const ABOMINATION: BossSpec = {
   name: 'The Stitched Abomination', model: '/assets/gravewood/gwAbomination.glb', hp: 900, scale: 1.3,
-  kind: 'abomination', bow: false, damage: 0.75, emerge: true, wake: -1,
+  kind: 'abomination', damage: 0.75, emerge: true, wake: -1,
 };
 /** Local (x, z) of the boss's pit: where it rises, where the light breaks, where the pedestal stands. */
 const BOSS_AT = new THREE.Vector2(0, 1.5);
@@ -738,7 +738,7 @@ export class Gravewood {
     sfx.gateSlam();
     events.emit('bossSlam', { at: world(0, -HZ) });
     // Everything the waves need loads while the player waits for the dead.
-    void preloadUndead([ABOMINATION.model], this.gpu);
+    void preloadUndead([ABOMINATION.model!], this.gpu);
     this.hooks.card('The Gravewood', 'The gate slams shut behind you');
     this.hooks.toast('Something stirs beneath the graves…');
   }

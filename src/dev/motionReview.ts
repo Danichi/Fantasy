@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Character } from '../player/character';
+import { OrcBody } from '../enemies/orcBody';
 import { Animator } from '../player/animator';
 import { RigLayer } from '../player/rigLayer';
 import { HumanoidMotion } from '../anim/humanoidMotion';
@@ -38,7 +39,8 @@ async function start() {
   const clips = ['idle', 'walk', 'run', 'walk_back', 'run_back', 'strafe_l', 'strafe_r', 'strafe_run_l', 'strafe_run_r', 'block_idle', 'attack_light_1'];
   for (const id of ['hero', 'orc']) {
     const char = new Character();
-    await char.load('/assets/character/', { clips, ...(id === 'orc' ? { model: '/assets/npc/orcWarrior.glb', height: 1.75 } : {}) }, id === 'hero' ? HERO : undefined);
+    const orc = id === 'orc' ? await OrcBody.load('orc') : null;
+    await char.load('/assets/character/', { clips, ...(orc ? { kit: { key: 'orc', model: orc.model } } : {}) }, id === 'hero' ? HERO : undefined);
     const animator = new Animator(char); animator.update(0, { local: { x: 0, z: 0 }, grounded: true });
     const rig = new RigLayer(char); rig.setup();
     rig.setCurl('Right', 0.9);

@@ -54,6 +54,12 @@ export interface BodyOptions {
   height?: number;
   /** load only these clips (keys from the manifest) */
   clips?: string[];
+  /**
+   * A body already standing on the kit's 65-bone skeleton (enemies/orcBody.ts),
+   * in real metres: the clips are retargeted onto it. Bodies with the same key
+   * have the same bones, so they share the retargeted clips.
+   */
+  kit?: { key: string; model: THREE.Object3D };
 }
 
 // Parsed files are shared by every character (each model instance is cloned).
@@ -62,6 +68,9 @@ const loadShared = (url: string) => {
   if (!fileCache.has(url)) fileCache.set(url, new GLTFLoader().loadAsync(url));
   return fileCache.get(url)!;
 };
+
+/** clips already retargeted, by kit body and clip */
+const kitClips = new Map<string, THREE.AnimationClip>();
 
 export class Character {
   readonly root = new THREE.Group(); // positioned at the feet, yaw only
@@ -86,7 +95,8 @@ export class Character {
   restPose: ReturnType<typeof captureRest> | null = null;
 
   /**
-   * `body`: another model on the hero's Mixamo skeleton (tools/rig-orcs.mjs).
+   * `body`: another model on the hero's Mixamo skeleton (tools/rig-orcs.mjs),
+   * or one on the kit's skeleton.
    * `look`: build the body from the stylised character kits instead; the
    * manifest's Mixamo clips are retargeted onto it and its bones are also
    * registered under their Mixamo names.
@@ -102,7 +112,11 @@ export class Character {
 
     const gltf = await get(manifest.model);
     let mixamoRest: ReturnType<typeof captureRest> | null = null;
-    if (look) {
+    if (body?.kit) {
+      mixamoRest = captureRest(gltf.scene, shortBoneName);
+      this.model = body.kit.model;
+      this.built = true;
+    } else if (look) {
       // The manifest model is still read for its Mixamo rest pose (the clips' source rig).
       mixamoRest = captureRest(gltf.scene, shortBoneName);
       // The hero's own body (player/heroBody.ts) on the kit's skeleton.
@@ -145,7 +159,7 @@ export class Character {
     // Normalise height so gameplay distances are in real metres. A body
     // rebound onto the hero's skeleton is already in hero metres (height 0):
     // its rest pose may be a crouch, so its bounds say nothing about its size.
-    if (body?.height !== 0) {
+    if (body?.height !== 0 && !body?.kit) {
       this.model.updateMatrixWorld(true);
       const box = measureFigure(this.model);
       const h = box.max.y - box.min.y;
@@ -171,14 +185,19 @@ export class Character {
     for (const [key, entry] of Object.entries(manifest.clips)) {
       if (body?.clips && !body.clips.includes(key)) continue;
       try {
+        const shared = body?.kit && `${body.kit.key}:${key}`;
         const g = await get(entry.file);
         const src: THREE.AnimationClip | undefined = entry.name
           ? g.animations.find((a: THREE.AnimationClip) => a.name === entry.name)
           : g.animations[0];
         if (!src) continue;
-        let clip = this.retarget(src.clone(), mixamoRest ? 'mixamorig' : modelPrefix, !!entry.inPlace);
-        if (mixamoRest && heroRest) clip = retargetClip(clip, mixamoRest, heroRest, MIXAMO_TO_UE, { srcName: shortBoneName, hips: 'pelvis' });
-        clip.name = key;
+        let clip = shared ? kitClips.get(shared) : undefined;
+        if (!clip) {
+          clip = this.retarget(src.clone(), mixamoRest ? 'mixamorig' : modelPrefix, !!entry.inPlace);
+          if (mixamoRest && heroRest) clip = retargetClip(clip, mixamoRest, heroRest, MIXAMO_TO_UE, { srcName: shortBoneName, hips: 'pelvis' });
+          clip.name = key;
+          if (shared) kitClips.set(shared, clip);
+        }
         this.clips.set(key, clip);
         this.clipInfo.set(key, {
           ...entry,

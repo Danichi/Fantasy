@@ -1,0 +1,5 @@
+// thins the split body to a working copy for the weights: node proxy.mjs <dir> <tris>
+import { createRequire } from 'node:module'; import fs from 'node:fs'; const req = createRequire(new URL(process.env.REPO ? `file://${process.env.REPO}/package.json` : '../../package.json', import.meta.url)); const { MeshoptSimplifier: S } = await import(req.resolve('meshoptimizer')); await S.ready;
+const d = process.argv[2], rd = (f, T) => { const b = fs.readFileSync(`${d}/${f}`); return new T(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength)); }; const w = rd('w.f32', Float32Array), t = rd('t.u32', Uint32Array);
+const [idx, err] = S.simplify(t, w, 3, +process.argv[3] * 3, 0.02, []); const used = new Map(), Q = []; const J = idx.map((v) => { if (!used.has(v)) { used.set(v, Q.length / 3); Q.push(w[3 * v], w[3 * v + 1], w[3 * v + 2]); } return used.get(v); });
+fs.writeFileSync(`${d}/px_pos.f32`, Buffer.from(new Float32Array(Q).buffer)); fs.writeFileSync(`${d}/px_idx.u32`, Buffer.from(new Uint32Array(J).buffer)); console.log('proxy', Q.length / 3, 'points', J.length / 3, 'tris', 'off by', err);

@@ -61,7 +61,7 @@ async function start() {
     loading = true; status.textContent = 'Preparing opponent…';
     if (enemy) { combat.cancel(enemy); director.release(enemy); enemy.dispose(); } enemy = null; helper?.removeFromParent(); helper = null;
     hits = damage = parries = time = 0; dodged = false;
-    target.pos.set(0, 0, choice.value === 'warlord' && move.value === 'bow' ? 9 : 1.8);
+    target.pos.set(0, 0, choice.value === 'warlord' && ['bow', 'still', 'earth', 'slam'].includes(move.value) ? (move.value === 'bow' ? 9 : 5) : 1.8);
     target.center.copy(target.pos).y += 0.9; target.vel.set(0, 0, 0);
     const at = new THREE.Vector3(0, 0.03, -1.2), kind = choice.value;
     const gap = Math.abs(target.pos.z - at.z);
@@ -79,11 +79,11 @@ async function start() {
     } else if (kind === 'orc') {
       const o = new OrcMob(at, scene, fx); await o.ready; o.yaw = 0;
       const control = o.brain as unknown as { start(m: MoveDef): void };
-      control.start(MOVESETS.orc.find((m) => m.id === (move.value === 'heavy' ? 'overhead' : 'cut'))!); enemy = o;
+      control.start(MOVESETS.orc.find((m) => m.id === (move.value === 'heavy' ? 'delayed' : 'cut'))!); enemy = o;
     } else if (kind === 'warlord') {
       const o = await OrcWarlord.create(at, 0, scene, fx);
-      if (move.value === 'bow') o.hp = o.maxHp * 0.3;
-      (o as unknown as { startMove(name: string, p: Player): void }).startMove(move.value === 'bow' ? 'bow' : move.value === 'heavy' ? 'cleave' : 'combo', player); enemy = o;
+      if (move.value === 'bow') o.hp = o.maxHp * 0.24;
+      (o as unknown as { startMove(name: string, p: Player): void }).startMove(move.value === 'heavy' ? 'held' : move.value === 'standard' ? 'combo' : move.value, player); enemy = o;
     } else if (kind === 'boar') {
       const o = new Boar(at, 4, scene, fx, { size: 1 }); o.groundAt = () => 0; o.yaw = 0;
       Object.assign(o, { angry: true }); (o as unknown as { setMode(m: string, t: number): void }).setMode('gore', 1.25); enemy = o;

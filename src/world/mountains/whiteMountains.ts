@@ -53,7 +53,7 @@ export interface MountainHooks {
 const std = (color: number, roughness = 0.85, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
 
 /** A rock troll's body (the orc rig, stone-grey and bigger). */
-const TROLL: BossSpec = { name: 'Rock Troll', model: '/assets/npc/orcWarchief.glb', hp: 560, scale: ORC_SCALE * 1.12, kind: 'rockTroll', bow: false, damage: 0.8, wake: 22, tint: 0x6e6e66 };
+const TROLL: BossSpec = { name: 'Rock Troll', model: '/assets/npc/orcWarchief.glb', hp: 560, scale: ORC_SCALE * 1.12, kind: 'rockTroll', damage: 0.8, wake: 22, tint: 0x6e6e66 };
 const TROLLS: { name: string; at: [number, number]; hp: number; scale: number; damage: number }[] = [
   { name: 'Gristle', at: [STONEGATE.x - 10, STONEGATE.z - 4], hp: 520, scale: 1.08, damage: 0.75 },
   { name: 'Mossback', at: [STONEGATE.x + 11, STONEGATE.z + 2], hp: 560, scale: 1.12, damage: 0.8 },
