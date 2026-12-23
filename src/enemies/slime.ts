@@ -441,7 +441,7 @@ export class Slime implements Target {
     // Physics.
     if (!this.grounded) this.vel.y -= GRAV * dt;
     else {
-      this.vel.y = Math.min(this.vel.y, 0) - 2 * dt;
+      this.vel.y = Math.max(Math.min(this.vel.y, 0) - 2 * dt, -2);
       const fr = Math.exp(-12 * dt);
       this.vel.x *= fr;
       this.vel.z *= fr;

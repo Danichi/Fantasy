@@ -56,7 +56,7 @@ export const ROAD_SPECS: RoadSpec[] = [
   {
     id: 'crypt', name: 'The Road to Riches', kind: 'lane',
     // Leaves the river road at the fork, then climbs the coombe to the crypt under the Scar.
-    pts: [[0, -TOWN_R + 6], [6, -150], [-4, -225], [2, -296], [-26, -334], [-66, -366], [-98, -394], [-112, -422]],
+    pts: [[0, -TOWN_R + 6], [6, -150], [-4, -225], [2, -296], [-26, -334], [-66, -366], [-90, -377], [-107, -388], [-112, -402], [-112, -423]],
   },
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',

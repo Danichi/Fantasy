@@ -76,21 +76,41 @@ Lantern Beck tests a rippled reflection ray against the front and back arch prof
 `src/world/glen/glenlands.ts` is the ground west of the river, within about 700 m of the village. It is a pure height function that the main thread and the tile worker share. The order matters:
 
 1. `land`: the Scar and its coombes to the north, the Downs to the west, the Gravewood basin to the south-west and Barrow Hill to the south.
-2. `pads`: level ground for the crypt court, camp shelves, Sunwheel Stones and quarry.
+2. `pads`: level ground for the camp shelves, Sunwheel Stones and quarry.
 3. `corridors`: roads and paths. Each way gets a smoothed profile held to its own maximum grade, then opens the ground beside it like a valley. Side paths go first, so a road keeps its level at a junction.
-4. `waterworn`: the Grey Beck, three fen pools and the flooded quarry floor.
+4. `hollow`: the Kings' Hollow, a ravine sawn into the foot of the Scar with the crypt at its head. It is cut after the ways, and stands clear of the road at its mouth.
+5. `waterworn`: the Grey Beck, three fen pools and the flooded quarry floor.
 
 | Place | At | Notes |
 | --- | --- | --- |
-| The Old Crypt | -112, -438 | Carved front and wing walls under the Scar. `CRYPT` follows `CRYPT_AT`. |
-| Coombe Warcamp | -212, -372 | Six orcs and Vrask Halftusk. Palisade, tents, cage. |
+| The Old Crypt | -112, -438 | A temple front at the head of the Kings' Hollow. `CRYPT` follows `CRYPT_AT`. |
+| Coombe Warcamp | -212, -372 | Vrask Halftusk and six orcs. Palisade, lookout, tents, cage. |
 | Gap Watch | -66, -512 | Three orcs and a lookout over Greenwood Road. |
 | Backslope Camp | -206, -528 | Four orcs behind the Scar. |
+| The Toll Stakes | -46, -350 | Three orcs with a barricade across the crypt road. |
+| Crow Perch | -78, -334 | Two bows and a horn above the toll. |
+| Warden Wood Den | -132, -352 | Four orcs asleep or idling under the trees. |
+| Grukk's Court | -112, -411 | Morg Ironjaw and six orcs, inside the Hollow, behind the war gate. |
 | The Old Quarry | -180, -262 | Dry yard with ore, benches, a flooded floor at -228, -300. |
 | The Gravewood | -340, 330 | `GRAVEWOOD_R` is 190 (it was 115). |
 
 `woods.ts` names the woods and plants every stem, living and dead, from one plan. `groves.ts` draws them: far silhouettes in fixed 96 m blocks, near trees instanced by detail. `forestFloor.ts` streams litter and undergrowth under any canopy, and the ground, grass and trees read the same canopy survey. To add a wood, add an entry to `woods`. To keep a site clear, add it to `reserved`.
 
-`orcCamps.ts` builds the camps and fills each one when the player comes within 135 m. `survey()` runs the fires and smoke without a player, which the flythrough uses. The water in `narrows.ts` (`brookGL`) covers every beck and pool that is not Lantern Narrows, and turns to black peat water inside the Gravewood.
+`orcCamps.ts` builds the camps, one orc at a time as the player comes within 130 m, and empties them beyond 215 m. `survey()` runs the fires and smoke without a player, which the flythrough uses. The water in `narrows.ts` (`brookGL`) covers every beck and pool that is not Lantern Narrows, and turns to black peat water inside the Gravewood.
 
-Stops 14 to 27 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second checks who is in each camp.
+Stops 14 to 27 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second plays through the systems below.
+
+### Orc country
+
+The way to Grukk is the Toll Stakes, the war gate, Morg Ironjaw, then the crypt door.
+
+- **Duties.** `OrcMob` takes an optional duty: grunt, archer, horn or chief, with a post, a pose (stand, sit, sleep) and perhaps a beat to walk. Without one it behaves as it always did.
+- **Noticing.** An orc sees ahead of him, by day further than by night, and hears running further than sneaking. "?" means he is looking, "!" means he is coming. A blow on an orc who has not noticed you does 1.7 times the damage, and 2.6 times if he is asleep.
+- **The horn.** A horn-blower who gets his call off rouses every camp within 95 m. Kill him first.
+- **Bows.** `orcArrows.ts` draws for 1.25 s in plain sight, then looses an arrow that can be blocked, rolled or sidestepped. An archer puts his blade away to shoot and draws it when you close.
+- **Chests.** Each camp has a war chest that opens when the band is dead. A broken camp stands empty for three days (`RETURN`). The court is not taken again.
+- **The war gate** opens when forced, or from inside once the court is roused. The crypt door is barred until Morg falls.
+- **Raids.** `orcRaids.ts` keeps the burnt byre on the north field. From the third day on, and at most every couple of days, a party comes down at night to fire the ricks. It is smaller for every camp you have broken. Stop it for gold.
+- **Afterwards.** Grukk's death empties every camp for good, and takes his war-gear off the crypt.
+
+Progress is kept in the world flags `orcs:*`. The cliffs are scanned rock set by `scarStone.ts`, which also breaks the Scar's steep ground into ledges.

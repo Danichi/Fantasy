@@ -30,7 +30,7 @@ test('Elder Glen district: level camps, walkable ways, a running beck, a deep de
         const y = Array.from({ length: 24 }, (_, i) => h(c.x + 0.8 * c.r * Math.cos(i), c.z + 0.8 * c.r * Math.sin(i)));
         return Math.max(...y) - Math.min(...y);
       }),
-      campGap: G.campShelves.map((c: any) => Math.hypot(c.x - CRYPT.x, c.z - CRYPT.y)),
+      campGap: G.campShelves.filter((c: any) => c.id !== 'court').map((c: any) => Math.hypot(c.x - CRYPT.x, c.z - CRYPT.y)),
       crypt: { out: Math.hypot(CRYPT.x, CRYPT.y), scar: h(CRYPT.x, CRYPT.y - 60) - h(CRYPT.x, CRYPT.y + 14) },
       roads: ['crypt', 'forest', 'gravewood'].map((id) => grade(road(id).pts.slice(0, 9))),
       paths: G.orcPaths.map(grade),
@@ -41,7 +41,8 @@ test('Elder Glen district: level camps, walkable ways, a running beck, a deep de
   });
   console.log(JSON.stringify(report));
   expect(Math.max(...report.camps)).toBeLessThan(1.2);
-  // Near enough to threaten the crypt road, never a ring on its doorstep.
+  // Six round the crypt within reach of its road; only the court's own band is on the doorstep.
+  expect(report.campGap).toHaveLength(6);
   for (const d of report.campGap) { expect(d).toBeGreaterThan(60); expect(d).toBeLessThan(170); }
   expect(report.crypt.out).toBeGreaterThan(400);
   expect(report.crypt.scar).toBeGreaterThan(25);

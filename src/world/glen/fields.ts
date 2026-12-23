@@ -74,6 +74,8 @@ function holdings() {
     return true;
   }).map((plot) => (plot.edge.some(([x]) => x < -430) ? { ...plot, grain: false } : plot));
 }
+/** Burnt ground on the north field: a byre, a rick, a cart; the trodden rings round the ricks that stand. */
+const scorched = [[-33, -161, 8.5], [-29, -193, 5], [-6.6, -157, 5], [-15, -188, 3.4], [-26, -179, 3.4], [-14, -171, 3.4]] as const;
 export const plots = holdings();
 export const surveyMap = { value: null as T.DataTexture | null };
 function bakeSurvey() {
@@ -139,8 +141,9 @@ export function prepareFields() {
     g.lineWidth = 2.6;
     g.stroke();
   }
-  const court = [CRYPT_AT[0], CRYPT_AT[1] + 12, 8.5] as const;
-  for (const [x, z, r] of [...campShelves.map((c) => [c.x, c.z, c.r * 0.82] as const), court]) {
+  // (and what the raiders have burnt: glen/orcRaids.ts)
+  const court = [CRYPT_AT[0], CRYPT_AT[1] + 28, 19] as const;
+  for (const [x, z, r] of [...campShelves.map((c) => [c.x, c.z, c.r * 0.82] as const), court, ...scorched]) {
     const worn = g.createRadialGradient(x, z, r * 0.45, x, z, r);
     worn.addColorStop(0, 'rgba(0,25,188,1)');
     worn.addColorStop(1, 'rgba(0,25,188,0)');

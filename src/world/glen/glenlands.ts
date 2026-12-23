@@ -14,11 +14,26 @@ type K = readonly [number, number, number];
 type Height = (x: number, z: number) => number;
 
 export const CRYPT_AT: P = [-112, -438];
+/**
+ * The Kings' Hollow: a ravine sawn into the foot of the Scar, closed by the crypt's
+ * front. Metres from CRYPT_AT, +z towards the vale. The court lies at `floor`, the
+ * temple terrace above it; between them a stair climbs the middle.
+ */
+export const HOLLOW = { floor: 28, terrace: 32.2, edge: 4, foot: 14, back: -8, mouth: 44, half: 20, gate: 6.5, stair: 4.6 };
+/** Half the ravine's width at a distance out from the crypt front. */
+export function hollowHalf(dz: number) {
+  const pinch = s(33, HOLLOW.mouth - 1, dz);
+  return HOLLOW.half - 3 * s(12, -8, dz) - (HOLLOW.half - HOLLOW.gate) * pinch + 9 * s(HOLLOW.mouth + 4, HOLLOW.mouth + 20, dz);
+}
 /** Level ground cut for the orc camps. Terrain, planting and the camps share it. */
 export const campShelves = [
   { id: 'coombe', name: 'Coombe Warcamp', x: -212, z: -372, r: 23, y: 37 },
   { id: 'gap', name: 'Gap Watch', x: -66, z: -512, r: 14, y: 31 },
   { id: 'dip', name: 'Backslope Camp', x: -206, z: -528, r: 15, y: 53 },
+  { id: 'toll', name: 'The Toll Stakes', x: -46, z: -350, r: 10, y: 19 },
+  { id: 'perch', name: 'Crow Perch', x: -78, z: -334, r: 7.5, y: 26.6 },
+  { id: 'den', name: 'Warden Wood Den', x: -132, z: -352, r: 9, y: 22.2 },
+  { id: 'court', name: 'Grukk’s Court', x: CRYPT_AT[0], z: CRYPT_AT[1] + 27, r: 13, y: HOLLOW.floor },
 ] as const;
 export const stonesAt: P = [-300, -350];
 
@@ -223,16 +238,41 @@ function land(x: number, z: number) {
 function riverLine(z: number) {
   return 110 + 34 * sin(z * 0.018) + 21 * sin(0.034 * z + 1) + 27 * cos(0.009 * z);
 }
+/**
+ * Cut the Kings' Hollow. Laid over the finished ways, so the road's own cutting
+ * never planes the cliffs away at the mouth.
+ */
+function hollow(x: number, z: number, h: number) {
+  const dx = x - CRYPT_AT[0], dz = z - CRYPT_AT[1], ax = abs(dx);
+  if (ax > 78 || dz < -52 || dz > 66) return h;
+  const H = HOLLOW, half = hollowHalf(dz), out = ax - half;
+  const rough = fbm(x / 13 + 4, z / 13 - 7, 3) - 0.44, stand = 0.5 + 0.5 * sin(z * 0.21 + (dx < 0 ? 1.7 : 0));
+  // Two buttresses of the Scar reach out either side and end in a bluff at the mouth.
+  const reach = s(H.mouth + 15, H.mouth - 7, dz);
+  if (out > -1 && reach > 0) {
+    const crest = 17 + 9 * s(30, -14, dz) + 3.5 * stand + rough * 9;
+    // A sheer face with one broken ledge halfway up, then a long back.
+    const face = 0.55 * s(0, 2.6, out) + 0.45 * s(3.6, 6.6, out);
+    const back = s(46 + (dx < 0 ? 0 : -8), 11, out);
+    const top = H.floor + crest * face;
+    // The cliff foot stands clear of the ways that come in at the mouth.
+    const clear = dz > H.mouth - 9 ? s(4.5, 9, nearest(x, z, MOUTH_ROAD).d) * s(1.8, 5, nearest(x, z, orcPaths[0]).d) : 1;
+    h += (max(h, top) - h) * reach * back * clear;
+    h += (min(h, H.floor + 26 * s(0, 7, out) + 1.2 * max(0, out - 7)) - h) * reach * s(9, 0, out) * s(-20, -6, dz);
+  }
+  // The headwall behind the temple front climbs straight into the Scar.
+  if (dz < H.back + 1) h = max(h, H.floor + (5 + 24 * s(H.back, H.back - 5, dz) + 0.62 * max(0, H.back - 5 - dz)) * s(half + 24, half, ax));
+  // The court, the terrace above it and the ramp under the stair.
+  const inside = s(0.4, -1.6, out) * s(H.back - 2, H.back, dz) * s(H.mouth + 8, H.mouth + 1, dz);
+  if (inside > 0) {
+    const ramp = ax < H.stair + 0.6 ? max(0, min(1, (H.foot - dz) / (H.foot - H.edge))) : dz <= H.edge ? 1 : 0;
+    const lie = (fbm(x / 7, z / 7, 2) - 0.37) * 0.4 * s(H.foot, H.foot + 5, dz);
+    h += (H.floor + (H.terrace - H.floor) * ramp + lie - h) * inside;
+  }
+  return h;
+}
 function pads(x: number, z: number, h: number) {
   const grain = fbm(x / 9, z / 9, 2) - 0.37;
-  // Crypt forecourt: a level apron with the headwall rising behind the arch.
-  const [cx, cz] = CRYPT_AT, dx = x - cx, dz = z - cz;
-  if (abs(dx) < 70 && abs(dz) < 70) {
-    const court = s(33, 15, hypot(dx, dz - 16));
-    h += (28 + grain * 0.5 - h) * court;
-    const wall = s(1, -7, dz) * s(27, 8, abs(dx)) * s(-46, -20, dz);
-    h += (max(h, 28 + 14 * s(0, -9, dz) + 15 * s(-9, -26, dz)) - h) * wall;
-  }
   for (const c of campShelves) {
     const d = hypot(x - c.x, z - c.z);
     if (d < c.r + 34) h += (c.y + grain * 0.7 - h) * s(c.r + 34, c.r, d);
@@ -285,20 +325,22 @@ const road = (id: string) => ROAD_SPECS.find((r) => r.id === id)!.pts as P[];
 export const quarryDrift: P[] = [[-3, -225], [-49, -223], [-91, -238], [-124, -234], [-155, -248], [-180, -262], [-212, -254], [-250, -262], [-279, -291], [-282, -322], [-300, -350]];
 /** Beaten paths between the crypt, the camps and Greenwood Road. */
 export const orcPaths: P[][] = [
-  [[-112, -420], [-150, -402], [-184, -384], [-212, -372]],
+  [[-88, -376], [-108, -367], [-128, -371], [-152, -383], [-184, -384], [-212, -372]],
   [[-52.8, -569.9], [-66, -544], [-66, -512]],
   [[-71, -596], [-98, -612], [-138, -612], [-172, -590], [-190, -558], [-206, -528]],
   [[-212, -372], [-206, -336], [-196, -296], [-180, -262]],
+  [[-46, -350], [-62, -345], [-78, -334]],
+  [[-128, -371], [-134, -363], [-132, -352]],
 ];
 const ways: Way[] = [
-  { id: 'crypt', line: road('crypt'), half: 5, grade: 0.13, side: 0.3 },
+  { id: 'crypt', line: road('crypt'), half: 5, grade: 0.16, side: 0.3 },
   { id: 'forest', line: road('forest').slice(0, 9), half: 5, grade: 0.12, side: 0.34 },
   { id: 'west', line: road('west'), half: 5, grade: 0.1, side: 0.26 },
   { id: 'capital', line: road('capital').slice(0, 4), half: 6.5, grade: 0.1, side: 0.27 },
   { id: 'south', line: road('south').slice(0, 7), half: 5, grade: 0.29, side: 0.28 },
   { id: 'gravewood', line: road('gravewood'), half: 2.6, grade: 0.2, side: 0.4 },
   { id: 'quarry-drift', line: quarryDrift, half: 3, grade: 0.4, side: 0.75 },
-  ...orcPaths.map((line, i) => ({ id: 'orc-' + i, line, half: 1.8, grade: 0.42, side: 0.7 })),
+  ...orcPaths.map((line, i) => ({ id: 'orc-' + i, line, half: 1.8, grade: i ? 0.42 : 0.3, side: 0.7 })),
 ];
 /** Decks that ways meet at a set level: x, z, level, half length. */
 export const beckBridges = [
@@ -306,6 +348,7 @@ export const beckBridges = [
   { id: 'fenwater-bridge', name: 'Fenwater Bridge', at: [-8, 326] as P, level: 2.1, half: 7.5, width: 6.4 },
 ];
 const FOREST = road('forest').slice(0, 9);
+const MOUTH_ROAD = road('crypt').slice(-5);
 interface Graded { box: Box; pts: K[]; way: Way; reaches: { box: Box; pts: K[] }[] }
 let graded: Graded[] | null = null;
 function grade(outer: Height) {
@@ -340,7 +383,7 @@ function grade(outer: Height) {
       pts[i][2] = sum / n;
       for (const b of beckBridges) if (hypot(pts[i][0] - b.at[0], pts[i][1] - b.at[1]) < b.half + 5) pin.set(i, b.level - 0.18);
       for (const c of campShelves) if (hypot(pts[i][0] - c.x, pts[i][1] - c.z) < c.r) pin.set(i, c.y);
-      if (hypot(pts[i][0] - CRYPT_AT[0], pts[i][1] - CRYPT_AT[1] - 14) < 11) pin.set(i, 28);
+      if (abs(pts[i][0] - CRYPT_AT[0]) < 8 && pts[i][1] - CRYPT_AT[1] < HOLLOW.mouth + 7) pin.set(i, HOLLOW.floor);
       // The lane leaves the village's south terrace, which is its own fixed ground.
       if (way.id === 'south' && pts[i][1] < 190) pin.set(i, 39.2);
       if (hypot(pts[i][0] - YARD.x, pts[i][1] - YARD.z) < 13) pin.set(i, YARD.level);
@@ -403,7 +446,7 @@ export function glenlands(x: number, z: number, outer: Height) {
     grade(outer);
     working = false;
   }
-  let y = corridors(x, z, pads(x, z, land(x, z)));
+  let y = hollow(x, z, corridors(x, z, pads(x, z, land(x, z))));
   y = waterworn(x, z, y);
   if (w >= 1) return y;
   const h = outer(x, z);
@@ -416,7 +459,7 @@ export function reserved(x: number, z: number, pad = 0) {
     campShelves.some((c) => hypot(x - c.x, z - c.z) < c.r + 1 + pad) ||
     hypot(x - stonesAt[0], z - stonesAt[1]) < 18 + pad ||
     hypot(x - YARD.x, z - YARD.z) < 19 + pad ||
-    (abs(x - CRYPT_AT[0]) < 11 + pad && z > CRYPT_AT[1] - 9 - pad && z < CRYPT_AT[1] + 30 + pad)
+    (z > CRYPT_AT[1] - 13 - pad && z < CRYPT_AT[1] + HOLLOW.mouth + 6 + pad && abs(x - CRYPT_AT[0]) < hollowHalf(z - CRYPT_AT[1]) + 1 + pad)
   );
 }
 /** Peat and standing damp around the beck and pools, 0..1. */

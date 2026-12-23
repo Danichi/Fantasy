@@ -416,7 +416,7 @@ export class Bandit implements Target {
       this.vel.z *= Math.exp(-4 * dt);
     }
     if (!this.grounded) this.vel.y -= GRAV * dt;
-    else this.vel.y = Math.min(this.vel.y, 0) - 2 * dt;
+    else this.vel.y = Math.max(Math.min(this.vel.y, 0) - 2 * dt, -2);
     this.kcc.computeColliderMovement(this.col, { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt }, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, STATIC_ONLY);
     const m = this.kcc.computedMovement();
     const cur = this.rb.translation();

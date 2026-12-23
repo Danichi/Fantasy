@@ -58,5 +58,6 @@ test('The King’s Road stays above water and under a walkable grade from the Gl
   expect(result.length).toBeGreaterThan(2850);
   expect(result.clearance).toBeGreaterThan(10);
   expect(result.lastField).toBeLessThan(780);
-  expect(result.fields).toBeGreaterThan(40);
+  // (one plot below the Scar is an orc camp now)
+  expect(result.fields).toBeGreaterThanOrEqual(40);
 });

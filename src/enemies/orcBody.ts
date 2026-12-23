@@ -99,6 +99,36 @@ function claim(slots: Slots, me: OrcBody, d: number, max: number, drop: (o: OrcB
 }
 const fullWithin = () => (G.creatures === 'light' || SOFTWARE_GL ? 0 : 8);
 
+const bare = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
+/** The same body with everything past the fist drawn down to nothing. Shared by all who need it. */
+function unarmed(mesh: THREE.SkinnedMesh, whole: THREE.BufferGeometry, hand: THREE.Object3D, grip: THREE.Matrix4) {
+  let g = bare.get(whole);
+  if (g) return g;
+  g = new THREE.BufferGeometry();
+  for (const [name, attribute] of Object.entries(whole.attributes)) g.setAttribute(name, attribute);
+  g.setIndex(whole.index);
+  g.groups = whole.groups;
+  g.boundingBox = whole.boundingBox;
+  g.boundingSphere = whole.boundingSphere;
+  const bone = mesh.skeleton.bones.indexOf(hand as THREE.Bone), src = whole.attributes.position, at = whole.attributes.skinIndex, by = whole.attributes.skinWeight;
+  const to = grip.clone().multiply(mesh.skeleton.boneInverses[bone]).multiply(mesh.bindMatrix), back = to.clone().invert();
+  const pos = new Float32Array(src.count * 3), v = new THREE.Vector3();
+  for (let i = 0; i < src.count; i++) {
+    v.fromBufferAttribute(src, i);
+    let held = 0;
+    for (let k = 0; k < 4; k++) if (at.getComponent(i, k) === bone) held += by.getComponent(i, k);
+    if (held > 0.5) {
+      const p = v.clone().applyMatrix4(to);
+      if (p.y > 0.09 && p.y < 0.9) v.set(0, 0.06, 0).applyMatrix4(back);
+      else if (p.y < -0.09 && Math.hypot(p.x, p.z) < 0.07) v.set(0, -0.05, 0).applyMatrix4(back);
+    }
+    v.toArray(pos, i * 3);
+  }
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  bare.set(whole, g);
+  return g;
+}
+
 export class OrcBody {
   private parts = {} as Record<Part, THREE.SkinnedMesh>;
   private gone = false;
@@ -158,6 +188,32 @@ export class OrcBody {
     this.lod(this.dist);
   }
 
+  /** Put the orc's cleaver away (it is part of the hand: another copy of the hand goes without), or take it out again. */
+  sheathe(hand: { hand: THREE.Object3D; socket: THREE.Object3D }, away: boolean) {
+    if (away === this.away) return;
+    this.away = away;
+    if (!this.grip) {
+      hand.hand.updateWorldMatrix(true, true);
+      this.grip = hand.socket.matrixWorld.clone().invert().multiply(hand.hand.matrixWorld);
+      this.handBone = hand.hand;
+    }
+    this.dress();
+  }
+  private away = false;
+  private grip?: THREE.Matrix4;
+  private handBone?: THREE.Object3D;
+  private armed = new Map<THREE.SkinnedMesh, THREE.BufferGeometry>();
+  /** The right hand for each copy in sight (the finest is only made over once somebody sees it). */
+  private dress() {
+    if (!this.grip) return;
+    for (const m of Object.values(this.parts)) {
+      if (!this.armed.has(m)) this.armed.set(m, m.geometry);
+      const whole = this.armed.get(m)!;
+      if (this.away && m === this.parts.full && !m.visible) continue;
+      m.geometry = this.away ? unarmed(m, whole, this.handBone!, this.grip) : whole;
+    }
+  }
+
   /** Show the version that suits how far away it is seen from. `size`: how much bigger than its own metres it stands. */
   lod(dist: number, size = 1) {
     this.dist = dist;
@@ -171,7 +227,9 @@ export class OrcBody {
     const near = !full && !SOFTWARE_GL && d < 14 * keen && claim(nearest, this, d, G.creatures === 'light' ? 2 : 4, (o) => nearest.delete(o));
     if (!near) nearest.delete(this);
     const mid = !full && !near && !SOFTWARE_GL && d < 24 * keen;
+    const shown = full && !p.full.visible;
     p.full.visible = full;
+    if (shown && this.away) this.dress();
     p.Near.visible = near;
     p.Mid.visible = mid;
     p.Far.visible = far;

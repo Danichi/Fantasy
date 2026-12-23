@@ -416,7 +416,7 @@ export function splatAt(x: number, z: number): [number, number, number] {
   const inTown = Math.hypot(x, z) < TOWN_R - 2;
   let stone = smoothstep(PLAZA_R + 0.6, PLAZA_R - 0.6, r + (n - 0.5) * 2.2);
   // Stone apron in front of the crypt.
-  stone = Math.max(stone, smoothstep(9, 6, Math.hypot(x - CRYPT.x, z - (CRYPT.y + 10)) + (n - 0.5) * 2));
+  stone = Math.max(stone, smoothstep(15, 11, Math.hypot(x - CRYPT.x, (z - (CRYPT.y + 6)) * 0.9) + (n - 0.5) * 7));
   const fieldEdge = 15.5 + (fbm(x * 0.05 + 9, z * 0.05, 3) - 0.5) * 5;
   let dirt = Math.max(
     smoothstep(fieldEdge + 3, fieldEdge - 3, r),

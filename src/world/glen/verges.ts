@@ -35,7 +35,7 @@ export function buildVerges(scene:T.Scene){
   };
   // Timber felled out of the woods, stacked where a cart can reach it. Split
   // ends stand proud of the bark.
-  for(const [ax,az,yaw] of [[-58,-345,.67],[-70,-352,.6],[-468,84,.12],[-262,172,.41],[-116,232,.7],[-30,480,1.5]]){
+  for(const [ax,az,yaw] of [[-16,-318,.9],[-84,-366,.5],[-468,84,.12],[-262,172,.41],[-116,232,.7],[-30,480,1.5]]){
     const [x,z]=settle(ax,az);
     const q=new T.Quaternion().setFromAxisAngle(up,yaw);
     const local=(u:number,v:number,w:number)=>new V(u,v,w).applyQuaternion(q).add(point(x,z));

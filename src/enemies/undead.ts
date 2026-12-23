@@ -511,7 +511,7 @@ export class Undead implements Target {
     void crowd; // (spacing between the dead is the brain's now)
 
     if (!this.grounded) this.vel.y -= GRAV * dt;
-    else this.vel.y = Math.min(this.vel.y, 0) - 2 * dt;
+    else this.vel.y = Math.max(Math.min(this.vel.y, 0) - 2 * dt, -2);
     const desired = { x: this.vel.x * dt, y: this.vel.y * dt, z: this.vel.z * dt };
     this.kcc.computeColliderMovement(this.col, desired, RAPIER.QueryFilterFlags.EXCLUDE_SENSORS, STATIC_ONLY);
     const m = this.kcc.computedMovement();

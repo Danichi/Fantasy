@@ -14,7 +14,8 @@ test('enter the crypt from the overworld and leave again', async ({ page }) => {
   const errors = await boot(page);
   const res = await page.evaluate(async () => {
     const g = (window as any).__game;
-    // Walk up to the crypt door and use it.
+    // Walk up to the crypt door and use it. (Its orc guard is dead: orcCamps.spec.ts has the way in.)
+    g.worldFlags['orcs:door'] = true;
     const door = g.realm.cryptDoor;
     g.player.teleport(door.clone().add(new g.THREE.Vector3(0, 0.3, 1.5)));
     await new Promise((r) => setTimeout(r, 400));
