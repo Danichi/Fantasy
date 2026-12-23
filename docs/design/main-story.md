@@ -1,5 +1,9 @@
 # The main story: The Fifth Summon
 
+> **Removed for now.** The questline described here was taken out ahead of the quest and NPC
+> rework. This file is kept as a record of the old design; the code is in git
+> history (`git log -- src/story/act1.ts`).
+
 This file describes what is built. Where the story goes next, and the rules it
 follows, are in [story-guide.md](story-guide.md).
 

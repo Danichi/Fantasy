@@ -1,6 +1,5 @@
 import * as THREE from 'three';
-import { ISLANDS, REGIONS, THEMES, SITES, HUB_LINKS, wardsOf, islandAt, islandLandingWater, type IslandDef, type IslandRegion, type IslandSite } from './layout';
-import { ISLAND_QUESTS } from '../../quests/islandQuests';
+import { ISLANDS, THEMES, SITES, HUB_LINKS, wardsOf, islandAt, islandLandingWater, type IslandDef, type IslandRegion, type IslandSite } from './layout';
 import { heightAt } from '../terrainHeight';
 import { SEA_LEVEL } from '../worldMap';
 import { StaticBatch } from '../cityKit';
@@ -25,7 +24,6 @@ import type { QuestLog } from '../../quests/questLog';
 import type { Target } from '../../combat/targets';
 import { combat } from '../../combat/core';
 import type { Interactable } from '../../dungeon/instance';
-import type { NpcRecord, Settlement, Place } from '../../npc/npcManager';
 import type { MapMarker } from '../../ui/worldMap';
 
 export interface IslandHooks {
@@ -100,8 +98,6 @@ const OVERVIEW = {
  * exist only around the player. All progression uses the world's save flags. */
 export class Archipelagos {
   readonly interactables: Interactable[] = [];
-  readonly records: NpcRecord[] = [];
-  readonly settlements: Settlement[] = [];
   readonly clearings = SITES.filter((s) => s.kind !== 'dive').map((s) => [s.x, s.z, s.kind === 'village' ? 35 : 24] as [number, number, number]);
   readonly active = new Map<string, Live>();
   readonly bolts: Bolts;
@@ -128,8 +124,6 @@ export class Archipelagos {
             n = Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1]) / 10);
           for (let k = 0; k <= n; k++) this.clearings.push([a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n, 6]);
         }
-    d.quests.add(...ISLAND_QUESTS);
-    this.buildRecords();
     const cursor: Interactable = {
       pos: new THREE.Vector3(0, -999, 0),
       radius: 4.2,
@@ -236,9 +230,7 @@ export class Archipelagos {
         this.d.talk(
           'The First Ember Gate',
           'The harbour truce',
-          this.d.quests.isDone('isles-ashen-truce')
-            ? 'The gate captain reads your writ. "The road beyond belongs to the inland houses. Return when the Portwarden has more than a harbour\'s promise to send you with."'
-            : 'The guards point you back to Vashka. "A visitor needs the harbour writ before asking about the inland road."',
+          'The gate is shut. "The road beyond belongs to the inland houses."',
           [{ label: 'Return to the harbour.', run: () => this.d.close() }]
         );
         return true;
@@ -864,64 +856,6 @@ export class Archipelagos {
     }
     batch.build(live.root, 80);
   }
-  private buildRecords() {
-    for (const region of [...REGIONS, 'demonContinent'] as const) {
-      const site = SITES.find((s) => s.region === region && s.kind === 'village')!;
-      const info = OVERVIEW[region];
-      const centre = pos(site);
-      const places = new Map<string, Place>([
-        ['post', { id: 'post', spots: [centre.clone().add(new THREE.Vector3(-6, 0, 0))] }],
-        ['market', { id: 'market', spots: [centre.clone().add(new THREE.Vector3(8, 0, 2))] }],
-        ['fire', { id: 'fire', spots: [centre.clone().add(new THREE.Vector3(0, 0, 6))], seated: true }],
-      ]);
-      const nodes = [...places.values()].map((p) => p.spots[0].clone());
-      const settlement = 'isle-village:' + region;
-      this.settlements.push({
-        id: settlement,
-        name: site.name,
-        center: centre,
-        radius: 230,
-        places,
-        nodes,
-        edges: [
-          [1, 2],
-          [0, 2],
-          [0, 1],
-        ],
-      });
-      for (let i = 0; i < 3; i++)
-        this.records.push({
-          id: `isle-folk:${region}:${i}`,
-          name:
-            i === 0
-              ? info[0]
-              : i === 1
-                ? { azureIsles: 'Pella Tidebasket', emeraldIsles: 'Moss Fenwick', shatteredIsles: 'Old Renn Salt', sunkenIsles: 'Diver Leth', demonContinent: 'Nesh Emberweft' }[
-                    region
-                  ]
-                : `${site.name} Trailkeeper`,
-          job: i === 0 ? 'guide' : i === 1 ? 'merchant' : 'innkeeper',
-          title: i === 0 ? info[1] : i === 1 ? 'Island goods and field supplies' : 'Rest, food and a workbench',
-          settlement,
-          named: true,
-          look: {
-            body: i % 2 ? 'male' : 'female',
-            outfit: region === 'azureIsles' ? 'peasant' : 'ranger',
-            hair: i % 2 ? 'buzzed' : 'long',
-            skin: region === 'demonContinent' ? 0xa75b49 : 0xc89973,
-            cloth: this.theme(region).color,
-            linen: 0xe6d5b3,
-            height: 1.7 + i * 0.07,
-          },
-          schedule: [
-            { from: 0, place: 'fire', activity: 'sit' },
-            { from: 6, place: i === 0 ? 'post' : i === 1 ? 'market' : 'fire', activity: i === 1 ? 'shop' : 'idle' },
-            { from: 21, place: 'fire', activity: 'sit' },
-          ],
-          lines: { any: [info[2], 'The trail posts lead inland. Ask the harbourmaster about the old sanctuaries.'] },
-        });
-    }
-  }
   get voyaging() {
     return this.passage !== null;
   }
@@ -973,84 +907,8 @@ export class Archipelagos {
     this.d.toast('The Four Winds makes landfall at ' + p.name + '.');
     this.d.save();
   }
-  services() {
-    const services = new Map<string, (show: (text: string, opts: Opt[]) => void, back: () => void) => Opt[]>();
-    for (const p of this.d.ports) {
-      const region =
-        p.def.style === 'azure'
-          ? 'azureIsles'
-          : p.def.style === 'emerald'
-            ? 'emeraldIsles'
-            : p.def.style === 'pirate'
-              ? 'shatteredIsles'
-              : p.def.style === 'sunken'
-                ? 'sunkenIsles'
-                : 'demonContinent';
-      services.set(p.harbourmaster, (_show, back) => [
-        { label: 'Island trails and field journal', run: () => this.journal(region) },
-        { label: 'Passage on the Four Winds', run: () => this.passages(p.def.id, back) },
-      ]);
-    }
-    services.set('tallow', (_show, back) => [{ label: 'Passage to the islands on the Four Winds', run: () => this.passages('portAurelle', back) }]);
-    for (const region of [...REGIONS, 'demonContinent'] as const) {
-      const material = this.theme(region).material;
-      services.set(`isle-folk:${region}:0`, () => [{ label: 'Tell me about these islands.', run: () => this.journal(region) }]);
-      services.set(`isle-folk:${region}:1`, () => [
-        {
-          label: 'Buy a trail ration — 18g',
-          run: () => {
-            if (this.d.gold() < 18) return this.d.toast('A ration costs 18g.');
-            this.d.addGold(-18);
-            this.d.give('islandTrailRation', 1);
-            this.d.save();
-          },
-        },
-        {
-          label: 'Sell three local materials — 75g',
-          run: () => {
-            const items = this.d.player.equip.items.filter((i) => i.def.id === material);
-            if (items.reduce((n, i) => n + i.qty, 0) < 3) return this.d.toast('Bring three local materials.');
-            let left = 3;
-            for (const i of items) {
-              const n = Math.min(left, i.qty);
-              for (let k = 0; k < n; k++) this.d.player.equip.consume(i.uid);
-              left -= n;
-              if (!left) break;
-            }
-            this.d.addGold(75);
-            this.d.save();
-          },
-        },
-      ]);
-      services.set(`isle-folk:${region}:2`, () => [
-        {
-          label: 'Rest by the shelter fire — 12g',
-          run: () => {
-            if (this.d.gold() < 12) return this.d.toast('A bed and a meal cost 12g.');
-            this.d.addGold(-12);
-            this.d.rest();
-            this.d.close();
-          },
-        },
-        {
-          label: 'Use the island kitchen',
-          run: () => {
-            this.d.close();
-            this.d.craft('kitchen', this.theme(region).name);
-          },
-        },
-        {
-          label: 'Use the island workbench',
-          run: () => {
-            this.d.close();
-            this.d.craft('workbench', this.theme(region).name);
-          },
-        },
-      ]);
-    }
-    return services;
-  }
-  private passages(from: string, back: () => void) {
+  /** Book passage between the harbours (needs a harbourmaster to offer it). */
+    passages(from: string, back: () => void) {
     const a = this.port(from)!;
     this.d.talk('The Four Winds', 'Island passages', 'A charted passage aboard a working ship. You can walk the deck or rest below until landfall.', [
       ...['portAurelle', ...this.d.ports.map((p) => p.def.id)]

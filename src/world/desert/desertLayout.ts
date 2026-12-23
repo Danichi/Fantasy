@@ -10,8 +10,6 @@ import { fbm } from '../../core/math';
 
 /** Ghagrabba's centre (the map's city star) and its walled footprint, in metres. */
 export const SUNSPIRE = { x: -5830, z: 700 };
-/** Model units to metres (the Egyptian City model is ~13,600 units across). */
-export const SUNSPIRE_SCALE = 0.06;
 /** The east gate's passage (from the street map): where the caravan road arrives. */
 export const SUNSPIRE_GATE_Z = SUNSPIRE.z - 21.3;
 /** The west gate, cut through both wall rings onto the street at row 129-130. */
@@ -75,11 +73,6 @@ export const SCRAP_TOWNS: { name: string; x: number; z: number; r: number; frien
   { name: 'Tinroof', x: -3700, z: 1250, r: 30, friendly: true },
   { name: 'Sheetwall', x: -7700, z: 300, r: 34, friendly: false },
   { name: 'Gearwater', x: -5600, z: 2450, r: 32, friendly: true },
-];
-
-/** The caravan road from the Crown Road (before its gate) to Ghagrabba's east gate. */
-export const CARAVAN_ROAD: [number, number][] = [
-  [-700, 60], [-1050, 150], [-1500, 260], [-2000, 380], [-2600, 480], [-3200, 560], [-3800, 620], [-4400, 660], [-4900, 690], [-5250, 684], [-5390, 679],
 ];
 
 // ---- dunes ----------------------------------------------------------------------------------------------

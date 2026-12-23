@@ -1,9 +1,9 @@
 import './creator.css';
 import * as THREE from 'three';
-import { buildCharacter, type Hair } from '../npc/charBuilder';
-import { dressHero } from '../player/heroBody';
+import type { Hair } from '../npc/charBuilder';
+import { buildHero, isAdventurer } from '../player/heroBody';
 import { addOriginParts, fitHeight, shapeBones, type PartsHandle } from '../npc/charParts';
-import { kitLook } from '../origins/hero';
+import { kitLook, partsLook } from '../origins/hero';
 import { ORIGINS, ORIGIN_IDS, cleanLook, defaultLook, randomName, type OriginLook } from '../origins/data';
 import type { Origins } from '../origins/origins';
 import type { Origin } from '../progression/progression';
@@ -146,6 +146,13 @@ export class CharacterCreator {
     if (L.markings !== 'none') details.push(`<div class="cr-row"><label>${L.markings === 'fur' ? 'FUR' : 'SCALES'}</label>${chips('markings', [[true, 'Marked'], [false, 'Plain']], l.markings)}</div>`);
     if (L.wings) details.push(`<div class="cr-row"><label>WINGS</label>${chips('spread', [[false, 'Folded'], [true, 'Spread']], this.spread)}</div>`);
     if (!details.length) details.push('<p class="cr-about">Your people have no horns, tails or wings to choose: only the face you were born with.</p>');
+    // The Adventurer's face, hair and skin are his own; the sculpted body takes any of these.
+    const face = isAdventurer(l) ? '<p class="cr-about">A traveller\'s face, wind-browned and unshaven: brown curls, a hooded cape and a blue tunic.</p>'
+      : `<div class="cr-row"><label>HAIR</label>${chips('hair', HAIRS, l.hair)}</div>
+        <div class="cr-row"><label>BEARD</label>${chips('beard', [[false, 'None'], [true, l.origin === 'dwarf' ? 'Braided' : 'Full']], l.beard)}</div>
+        <div class="cr-row"><label>HAIR</label>${swatches('hairColor', L.hair, l.hairColor)}</div>
+        <div class="cr-row"><label>SKIN</label>${swatches('skin', L.skins, l.skin)}</div>
+        <div class="cr-row"><label>EYES</label>${swatches('eyes', L.eyes, l.eyes)}</div>`;
     this.panel.innerHTML = `<h1>WHO WERE YOU?</h1><p class="cr-sub">The summoning took you whole: your people, your face, your name.</p>
       <section><h2 data-n="1">ORIGIN</h2><div class="cr-origins">${ORIGIN_IDS.map((o) => `<button type="button" class="cr-origin${o === l.origin ? ' on' : ''}" data-k="origin" data-v="${o}">${ORIGINS[o].name.toUpperCase()}</button>`).join('')}</div>
         <div class="cr-about">${esc(def.line)}<ul>${def.passives.map((p) => `<li><b>${esc(p.name.toUpperCase())}</b> ${esc(p.text)}</li>`).join('')}</ul><b>LEGEND</b> ${def.tree.map((t) => esc(t.name)).join(' · ')}</div></section>
@@ -154,11 +161,7 @@ export class CharacterCreator {
         <div class="cr-row"><label>HEIGHT</label><input type="range" data-k="height" min="${L.heights[0]}" max="${L.heights[1]}" step="0.01" value="${l.height}"><span class="cr-val">${l.height.toFixed(2)} m</span></div>
         <div class="cr-row"><label>BUILD</label>${chips('build', L.builds.map((b) => [b, BUILD_NAMES[b]]), l.build)}</div></section>
       <section><h2 data-n="3">FACE AND HAIR</h2>
-        <div class="cr-row"><label>HAIR</label>${chips('hair', HAIRS, l.hair)}</div>
-        <div class="cr-row"><label>BEARD</label>${chips('beard', [[false, 'None'], [true, l.origin === 'dwarf' ? 'Braided' : 'Full']], l.beard)}</div>
-        <div class="cr-row"><label>HAIR</label>${swatches('hairColor', L.hair, l.hairColor)}</div>
-        <div class="cr-row"><label>SKIN</label>${swatches('skin', L.skins, l.skin)}</div>
-        <div class="cr-row"><label>EYES</label>${swatches('eyes', L.eyes, l.eyes)}</div></section>
+        ${face}</section>
       <section><h2 data-n="4">${def.name.toUpperCase()} DETAILS</h2>${details.join('')}</section>
       <section><h2 data-n="5">NAME</h2><div class="cr-row"><input type="text" data-k="name" maxlength="24" value="${esc(l.name)}"><button type="button" class="cr-chip" data-k="random">Random</button></div></section>
       <button type="button" class="cr-begin">BEGIN YOUR STORY</button>`;
@@ -201,13 +204,12 @@ export class CharacterCreator {
     this.ready = (async () => {
       await new Promise((r) => setTimeout(r, 90)); // let a slider settle
       if (token !== this.token) return;
-      const built = await buildCharacter(kitLook(look), ['idle'], { merge: false });
+      const built = await buildHero(kitLook(look), ['idle']);
       if (token !== this.token || !this.open) return;
-      dressHero(built.model, kitLook(look));
       const bone = (n: string) => built.bones.get(n);
       shapeBones(bone, look);
       fitHeight(built.model, look.height);
-      const parts = addOriginParts(built.root, built.model, bone, look);
+      const parts = addOriginParts(built.root, built.model, bone, partsLook(look));
       const mats: THREE.Material[] = [];
       built.model.traverse((o) => {
         const m = o as THREE.Mesh;

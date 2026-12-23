@@ -102,6 +102,3 @@ export function tierOfLevel(level: number): number {
   for (const t of TIERS) if (level >= t.lvl[0]) n = t.n;
   return n;
 }
-
-/** A tier's price multiplier against iron. */
-export const tierPrice = (n: number) => Math.round(Math.pow(2.05, n - 1) * 100) / 100;

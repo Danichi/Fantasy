@@ -72,7 +72,6 @@ export interface WildSpec {
 }
 
 const CREATURES = '/assets/vendor/creatures/';
-const ANIMALS = '/assets/animals/';
 
 export const WILD_SPECS = {
   wolf: {
@@ -88,19 +87,19 @@ export const WILD_SPECS = {
     drops: [['direFang', 0.6, 1], ['wolfPelt', 0.7, 2]],
   },
   fox: {
-    id: 'wildFox', name: 'Mangy Fox', file: ANIMALS + 'fox.glb', facing: 0,
+    id: 'wildFox', name: 'Mangy Fox', file: CREATURES + 'fox.glb', facing: 0,
     height: 0.62, hp: 34, damage: 8, speed: 4.4, aggro: 12, reach: 1.3, cooldown: 1.0, radius: 0.28, poise: 12,
     moves: ['bite'], colors: { Main: 0x7a3a16 }, pack: [1, 2], pitch: 1.5,
     drops: [['wolfPelt', 0.15, 1]],
   },
   boar: {
-    id: 'wildBoar', name: 'Wild Boar', file: ANIMALS + 'pig.glb', facing: 0,
+    id: 'wildBoar', name: 'Wild Boar', file: CREATURES + 'boar.glb', facing: 0,
     height: 0.95, hp: 95, damage: 15, speed: 3.6, aggro: 14, reach: 1.6, cooldown: 1.4, radius: 0.42, poise: 40,
     moves: ['gore', 'charge'], clips: { attack: 'Headbutt', gore: 'Headbutt', leap: 'Jump_Start' }, tint: 0x6b4a36, pack: [1, 3], pitch: 1.2,
     drops: [['boarTusk', 0.5, 2], ['boarHide', 0.35, 1]],
   },
   aurochs: {
-    id: 'wildAurochs', name: 'Thornback Aurochs', file: ANIMALS + 'bull.glb', facing: 0,
+    id: 'wildAurochs', name: 'Thornback Aurochs', file: CREATURES + 'aurochs.glb', facing: 0,
     height: 1.9, hp: 280, damage: 26, speed: 3.4, aggro: 15, reach: 2.4, cooldown: 1.7, radius: 0.62, poise: 90,
     moves: ['gore', 'kick', 'charge'], colors: { Main: 0x2a1c14, Main_Light: 0x4a3a2a, Horns: 0xd8ccb0 }, glowMats: ['Eye_Black'], pack: [1, 2], pitch: 0.6,
     drops: [['aurochsHorn', 0.6, 1], ['boarHide', 0.4, 2]],
@@ -130,7 +129,7 @@ export const WILD_SPECS = {
     drops: [['orcTusk', 0.5, 1], ['greaterHealthPotion', 0.05, 1]],
   },
   wispHound: {
-    id: 'wildWisp', name: 'Wisp Hound', file: ANIMALS + 'husky.glb', facing: 0,
+    id: 'wildWisp', name: 'Wisp Hound', file: CREATURES + 'wispHound.glb', facing: 0,
     height: 0.95, hp: 120, damage: 19, speed: 4.2, aggro: 20, reach: 1.8, cooldown: 1.1, radius: 0.4, poise: 30,
     moves: ['bite', 'pounce', 'blink'], colors: { Material: 0x9fc8d8, 'Material.001': 0xdff4ff, 'Material.003': 0xeaf8ff }, glowMats: ['Material.006', 'Material.002'], pack: [2, 3], pitch: 1.25,
     drops: [['wispEssence', 0.35, 1]],

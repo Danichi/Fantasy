@@ -1,6 +1,5 @@
 import type { Player } from '../../player/player';
 import { events } from '../../core/events';
-import { ITEMS } from '../itemDefs';
 
 // Locks (items/catalog): chests in dungeons, smugglers' caches, strongboxes.
 // A lock is Simple, Sturdy, Fine or Masterwork. You pick it with Lockpicks
@@ -238,7 +237,3 @@ export class Locks {
       </div>`;
   }
 }
-
-/** Is this item a pick? (shops and tests) */
-export const isPick = (id: string) => id === 'lockpicks' || id === 'masterLockpicks';
-export const pickName = (id: string) => ITEMS[id]?.name ?? id;

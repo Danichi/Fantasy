@@ -1,4 +1,4 @@
-import { RESIDENTS_ENABLED } from '../../npc/availability';
+import { PARKED } from '../parked';
 import * as THREE from 'three';
 import type { WorldMats } from '../buildings';
 import type { FieldDef } from './catalog';
@@ -99,7 +99,7 @@ export class FieldScenery {
     this.ready = ['refugees', 'checkpoint', 'convoy'].includes(def.kind) && !(initiallyDone && def.kind === 'convoy') ? this.loadPerson(color.color.getHex()) : Promise.resolve();
   }
   private async loadPerson(cloth: number) {
-    if (!RESIDENTS_ENABLED) return;
+    if (!PARKED.wayfolk) return;
     const b = await buildCharacter({ body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x593e31, skin: 0xb68464, linen: 0xcbbd9a, cloth, height: 1.69 }, [
       'idle',
       'talk',

@@ -120,7 +120,7 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
       stepSim(12);
       await realm.enterInterior(door, door.kind, world.mats, g.spells, () => {});
       const inside =
-        realm.mode === 'interior' && realm.interior.kind === door.kind && !valley.group.visible && !g.inside.built.length;
+        realm.mode === 'interior' && realm.interior.kind === door.kind && !valley.group.visible;
       await realm.leaveInterior();
       visits.push(inside && realm.mode === 'overworld' && valley.group.visible && player.pos.distanceTo(door.pos) < 2);
     }
@@ -131,7 +131,6 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
       inaccessible,
       doors: local.length,
       lots: valley.lots.length,
-      npcs: g.npcs.npcs.length + g.town.npcs.length,
       shops: valley.hot.filter((p: any) => p.name === 'market').length,
       heights: [ground(5, 1), ground(96, 4), ground(64, 12), ground(15, 0)],
       upkeep: [valley.upkeep(12, 34), valley.upkeep(-145, 150)],
@@ -145,7 +144,6 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
   expect(result.resumed[2]).toBeCloseTo(13, 1);
   expect(result.lots).toBe(101);
   expect(result.doors).toBe(102);
-  expect(result.npcs).toBe(0);
   expect(result.shops).toBe(12);
   expect(result.upkeep).toEqual([1, 0]);
   expect(result.surfaces).toEqual(['stone', 'stone', 'stone']);

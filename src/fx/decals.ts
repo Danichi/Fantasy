@@ -10,7 +10,6 @@ import { stillTex, type StillKey } from './vfxSprites';
 // faded out after a while. A fixed pool keeps the count bounded.
 
 export type DecalKey = 'scorch' | 'frost' | 'cracks' | 'void' | 'holy' | 'storm' | 'bloom';
-export const DECAL_KEYS: DecalKey[] = ['scorch', 'frost', 'cracks', 'void', 'holy', 'storm', 'bloom'];
 
 /** Which mark each school leaves (steel sparks leave nothing). */
 export const STYLE_DECAL: Partial<Record<Style, DecalKey>> = {

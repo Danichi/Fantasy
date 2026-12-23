@@ -17,10 +17,8 @@ import {
 } from './portCity';
 import type { FX } from '../fx/particles';
 import type { FishingSpot } from './fishing';
-import type { NpcRecord, Settlement } from '../npc/npcManager';
 import { registerDoor } from './doors';
 import { PortKit } from './port/kit';
-import { portResidents } from './port/residents';
 
 export const forgeAt = new THREE.Vector3(AURELLE.forge[0], 0, AURELLE.forge[1]);
 export const PORT_SPOTS = Object.fromEntries(
@@ -30,8 +28,6 @@ export const PORT_SPOTS = Object.fromEntries(
   ]),
 ) as Record<keyof typeof AURELLE, THREE.Vector3>;
 export interface PortAurelle {
-  settlement: Settlement;
-  records: NpcRecord[];
   fishingSpots: FishingSpot[];
   clearings: [number, number, number][];
   kit: PortKit;
@@ -1008,7 +1004,6 @@ export function buildPortAurelle(
         if (z < 110 || x < 2780) k.planter(x + s * 4, z + 3, 1.2);
       }
     }
-  const { settlement, records } = portResidents();
   for (const d of PORT_DISTRICTS)
     k.sign(d.name.toUpperCase(), '', d.at[0] + 6, d.at[1] + 7, 0, 3.4, 3.1);
   k.finish();
@@ -1040,8 +1035,6 @@ export function buildPortAurelle(
   ];
   let t = 0;
   return {
-    settlement,
-    records,
     fishingSpots,
     clearings,
     kit: k,

@@ -9,7 +9,7 @@ import { spiderGeometry } from '../creatures/spider/model';
 import { BatVisual, tickBatFur } from '../creatures/bat/visual';
 import { batGeometry } from '../creatures/bat/model';
 import { WolfVisual, tickWolfFur, type WolfLook } from '../creatures/wolf/visual';
-import { wolfGeometry } from '../creatures/wolf/model';
+import { loadWolfScan } from '../creatures/wolf/scan';
 import { greyjawGeometry } from '../creatures/wolf/greyjaw';
 import { stagGeometry } from '../creatures/stag/model';
 import { crabGeometry } from '../creatures/crab/model';
@@ -80,7 +80,7 @@ scene.add(ground);
 const t0 = performance.now();
 const kind = P.get('c') ?? 'boar';
 const UNDEAD: Record<string, UndeadVariant> = { drowned: 'drowned', revenant: 'revenant', wraith: 'wraith' };
-const geo = UNDEAD[kind] ? undeadGeometry(UNDEAD[kind]) : kind === 'rat' || kind === 'ratqueen' ? ratGeometry() : kind === 'delver' ? delverGeometry() : kind === 'goblin' ? goblinGeometry() : kind === 'wight' ? wightGeometry() : kind === 'ooze' ? { ms: 0, body: new THREE.IcosahedronGeometry(1, 5), far: new THREE.IcosahedronGeometry(1, 2) } : kind === 'crab' ? { ...crabGeometry(), coat: null } : kind === 'stag' ? stagGeometry() : kind === 'greyjaw' ? greyjawGeometry() : kind === 'wolf' ? wolfGeometry() : kind === 'spider' ? spiderGeometry() : kind === 'bat' ? { ...batGeometry(), far: batGeometry().body } : boarGeometry();
+const geo = UNDEAD[kind] ? undeadGeometry(UNDEAD[kind]) : kind === 'rat' || kind === 'ratqueen' ? ratGeometry() : kind === 'delver' ? delverGeometry() : kind === 'goblin' ? goblinGeometry() : kind === 'wight' ? wightGeometry() : kind === 'ooze' ? { ms: 0, body: new THREE.IcosahedronGeometry(1, 5), far: new THREE.IcosahedronGeometry(1, 2) } : kind === 'crab' ? { ...crabGeometry(), coat: null } : kind === 'stag' ? stagGeometry() : kind === 'greyjaw' ? greyjawGeometry() : kind === 'wolf' ? (await loadWolfScan(), { ms: 0, body: new THREE.SphereGeometry(), far: new THREE.SphereGeometry() }) : kind === 'spider' ? spiderGeometry() : kind === 'bat' ? { ...batGeometry(), far: batGeometry().body } : boarGeometry();
 type Look = { root: THREE.Group; gait: { reset: (r: THREE.Object3D, g: (x: number, z: number) => number) => void }; setPose: (p: never) => void; update: (dt: number, v: THREE.Vector3, g: (x: number, z: number) => number) => void; lod: (d: number, fur: boolean) => void };
 const batLook = (): Look => {
   const v = new BatVisual({ scale: Number(P.get('scale') ?? 2.5) });

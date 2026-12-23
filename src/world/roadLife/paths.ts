@@ -120,9 +120,6 @@ export function chainProject(c: Chain, x: number, z: number) {
   return { s: at, off: best };
 }
 
-/** Crown Road metres -> Crown chain metres. */
-export const crownChainS = (crownS: number) => WEST + crownS;
-
 // ---- Where the wayside places stand ------------------------------------------------------------
 
 const cr = (s: number, lat = 0) => roadPoint('capital', s, lat);
@@ -204,7 +201,6 @@ export const STOPS: StopDef[] = [
   { id: 'aveline', name: 'Saint Aveline’s shrine', kind: 'post', at: qr(1300, 6) },
   { id: 'kettle', name: 'the Copper Kettle', kind: 'camp', at: RL_SITES.kettle },
 ];
-export const stopDef = (id: string) => STOPS.find((s) => s.id === id)!;
 
 /** Every place a road event shouldn't happen on top of (towns, sites, the existing Crown Road stops): x, z, radius. */
 export const BUSY_ZONES: [number, number, number][] = [

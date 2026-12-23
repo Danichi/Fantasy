@@ -129,7 +129,7 @@ Everyone is now sculpted in code on the character kit's skeleton (`src/npc/sculp
 | ![face](progress/townsfolk-face.jpg) | A townsperson's face. |
 
 - **Hero**: one mesh per material, with painted leather, quilting and steel ([leather](materials/leather.jpg), [gambeson](materials/gambeson.jpg), [steel](materials/steel.jpg)). The pauldron, knee cops and splints step aside when mail or plate is worn on that slot.
-- **Townsfolk, guards, bandits, travellers**: the same body in a peasant's or ranger's clothes, from the same `Look` as before (skin, hair, cloth, linen, hood, pauldron, bracers). `?kitfolk` in the URL brings back the old kit characters to compare.
+- **Townsfolk, guards, bandits, travellers**: the same body in a peasant's or ranger's clothes, from the same `Look` as before (skin, hair, cloth, linen, hood, pauldron, bracers).
 - **Named characters** have a garb of their own (`garb` on a `Look`, set in `src/npc/cast.ts`): a cut (fitted tunic, or a robe under a mantle) and pieces over it (plate, tabard, cloak or half-cape, sash, long scarf, work apron, kerchief or straw hat, satchel, long beard, a heavier build).
 
   ![named cast](progress/named-cast.jpg)

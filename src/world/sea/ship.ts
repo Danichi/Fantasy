@@ -196,7 +196,6 @@ export class Ship {
 
   get length() { return this.def.length; }
   get beam() { return this.def.beam; }
-  get maxHull() { return this.stats.hull; }
   get hullFrac() { return (this.sections[0] + this.sections[1] + this.sections[2]) / (3 * this.stats.hull); }
 
   /** New paint, canvas and colours: the model is rebuilt. */

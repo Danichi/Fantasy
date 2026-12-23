@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-test('Starfall plans remain connected and every forest reward and crafting ingredient exists', async ({ page }) => {
+test('Starfall plans remain connected and every forest crafting ingredient exists', async ({ page }) => {
   await page.route('**/forest-content.html', (r) => r.fulfill({ body: '<!doctype html><html></html>', contentType: 'text/html' }));
   await page.goto('/forest-content.html');
   const r = await page.evaluate(async () => {
@@ -7,7 +7,6 @@ test('Starfall plans remain connected and every forest reward and crafting ingre
     await W.loadWorldMap();
     const S = await import('/src/dungeon/dungeons/starfall.ts' as string),
       G = await import('/src/dungeon/kit/grammar.ts' as string),
-      Q = await import('/src/quests/elfQuests.ts' as string),
       I = await import('/src/items/itemDefs.ts' as string),
       C = await import('/src/items/catalog/kit.ts' as string),
       R = await import('/src/sandbox/bossRoster.ts' as string);
@@ -31,7 +30,6 @@ test('Starfall plans remain connected and every forest reward and crafting ingre
           key = fg.rooms.find((r: any) => r.tags.has('key'));
         if (key && !plain.has(key.id)) bad.push('Key behind gate');
       }
-    for (const q of Q.ELF_QUESTS) for (const [id] of q.rewards.items ?? []) if (!I.ITEMS[id]) missing.push(q.id + ':' + id);
     for (const recipe of C.CAT_RECIPES.filter((r: any) => r.id.startsWith('elf')))
       for (const input of recipe.inputs) if (!I.ITEMS[input.id]) missing.push(recipe.id + ':' + input.id);
     return {
@@ -40,7 +38,6 @@ test('Starfall plans remain connected and every forest reward and crafting ingre
       storyKeysOnly,
       missing,
       checked,
-      quests: Q.ELF_QUESTS.length,
       bosses: R.PRACTICE_BOSSES.filter((b: any) => ['elfBlightedElder', 'starwarden'].includes(b.id)).map((b: any) => b.id),
     };
   });
@@ -49,6 +46,5 @@ test('Starfall plans remain connected and every forest reward and crafting ingre
   expect(r.bad).toEqual([]);
   expect(r.missing).toEqual([]);
   expect(r.checked).toBe(80);
-  expect(r.quests).toBe(13);
   expect(r.bosses.sort()).toEqual(['elfBlightedElder', 'starwarden']);
 });

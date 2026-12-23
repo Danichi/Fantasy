@@ -207,9 +207,6 @@ export class Discovery {
   inkRegion(id: string) {
     return this.inkCells(this.regionCells(id));
   }
-  revealRegion(id: string) {
-    return this.inkRegion(id);
-  }
 
   /** New ink names the places it covers. */
   private afterInk(n: number) {

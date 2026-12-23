@@ -2,7 +2,6 @@
 import { boarGeometry } from './boar/model';
 import { spiderGeometry } from './spider/model';
 import { batGeometry } from './bat/model';
-import { wolfGeometry } from './wolf/model';
 import { greyjawGeometry } from './wolf/greyjaw';
 import { stagGeometry } from './stag/model';
 import { crabGeometry } from './crab/model';
@@ -18,7 +17,6 @@ const BUILDERS: Record<string, () => Record<string, THREE.BufferGeometry | numbe
   boar: () => boarGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
   spider: () => spiderGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
   bat: () => batGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
-  wolf: () => wolfGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
   greyjaw: () => greyjawGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
   stag: () => stagGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,
   crab: () => crabGeometry() as unknown as Record<string, THREE.BufferGeometry | number>,

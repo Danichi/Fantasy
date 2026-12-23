@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { events } from '../core/events';
-import { heightAt, PORT_AURELLE, PORT_HARBOR } from './terrain';
+import { heightAt, PORT_AURELLE } from './terrain';
 import { physics } from '../physics/physics';
 import { targets, newTargetId, type HitInfo, type Target } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -16,8 +16,6 @@ let M: WorldMats;
 
 // Port Aurelle (formerly Tremison) on the eastern coast; phase 5 grows it into the full city.
 export const PORT = PORT_AURELLE;
-export const HARBOR = PORT_HARBOR;
-export const FARM_BELT_CENTER = new THREE.Vector2(0, 188);
 
 type HerbId = 'sungrass' | 'moongrass' | 'wildmint' | 'ironleaf';
 
@@ -362,7 +360,6 @@ export class FrontierRegion {
         action: () => this.gather(h),
       });
     }
-    // (Horses are bought and ridden through world/horses.ts now.)
   }
 
   private gather(h: HerbSpot) {

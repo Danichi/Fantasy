@@ -1,78 +1,22 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../core/math';
 import { physics } from '../../physics/physics';
-import { heightAt } from '../terrainHeight';
 import { sandWeight } from '../worldMap';
 import { SCRAP_TOWNS, SCAV_CAMPS, SUNSPIRE, SUNKEN_GATE, campFloor, sunspirePad } from './desertLayout';
 import { bake, std } from './ghagrabbaProps';
 import { Scrapshell, DuneAngler, SandUrchin } from './sandFolk';
 import type { SandCreature } from '../../enemies/sandCreatures2';
-import type { NpcRecord, Place, Settlement } from '../../npc/npcManager';
-import type { Look } from '../../npc/charBuilder';
 import type { Interactable } from '../../dungeon/instance';
-import type { GhagrabbaDeps, Service } from './ghagrabbaTypes';
+import type { GhagrabbaDeps } from './ghagrabbaTypes';
 
 // The scrap towns of the deep Expanse: walls of corrugated sheet and rusted
 // hull plate round a ring of shacks, watch towers on stilts, tarps and a
-// water tank. Three are home to sand-folk who will trade; two are held by
+// water tank. Three are shelter from the sand; two are held by
 // scrapshells, the crab-folk who wear hull plate for a second shell. And out
 // in the open sand, the sea's other leftovers: anglers buried under their
 // lures, and urchins rolling over the dunes.
 
 const RUST = [0x8a4a2a, 0x7a5a3a, 0x6a6a60, 0x9a6a3a, 0x5a4a3a, 0xa8743a];
-const SKIN = [0xa8744e, 0x7a4e32, 0x8a5a3a, 0xc08a5a, 0x6a4028];
-
-/** The friendly towns' people (main.ts adds these to the NPC system with the rest of the desert folk). */
-export function scrapTownFolk(): { settlements: Settlement[]; records: NpcRecord[] } {
-  const settlements: Settlement[] = [], records: NpcRecord[] = [];
-  const v = (x: number, z: number) => new THREE.Vector3(x, heightAt(x, z), z);
-  const ring = (cx: number, cz: number, r: number, n: number) => Array.from({ length: n }, (_, i) => v(cx + Math.cos((i / n) * 6.28 + 0.3) * r, cz + Math.sin((i / n) * 6.28 + 0.3) * r));
-  SCRAP_TOWNS.forEach((t, k) => {
-    if (!t.friendly) return;
-    const sid = 'scraptown' + k;
-    const sp = new Map<string, Place>();
-    sp.set('camp', { id: 'camp', spots: ring(t.x, t.z, t.r * 0.4, 12) });
-    sp.set('fire', { id: 'fire', spots: ring(t.x, t.z, 3.4, 8) });
-    sp.set('huts', { id: 'huts', spots: ring(t.x, t.z, t.r * 0.65, 6), indoors: true });
-    const post = (id: string, x: number, z: number) => {
-      sp.set('post:' + id, { id: 'post:' + id, spots: [v(x, z)] });
-      return 'post:' + id;
-    };
-    const r = mulberry32(700 + k);
-    const look = (child = false): Look => {
-      const f = r() < 0.5;
-      return {
-        body: f ? 'female' : 'male', outfit: r() < 0.6 ? 'ranger' : 'peasant', hood: r() < 0.6, hair: f ? 'long' : 'buzzed', beard: !f && r() < 0.5,
-        hairColor: [0x1a1410, 0x3a2a1a, 0x6a5a48][Math.floor(r() * 3)], skin: SKIN[Math.floor(r() * SKIN.length)],
-        cloth: RUST[Math.floor(r() * RUST.length)], linen: [0x9a8a70, 0x8a7a60, 0xa89878][Math.floor(r() * 3)], bracers: r() < 0.5, height: child ? 1.22 : 1.6 + r() * 0.2,
-      };
-    };
-    const elders = ['Old Brazen', 'Mother Solder', 'Grandfather Gasket'], traders = ['Tinker Ooze', 'Swapper Clank', 'Dealer Copperlung'];
-    const named = (id: string, name: string, title: string, lines: string[], x: number, z: number, act: 'talk' | 'shop' | 'idle') =>
-      records.push({ id, name, title, job: id, settlement: sid, look: look(), named: true, lines: { any: lines }, schedule: [{ from: 0, activity: 'sleep', place: 'huts' }, { from: 5.5, activity: act, place: post(id, x, z) }, { from: 22.5, activity: 'sleep', place: 'huts' }] });
-    const e = Math.floor(k / 2) % 3;
-    named('town-elder-' + k, elders[e], 'Elder of ' + t.name, [`${t.name} is sheet and rivets and stubbornness. The wind takes a wall a month and we put it back.`, 'The crab-folk out at the plate towns would eat us if they could. They can\'t. We have more rivets.', 'Mind the lights on the sand at night. A lure means an angler, and an angler means teeth.'], t.x + 3, t.z - 2, 'talk');
-    named('town-trader-' + k, traders[e], 'Trader of ' + t.name, ['Scrap for water, water for scrap, and dune glass for anything.'], t.x - 4, t.z + 3, 'shop');
-    for (let i = 0; i < 10; i++) {
-      const jj = (h: number) => h + ((i * 37) % 10) / 10 - 0.5;
-      records.push({
-        id: `st-${k}-${i}`, name: ['Bolt', 'Shim', 'Rivet', 'Slag', 'Tin', 'Hasp', 'Burr', 'Cog', 'Flange', 'Wick'][i] + ' of ' + t.name, title: (i > 7 ? 'Child' : 'Scavenger') + ' of ' + t.name,
-        job: i > 7 ? 'child' : 'scavenger', settlement: sid, look: look(i > 7),
-        schedule: [{ from: 0, activity: 'sleep', place: 'huts' }, { from: jj(6), activity: i > 7 ? 'play' : i % 3 ? 'work' : 'idle', place: 'camp' }, { from: jj(18.5), activity: 'talk', place: 'fire' }, { from: jj(23), activity: 'sleep', place: 'huts' }],
-        lines: { any: ['Hammer it flat, bolt it down, call it a house.', 'We came out here when the city closed its wells. We are still out here.', 'Watch the crab-folk. Their shells are made of the same scrap as our walls.'], night: ['Keep inside the wall after dark. The lures come out.'] },
-      });
-    }
-    const nodes: THREE.Vector3[] = [v(t.x, t.z)], edges: number[][] = [[]];
-    for (const p of sp.values()) for (const s of p.spots) {
-      nodes.push(s.clone());
-      edges.push([0]);
-      edges[0].push(nodes.length - 1);
-    }
-    settlements.push({ id: sid, name: t.name, center: v(t.x, t.z), radius: t.r + 40, places: sp, nodes, edges });
-  });
-  return { settlements, records };
-}
-
 /** Homes for one kind of creature, spawned as the player comes near and packed away behind. */
 class Stream {
   readonly live = new Map<number, SandCreature>();
@@ -100,7 +44,6 @@ class Stream {
 
 export class ScrapTowns {
   readonly interactables: Interactable[] = [];
-  readonly services = new Map<string, Service>();
   private towns: { group: THREE.Group | null; fire: THREE.Vector3; garrison: Stream | null }[];
   private streams: Stream[] = [];
   private time = 0;
@@ -135,13 +78,9 @@ export class ScrapTowns {
       new Stream(homes(34, () => true), 6, 110, 180, 240, (h) => new SandUrchin(h, d.scene, d.fx)),
       new Stream(homes(18, () => true).flatMap((h) => [h, h.clone().add(new THREE.Vector3(4, 0, 3)), h.clone().add(new THREE.Vector3(-3, 0, 4))]), 6, 150, 240, 420, (h) => new Scrapshell(h, d.scene, d.fx, Math.abs(h.x % 1))),
     );
-    // The friendly towns' traders and their water barrels.
+    // The friendly towns' water tanks.
     SCRAP_TOWNS.forEach((t, k) => {
       if (!t.friendly) return;
-      this.services.set('town-trader-' + k, (show, back) => [{
-        label: 'Trade scrap and water',
-        run: () => (d.shop ? d.shop(`Trader of ${t.name}`, t.name, 'Rivets, water, glass. If it rusts, we have it.', [['healthPotion', 18], ['manaPotion', 22], ['scrapCleaver', 55], ['buckler', 110], ['dates', 5], ['spicedTea', 22]]) : show('Scrap for water, water for scrap.', [{ label: 'Back.', run: back }])),
-      }]);
       const barrel = new THREE.Vector3(t.x + 5, 0, t.z + 5);
       this.interactables.push({
         pos: barrel, radius: 2.4, label: () => `Drink from ${t.name}'s water tank`, enabled: () => !!this.towns[k].group,

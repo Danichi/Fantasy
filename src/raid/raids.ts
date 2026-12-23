@@ -1,23 +1,22 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
 import { heightAt, GATES } from '../world/terrainHeight';
 import { events } from '../core/events';
 import { sfx } from '../audio/sfx';
 import { Wolf, Pack } from '../creatures/wolf/wolf';
 import { creatureReady, prepareCreature } from '../creatures/geometryStore';
-import { extraFoes, type Foe } from '../creatures/foes';
+import { extraFoes } from '../creatures/foes';
 import { zoneLevel } from '../creatures/population';
 import { Watchman, WATCH_LOOKS, BRANNOC_LOOK } from './watchman';
 import { Rift } from './rift';
-import type { Fauna, Animal, Range } from '../world/fauna';
+import type { Range } from '../world/farmstead';
 import type { Creature } from '../creatures/creature';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
-import type { DefenceResult, IncomingAttack, Target } from '../combat/targets';
+import type { Target } from '../combat/targets';
 import type { Look } from '../npc/charBuilder';
 
 // Night raids on Elder Glen. Some nights, once the village knows you, a horn
-// sounds from one of the gates: something is coming for the pens. The
+// sounds from one of the gates: something is coming. The
 // villagers bar their doors; Captain Brannoc and the watch run out to meet
 // it. The raid comes in waves, then its leader, with a bar of its own.
 //
@@ -26,8 +25,8 @@ import type { Look } from '../npc/charBuilder';
 //   come through it, out of the Dark, with a Gloam Alpha at the end.
 //
 // Beat it back for coin, the watch's thanks and, after a few, the Watch's
-// Banner. Ignore it and the village counts its losses in the morning: a few
-// animals gone and people talking. Nothing that can't be mended.
+// Banner. Ignore it and the watch sees it off as best it can.
+// (The pens are empty until the animals are rebuilt; raiders make for the gate.)
 
 export type RaidKind = 'wolves' | 'gloam';
 /** Elder Glen, or one of the King's Road stops (smaller raids, wolves only) */
@@ -50,8 +49,6 @@ interface SiteDef {
   name: string;
   /** the middle of the settlement: raiders come from the far side of the pen */
   center: THREE.Vector3;
-  /** NPC settlement that hides indoors (null: nobody there at night anyway) */
-  settlement: string | null;
   /** who turns out: the first is the captain */
   defenders: { name: string; look: Look }[];
   waves: { n: number; leader: boolean }[];
@@ -59,7 +56,7 @@ interface SiteDef {
 
 const SITES: Record<RaidSite, SiteDef> = {
   glen: {
-    name: 'Elder Glen', center: new THREE.Vector3(0, 0, -4), settlement: 'elderGlen',
+    name: 'Elder Glen', center: new THREE.Vector3(0, 0, -4),
     defenders: [
       { name: 'Captain Brannoc', look: BRANNOC_LOOK },
       { name: 'Watchman Edric', look: WATCH_LOOKS[0] },
@@ -70,7 +67,7 @@ const SITES: Record<RaidSite, SiteDef> = {
     waves: [{ n: 3, leader: false }, { n: 3, leader: false }, { n: 2, leader: true }],
   },
   millbrook: {
-    name: 'Millbrook', center: new THREE.Vector3(600, 0, 104), settlement: null,
+    name: 'Millbrook', center: new THREE.Vector3(600, 0, 104),
     defenders: [
       { name: 'Old Garth', look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x6a7f3a, hood: true, height: 1.72 } },
       { name: 'Wenna Cole', look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x6a4428, skin: 0xe0b894, linen: 0xe8d8b8, cloth: 0x5a6a3a, height: 1.68 } },
@@ -79,7 +76,7 @@ const SITES: Record<RaidSite, SiteDef> = {
     waves: [{ n: 2, leader: false }, { n: 2, leader: true }],
   },
   rest: {
-    name: "the Wayfarer's Rest", center: new THREE.Vector3(1385, 0, 92), settlement: 'wayfarersRest',
+    name: "the Wayfarer's Rest", center: new THREE.Vector3(1385, 0, 92),
     defenders: [
       { name: 'Sergeant Tove', look: { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0x3a2618, skin: 0xa8744e, cloth: 0x3a5f9e, pauldron: true, height: 1.74 } },
       { name: 'Col Dunmore', look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0x6a4428, skin: 0xe0b894, cloth: 0x7a5a3a, height: 1.82 } },
@@ -96,7 +93,6 @@ export interface RaidSave {
   banner?: boolean;
   /** the last raid's outcome, for the morning's talk */
   lastWon?: boolean;
-  lastLost?: number;
   lastKind?: RaidKind;
   /** no raids before this day (a signal beacon was lit) */
   calmUntil?: number;
@@ -109,13 +105,10 @@ export interface RaidSave {
 interface Hooks {
   scene: THREE.Scene;
   fx: FX;
-  fauna: Fauna;
   toast: (m: string) => void;
   addGold: (n: number) => void;
   give: (id: string, n: number) => void;
   bossBar: (t: { hp: number; maxHp: number; alive: boolean } | null, name?: string) => void;
-  /** may raids happen yet (the village knows you) */
-  unlocked: () => boolean;
   /** where the player is: raids only play out when you're close */
   playerPos: () => THREE.Vector3;
   /** the player is outdoors in the overworld */
@@ -126,31 +119,6 @@ interface Hooks {
 
 /** One of the raid's living creatures. */
 type Raider = Creature & { raider?: boolean; objective?: THREE.Vector3 | null };
-
-/** An animal in a pen, as something raiders can bite. */
-class Stock implements Foe {
-  readonly kind = 'stock' as const;
-  readonly center = new THREE.Vector3();
-  hp = 30;
-  constructor(readonly animal: Animal, private onKilled: (s: Stock) => void) {}
-  get pos() {
-    return this.animal.pos;
-  }
-  get alive() {
-    return this.hp > 0;
-  }
-  strike(att: IncomingAttack): DefenceResult {
-    if (this.hp <= 0) return 'dodged';
-    this.hp -= att.damage;
-    this.animal.state = 'flee';
-    this.animal.timer = 2;
-    if (this.hp <= 0) this.onKilled(this);
-    return 'hit';
-  }
-  update() {
-    this.center.copy(this.animal.pos).setY(this.animal.pos.y + 0.6);
-  }
-}
 
 /** How ready a place is for a raid (raids.ts: smaller waves, a hardier, harder-hitting watch). */
 export interface RaidPrep {
@@ -175,8 +143,6 @@ export class Raids {
    * fed and clothed defenders). Cleared when the raid ends.
    */
   prep: RaidPrep = { fewer: 0, watchHp: 1, watchPower: 1 };
-  stock: Stock[] = [];
-  lost = 0;
   killed = 0;
   private t = 0;
   private waveT = 0;
@@ -196,10 +162,6 @@ export class Raids {
   /** the village is hiding indoors */
   get villageIndoors() {
     return this.state === 'warning' || this.state === 'waves';
-  }
-  /** which settlement's people are hiding (NpcManager.raidOn) */
-  get hidingSettlement() {
-    return this.villageIndoors && this.front ? SITES[this.front.site].settlement : null;
   }
   get site(): RaidSite {
     return this.front?.site ?? 'glen';
@@ -237,7 +199,7 @@ export class Raids {
         const rested = day - (this.save.last ?? -10) >= 2;
         // Not every night: about one in three, never two nights running.
         const calm = (this.save.calmUntil ?? -1) >= day;
-        this.planned = this.auto && !calm && this.h.unlocked() && rested && seeded(day) < 0.34 ? 21.5 + seeded(day * 7 + 3) * 1.5 : -1;
+        this.planned = this.auto && !calm && rested && seeded(day) < 0.34 ? 21.5 + seeded(day * 7 + 3) * 1.5 : -1;
       }
       if (this.planned > 0 && this.plannedDay === day && hour >= this.planned && hour < 24) {
         this.planned = -1;
@@ -255,7 +217,6 @@ export class Raids {
     if (this.state === 'done') return;
 
     for (const w of this.watch) w.update(dt);
-    for (const s of this.stock) s.update();
     for (const r of this.raiders) if (!r.dead) r.update(dt, player);
     this.rift?.update(dt);
 
@@ -277,9 +238,6 @@ export class Raids {
     const alive = this.raiders.filter((r) => r.alive && !(r as unknown as { fleeing?: boolean }).fleeing).length;
     if (this.wave < this.waves.length && (alive <= 1 || this.waveT > 75)) this.spawnWave();
     if (this.leader) this.h.bossBar(this.leader.alive ? this.leader : null, this.leader.label);
-    // Raiders: once the pen is empty, on to the gate.
-    const penLeft = this.stock.some((s) => s.alive);
-    for (const r of this.raiders) if (r.alive && !penLeft && r.objective && r.objective !== this.gatePoint) r.objective = this.gatePoint;
     const allIn = this.wave >= this.waves.length;
     if (allIn && alive === 0) this.finish(true);
     else if (hour >= 5 && hour < 12) this.finish(false); // dawn: they slink off with what they took
@@ -303,7 +261,6 @@ export class Raids {
     this.startDay = this.today;
     this.t = 0;
     this.wave = 0;
-    this.lost = 0;
     this.killed = 0;
     this.raiders = [];
     this.leader = null;
@@ -327,7 +284,7 @@ export class Raids {
     post.y = heightAt(post.x, post.z);
     const sideStep = new THREE.Vector3(-away.z, 0, away.x);
     const n = site.defenders.length, mid = (n - 1) / 2;
-    if (RESIDENTS_ENABLED) site.defenders.forEach((d, i) => {
+    site.defenders.forEach((d, i) => {
       const at = post.clone().addScaledVector(sideStep, (i - mid) * 2.2).addScaledVector(away, -8);
       at.y = heightAt(at.x, at.z);
       const p = post.clone().addScaledVector(sideStep, (i - mid) * 2.5);
@@ -336,29 +293,14 @@ export class Raids {
       this.watch.push(w);
     });
     for (const w of this.watch) extraFoes.add(w);
-    // The animals in the pen.
-    for (const a of this.h.fauna.animals) {
-      if (!this.h.fauna.contains(f.pen, a.pos)) continue;
-      const s = new Stock(a, (st) => this.stockKilled(st));
-      this.stock.push(s);
-      extraFoes.add(s);
-    }
     if (kind === 'gloam') this.rift = new Rift(this.h.scene, this.h.fx, this.spawnAt.clone());
     events.emit('raidStarted', { kind, front: f.id });
-  }
-
-  private stockKilled(s: Stock) {
-    this.lost++;
-    extraFoes.delete(s);
-    this.h.fx.add.spawn({ pos: s.pos.clone().setY(s.pos.y + 0.5), spread: 1, count: 14, life: [0.3, 0.7], size: [0.08, 0.02], color: 0x8a1a12, color2: 0x3a0806, gravity: 6 });
-    this.h.fauna.remove(s.animal);
   }
 
   private spawnWave() {
     if (!creatureReady('wolf')) return; // still building: try again next step
     const w = this.waves[this.wave++];
     this.waveT = 0;
-    const f = this.front!;
     // A prepared town meets smaller waves (fire on the walls, a warded gate).
     const n = w.leader ? w.n : Math.max(1, Math.round(w.n * (1 - Math.min(0.6, this.prep.fewer))));
     for (let i = 0; i < n; i++) {
@@ -367,7 +309,7 @@ export class Raids {
       const at = this.spawnAt.clone().add(new THREE.Vector3(Math.cos(a) * r, 0, Math.sin(a) * r));
       at.y = heightAt(at.x, at.z);
       const wolf = new Wolf(at, this.level + (leader ? 2 : 0), this.h.scene, this.h.fx, { pack: this.pack!, leader, look: this.kind === 'gloam' ? 'gloam' : 'grey' }) as Raider;
-      (wolf as unknown as Wolf).beginRaid(this.stock.some((s) => s.alive) ? f.pen.center.clone() : this.gatePoint);
+      (wolf as unknown as Wolf).beginRaid(this.gatePoint);
       this.raiders.push(wolf);
       if (leader) this.leader = wolf;
       if (this.rift) this.rift.surge();
@@ -380,9 +322,6 @@ export class Raids {
 
   /** The raid ran its course without you. */
   private resolveAway() {
-    // The watch saves most of it; a few animals are lost.
-    const take = Math.min(this.stock.length, 2 + Math.floor(Math.random() * 3));
-    for (let i = 0; i < take; i++) this.stockKilled(this.stock[i]);
     this.finish(false);
   }
 
@@ -394,22 +333,20 @@ export class Raids {
     this.h.mark(null);
     this.save.last = this.startDay;
     this.save.lastWon = won;
-    this.save.lastLost = this.lost;
     this.save.lastKind = this.kind;
     this.save.lastSite = f.site;
-    const lostText = this.lost ? `, for the loss of ${this.lost} ${this.lost === 1 ? 'animal' : 'animals'}` : '';
     if (won && f.site !== 'glen') {
       this.save.roadDefended = (this.save.roadDefended ?? 0) + 1;
       const gold = 25 + this.level * 8;
       this.h.addGold(gold);
       const who = f.site === 'rest' ? "Hester stands you a meal and the Rest's purse" : 'Millbrook passes round a hat';
-      this.h.toast(`The wolves are driven off${lostText}. ${who}: ${gold} gold.`);
+      this.h.toast(`The wolves are driven off. ${who}: ${gold} gold.`);
       events.emit('deed', { id: 'raid:road', renown: 1, label: "Stood with the King's Road folk against a night raid" });
     } else if (won) {
       this.save.defended = (this.save.defended ?? 0) + 1;
       const gold = 40 + this.level * 12 + (this.kind === 'gloam' ? 60 : 0);
       this.h.addGold(gold);
-      this.h.toast(`The raid is beaten back${lostText}. The watch's purse: ${gold} gold.`);
+      this.h.toast(`The raid is beaten back. The watch's purse: ${gold} gold.`);
       if (this.save.defended === 1) events.emit('deed', { id: 'raid:first', renown: 1, label: 'Held Elder Glen against a night raid' });
       if (this.kind === 'gloam') events.emit('deed', { id: 'raid:gloam', renown: 2, label: 'Drove the Gloaming back into the Dark' });
       if (this.save.defended >= 3 && !this.save.banner) {
@@ -418,9 +355,9 @@ export class Raids {
         this.h.toast("Captain Brannoc presses the Watch's Banner into your hands. 'You've stood with us three times. Wear it.'");
       }
     } else {
-      this.h.toast(`Dawn. The raid on ${f.penName} is over: ${this.lost ? `${this.lost} ${this.lost === 1 ? 'animal' : 'animals'} lost` : 'nothing lost'}. ${f.site === 'glen' ? 'The watch is bruised.' : 'Nobody slept much.'}`);
+      this.h.toast(`Dawn. The raid on ${f.penName} is over. ${f.site === 'glen' ? 'The watch is bruised.' : 'Nobody slept much.'}`);
     }
-    events.emit('raidEnded', { kind: this.kind, won, lost: this.lost });
+    events.emit('raidEnded', { kind: this.kind, won });
     this.cleanup();
   }
 
@@ -430,8 +367,6 @@ export class Raids {
       w.dispose();
     }
     this.watch = [];
-    for (const s of this.stock) extraFoes.delete(s);
-    this.stock = [];
     // Survivors melt back into the night; the fallen keep their corpse a moment.
     for (const r of this.raiders) if (r.alive) r.dispose();
     this.leaveCorpses = this.raiders.filter((r) => !r.dead);

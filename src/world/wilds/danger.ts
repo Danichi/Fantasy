@@ -112,7 +112,7 @@ export function nightness(hour: number) {
 export const NO_ROAM: [number, number, number][] = [
   [0, 0, 420], // Elder Glen
   [CRYPT.x, CRYPT.y, 70],
-  [GRAVEWOOD.x, GRAVEWOOD.y, 190],
+  [GRAVEWOOD.x, GRAVEWOOD.y, 235],
   [-3440, -1060, 560], // the Royal Capital and its fields
   [PORT_AURELLE.x, PORT_AURELLE.y, 400],
   [640, 70, 160], // Millbrook

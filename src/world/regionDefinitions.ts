@@ -65,13 +65,13 @@ export const REGIONS: Record<string, RegionDef> = {
     id: 'elderGlen', name: 'Elder Glen', subtitle: 'The Breadbasket of Cresha', levels: [1, 5],
     weather: { clear: 5, cloudy: 3, rain: 2, fog: 1, storm: 0.3 }, ambience: 'meadow', music: 'village', encounters: 'elderGlen', faction: 'cresha',
     resources: ['grain', 'vegetables', 'livestock', 'wool', 'milk', 'eggs', 'sungrass', 'wild mint'], exports: ['grain', 'vegetables', 'livestock'], imports: ['tools', 'salt', 'cloth'],
-    landmarks: [place('elderGlen', 'Elder Glen', 'town'), at('crypt', 'The Old Crypt', 'dungeon', 0, -318), at('mill', 'The River Mill', 'landmark', 154, -36), at('quarry', 'The Old Quarry', 'landmark', -180, -262), at('standingStones', 'The Sunwheel Stones', 'ruin', -300, -350), at('gravewood', 'The Gravewood', 'dungeon', -340, 330)],
+    landmarks: [place('elderGlen', 'Elder Glen', 'town'), at('crypt', 'The Old Crypt', 'dungeon', -112, -438), at('coombe', 'Coombe Warcamp', 'landmark', -212, -372), at('mill', 'The River Mill', 'landmark', 154, -36), at('quarry', 'The Old Quarry', 'landmark', -180, -262), at('standingStones', 'The Sunwheel Stones', 'ruin', -300, -350), at('gravewood', 'The Gravewood', 'dungeon', -340, 330)],
     surface: ['farms and fields', 'the plaza and training yard', 'guild D-rank contracts', 'the river mills'],
     hidden: ['the standing stone in the north hills', 'the granary cellar tunnels', 'the crypt’s sealed glyph door'],
     deep: ['the lower crypt', 'the Orc Warlord'],
     coherence: {
       geography: 'Fertile river valley between the northern woods and the southern marches.', people: 'Farmers settled the flood-rich soil generations ago.',
-      produces: 'Grain, vegetables and livestock that feed Cresha.', threats: 'Wolves, crows, goblins at night, and whatever wakes in the old crypt.',
+      produces: 'Grain, vegetables and livestock that feed Cresha.', threats: 'Wolves, crows, goblins at night, the orc camps under the Scar, and whatever wakes in the old crypt.',
       roads: 'The King’s Road east to Port Aurelle; lanes to the capital road and the north woods.', power: 'The Crown of Cresha, through a town reeve and the Adventurer’s Guild.',
       unique: 'Golden fields, windmills and red-and-slate roofs.', secrets: 'The crypt predates Cresha: its glyphs match ruins across the world.',
       draw: 'Home, first friends, first steel.', story: 'Where the summoned hero wakes and learns to survive.',
@@ -288,8 +288,3 @@ export const REGIONS: Record<string, RegionDef> = {
     },
   },
 };
-
-/** Look up a region, falling back to Cresha for anything unmapped on land. */
-export function regionDef(id: string): RegionDef | null {
-  return REGIONS[id] ?? null;
-}

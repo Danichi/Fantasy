@@ -1,16 +1,14 @@
 import * as THREE from 'three';
 import { events } from '../core/events';
 import { ITEMS } from '../items/itemDefs';
+import { HERBALIST_KIT } from '../items/brews';
 import { REAGENTS, type Prop } from '../items/reagents';
-import { HERBALIST_KIT, brewPrices } from '../items/brews';
 import { setGatherModifiers } from '../world/herbs/gatherMods';
-import { REAGENT_WANTS } from '../world/herbs/herbFolk';
 import { DISC } from '../paths/data';
 import { PASSIVES } from '../paths/effects';
 import { treeOf, MAX_LEVEL } from '../paths/paths';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
-import type { DialogueOption } from '../ui/dialogue';
 import type { Interior } from '../world/interior';
 import type { Interactable } from '../dungeon/instance';
 import { BrewUI } from '../ui/brewUI';
@@ -31,7 +29,7 @@ import { buildOutdoorStations, buildInteriorStation, type StationProp } from './
 //  - brewing at alchemy tables and in the field (the satchel), with a short
 //    stir-and-pour step that sets quality;
 //  - using what you brew: drink, coat a blade, throw (BrewEffects, Flasks);
-//  - the apothecaries' services and the tree's perks.
+//  - the tree's perks.
 
 export type BrewMode = 'station' | 'field';
 
@@ -39,12 +37,6 @@ export interface HerbalismHooks {
   toast(msg: string): void;
   /** quest signal (quests.signal) */
   signal(id: string, n?: number): void;
-  /** is a quest signal wanted right now (quests.wants) */
-  wants(id: string): boolean;
-  /** open a merchant window */
-  shop(who: string, title: string, intro: string, stock: [string, number][], wants: [string, number][]): void;
-  /** the mentor's teach / respec replies for Wenna (mentorOptions from paths/mentors) */
-  mentor?(say: (text: string) => void): DialogueOption[];
   /** the skill runtime's lightning bolt (skillRt.vfx.lightning), optional */
   lightning?(a: THREE.Vector3, b: THREE.Vector3): void;
   save(): void;
@@ -70,37 +62,6 @@ export interface BrewOutcome {
   revealed?: string[];
   lockedBy?: MixResult['lockedBy'];
 }
-
-
-interface Apothecary { name: string; title: string; table: string; intro: string; stock: [string, number][] }
-const BASES: [string, number][] = [['springWater', 2], ['grainSpirit', 8], ['pressedOil', 6]];
-export const APOTHECARIES: Record<string, Apothecary> = {
-  apothecary: {
-    name: 'Ilyra Moss', title: 'Apothecary', table: "Ilyra Moss's alchemy table",
-    intro: 'Bases, reagents, and the two books every brewer in the Glen started from. Mind the bottom shelf, it bites.',
-    stock: [...BASES, [HERBALIST_KIT, 60], ['bookHedgeWitch', 45], ['bookSoldier', 120], ['marigold', 7], ['yarrow', 7], ['chamomile', 8], ['nettle', 7], ['oakmoss', 9], ['riverReed', 4], ['honeycomb', 14], ['slimeGel', 6]],
-  },
-  quill: {
-    name: 'Quill Mereweather', title: 'Alchemist · Fine Draughts', table: "Quill Mereweather's alchemy table",
-    intro: 'Sea-remedies and hunters\' tricks. Port prices, port quality, and both are better than the Glen\'s.',
-    stock: [...BASES, [HERBALIST_KIT, 70], ['bookMariner', 90], ['bookHuntsman', 110], ['sailorsKelp', 6], ['saltwort', 18], ['venomSac', 20], ['glowmoss', 22], ['bogbean', 22]],
-  },
-  capAlchemist: {
-    name: 'Fenwick Ashgrove', title: 'Alchemist to the Court', table: "Fenwick Ashgrove's alchemy table",
-    intro: 'The Collegium\'s own books, and reagents from four corners of the kingdom. Do not lick anything.',
-    stock: [...BASES, [HERBALIST_KIT, 80], ['bookSoldier', 120], ['bookNight', 160], ['bookGrey', 220], ['bookCollegium', 300], ['moongrass', 14], ['stoneroot', 22], ['eaglefern', 42], ['frostbloom', 48], ['boneDust', 18]],
-  },
-  'gh-apoth': {
-    name: 'Healer Meritites', title: 'The House of Balms', table: "The House of Balms' alchemy table",
-    intro: 'Balms for the sun, salves for the sting, and the flowers that only bloom in the deep sand.',
-    stock: [...BASES, [HERBALIST_KIT, 80], ['bookDesert', 140], ['sandSage', 18], ['desertRose', 44], ['emberroot', 20], ['ghostCactus', 95], ['venomSac', 22]],
-  },
-  wenna: {
-    name: 'Wenna Thistledown', title: 'Wandering Herbalist', table: "Wenna's cauldron",
-    intro: 'Bases and books. The sickles and gloves are in the other basket.',
-    stock: [...BASES, [HERBALIST_KIT, 55], ['bookHedgeWitch', 40]],
-  },
-};
 
 export class Herbalism {
   readonly effects: BrewEffects;
@@ -503,7 +464,7 @@ export class Herbalism {
     if (b.recipe.family === 'forage') this.syncGathering();
   }
 
-  // ---- stations and services ------------------------------------------------------------------
+  // ---- stations ------------------------------------------------------------------
   openStation(name: string) {
     this.ui.open('station', name);
   }
@@ -526,71 +487,6 @@ export class Herbalism {
   }
   leaveInterior() {
     this.interiorProp = null;
-  }
-
-  /** Extra dialogue replies for the apothecaries and Wenna. */
-  serviceOptions(npcId: string, show: (text: string, opts: DialogueOption[]) => void, back: () => void): DialogueOption[] {
-    const a = APOTHECARIES[npcId];
-    if (!a) return [];
-    const out: DialogueOption[] = [];
-    const H = this.hooks;
-    if (npcId === 'wenna') {
-      out.push(...(H.mentor?.((t) => show(t, [{ label: 'Back.', run: back }])) ?? []));
-      out.push({ label: 'Tell me about brewing.', run: () => show(WENNA_LORE, [{ label: 'And toxicity?', run: () => show(WENNA_TOX, [{ label: 'Back.', run: back }]) }, { label: 'Back.', run: back }]) });
-    }
-    if (this.learned || npcId !== 'wenna') out.push({ label: npcId === 'wenna' ? 'Brew at your cauldron' : 'Work at the alchemy table', run: () => this.openStation(a.table) });
-    out.push({
-      label: 'Browse herbal supplies (bases, books, reagents)',
-      run: () => H.shop(a.name, a.title, a.intro, a.stock, [...brewPrices(), ...REAGENT_WANTS]),
-    });
-    // Quest hand-ins.
-    const tonics = () => [3, 4, 5].reduce((n, q) => n + this.count(brewId('healingTonic', q)), 0);
-    const takeBest = (recipe: string, n: number, minQ: number) => {
-      for (let q = minQ; q <= 5 && n > 0; q++) {
-        const k = Math.min(n, this.count(brewId(recipe, q)));
-        if (k) this.take(brewId(recipe, q), k);
-        n -= k;
-      }
-    };
-    if (npcId === 'apothecary' && H.wants('herb-ilyra-tonics')) {
-      out.push({
-        label: `Hand over three Fine Healing Tonics (${Math.min(3, tonics())}/3)`,
-        run: () => {
-          if (tonics() < 3) return show('Three, of Fine quality or better. A Crude tonic is just a warm drink with ambitions.', [{ label: 'Back.', run: back }]);
-          takeBest('healingTonic', 3, 3);
-          H.signal('herb-ilyra-tonics');
-          show('Clear colour, clean smell. These will go to the Watch tonight. You have good hands for this.', [{ label: 'Back.', run: back }]);
-        },
-      });
-    }
-    if (npcId === 'quill' && H.wants('herb-quill-elixir')) {
-      const best = this.player.equip.items.find((i) => {
-        const b = parseBrewId(i.def.id);
-        return b && b.recipe.cat === 'elixir' && b.q >= 4;
-      });
-      out.push({
-        label: best ? `Show Quill your ${best.def.name}` : 'Show Quill an elixir (Superior or better)',
-        run: () => {
-          if (!best) return show('Superior or better, I said. I can see a Common elixir from across the market.', [{ label: 'Back.', run: back }]);
-          this.take(best.def.id, 1);
-          H.signal('herb-quill-elixir');
-          show(`He holds the ${best.def.name} to the light, sniffs it, and goes quiet for a long moment. "...Fine. Fine! It's good. Better than mine. Don't tell anyone."`, [{ label: 'Back.', run: back }]);
-        },
-      });
-    }
-    if (npcId === 'gh-apoth' && H.wants('herb-meritites-fireward')) {
-      const n = [1, 2, 3, 4, 5].reduce((s, q) => s + this.count(brewId('fireward', q)), 0);
-      out.push({
-        label: `Hand over two Fireward Draughts (${Math.min(2, n)}/2)`,
-        run: () => {
-          if (n < 2) return show('Two draughts of fireward, friend. The sun does not wait.', [{ label: 'Back.', run: back }]);
-          takeBest('fireward', 2, 1);
-          H.signal('herb-meritites-fireward');
-          show('Cool as well water. The quarry gangs will live through the noon shift now. The House of Balms is in your debt.', [{ label: 'Back.', run: back }]);
-        },
-      });
-    }
-    return out;
   }
 
   // ---- per step / frame -----------------------------------------------------------------------
@@ -635,6 +531,3 @@ export class Herbalism {
     this.recompute();
   }
 }
-
-const WENNA_LORE = "Every plant has its virtues: heal, mana, stamina, strength, ward, speed, fire, frost, poison, cure, and the rarer ones. A brew is virtues added up, two to four plants in a base. Water for tonics and draughts, grain spirit for elixirs and flasks, pressed oil for blade oils.\n\nPick a recipe you know and the bench will find the plants. Or experiment: throw in what you have, and if the virtues add up to something you've never made, you'll have found it. Watch the pot as you stir. When the colour turns, pour. Pour too soon or too late and you'll get a Crude brew.";
-const WENNA_TOX = "Toxicity. Every elixir you drink sits in your blood while it works, and tonics leave a little behind that drains away. Too much and you overdose: weak limbs, short breath, a slow sickness. A Purging Draught clears the lingering part. You'll learn to carry more as you go, and the old masters say a Philosopher never overdoses at all.";

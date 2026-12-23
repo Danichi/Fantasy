@@ -1,9 +1,16 @@
 # Fantasy RPG: combat and movement foundation
 
 A third-person, Souls-like fantasy action game that runs in the browser. It is
-built with three.js for rendering and Rapier for physics. This first slice
-covers the Training Grounds at the edge of a medieval town, a knight you can
-equip, and slimes to fight.
+built with three.js for rendering and Rapier for physics.
+
+**Between questlines.** The first cast of townsfolk, the first questline and the
+peaceful animals (livestock, pets, wildlife, horses) have been removed so they can
+be rebuilt. Until then towns are empty, there is nothing to ride, nobody teaches
+classes, and the ways a quest used to unlock are open to everyone. Raids, road
+encounters, road events, caravans and festivals are kept but switched off; turn
+each one back on in `src/world/parked.ts`. The old code is in git history, just
+before the commits that removed it (`git log -- src/npc/npcManager.ts` and
+`git log -- src/world/fauna.ts`).
 
 ## Run it
 
@@ -50,26 +57,21 @@ URL options:
 
 ## Characters and animation
 
-The hero and every townsperson are assembled from Quaternius' CC0 character
-kits (`src/npc/charBuilder.ts`) and play motion-captured Mixamo clips,
-retargeted onto the kit's skeleton. `public/assets/character/character.glb`
-is kept only for the Mixamo rest pose the clips were recorded on (its textures
-are stripped). To add or replace clips, follow **`tools/mixamo-checklist.md`**
-and run `npm run import:mixamo`. Townsfolk merge their parts into one mesh
-(`src/npc/charMerge.ts`); `?nomerge` builds them in parts to compare.
+The hero and every other person are sculpted in code (`src/npc/sculpt.ts`) on
+one of four bare 65-bone rigs (`src/npc/charBuilder.ts`, made by
+`tools/strip-rigs.mjs`), and play motion-captured Mixamo clips retargeted onto
+them. `public/assets/character/character.glb` holds the Mixamo rest pose the
+clips were recorded on, and the skeleton the undead and orcs wear. To add or
+replace clips, follow **`tools/mixamo-checklist.md`** and run
+`npm run import:mixamo`.
 
 ## Port Aurelle: the bright harbour
 
 The port has been rebuilt around eight districts, two harbour basins, an
 expanded Academy, a two-level lighthouse and the old city beneath the quays.
-Ask Mira about the Brightwater’s empty berth to begin **The False Lights of
-Aurelle**, a six-part investigation with evidence routes, allies and a harbour
-rescue. Six local stories, eighteen discoveries, daily work, fishing auctions
-and a room with storage at the Salty Anchor give you reasons to return.
-
-The Academy now fields level 14–28 opponents with 1,800–6,400 HP. Lyra,
-Hadrik and Sable offer practical combat lessons. Road and monster tiers rise
-beyond Elder Glen; Academy fights still end in a non-lethal yield.
+Eighteen discoveries, daily work, fishing auctions and a room with storage at
+the Salty Anchor give you reasons to return. The Iron Kettle takes you north to
+Kettle Cove from the quay. Road and monster tiers rise beyond Elder Glen.
 
 Existing saves retain progression. Heroes saved in the rebuilt footprint
 resume safely at Westgate; owned ships keep their cargo and receive new berths.
@@ -81,7 +83,7 @@ activities, progression and implementation details.
 Twenty-eight new field stops add clue trails, lookouts, civilian relief, disputed
 checkpoints, convoy fights and Dark rifts across the playable regions. Use **E**
 at their props and camps, and **J → Field Notes** to reread clues and outcomes.
-Road travelers offer local leads. Supplies, evidence, payment and combat provide
+Supplies, evidence, payment and combat provide
 different responses; helping a route modestly changes later road traffic.
 Cresha and the other mortal governments retain their own interests, and the
 Dark’s breaches remain separate from their wars. See the
@@ -89,14 +91,13 @@ Dark’s breaches remain separate from their wars. See the
 
 ## The Verdant Elves’ forest
 
-Take Greenwood Road north from Elder Glen and speak to Nimri before the marker
-stone. The forest now includes Thornwick, hidden Silverbough, the World Tree’s
+Take Greenwood Road north from Elder Glen to the marker stone. The forest includes Thornwick, hidden Silverbough, the World Tree’s
 walkable canopy city, the Ancient Forest, Temple of Starfall and Moonlight Glade.
-Its six-part story and seven side quests include guides and Lost Woods paths,
-a lasting logging agreement, a spirit-fox trail, root harps, night gathering,
-local class teachers and two bosses (also available in the combat sandbox).
+It has Lost Woods paths, a spirit-fox trail, root harps, night gathering and two
+bosses (also available in the combat sandbox).
 
-Follow the lanterns; hire a guide or earn the permanent token. Discovered refuge
+Follow the lanterns, or take a trail guide's lantern at the marker for a day
+(80 gold) to see the hidden paths. Discovered refuge
 waystones provide return travel, rest and a way to wait until moonrise. The
 [forest guide](docs/design/verdant-elves.md#playing-the-forest) explains progression.
 
@@ -104,26 +105,21 @@ waystones provide return travel, rest and a way to wait until moonrise. The
 
 Explore all 43 islands across the Azure, Emerald, Shattered and Sunken
 archipelagos: shore landings, inland trails, outposts, pirate camps, sanctuary
-puzzles and underwater finds. Eighteen quests lead to four regional bosses and
-new crafted keepsakes, with level 24–41 island encounters. Ashen Port also gains
-its harbour bridgehead and an exile story.
-
-Ask Tallow in Port Aurelle about **The Four Winds**, or sail your own ship.
-Island harbourmasters offer passages, quests and local trail charts. Outposts
-provide guides, trade, food, rest and workbenches. See the
+puzzles and underwater finds, with four regional bosses, new crafted keepsakes
+and level 24–41 encounters. See the
 [island expedition guide](docs/design/islands.md) for progression and details.
 
 ## The crypt (first dungeon)
 
-The crypt entrance is at the end of the north road, in the hills. Inside:
+The crypt entrance is under the Scar, a limestone cliff about 450 m north of the village. Take the north road, then fork left at the signpost. Three orc camps hold ground nearby: the Coombe Warcamp (with a chief, Vrask Halftusk), Gap Watch above Greenwood Road, and a small camp behind the Scar. None of them bars the road. A beaten camp stays empty for about eight minutes. Inside:
 - **Upper Crypt:** a labyrinth with a locked portcullis. The key is in a chest somewhere on your side of the gate. Beyond the gate are the stairs down.
 - **Lower Crypt:** Grukk, the Orc Warlord, waits in his hall. He wields a giant odachi (cleave, spinning sweep, three-hit combo, leaping slam, kick) and a war bow, and he's faster below half health.
 
-You map the dungeon yourself: the minimap only shows where you are and which way you face. Press **M** to draw. Enemies drop XP and gold. XP is a currency: press **K** to invest it in your classes and callings, open each one's skill tree, and spend attribute points. Mentors in town teach new classes, switch your active combat class, and reset a class for 75% of its XP. Progress, gear and your maps save to the browser automatically.
+You map the dungeon yourself: the minimap only shows where you are and which way you face. Press **M** to draw. Enemies drop XP and gold. XP is a currency: press **K** to invest it in your classes and callings, open each one's skill tree, and spend attribute points. Switch your active combat class at the Registrar's ledger in any guild hall. Progress, gear and your maps save to the browser automatically.
 
 ## The Gravewood (overworld graveyard)
 
-South-west of Elder Glen, a dead, fog-bound wood: take the Logging Road west out of town and turn south at the "The Gravewood (danger)" signpost onto the Gravewood Trail. At its heart is a walled graveyard.
+South-west of Elder Glen, a dead, fog-bound wood: take the Logging Road west out of town and turn south at the "The Gravewood (danger)" signpost onto the Gravewood Trail. At its heart is a walled graveyard. The wood is about 380 m across, with black fen pools and the Grey Beck running through it.
 
 - Walk through the gate and it slams shut. A wall of smoke rises around the graveyard, both maps fog over and you can't leave.
 - About 20 seconds later the dead start clawing out of their graves: zombies and skeleton warriors, in three waves. A cold light heals you a little between waves.
@@ -144,10 +140,13 @@ src/
   world/               terrain (splat-blended PBR), grass, houses, palisade, props, dummies
   player/              character loader, rig layer (IK, grip frames), player controller, camera
   combat/              action timing data (hit/parry/i-frame windows), targets
+  npc/                 the sculpted people: bodies, faces, clothes, the hero's look
+  quests/              the quest log (guild contracts use it today)
+  story/               champions, boss films, the Sunwheel network
   items/               item data, equipment/inventory, procedural sword/shield/armour models
   enemies/             slimes (jelly shader + AI) and spawner
   magic/spells.ts      Fireball, Healing Light, potion effects
-  paths/               classes and callings: data, XP investing, attributes, tree points, mentors
+  paths/               classes and callings: data, XP investing, attributes, tree points
   fx/particles.ts      pooled particles and jelly droplets
   ui/                  HUD, inventory, skills screen and skill trees, icons, overlays
 tools/
@@ -182,7 +181,7 @@ npm test             # Playwright; starts Vite if it isn't running
 Every boat now has a sailing HUD. **W/S** set sail or rowing speed, **A/D** steer,
 **E** boards or docks, and **P** opens ship orders, charts, coastal work, provisions
 and control settings. Speed defaults to km/h; knots and detailed instruments are
-optional. Mira offers the free Sea Legs course and short coastal jobs.
+optional. Ship orders offer the free Sea Legs course and short coastal jobs.
 
 In water, **WASD** swims, **Shift** swims faster, **C** dives and **Space** rises.
 Rest at the surface to recover stamina and breath. Use **E** at a boat or harbour

@@ -1138,9 +1138,6 @@ export class SkillRuntime {
     return out;
   }
 
-  clearCooldown(key: string) {
-    this.cds.delete(key);
-  }
 }
 
 // ======================================================================================

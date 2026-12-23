@@ -45,12 +45,16 @@ test('Lost Lanterns cover the world and the Dark, relight, are told of at the Te
     const near = L.interactable.enabled();
     L.interactable.action();
     const lit = L.isLit(s.id);
-    // Nine more anywhere, then tell Brother Aldous.
+    // Nine more anywhere, then tell the Dawn of them at the Temple's Sunwheel.
     for (const x of L.spots.filter((x: any) => !L.isLit(x.id)).slice(0, 9)) L.lightUp(x.id);
     const hp0 = g.player.maxHp;
     let said = '';
-    const opts = g.folkServices.get('aldous')((t: string) => (said = t), () => {});
-    opts.find((o: any) => /Tell of the lanterns/.test(o.label))?.run();
+    const temple = g.realm.overworldInteractables.find((i: any) => /Sunwheel/.test(i.label()) && i.pos.distanceTo(g.wheels.wheel.nodes().find((n: any) => n.id === 'temple').pos) < 4);
+    temple.action();
+    if (!g.dialogue.options.some((o: any) => /lanterns you've relit/.test(o.label))) temple.action(); // the first touch wakes it
+    g.dialogue.options.find((o: any) => /lanterns you've relit/.test(o.label))?.run();
+    said = g.dialogue.text ?? document.querySelector('.dialogue .say')!.textContent;
+    g.dialogue.close();
     const hpUp = g.player.maxHp - hp0;
     // Every lantern of Port Aurelle lit: by night its foes hit softer there.
     for (const x of L.spots.filter((x: any) => x.region === 'portAurelle')) L.lightUp(x.id);
@@ -79,6 +83,7 @@ test('the calendar: seasons, festivals on their days, the Harvest Fair\'s shows,
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, F = g.festivals;
     const C = await import('/src/world/calendar.ts');
+    (await import('/src/world/parked.ts' as string)).PARKED.festivals = true; // (parked until the town is rebuilt)
     const dates = [C.dateText(1), C.dateText(22), C.dateText(33), C.seasonOf(30)];
     const at = (day: number, hour: number) => {
       g.time.day = day;
@@ -88,13 +93,13 @@ test('the calendar: seasons, festivals on their days, the Harvest Fair\'s shows,
     };
     const run = (id: string, label: RegExp) => {
       let said = '';
-      const opts = g.folkServices.get(id)((t: string) => (said = t), () => {});
+      const opts = F.services.get(id)((t: string) => (said = t), () => {});
       opts.find((o: any) => label.test(o.label))?.run();
       return said;
     };
     // The Harvest Fair, Harvest 6 (day 22) at noon.
     at(22, 12);
-    const fairOn = F.isOn('harvestFair'), hostHere = F.absent('fe-hollis') === false, hostGone = F.absent('fe-tobiah') === true;
+    const fairOn = F.isOn('harvestFair');
     g.player.equip.add('pumpkin', 1);
     const tok0 = g.player.equip.count?.('festivalToken') ?? 0;
     const produce = run('fe-hollis', /produce show/);
@@ -130,12 +135,10 @@ test('the calendar: seasons, festivals on their days, the Harvest Fair\'s shows,
     g.almanac.openTab('lanterns');
     const lan = g.almanac.el.textContent;
     g.almanac.toggle(false);
-    return { hiddenAtFirst, cal: /Frost 4, year 1/.test(cal) && /The Harvest Fair/.test(cal), lan: /Lanternbearer|LANTERNBEARER/i.test(lan) && /The Dark/.test(lan), dates, fairOn, hostHere, hostGone, produce, tokens, tok0, weigh, medal, marketOn, rumour, hinted, vigilOn, risen, up };
+    return { hiddenAtFirst, cal: /Frost 4, year 1/.test(cal) && /The Harvest Fair/.test(cal), lan: /Lanternbearer|LANTERNBEARER/i.test(lan) && /The Dark/.test(lan), dates, fairOn, produce, tokens, tok0, weigh, medal, marketOn, rumour, hinted, vigilOn, risen, up };
   });
   expect(res.dates).toEqual(['Thaw 1, year 1', 'Harvest 6, year 1', 'Thaw 1, year 2', 'Frost']);
   expect(res.fairOn).toBe(true);
-  expect(res.hostHere).toBe(true);
-  expect(res.hostGone).toBe(true);
   expect(res.produce).toMatch(/ribbon|handshake/);
   expect(res.tokens).toBeGreaterThan(0);
   expect(res.weigh).toMatch(/First place/);

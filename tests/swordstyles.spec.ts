@@ -2,8 +2,8 @@ import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
 // The reworked sword styles: Gale's Flow from dodging through attacks, Cross
-// Style's Tempo from alternating blades, Boundary's ring and Focus, their
-// trials, and sane cooldowns. Waits are simulation steps.
+// Style's Tempo from alternating blades, Boundary's ring and Focus,
+// and sane cooldowns. Waits are simulation steps.
 
 const LEARN = `(disc, name, rank = 1) => {
   const g = window.__game, P = g.player.paths;
@@ -68,17 +68,16 @@ test('Gale: dodging through an attack builds Flow and sharpens the next cut', as
   expect(errors).toEqual([]);
 });
 
-test('Cross: alternating blades builds Tempo and speed; the same hand twice costs it; Ilse counts the beat', async ({ game }) => {
+test('Cross: alternating blades builds Tempo and speed; the same hand twice costs it', async ({ game }) => {
   const { page, errors } = game;
   await setup(page);
   const res = await page.evaluate(async () => {
-    const g = (window as any).__game, pl = g.player, rt = g.skillRt, W = (window as any).waitSteps, Q = g.quests;
+    const g = (window as any).__game, pl = g.player, rt = g.skillRt, W = (window as any).waitSteps;
     // Two swords.
     const off = pl.equip.add('shortsword');
     pl.equip.equip(off.uid, 'off');
     pl.paths.teach('cross');
     pl.paths.setActive('cross');
-    Q.accept('trial-cross');
     await W(2);
     const s = g.slimes.spawn('blue', pl.pos.x + 2, pl.pos.z);
     s.cooldown = 1e9;
@@ -93,15 +92,12 @@ test('Cross: alternating blades builds Tempo and speed; the same hand twice cost
     const speed = pl.mods.attackSpeed;
     hit('offslash2'); // same hand again
     const dropped = rt.cc.tempo;
-    const trial = Q.state['trial-cross'].progress[0];
-    return { dual: pl.equip.dualWield, seq, speed, dropped, trial, ilse: !!g.npcs.find('ilse') };
+    return { dual: pl.equip.dualWield, seq, speed, dropped };
   });
   expect(res.dual).toBe(true);
   expect(res.seq).toEqual([0, 1, 2, 3, 4, 5]);
   expect(res.speed).toBeGreaterThan(1.15);
   expect(res.dropped).toBe(4);
-  expect(res.trial).toBe(5);
-  expect(res.ilse).toBe(true);
   expect(errors).toEqual([]);
 });
 
@@ -141,23 +137,5 @@ test('Boundary: hold F still to raise a small ring that turns attacks aside and 
   expect(res.stillUp).toBe(true);
   expect(res.broken).toBe(true);
   expect(res.refilled).toBe(true);
-  expect(errors).toEqual([]);
-});
-
-test('Corvin sets a trial: turn aside fifteen blows, then he teaches the Boundary', async ({ game }) => {
-  const { page, errors } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, P = g.player.paths, Q = g.quests;
-    const corvin = g.town.npcs.find((n: any) => n.spec.id === 'corvin').spec;
-    g.town.mentorOptions(corvin, () => {}).find((o: any) => o.label.startsWith('Teach me Boundary')).run();
-    const accepted = Q.status('trial-boundary');
-    for (let i = 0; i < 15; i++) g.events.emit('parrySuccess', { at: g.player.center.clone() });
-    const stage = Q.state['trial-boundary'].stage;
-    Q.options('corvin', () => {}, () => {}).find((o: any) => /still standing/.test(o.label))?.run();
-    return { accepted, stage, learned: P.learned('boundary') };
-  });
-  expect(res.accepted).toBe('active');
-  expect(res.stage).toBe(1);
-  expect(res.learned).toBe(true);
   expect(errors).toEqual([]);
 });

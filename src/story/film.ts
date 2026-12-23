@@ -1,15 +1,12 @@
 import './film.css';
 
-// Story films: short painted cutscenes (Higgsfield key frames animated with
-// Seedance, narrated, see tools/art/README.md) that play full screen at the big
-// beats of the main story. The director (scene.ts) plays one with s.film(id)
-// and waits for it. Esc or the Skip button ends the film early (and only the
-// film: the scene goes on). Tests and fast mode skip films entirely.
+// Films: short painted cutscenes that play full screen. Today these are the boss
+// intros. The first questline's story films are kept in assets-src/film (with
+// the prologue's captions), out of the shipped game: to use one again, move it
+// back to public/assets/film, name it in FilmId and give it an entry in FILMS.
+// Esc or the Skip button ends a film early. Tests and fast mode skip them.
 
-export type FilmId =
-  | 'fall' | 'wheel' | 'malric' | 'dark' | 'bells' | 'dawn'
-  | 'academy' | 'feast' | 'duel' | 'turning' | 'wheelshield'
-  | `boss-${BossFilm}`;
+export type FilmId = `boss-${BossFilm}`;
 
 /** Bosses with an intro film, the first time their bar comes up (see bossFilmFor). */
 export type BossFilm =
@@ -41,35 +38,7 @@ export function bossFilmFor(name: string): FilmId | null {
 
 /** lines: captions [start second, text] for the narration baked into a film;
  *  voiced: the film has a narration track (the music ducks under it) */
-export const FILMS: Record<string, { voiced?: boolean; lines: [number, string][] }> = {
-  fall: {
-    voiced: true,
-    lines: [
-      [1.5, 'Listen.'],
-      [2.7, 'I am the Dawn. I am the light that keeps this world safe from the Dark.'],
-      [9.3, 'The Dark is a second world, lying just under this one.'],
-      [14.1, 'The Hollow King rules it, and he is dying.'],
-      [18.2, 'When he dies, someone will take his throne. Seven powers want it, and I am one of them.'],
-      [25.6, 'Every twenty years, each of us may bring one champion from another world to fight for it. Each of those summonings is called an age.'],
-      [34.8, 'I have brought four champions before you. All four are dead.'],
-      [39.9, 'You are my fifth. That is why they will call you the Fifth.'],
-      [44.6, 'You will wake with nothing: no name, no sword, no friends. Only a little of my light.'],
-      [52.1, 'Creatures of the Dark are already heading for where you will land. They can sense my light on you.'],
-      [57.9, 'Stay alive.'],
-      [60.4, ''],
-    ],
-  },
-  wheel: { lines: [] },
-  malric: { lines: [] },
-  dark: { lines: [] },
-  bells: { lines: [] },
-  dawn: { lines: [] },
-  academy: { lines: [] },
-  feast: { lines: [] },
-  duel: { lines: [] },
-  turning: { lines: [] },
-  wheelshield: { lines: [] },
-};
+export const FILMS: Partial<Record<FilmId, { voiced?: boolean; lines: [number, string][] }>> = {};
 
 export const filmUrl = (id: FilmId) => `${import.meta.env.BASE_URL}assets/film/${id}.mp4`;
 

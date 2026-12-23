@@ -1,7 +1,7 @@
 // Re-encode the textures embedded in shipped .glb files as WebP, at most
 // 1024 px (EXT_texture_webp: three.js reads it natively, no decoder needed).
 // Geometry is untouched. A file is only rewritten when it gets smaller.
-//   node tools/compress-textures.mjs                 (models, npc, animals, vendor)
+//   node tools/compress-textures.mjs                 (models, npc, vendor)
 //   node tools/compress-textures.mjs public/assets/npc/orcWarchief.glb
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +11,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions';
 import { textureCompress, dedup, prune } from '@gltf-transform/functions';
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 
-const DIRS = ['public/assets/models', 'public/assets/npc', 'public/assets/animals', 'public/assets/vendor'];
+const DIRS = ['public/assets/models', 'public/assets/npc', 'public/assets/vendor'];
 const MAX = 1024;
 
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.glb') ? [path.join(d, e.name)] : []));

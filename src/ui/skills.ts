@@ -18,8 +18,8 @@ import { legacyCardInfo, renderLegacy } from '../origins/legacyUI';
 
 // The Skills screen (K). Tabs: Disciplines (the atlas of classes and
 // callings; click one to open its tree), Attributes, Mastery.
-// XP and attribute points can be spent anywhere. Learning a class, switching
-// the active combat class and respeccing happen at mentors (npc/town.ts).
+// XP and attribute points can be spent anywhere. The active combat class is
+// changed at a guild hall's ledger.
 
 type Tab = 'disc' | 'attr' | 'mast' | 'atlas' | 'load';
 const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
@@ -195,7 +195,7 @@ export class SkillsUI {
           (locked ? '<span class="sk-badge locked">Unlearned</span>' : isActive ? '<span class="sk-badge active">Active</span>' : isSecond ? '<span class="sk-badge active">Second</span>' : isInactive ? '<span class="sk-badge inactive">Inactive</span>' : '');
         const pts = !locked && d.branches ? P.points(d.id) : 0;
         const info = locked
-          ? `Learn from ${esc(d.mentor)}`
+          ? 'Not learned yet'
           : `<span class="sk-mchip">${MASTERY_NAMES[mr]}${mr > 0 ? ` · -${Math.round(P.discount(d.id) * 100)}% cost` : ''}</span>${pts > 0 ? ` · <span class="sk-pts">${pts} tree pt${pts > 1 ? 's' : ''}</span>` : ''}`;
         const legacy = d.fam === 'legacy' ? legacyCardInfo(this.player) : null; // origins: Renown, not XP
         const btn = legacy ? legacy.btn : locked ? '' : L >= capOf(d.id) ? '<span class="sk-mchip">MAX</span>' :
@@ -356,9 +356,8 @@ export class SkillsUI {
     const nodeList = (a: (typeof A)[number], got: number, live: boolean) => a.nodes.map((n, i) => `<li class="${i < got ? 'on' : ''}"><b>${esc(n.name)}</b> <small>level ${ASC_LEVEL[i]} · ${ASC_COST[i]} pts</small><br>${esc(n.text)}${live && i === got ? (P.ascWhyNot(d.id) ? ` <em>(${esc(P.ascWhyNot(d.id)!)})</em>` : ' <button class="sk-btn primary" type="button" data-ascnode>Learn</button>') : ''}</li>`).join('');
     if (k < 0) {
       // A class with a mentor ascends in a ceremony with them; the others here.
-      const mentor = d.mentorNpc ? d.mentor.split(',')[0] : '';
-      const cards = A.map((a, i) => `<div class="sk-asc"><h4>${esc(a.name)}</h4><p>${esc(a.flavour)}</p><ul>${nodeList(a, 0, false)}</ul>${P.canAscend(d.id) && !mentor ? `<button class="sk-btn primary" type="button" data-ascend="${i}">Ascend: ${esc(a.name)}</button>` : ''}</div>`).join('');
-      const lead = L >= ASC_LEVEL[0] ? (mentor ? `You are ready. Go to ${esc(mentor)} to ascend: one of two paths, for good (a respec undoes it).` : 'Choose one of two paths. It reshapes the class for good (a respec undoes it).') : `At level ${ASC_LEVEL[0]} this class can ascend, down one of two paths${mentor ? `, in a ceremony with ${esc(mentor)}` : ''}.`;
+      const cards = A.map((a, i) => `<div class="sk-asc"><h4>${esc(a.name)}</h4><p>${esc(a.flavour)}</p><ul>${nodeList(a, 0, false)}</ul>${P.canAscend(d.id) ? `<button class="sk-btn primary" type="button" data-ascend="${i}">Ascend: ${esc(a.name)}</button>` : ''}</div>`).join('');
+      const lead = L >= ASC_LEVEL[0] ? 'Choose one of two paths. It reshapes the class for good.' : `At level ${ASC_LEVEL[0]} this class can ascend, down one of two paths.`;
       return `<div class="sk-sep"></div><div class="sk-note"><b>Ascension.</b> ${lead}</div><div class="sk-ascs">${cards}</div>`;
     }
     const a = A[k];
@@ -390,10 +389,10 @@ export class SkillsUI {
     }).join('');
     const note = edit
       ? 'Choose your primary class (its whole kit) and a second (half its nodes, its techniques a quarter slower).'
-      : 'Change these at any guild hall\'s Registrar, or with a class\'s mentor. Your primary class gives its whole kit; your second, half its nodes and its techniques a quarter slower.';
+      : 'Change these at any guild hall\'s ledger. Your primary class gives its whole kit; your second, half its nodes and its techniques a quarter slower.';
     this.body.innerHTML = `<div class="sk-view sk-atlas">
       <section class="sk-atlas-tier"><h3>Fighting classes <span>${primary ? esc(primary.name) : 'None'}${P.secondary && DISC[P.secondary] ? ` + ${esc(DISC[P.secondary].name)}` : ''}</span></h3><p>${note}</p>
-      <div class="sk-atlas-grid">${pick || '<p class="sk-foot">No fighting class yet. A mentor will teach you one.</p>'}</div></section>
+      <div class="sk-atlas-grid">${pick || '<p class="sk-foot">No fighting class yet.</p>'}</div></section>
       <section class="sk-atlas-tier"><h3>Magic you carry <span>${magic.length}</span></h3><p>Every magic class you know is always with you: its techniques in your library, its resource on your HUD.</p>
       <div class="sk-atlas-grid">${magic.map((d) => card(d, '', '')).join('') || '<p class="sk-foot">No magic yet.</p>'}</div></section>
     </div>`;
@@ -404,18 +403,18 @@ export class SkillsUI {
     const P = this.paths;
     const tierOf = (d: DisciplineDef) => d.tier ?? (d.gateFrom || d.secret ? 'hidden' : d.requires ? 'advanced' : 'foundation');
     const tiers: [string, string, (d: DisciplineDef) => boolean][] = [
-      ['Foundation classes', 'Taught by mentors in the towns, after a trial', (d) => tierOf(d) === 'foundation'],
-      ['Advanced classes', 'A foundation class at the right level, and a master to teach you', (d) => tierOf(d) === 'advanced'],
-      ['Hybrid classes', 'Two classes at level 15, and a teacher who knows both', (d) => tierOf(d) === 'hybrid'],
-      ['Hidden classes', 'Behind a capstone gateway in another tree, and a teacher you have to find', (d) => tierOf(d) === 'hidden'],
+      ['Foundation classes', 'Where every fighter and caster starts', (d) => tierOf(d) === 'foundation'],
+      ['Advanced classes', 'Built on a foundation class at the right level', (d) => tierOf(d) === 'advanced'],
+      ['Hybrid classes', 'Two classes at level 15', (d) => tierOf(d) === 'hybrid'],
+      ['Hidden classes', 'Behind a capstone gateway in another tree', (d) => tierOf(d) === 'hidden'],
       ['Origin classes', 'Only for those born to a people, when their blood wakes (Legendary Hero level 2)', (d) => tierOf(d) === 'origin'],
     ];
     const card = (d: DisciplineDef) => {
       const L = P.level(d.id), known = L > 0 || !d.secret;
       const req = [d.requires, d.also].filter((r): r is [string, number] => !!r && !!DISC[r[0]] && r[0] !== 'legendaryHero').map(([r, lv]) => `${esc(DISC[r].name)} at level ${lv}`).join(' and ');
       const how = d.origin ? `Born ${esc(d.origin === 'elf' ? 'an elf' : d.origin === 'dwarf' ? 'a dwarf' : d.origin === 'demon' ? 'a demon' : d.origin)}, at Legendary Hero level 2`
-        : d.gateFrom ? `A gateway capstone in ${esc(DISC[d.gateFrom]?.name ?? d.gateFrom)}'s tree${known && d.mentorNpc ? `, then ${esc(d.mentor.split(',')[0])}` : ''}`
-        : req ? `${req}, then ${esc(d.mentor.split(',')[0])}` : esc(d.mentor);
+        : d.gateFrom ? `A gateway capstone in ${esc(DISC[d.gateFrom]?.name ?? d.gateFrom)}'s tree`
+        : req ? req : 'Open to anyone';
       const asc = P.ascension(d.id) >= 0 ? ` · ${esc(ASCENSIONS[d.id][P.ascension(d.id)].name)}` : '';
       return `<div class="sk-atlas-card${L ? ' got' : ''}${known ? '' : ' hidden'}" style="--c:var(${d.color})" ${known ? `data-open="${d.id}"` : ''}>
         <b>${known ? esc(d.name) : '???'}</b><span>${L ? `Level ${L}${P.active === d.id ? ' · Active' : P.secondary === d.id ? ' · Second' : ''}${asc}` : 'Not learned'}</span>
@@ -440,7 +439,7 @@ export class SkillsUI {
     const nc = P.nextCost(d.id), base = levelCost(L);
     let h = `<div class="sk-phead"><div class="sk-medal">${this.medal(d)}</div><div><h3>${esc(d.name)}</h3><div class="fl">${esc(d.flavour)}</div></div></div>`;
     if (locked) {
-      h += `<div class="sk-note">Not learned yet. Find <b>${esc(d.mentor)}</b> to learn it${d.trial ? ' (they will set you a short trial first)' : ''}. You can look at the tree, but nothing can be bought until then.</div>`;
+      h += `<div class="sk-note">Not learned yet. You can look at the tree, but nothing can be bought until then.</div>`;
     } else {
       h += `<div class="sk-kv">
         <span>Level</span><span class="hi">${L} / ${capOf(d.id)}</span>
@@ -453,12 +452,11 @@ export class SkillsUI {
       if (d.fam === 'combat' && P.active !== d.id) {
         h += P.secondary === d.id
           ? `<div class="sk-note">This is your <b>second class</b>: its nodes count at half strength and its techniques work, recharging a quarter slower. <button class="sk-btn" type="button" data-second="">Stop using it as my second class</button></div>`
-          : `<div class="sk-note">This class is <b>inactive</b>. Switch to it at ${esc(d.mentor.split(',')[0])}, or use it as your second class: its nodes at half strength, its techniques recharging a quarter slower. <button class="sk-btn" type="button" data-second="${d.id}">Make it my second class</button></div>`;
+          : `<div class="sk-note">This class is <b>inactive</b>. Switch to it at any guild hall's ledger, or use it as your second class: its nodes at half strength, its techniques recharging a quarter slower. <button class="sk-btn" type="button" data-second="${d.id}">Make it my second class</button></div>`;
       }
       const fa = FIELD_ABILITIES[d.id];
       if (fa) h += `<div class="sk-note"><b>Field ability: ${esc(fa.name)}.</b> ${esc(fa.text)}</div>`;
       h += this.ascensionHtml(d);
-      h += `<div class="sk-note">Respec at ${esc(d.mentor.split(',')[0])}: back to level 1, tree cleared, ${fmt(P.respecRefund(d.id))} XP returned (75%).</div>`;
     }
     if (t) {
       h += '<div class="sk-sep"></div>';

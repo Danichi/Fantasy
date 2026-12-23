@@ -7,8 +7,6 @@ import type { ItemDef } from '../itemDefs';
 
 export type FamilyId = 'sword' | 'spear' | 'greatsword' | 'axe' | 'mace' | 'dagger' | 'bow' | 'crossbow' | 'staff';
 export const FAMILY_IDS: FamilyId[] = ['sword', 'spear', 'greatsword', 'axe', 'mace', 'dagger', 'bow', 'crossbow', 'staff'];
-/** The new families (the sword is the original). */
-export const NEW_FAMILIES: FamilyId[] = ['spear', 'greatsword', 'axe', 'mace', 'dagger', 'bow', 'crossbow', 'staff'];
 
 /** Hands a family takes when the item doesn't say (axes and maces come in both). */
 const DEFAULT_HANDS: Record<FamilyId, 1 | 2> = {
@@ -17,10 +15,6 @@ const DEFAULT_HANDS: Record<FamilyId, 1 | 2> = {
 
 export function isWeaponKind(kind: string): kind is FamilyId {
   return (FAMILY_IDS as string[]).includes(kind);
-}
-
-export function isRangedKind(kind: string) {
-  return kind === 'bow' || kind === 'crossbow';
 }
 
 /** Takes both hands (the off hand stays empty: decision 1 of the plan). */

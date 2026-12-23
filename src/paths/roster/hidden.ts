@@ -88,7 +88,7 @@ const OVERLAYS: Over[] = [
     how: 'Block, take blows and win: Resolve builds until the Warden\'s Vow heals you.',
     mech: { res: 'Resolve', color: '#5fa8ff', gain: { block: 10, hurt: 6, kill: 8 }, per: { dmgTaken: -0.15, heal: 0.2 }, full: { kind: 'heal', name: 'Warden\'s Vow', when: 'auto', style: 'light', d: 25 }, mark: { name: 'Challenged', on: 'hit', at: 3, per: 0.03, burst: 'stun', style: 'light' } },
     asc: [a('Warden', 'Those behind the line sleep soundly.', ['Watchful Plate', 'Vow Kept', 'Steady Guard', 'The Long Night'], 'guard'), a('Challenger', 'Come and try.', ['Challenge Edge', 'Call Out', 'Quick Answer', 'The Last Challenge'], 'edge')],
-    teacher: { npc: 'ht-shieldwarden', name: 'Old Captain Ferris', title: 'Keeper of the crypt road', at: [12, -300], where: 'on the road to the Old Crypt, south of Elder Glen', idle: 'Somebody has to watch the crypt road. It might as well be me. Come back stronger.', look: 'armoured', cloth: 0x4a6a8a },
+    teacher: { npc: 'ht-shieldwarden', name: 'Old Captain Ferris', title: 'Keeper of the crypt road', at: [12, -288], where: 'on the road to the Old Crypt, south of Elder Glen', idle: 'Somebody has to watch the crypt road. It might as well be me. Come back stronger.', look: 'armoured', cloth: 0x4a6a8a },
   },
   // ---- Lightbinder's gateways ---------------------------------------------------------------
   {

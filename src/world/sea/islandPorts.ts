@@ -6,14 +6,11 @@ import { mulberry32 } from '../../core/math';
 import { StaticBatch } from '../cityKit';
 import { SEA_LEVEL } from '../worldMap';
 import { ISLAND_PORTS, padCentre, PAD_R, type IslandPortDef, type PortStyle } from './islandPortsData';
-import type { NpcRecord, Place, Settlement, ScheduleEntry } from '../../npc/npcManager';
-import type { Look } from '../../npc/charBuilder';
 
 // The island harbours (docs/design/boating.md §11): a level pad by the shore
 // with a handful of houses in the island's own style, a harbourmaster's hall,
 // market stalls, a pier on posts running out to deep water where ships berth,
-// and a lighthouse to relight. Each has a harbourmaster (berths, contracts)
-// and a trader (the island's goods), and a few townsfolk going about the day.
+// and a lighthouse to relight.
 
 export interface IslandPort {
   def: IslandPortDef;
@@ -24,9 +21,6 @@ export interface IslandPort {
   landing: THREE.Vector3;
   /** the lighthouse lamp (lit by the player) */
   lighthouse: { pos: THREE.Vector3; lamp: THREE.MeshStandardMaterial; glow: THREE.Sprite };
-  /** the harbourmaster's and trader's NPC ids */
-  harbourmaster: string;
-  trader: string;
 }
 
 const STYLE: Record<PortStyle, { roof: 'slate' | 'thatch' | 'tile'; wood: number; flag: number; floors: (1 | 2)[] }> = {
@@ -36,45 +30,6 @@ const STYLE: Record<PortStyle, { roof: 'slate' | 'thatch' | 'tile'; wood: number
   sunken: { roof: 'slate', wood: 0x5a5a5a, flag: 0x2a7a8a, floors: [1, 1, 1, 2] },
   demon: { roof: 'slate', wood: 0x2a1a1a, flag: 0xa02020, floors: [2, 1, 2, 1] },
   dwarven: { roof: 'slate', wood: 0x4a3a2c, flag: 0x8a2a1e, floors: [1, 2, 1, 1] },
-};
-
-const FOLK: Record<string, { hm: [string, string, Look]; tr: [string, string, Look]; folk: Look[]; lines: { hm: string[]; tr: string[]; folk: string[] } }> = {
-  azureHaven: {
-    hm: ['Harbourmistress Sela Marin', 'Harbourmistress of Azure Haven · Berths and Contracts', { body: 'female', outfit: 'peasant', hair: 'long', hairColor: 0x1f1a17, skin: 0x8a5a3a, linen: 0xe8e0c8, cloth: 0x2aa0c8, height: 1.7 }],
-    tr: ['Tamsin Reyhal', 'Spice Merchant · Spices, Sugar, Mother-of-pearl', { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x2a1a12, skin: 0x7a4a2a, linen: 0xf0e8d8, cloth: 0xc87a2a, height: 1.8 }],
-    folk: [{ body: 'female', outfit: 'peasant', hair: 'buns', skin: 0xa8744e, linen: 0xf0e0c0, cloth: 0x2aa0c8 }, { body: 'male', outfit: 'peasant', hair: 'simpleparted', skin: 0x8a5a3a, linen: 0xe8e0d0, cloth: 0xd8a03a }],
-    lines: { hm: ['Turquoise water, white sand, and a harbour fee. Welcome to Azure Haven.', 'The reef is lovely from above and murder from below. Keep to the channel.'], tr: ['Pepper, clove and cinnamon from the high isles. Port Aurelle pays three times what I ask.', 'Pearls? The divers bring me mother-of-pearl by the sack.'], folk: ['The sea\'s kind here. Mostly.', 'The spice ships went out yesterday.'] },
-  },
-  emeraldCove: {
-    hm: ['Harbourmaster Oren Ashgrove', 'Harbourmaster of Emerald Cove · Berths and Contracts', { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x8a6a3a, skin: 0xe0b894, cloth: 0x3a8a4a, height: 1.86 }],
-    tr: ['Willa Fernback', 'Timber and Dyes · The Cove Exchange', { body: 'female', outfit: 'ranger', hood: false, hair: 'buns', hairColor: 0x8a3f22, skin: 0xfff0e6, cloth: 0x4a6a2a, height: 1.68 }],
-    folk: [{ body: 'male', outfit: 'ranger', hair: 'simpleparted', skin: 0xe0b894, cloth: 0x4a6a2a }, { body: 'female', outfit: 'peasant', hair: 'long', skin: 0xf0d0b0, linen: 0xe8e0c8, cloth: 0x3a8a4a }],
-    lines: { hm: ['Mind the timber rafts in the bay. They don\'t steer.', 'Emerald Cove: the best oak in the world, and the worst weather in the evenings.'], tr: ['Island oak, indigo and madder, healing herbs from the hills. All cheap, here.', 'Bring me ironware and I\'ll make you rich.'], folk: ['Rain by dusk, mark me.', 'The hills are full of herbs, if you know where to look.'] },
-  },
-  wreckersRest: {
-    hm: ['Old Mother Gullet', 'Boss of Wrecker\'s Rest · Berths, and No Questions', { body: 'female', outfit: 'ranger', hood: true, hair: 'long', hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x2a2a30, height: 1.62 }],
-    tr: ['Silk Jory', 'Fence · Plunder Bought and Sold', { body: 'male', outfit: 'ranger', hood: true, hair: 'buzzed', beard: true, hairColor: 0x1f1a17, skin: 0xa8744e, cloth: 0x6a1a1a, height: 1.78 }],
-    folk: [{ body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, skin: 0xa8744e, linen: 0x5a2a2a, cloth: 0x2a2a30 }, { body: 'female', outfit: 'ranger', hood: true, hair: 'long', skin: 0xfff0e6, cloth: 0x6a1a1a }],
-    lines: { hm: ['You\'re no Crown man, are you? No. You haven\'t the stink of it.', 'Berth\'s yours. Trouble isn\'t. Keep your blades sheathed in my harbour.'], tr: ['Plunder, rum, the odd bolt of silk off a "wreck". All honest. Ish.', 'The customs cutter can\'t touch what it can\'t find. Ask Barrow about a smuggler\'s hold.'], folk: ['Who\'re you looking at?', 'The Black Tide drinks here. Mind yourself.'] },
-  },
-  sunkenSpire: {
-    hm: ['Warden Ysmay Coral', 'Warden of Sunken Spire · Berths and Contracts', { body: 'female', outfit: 'ranger', hood: false, hair: 'buns', hairColor: 0x2a1a12, skin: 0x8a5a3a, cloth: 0x2a7a8a, height: 1.72 }],
-    tr: ['Scholar Aldous Penhallow', 'Antiquarian · Drowned Relics', { body: 'male', outfit: 'peasant', hair: 'simpleparted', beard: true, hairColor: 0xb8b4ae, skin: 0xe0b894, linen: 0xd8d0c0, cloth: 0x2a5a7a, height: 1.76 }],
-    folk: [{ body: 'male', outfit: 'ranger', hair: 'buzzed', skin: 0x8a5a3a, cloth: 0x2a7a8a }, { body: 'female', outfit: 'ranger', hair: 'long', skin: 0xe0b894, cloth: 0x2a5a7a }],
-    lines: { hm: ['The ruins go down further than any diver has. The carvings are the same as the ones in Elder Glen\'s crypt.', 'Dive the shallows, but mind the deep water. Something lives there.'], tr: ['Every relic the divers bring up is older than Cresha. Older than the elves, maybe.', 'The Sunwheel again. It\'s everywhere down there.'], folk: ['I held my breath for three minutes yesterday. A record!', 'There are lights in the water at night. Nobody knows why.'] },
-  },
-  kettleCove: {
-    hm: ['Harbourmaster Gunnhild Saltbeard', 'Harbourmaster of Kettle Cove · Berths and Contracts', { body: 'female', outfit: 'ranger', hood: false, hair: 'buns', hairColor: 0xb87a3a, skin: 0xe8c09a, cloth: 0x8a2a1e, pauldron: true, height: 1.34 }],
-    tr: ['Orri Copperpot', 'Ore Factor · Ore, Ironware and Rough Gems', { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x6a3a1a, skin: 0xe0b08a, linen: 0xd8c8a8, cloth: 0x5a4a3a, height: 1.32 }],
-    folk: [{ body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x3a2a1a, skin: 0xe0b894, cloth: 0x5a4a3a, height: 1.36 }, { body: 'female', outfit: 'peasant', hair: 'long', hairColor: 0x8a5a2a, skin: 0xf0d0b0, linen: 0xd8d0c0, cloth: 0x7a3a2a, height: 1.62 }],
-    lines: { hm: ['Mind the ice on the quay, and mind your manners with the winch crew. They\'ve been hauling since before you were born.', 'The Iron Kettle comes in every third day, weather willing. The weather is rarely willing.'], tr: ['Ore by the cartload, ironware by the crate, and gems for those who ask quietly.', 'Bring me grain and salt fish. The holds eat like an army, and they are one.'], folk: ['Up the winch is Copperbrook. Up the road is trouble.', 'Cold enough for you? It\'s spring.'] },
-  },
-  ashenPort: {
-    hm: ['Portwarden Vashka Emberhorn', 'Portwarden of Ashen Port · Berths and Contracts', { body: 'female', outfit: 'ranger', hood: false, hair: 'long', hairColor: 0x1a0a0a, skin: 0xb05040, cloth: 0xa02020, height: 1.9 }],
-    tr: ['Merchant Ozrel', 'The Ash Market · Demon-glass and Ash Silk', { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0x1a0a0a, skin: 0x9a3a32, cloth: 0x5a1a1a, height: 1.95 }],
-    folk: [{ body: 'male', outfit: 'ranger', hair: 'buzzed', skin: 0xa04038, cloth: 0x5a1a1a }, { body: 'female', outfit: 'ranger', hair: 'buns', skin: 0xb05040, cloth: 0xa02020 }],
-    lines: { hm: ['A human ship. You crossed the Abyss Run in that? Then you\'ve earned your berth.', 'Ashen Port trades with anyone who can reach it. Few can.'], tr: ['Demon-glass: harder than steel, and your Crown hangs men for carrying it. The price reflects that.', 'Ash silk. Woven from the cocoons of the fire moths. Feel it.'], folk: ['You\'re a long way from home, little human.', 'The mountain grumbles today.'] },
-  },
 };
 
 let glowTex: THREE.Texture | null = null;
@@ -98,16 +53,12 @@ function glowTexture() {
 export function buildIslandPorts(scene: THREE.Scene, m: WorldMats) {
   const ports: IslandPort[] = [];
   const clearings: [number, number, number][] = [];
-  const records: NpcRecord[] = [];
-  const settlements: Settlement[] = [];
   for (const def of ISLAND_PORTS) {
     const built = buildOne(scene, m, def);
     ports.push(built.port);
     clearings.push(...built.clearings);
-    records.push(...built.records);
-    settlements.push(built.settlement);
   }
-  return { ports, clearings, records, settlements };
+  return { ports, clearings };
 }
 
 function buildOne(scene: THREE.Scene, m: WorldMats, def: IslandPortDef) {
@@ -134,7 +85,6 @@ function buildOne(scene: THREE.Scene, m: WorldMats, def: IslandPortDef) {
 
   // ---- houses round a little square, the harbourmaster's hall at the back ----
   const plaza = at(-10, 0);
-  const homeSpots: THREE.Vector3[] = [];
   const houseAt = (a: number, b: number, spec: { w: number; d: number; floors: 1 | 2 }, face: THREE.Vector2) => {
     const p = at(a, b);
     const rot = Math.atan2(face.x - p.x, face.y - p.y);
@@ -144,11 +94,9 @@ function buildOne(scene: THREE.Scene, m: WorldMats, def: IslandPortDef) {
     group.rotation.y = rot;
     batch.addObject(group);
     physics.addBox(new THREE.Vector3(p.x, gy + half.y, p.y), half, new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rot, 0)));
-    const door = new THREE.Vector3(p.x + Math.sin(rot) * (half.z + 1.5), gy, p.y + Math.cos(rot) * (half.z + 1.5));
-    homeSpots.push(door);
     return { p, rot, gy, half };
   };
-  const hall = houseAt(-30, 0, { w: 11, d: 8, floors: 2 }, plaza);
+  houseAt(-30, 0, { w: 11, d: 8, floors: 2 }, plaza);
   houseAt(-22, -18, { w: 7, d: 6, floors: st.floors[0] }, plaza);
   houseAt(-22, 18, { w: 7, d: 6, floors: st.floors[1] }, plaza);
   houseAt(-4, -24, { w: 6, d: 6, floors: st.floors[2] }, plaza);
@@ -311,44 +259,7 @@ function buildOne(scene: THREE.Scene, m: WorldMats, def: IslandPortDef) {
     berths: [[bA.x, bA.y, berthYaw], [bB.x, bB.y, berthYaw], [bC.x, bC.y, berthYaw]],
     landing: new THREE.Vector3(at(8, 0).x, 0, at(8, 0).y),
     lighthouse: { pos: new THREE.Vector3(lh.x, lhY, lh.y), lamp, glow },
-    harbourmaster: 'hm-' + def.id,
-    trader: 'tr-' + def.id,
   };
 
-  // ---- the people ----
-  const folk = FOLK[def.id];
-  const v3 = (p: THREE.Vector2, dy = 0) => new THREE.Vector3(p.x, heightAt(p.x, p.y) + dy, p.y);
-  const places = new Map<string, Place>();
-  places.set('homes', { id: 'homes', spots: homeSpots, indoors: true });
-  places.set('tavern', { id: 'tavern', spots: [v3(at(-24, -4)), v3(at(-24, 4))], indoors: true });
-  places.set('square', { id: 'square', spots: [v3(at(-12, -5)), v3(at(-12, 5)), v3(at(-6, -2)), v3(at(-15, 0))] });
-  places.set('pier', { id: 'pier', spots: [new THREE.Vector3(at(f1 - 6, -1).x, deckY + 0.15, at(f1 - 6, -1).y), new THREE.Vector3(at(f1 - 14, 1).x, deckY + 0.15, at(f1 - 14, 1).y)] });
-  const hmPost = v3(at(-21, 3));
-  const trPost = v3(at(-9, -7 + 1.2));
-  places.set('post:' + port.harbourmaster, { id: 'post:' + port.harbourmaster, spots: [hmPost], yaw: yawOut });
-  places.set('post:' + port.trader, { id: 'post:' + port.trader, spots: [trPost], yaw: yawOut });
-  const records: NpcRecord[] = [];
-  const day = (post: string, from: number, to: number, activity: ScheduleEntry['activity']): ScheduleEntry[] => [{ from: 0, activity: 'sleep', place: 'homes' }, { from, activity, place: post }, { from: to, activity: 'drink', place: 'tavern' }, { from: Math.min(23.8, to + 2), activity: 'sleep', place: 'homes' }];
-  records.push({ id: port.harbourmaster, name: folk.hm[0], title: folk.hm[1], job: 'harbourmaster', settlement: def.id, look: folk.hm[2], named: true, schedule: day('post:' + port.harbourmaster, 5, 22, 'idle'), lines: { any: folk.lines.hm } });
-  records.push({ id: port.trader, name: folk.tr[0], title: folk.tr[1], job: 'merchant', settlement: def.id, look: folk.tr[2], named: true, schedule: day('post:' + port.trader, 6, 21, 'talk'), lines: { any: folk.lines.tr } });
-  folk.folk.forEach((look, i) => {
-    for (let k = 0; k < 2; k++) {
-      records.push({
-        id: `${def.id}-folk-${i}-${k}`, name: ['Ama', 'Bren', 'Cass', 'Doran', 'Eda', 'Fenn', 'Gale', 'Hob'][(i * 2 + k + def.id.length) % 8] + ' of ' + def.name, job: 'townsfolk', settlement: def.id, look,
-        schedule: [{ from: 0, activity: 'sleep', place: 'homes' }, { from: 7 + k, activity: k ? 'idle' : 'talk', place: k ? 'pier' : 'square' }, { from: 18 + i, activity: 'drink', place: 'tavern' }, { from: 22.5, activity: 'sleep', place: 'homes' }],
-        lines: { any: folk.lines.folk },
-      });
-    }
-  });
-  // A small walking graph: the square, the hall door, the houses, the pier root and head.
-  const nodes = [v3(plaza), v3(at(-22, 0)), ...homeSpots.map((h) => h.clone()), v3(at(f0, 0)), new THREE.Vector3(at(f0 + ramp, 0).x, deckY + 0.15, at(f0 + ramp, 0).y), new THREE.Vector3(at(f1 - 4, 0).x, deckY + 0.15, at(f1 - 4, 0).y)];
-  const edges: number[][] = nodes.map(() => []);
-  const link = (a: number, b: number) => { edges[a].push(b); edges[b].push(a); };
-  for (let i = 1; i < nodes.length - 3; i++) link(0, i);
-  link(0, nodes.length - 3);
-  link(nodes.length - 3, nodes.length - 2);
-  link(nodes.length - 2, nodes.length - 1);
-  void hall;
-  const settlement: Settlement = { id: def.id, center: new THREE.Vector3(cx, heightAt(cx, cz), cz), radius: 320, places, nodes, edges };
-  return { port, clearings, records, settlement };
+  return { port, clearings };
 }

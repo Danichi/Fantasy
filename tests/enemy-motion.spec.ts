@@ -65,6 +65,42 @@ test('quadruped paws reach the ground at small, normal and alpha sizes without s
   for (const r of result) { expect(r.restError, `${r.scale}`).toBeLessThan(0.002); expect(r.finite).toBe(true); expect(r.drift).toBeLessThan(1e-8); expect(r.teleportError).toBeLessThan(0.2); }
 });
 
+test('the wolf keeps its planted paws still and never snaps a joint, from standing to a full gallop and back', async ({ page }) => {
+  await page.goto('/tools/enemy-motion.html?unit');
+  const r = await page.evaluate(async () => {
+    const T = (await import('/src/dev/enemyMotionReview.ts')).THREE;
+    const { WolfVisual } = await import('/src/creatures/wolf/visual.ts');
+    const { loadWolfScan } = await import('/src/creatures/wolf/scan.ts');
+    await loadWolfScan();
+    const w = new WolfVisual(), dt = 1 / 60, vel = new T.Vector3(), ground = (x: number, z: number) => Math.sin(x * 0.4) * 0.2 + z * 0.08;
+    const last = new Map<any, any>(), turn = new Map<any, number>(), planted = new Map<any, any>();
+    let where = "", speed = 0, slide = 0, sink = 0, snap = 0, fastest = 0, finite = true;
+    w.gait.reset(w.root, ground);
+    for (const [seconds, to] of [[1.5, 0], [2.5, 1.3], [2.5, 3.2], [2.5, 8.2], [2, 0], [1.5, 6], [1.5, 1.3]]) for (let i = 0; i < seconds * 60; i++) {
+      speed += Math.max(-0.23, Math.min(0.23, to - speed));
+      w.root.rotation.y += Math.sin(i / 40) * 0.6 * dt;
+      vel.set(Math.sin(w.root.rotation.y), 0, Math.cos(w.root.rotation.y)).multiplyScalar(speed);
+      w.root.position.addScaledVector(vel, dt); w.root.position.y = ground(w.root.position.x, w.root.position.z);
+      w.update(dt, vel, ground);
+      for (const f of w.gait.feet) {
+        const at = f.toe.getWorldPosition(new T.Vector3()), was = planted.get(f);
+        // (rolling off the toes at the very end of a step doesn't count, only the paw bearing weight)
+        if (!f.swinging && was && Math.abs(f.ahead) < 0.6) { slide = Math.max(slide, at.distanceTo(was)); sink = Math.max(sink, Math.abs(at.y - f.sole - f.planted.y)); }
+        if (f.swinging) planted.delete(f); else planted.set(f, at);
+      }
+      for (const b of Object.values(w.bones) as any[]) {
+        const q = b.quaternion.clone(), p = last.get(b); finite &&= q.toArray().every(Number.isFinite);
+        if (p) { const d = T.MathUtils.radToDeg(p.angleTo(q)); fastest = Math.max(fastest, d); const jump = Math.abs(d - (turn.get(b) ?? d)); if (jump > snap) { snap = jump; where = `${b.name} at ${speed.toFixed(1)} m/s, second ${i / 60}`; } turn.set(b, d); }
+        last.set(b, q);
+      }
+    }
+    w.dispose();
+    return { slide, sink, snap, where, fastest, finite, bones: Object.keys(w.bones).length };
+  });
+  expect(r.finite).toBe(true); expect(r.bones).toBe(35);
+  expect(r.slide).toBeLessThan(0.03); expect(r.sink).toBeLessThan(0.05); expect(r.fastest).toBeLessThan(60); expect(r.snap).toBeLessThan(48);
+});
+
 test('a real wolf gives preparation, misses a committed sidestep, recovers and releases its pack slot when interrupted', async ({ page }) => {
   await page.goto('/tools/enemy-motion.html');
   await page.waitForFunction(() => (window as any).__enemyReview?.enemy && !document.getElementById('status')!.textContent!.includes('Preparing'), null, { timeout: 120_000 });
@@ -91,7 +127,7 @@ test('a real wolf gives preparation, misses a committed sidestep, recovers and r
     const bridge = new Wolf(new T.Vector3(10, 2, 0), 3, live.scene, live.fx, { size: 1.3 });
     bridge.look.update(1 / 60, new T.Vector3(), bridge.groundAt);
     const support = bridge.groundAt(10, 0);
-    const bridgeError = Math.max(...bridge.look.gait.feet.map((f: any) => Math.abs(f.toe.getWorldPosition(new T.Vector3()).y - 2)));
+    const bridgeError = Math.max(...bridge.look.gait.feet.map((f: any) => Math.abs(f.toe.getWorldPosition(new T.Vector3()).y - f.sole * 1.3 - 2)));
     bridge.dispose();
     return { early, phases: [...phases], maxTurn, missed, released, disposed, cleared, support, bridgeError };
   });

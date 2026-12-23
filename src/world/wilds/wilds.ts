@@ -29,7 +29,7 @@ export class Wilds {
   readonly interactables: Interactable[];
   private visible = true;
 
-  constructor(scene: THREE.Scene, fx: FX, mats: WorldMats, private hooks: WildsHooks) {
+  constructor(scene: THREE.Scene, fx: FX, mats: WorldMats, hooks: WildsHooks) {
     this.tele = new Telegraphs(scene);
     this.missiles = new Missiles(scene, fx);
     const ctx: WildCtx = { tele: this.tele, missiles: this.missiles };
@@ -86,11 +86,6 @@ export class Wilds {
     for (const l of this.lairs) l.clear();
     this.missiles.clear();
     this.tele.clear();
-  }
-
-  /** Lairs the player has found (for the world map): name and where. */
-  discoveredLairs() {
-    return this.lairs.filter((l) => this.hooks.flags['wildsSeen:' + l.def.id]).map((l) => ({ id: l.def.id, name: l.def.place, boss: l.def.boss, x: l.def.at[0], z: l.def.at[1], slain: l.dead }));
   }
 
   /** What the wilds are like here (tests, the debug overlay). */

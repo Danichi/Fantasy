@@ -1,7 +1,8 @@
 import type { Player } from '../player/player';
 import type { Character } from '../player/character';
 import type { Look } from '../npc/charBuilder';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
+import { isAdventurer } from '../player/heroBody';
 import { normalizeOrigin } from '../progression/progression';
 import { addOriginParts, fitHeight, shapeBones, type PartsHandle } from '../npc/charParts';
 import { cleanLook, type OriginLook } from './data';
@@ -16,6 +17,9 @@ export function kitLook(l: OriginLook): Look {
   return { ...HERO, body: l.body, hair: l.hair, beard: l.beard, hairColor: l.hairColor, skin: l.skin, height: l.height };
 }
 
+/** Colours for ears, tails and horns: the look's own, or the Adventurer's skin and hair when they grow on him. */
+export const partsLook = (l: OriginLook): OriginLook => (isAdventurer(l) ? { ...l, skin: 0xe8dcd4, hairColor: 0x4a3420 } : l);
+
 /** The parts currently grown on the hero (replaced whenever the body is rebuilt). */
 export const heroBody: { look: OriginLook | null; parts: PartsHandle | null } = { look: null, parts: null };
 
@@ -28,7 +32,7 @@ export function setHeroLook(player: Player, look: OriginLook) {
     shapeBones(bone, look);
     fitHeight(char.model, look.height);
     heroBody.parts?.dispose();
-    heroBody.parts = addOriginParts(char.root, char.model, bone, look);
+    heroBody.parts = addOriginParts(char.root, char.model, bone, partsLook(look));
     heroBody.look = look;
   };
 }

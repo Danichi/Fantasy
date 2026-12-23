@@ -513,11 +513,4 @@ function frost(g: G, s: Shape, r: () => number) {
   sparkle(g, x1 - 6, y1 - 30, 6, '#ffffff');
 }
 
-/** Liquid colour pairs by purpose, for painters elsewhere to agree with. */
-export const LIQUIDS = {
-  health: ['#ff5a5a', '#8a0a1a'] as [string, string],
-  mana: ['#5ab4ff', '#14208a'] as [string, string],
-  stamina: ['#7ae05a', '#1a6a2a'] as [string, string],
-};
-
 export { mix };

@@ -56,19 +56,30 @@ export function shapeBones(bone: BoneGet, look: OriginLook) {
   }
 }
 
+/**
+ * World bounds of a skinned figure in its current pose. Every point is skinned
+ * on the CPU, so a body with a light copy of itself (`userData.measure`) is
+ * measured by that alone.
+ */
+export function measureFigure(model: THREE.Object3D, box = new THREE.Box3()) {
+  model.updateMatrixWorld(true);
+  const all: THREE.SkinnedMesh[] = [];
+  model.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) all.push(o as THREE.SkinnedMesh);
+  });
+  const light = all.filter((m) => m.userData.measure);
+  box.makeEmpty();
+  for (const m of light.length ? light : all) {
+    m.computeBoundingBox();
+    box.union(m.boundingBox!.clone().applyMatrix4(m.matrixWorld));
+  }
+  return box;
+}
+
 /** Fit the (skinned) model to a standing height with its feet on y = 0, in the current pose. */
 export function fitHeight(model: THREE.Object3D, height: number) {
   const box = new THREE.Box3();
-  const measure = () => {
-    model.updateMatrixWorld(true);
-    box.makeEmpty();
-    model.traverse((o) => {
-      const m = o as THREE.SkinnedMesh;
-      if (!m.isSkinnedMesh) return;
-      m.computeBoundingBox();
-      box.union(m.boundingBox!.clone().applyMatrix4(m.matrixWorld));
-    });
-  };
+  const measure = () => measureFigure(model, box);
   measure();
   const parentY = model.parent ? model.parent.getWorldPosition(new THREE.Vector3()).y : 0;
   const ps = model.parent ? model.parent.getWorldScale(new THREE.Vector3()).y : 1;

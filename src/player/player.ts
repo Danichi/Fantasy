@@ -3,7 +3,7 @@ import { traversalSupport, resolveTraversalStep, uphillSpeed, WALKABLE_NORMAL } 
 import { landscapeWaterAt } from '../world/landscape/layout';
 import * as THREE from 'three';
 import { blessing } from '../progression/blessings';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
 import type { Look } from '../npc/charBuilder';
 import RAPIER from '@dimforge/rapier3d-compat';
 import { Character } from './character';
@@ -454,12 +454,6 @@ export class Player {
     this.char.root.add(horse);
   }
 
-  toggleMount() {
-    if (this.dead || this.act) return;
-    this.mounted = !this.mounted;
-    this.stamina = Math.min(this.maxStamina, this.stamina + 15);
-  }
-
   /** a boat carrying the player (world/boats.ts) */
   vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean } | null = null;
   /** diving: metres below the surface, held breath 0..1, seconds a full breath lasts */
@@ -516,7 +510,7 @@ export class Player {
     return heightAtGround(this.pos.x, this.pos.z);
   }
 
-  /** Riding (world/horses.ts): speeds come from the horse's breed; null dismounts. */
+  /** Riding (nothing to ride until mounts are rebuilt): speeds come from the mount; null dismounts. */
   mountStats: { canter: number; gallop: number; accel: number } | null = null;
   /** the horse has breath left to gallop */
   mountCanGallop = true;

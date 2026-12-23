@@ -42,20 +42,19 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
       const T = await import('/src/world/terrainHeight.ts' as string);
       P.teleport(new g.THREE.Vector3(2930, T.heightAt(2930, 150) + 0.5, 150));
       g.stepSim(20);
-      const sailed = m.sailNorth();
+      const sailed = m.kettle.sail('north');
       g.stepSim(600);
       const moving = S.autopilot ? S.autopilot.ship.pos.distanceTo(new g.THREE.Vector3(2990, 0, 156)) : 0;
       const aboard = S.aboard;
       m.kettle.rest();
       for (let k = 0; k < 120 && S.autopilot; k++) g.stepSim(30);
-      return { sailed, moving, aboard, landed: !!g.worldFlags.kettleLanded, x: P.pos.x, z: P.pos.z, quest: g.quests.status('kettle-landing') };
+      return { sailed, moving, aboard, landed: !!g.worldFlags.kettleLanded, x: P.pos.x, z: P.pos.z };
     });
     expect(r.sailed).toBe(true);
     expect(r.aboard).toBe(true);
     expect(r.moving).toBeGreaterThan(150);
     expect(r.landed).toBe(true);
     expect(Math.hypot(r.x - 4480, r.z + 3990)).toBeLessThan(30);
-    expect(r.quest).toBe('active');
   });
 
   await test.step('the Great Winch carries you up to Copperbrook', async () => {
@@ -68,10 +67,9 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
       it.action();
       g.stepSim(60 * 18);
       g.stepSim(30);
-      return { y: P.pos.y, quest: g.quests.isActive('kettle-landing', 1) };
+      return { y: P.pos.y };
     });
     expect(r.y).toBeGreaterThan(280);
-    expect(r.quest).toBe(true);
   });
 
   await test.step('up on the High Shelf the cold closes in, and a hut\'s hearth lets it go', async () => {
@@ -137,7 +135,7 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
       it.action();
       const asked = g.dialogue.open;
       m.unhood();
-      return { before, asked, after: ws.hooded(), attuned: !!g.worldFlags['way:frostpeak'] || !!g.story.wheel.attuned('frostpeak') };
+      return { before, asked, after: ws.hooded(), attuned: !!g.worldFlags['way:frostpeak'] || !!g.wheels.wheel.attuned('frostpeak') };
     });
     expect(r.before).toBe(true);
     expect(r.asked).toBe(true);
@@ -145,18 +143,13 @@ test('White Mountains: the Kettle sails, the Winch climbs, the cold bites, troll
     expect(r.attuned).toBe(true);
   });
 
-  await test.step('the people are home, and the Cold Vein opens under Copperbrook', async () => {
+  await test.step('the Cold Vein opens under Copperbrook', async () => {
     const r = await page.evaluate(async () => {
       const g = (window as any).__game;
-      const ids = ['hamm', 'tova', 'bruni-wm', 'marta', 'sigrun', 'olga', 'annick', 'brynja', 'dagny', 'durin', 'hrafna', 'ulla'];
-      const known = ids.filter((id) => g.npcs.npcs.some((n: any) => n.rec.id === id));
       const kit = g.realm.overworldInteractables.find((i: any) => i.label() === 'Go down into the Cold Vein');
-      const quests = ['kettle-landing', 'first-claim', 'cold-iron', 'troll-toll', 'kings-audience', 'lantern-road', 'troll-hide-furs'].filter((id) => g.quests.status(id) !== undefined);
-      return { known, kit: !!kit, quests };
+      return { kit: !!kit };
     });
-    expect(r.known.length).toBe(12);
     expect(r.kit).toBe(true);
-    expect(r.quests.length).toBe(7);
   });
 
   expect(errors).toEqual([]);

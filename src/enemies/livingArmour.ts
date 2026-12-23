@@ -165,14 +165,6 @@ export class LivingArmour implements Target {
     targets.add(this);
     this.sync(0);
   }
-  /** Attach a light for the eerie glow (from the dungeon's light pool). */
-  setGlow(l: THREE.PointLight | null) {
-    this.glow = l;
-    if (l) {
-      l.color.set(0x7fb4ff);
-      l.distance = 4;
-    }
-  }
 
   get dead() {
     return this.state === 'dying' && this.deathT > 5;

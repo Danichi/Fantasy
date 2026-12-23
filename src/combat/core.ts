@@ -46,11 +46,6 @@ export const FAMILY_DMG: Record<string, DmgType> = {
   sword: 'slash', greatsword: 'slash', axe: 'slash', spear: 'pierce', dagger: 'pierce', bow: 'pierce', crossbow: 'pierce', mace: 'blunt', staff: 'blunt',
 };
 
-/** Plain words for the inventory and the training yard. */
-export const DMG_WORD: Record<DmgType, string> = {
-  slash: 'Slash', pierce: 'Pierce', blunt: 'Blunt', fire: 'Fire', frost: 'Frost', holy: 'Holy', arcane: 'Arcane',
-};
-
 // What each kind of enemy is made of (a Target can also say so itself).
 const KIND_ARMOUR: [RegExp, Armour][] = [
   [/skeleton|wight|thane|hollowKnight|drowned|revenant|boneLord/i, 'bone'],

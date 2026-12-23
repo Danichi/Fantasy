@@ -39,7 +39,6 @@ test('forest guidance expires safely, Lost Woods return to a refuge, and pending
       xp: () => {},
       guildRep: () => {},
       toast: () => {},
-      npcPos: () => null,
       hour: () => hour,
     });
     const mats: any = {};
@@ -74,11 +73,6 @@ test('forest guidance expires safely, Lost Woods return to a refuge, and pending
       craft: () => {},
       trade: () => {},
     });
-    const NPC = await import('/src/npc/npcManager.ts' as string);
-    const residents = new NPC.NpcManager(scene, { hour: 7, day: 0 });
-    for (const settlement of forest.settlements) residents.addSettlement(settlement);
-    for (const record of forest.records) residents.add(record);
-    const councilHeight = residents.find('elf-lirael').pos.y - T.heightAt(...L.FOREST_NODES.sanctum);
     const go = (id: string) => {
       const a = L.FOREST_NODES[id];
       player.teleport(new THREE.Vector3(a[0], T.heightAt(...a) + 0.2, a[1]));
@@ -133,15 +127,11 @@ test('forest guidance expires safely, Lost Woods return to a refuge, and pending
     await Promise.all(actors.map((a: any) => a.ready));
     const after = P.physics.world.bodies.len(),
       targets = C.targets.size;
-    // Saved encounter facts replay into side quests accepted later.
     flags['elf:clear:hunter'] = true;
-    q.accept('elf-hunter');
     forest.sync();
-    const late = q.state['elf-hunter'].stage;
-    return { introductionOverlaps, councilHeight, revealed, hidden, returned, daytime, once, tomorrow, baseline, after, targets, late, rescuedNpc: !forest.absent('elf-eryndis') };
+    return { introductionOverlaps, revealed, hidden, returned, daytime, once, tomorrow, baseline, after, targets };
   });
   expect(result.introductionOverlaps).toBe(0);
-  expect(result.councilHeight).toBeCloseTo(28, 1);
   expect(result.revealed).toBe(true);
   expect(result.hidden).toBe(true);
   expect(result.returned).toBe(true);
@@ -150,8 +140,6 @@ test('forest guidance expires safely, Lost Woods return to a refuge, and pending
   expect(result.tomorrow).toBe(6);
   expect(result.after).toBe(result.baseline);
   expect(result.targets).toBe(0);
-  expect(result.late).toBe(1);
-  expect(result.rescuedNpc).toBe(true);
 });
 
 test('both forest bosses run their real sandbox sessions with phases and clean retry disposal', async ({ page }) => {

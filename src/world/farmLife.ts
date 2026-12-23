@@ -4,7 +4,6 @@ import { physics } from '../physics/physics';
 import { CROPS } from '../items/produce';
 import { ITEMS } from '../items/itemDefs';
 import type { Interactable } from '../dungeon/instance';
-import type { Fauna, Animal } from './fauna';
 import type { WorldTime } from './worldTime';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
@@ -13,18 +12,20 @@ import { GRASS_MASKS } from './groundWindow';
 
 // Farm life in Elder Glen (World Expansion phase 3): the player's own plot
 // (till, plant, water, grow on the world clock, harvest), helping bring in
-// the wheat, picking orchard fruit, milking cows, shearing sheep and
-// collecting eggs. Everything runs on game hours so it keeps pace with the
+// the wheat, picking orchard fruit, collecting eggs and drawing on the barn
+// store. Everything runs on game hours so it keeps pace with the
 // day/night cycle and survives a reload.
 
 export const PLOT_CENTER = new THREE.Vector3(20, 0, 121);
 export const COOP = new THREE.Vector3(55, 0, 92);
+const BARN: [number, number] = [-47, 83];
 const BED_W = 2.6, BED_D = 1.8;
 
 type BedState = { stage: 'wild' | 'tilled' | 'planted'; crop?: string; planted?: number; watered?: boolean };
 export interface FarmSave {
   beds: BedState[];
   coopDay?: number;
+  barnDay?: number;
   orchard?: Record<string, number>;
 }
 
@@ -43,6 +44,7 @@ export class FarmLife {
   readonly interactables: Interactable[] = [];
   private beds: Bed[] = [];
   private coopDay = -1;
+  private barnDay = -1;
   private orchardDay = new Map<string, number>();
   private fieldCooldown = new Map<string, number>();
   private soilMats = {
@@ -50,14 +52,13 @@ export class FarmLife {
     tilled: new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 1 }),
     wet: new THREE.MeshStandardMaterial({ color: 0x3f2c1e, roughness: 0.55 }),
   };
-  /** fired for quests and class XP: 'till' | 'plant' | 'water' | 'harvest-plot' | 'harvest-field' | 'pick' | 'milk' | 'shear' | 'eggs' */
+  /** fired for quests and class XP: 'till' | 'plant' | 'water' | 'harvest-plot' | 'harvest-field' | 'pick' | 'eggs' */
   onAction?: (kind: string, item?: string, n?: number) => void;
 
   constructor(
     private scene: THREE.Scene,
     private player: Player,
     private time: WorldTime,
-    private fauna: Fauna,
     private fx: FX,
     private toast: (msg: string) => void,
     mats: WorldMats,
@@ -66,6 +67,18 @@ export class FarmLife {
   ) {
     this.buildPlot(mats);
     this.buildCoop(mats);
+    // The barn's store: fleece for the loom and milk for the pot, once a day.
+    const barn = new THREE.Vector3(BARN[0], heightAt(...BARN), BARN[1]);
+    this.interactables.push({
+      pos: barn, radius: 2.6,
+      label: () => this.barnDay === this.time.day ? 'The barn store is empty today' : 'Take a fleece and milk from the barn store',
+      enabled: () => this.barnDay !== this.time.day,
+      action: () => {
+        this.barnDay = this.time.day;
+        this.give('wool', 2);
+        this.give('milk', 1);
+      },
+    });
     // Harvest help along the wheat fields (the south edge of each).
     wheatFields.forEach(([x, z, w, d], f) => {
       for (let k = 0; k < 3; k++) {
@@ -337,47 +350,6 @@ export class FarmLife {
     });
   }
 
-  // ---- livestock -------------------------------------------------------------------
-  private tended = new WeakMap<Animal, number>();
-  /** The nearest cow or sheep the player can tend, for a follow-the-animal interactable. */
-  livestockInteractable(): Interactable & { update(p: THREE.Vector3): void } {
-    let near: Animal | null = null;
-    const pos = new THREE.Vector3(0, -999, 0);
-    const self = this;
-    return {
-      pos, radius: 2.3,
-      label: () => {
-        if (!near) return '';
-        const done = self.tended.get(near) === self.time.day;
-        if (near.species === 'sheep') return done ? 'Already shorn' : 'Shear the sheep';
-        return done ? 'Already milked today' : 'Milk the cow';
-      },
-      enabled: () => !!near && self.tended.get(near) !== self.time.day,
-      action: () => {
-        if (!near) return;
-        self.tended.set(near, self.time.day);
-        if (near.species === 'sheep') {
-          self.give('wool', 1);
-          self.onAction?.('shear', 'wool', 1);
-        } else {
-          self.give('milk', 1);
-          self.onAction?.('milk', 'milk', 1);
-        }
-      },
-      update(p: THREE.Vector3) {
-        near = null;
-        let best = 2.6;
-        for (const a of self.fauna.animals) {
-          if ((a.species !== 'cow' && a.species !== 'sheep') || a.follow) continue;
-          const d = a.pos.distanceTo(p);
-          if (d < best) (best = d), (near = a);
-        }
-        if (near) pos.copy((near as Animal).pos);
-        else pos.set(0, -999, 0);
-      },
-    };
-  }
-
   // ---- inventory helpers -------------------------------------------------------------
   private count(id: string) {
     return this.player.equip.items.filter((i) => i.def.id === id).reduce((n, i) => n + i.qty, 0);
@@ -401,7 +373,7 @@ export class FarmLife {
   }
 
   toJSON(): FarmSave {
-    return { beds: this.beds.map((b) => ({ ...b.state })), coopDay: this.coopDay, orchard: Object.fromEntries(this.orchardDay) };
+    return { beds: this.beds.map((b) => ({ ...b.state })), coopDay: this.coopDay, barnDay: this.barnDay, orchard: Object.fromEntries(this.orchardDay) };
   }
 
   fromJSON(d: FarmSave | undefined) {
@@ -410,6 +382,7 @@ export class FarmLife {
       if (this.beds[i]) this.beds[i].state = { ...s };
     });
     this.coopDay = d.coopDay ?? -1;
+    this.barnDay = d.barnDay ?? -1;
     for (const [k, v] of Object.entries(d.orchard ?? {})) this.orchardDay.set(k, v);
     for (const b of this.beds) this.refresh(b, true);
   }

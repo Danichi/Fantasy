@@ -201,11 +201,6 @@ export class Origins {
 
   // ---- simulation -----------------------------------------------------------------------------
 
-  /** Called by the player each step while in the air or landing (origins/flight.ts). */
-  flightStep(dt: number, input: Input, cam: ThirdPersonCamera) {
-    this.flight.step(dt, input, cam);
-  }
-
   /** Why you can't fly here, or null. */
   noFly(): string | null {
     const d = this.d, p = this.player;

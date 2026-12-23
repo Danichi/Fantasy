@@ -12,8 +12,6 @@ import { physics } from '../physics/physics';
 import { mulberry32 } from '../core/math';
 import { GRASS_MASKS } from './groundWindow';
 import type { FX } from '../fx/particles';
-import type { NpcRecord, Place, Settlement, ScheduleEntry } from '../npc/npcManager';
-import type { Look } from '../npc/charBuilder';
 import { CREEK, CREEK_BRIDGE } from './roadData';
 import { sunwheelTexture } from './glenLandmarks';
 import { StaticBatch } from './cityKit';
@@ -40,8 +38,6 @@ export const WAYFARERS_REST = new THREE.Vector3(1385, 0, 92);
 export const LANTERN_CAMP = new THREE.Vector3(1072, 0, 46);
 export const HOLLOW_RIDGE = new THREE.Vector3(1952, 0, -182);
 export const GULL_RIDGE = new THREE.Vector3(2234, 0, 108);
-/** Where the lost pilgrim waits (the woods north of the road). */
-export const PILGRIM_SPOT = new THREE.Vector3(1240, 0, -150);
 /** The cracked milestone with the Sunwheel on its back. */
 export const BROKEN_MILESTONE = new THREE.Vector3(1752, 0, 140);
 
@@ -50,13 +46,10 @@ const v = (x: number, z: number, dy = 0) => new THREE.Vector3(x, heightAt(x, z) 
 interface Fire { pos: THREE.Vector3; light: THREE.PointLight | null; night?: boolean }
 
 export interface KingsRoad {
-  settlements: { settlement: Settlement; records: NpcRecord[] }[];
-  /** paddock for the Wayfarer's Rest horses (fauna range) */
+  /** the Wayfarer's Rest paddock (a raid front) */
   paddock: { center: THREE.Vector3; radius: number; half: THREE.Vector2; yaw: number };
-  /** Old Garth's flock: the fenced pasture south of Millbrook (fauna range) */
+  /** the fenced pasture south of Millbrook (a raid front) */
   flock: { center: THREE.Vector3; radius: number };
-  /** hitching spot where bought horses are brought round */
-  stableYard: THREE.Vector3;
   /** the inn's bed: rest here */
   innDoor: THREE.Vector3;
   clearings: [number, number, number][];
@@ -283,7 +276,6 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     GRASS_MASKS.push({ x: W.x, z: W.z + 2, hx: 28, hz: 16, amount: 0.7 });
   }
   clearings.push([W.x, W.z + 4, 30]);
-  const stableYard = v(W.x - 20, W.z + 6);
   const innDoor = v(W.x, W.z - 6 + inn.half.z + 1.4);
 
   // ---- The Lantern Camp ----------------------------------------------------------------------
@@ -463,63 +455,10 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     clearings.push([w.pos.x, w.pos.z, 5]);
   }
 
-  // ---- Residents --------------------------------------------------------------------------
-  const settlements: KingsRoad['settlements'] = [];
-  const mk = (id: string, center: THREE.Vector3, radius: number, people: { id: string; name: string; title: string; look: Look; post: THREE.Vector3; yaw?: number; activity: ScheduleEntry['activity']; hours: [number, number]; lines: NpcRecord['lines']; evening?: THREE.Vector3 }[]) => {
-    const places = new Map<string, Place>();
-    const records: NpcRecord[] = [];
-    places.set('home', { id: 'home', spots: [center.clone()], indoors: true });
-    for (const p of people) {
-      places.set('post:' + p.id, { id: 'post:' + p.id, spots: [p.post], yaw: p.yaw });
-      if (p.evening) places.set('eve:' + p.id, { id: 'eve:' + p.id, spots: [p.evening] });
-      const [a, b] = p.hours;
-      const schedule: ScheduleEntry[] = b > 24
-        ? [{ from: 0, activity: p.activity, place: 'post:' + p.id }, { from: b - 24, activity: 'sleep', place: 'home' }, { from: a, activity: p.activity, place: 'post:' + p.id }]
-        : [{ from: 0, activity: 'sleep', place: 'home' }, { from: a, activity: p.activity, place: 'post:' + p.id }, { from: b, activity: p.evening ? 'sit' : 'sleep', place: p.evening ? 'eve:' + p.id : 'home' }, { from: Math.min(23.8, b + 3), activity: 'sleep', place: 'home' }];
-      records.push({ id: p.id, name: p.name, title: p.title, job: p.id, settlement: id, look: p.look, schedule, lines: p.lines, named: true });
-    }
-    settlements.push({ settlement: { id, center, radius, places, nodes: [], edges: [] }, records });
-  };
-  const fire = (c: THREE.Vector3, dx: number, dz: number) => v(c.x + dx, c.z + dz);
-  mk('wayfarersRest', W.clone(), 90, [
-    { id: 'hester', name: 'Hester Brightwater', title: "Innkeeper of the Wayfarer's Rest", post: v(W.x + 2, W.z + 2), yaw: 0, activity: 'idle', hours: [6, 26], lines: { any: ['Half-way to the sea and the stew\'s still hot.', 'Beds upstairs. Stables round the side. Trouble outside, please.'] },
-      look: { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x8a3f22, skin: 0xfff0e6, linen: 0xf0e0a8, height: 1.68 } },
-    { id: 'dunmore', name: 'Col Dunmore', title: 'Stablemaster · Horses for Sale', post: v(W.x - 20, W.z + 3), yaw: Math.PI, activity: 'work', hours: [6, 20], evening: fire(W, 4, 19), lines: { any: ['Every horse here was raised on Cresha grass. Best on the road.', 'A good horse turns ten minutes of walking into three.'] },
-      look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0x6a4428, skin: 0xe0b894, cloth: 0x7a5a3a, height: 1.82 } },
-    { id: 'zarek', name: 'Zarek the Wanderer', title: 'Travelling Merchant', post: v(W.x + 20, W.z - 3), yaw: 0.3, activity: 'talk', hours: [8, 21], evening: fire(W, 6, 14), lines: { any: ['Silks from the Golden Expanse, spices from Valoria, trinkets from everywhere.', 'I have sold to kings and to goats. The goats haggled harder.'] },
-      look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: true, hairColor: 0x1f1a17, skin: 0x7a4e32, linen: 0xd9cfe8, cloth: 0x7a3f8a, height: 1.76 } },
-    { id: 'tove', name: 'Sergeant Tove', title: 'Road Warden', post: v(W.x - 6, W.z + 15), yaw: Math.PI, activity: 'patrol', hours: [7, 23], lines: { any: ['The King pays three of us to watch forty miles of road.', 'Bandits on Hollow Ridge again. Mind the trail north past the old mile-post.'] },
-      look: { body: 'female', outfit: 'ranger', hair: 'buns', hairColor: 0x3a2618, skin: 0xa8744e, cloth: 0x3a5f9e, pauldron: true, height: 1.74 } },
-    { id: 'ilse', name: 'Ilse Vantara', title: 'Travelling Fencer · Cross Style', post: v(W.x + 9, W.z + 12), yaw: Math.PI * 0.75, activity: 'idle', hours: [7, 22], evening: fire(W, -4, 17), lines: { any: ['Two blades, one rhythm. Left, right, left. Hear it?', 'I teach the cross to anyone who can keep the beat. Most can\'t.', 'Lose the rhythm and you\'re just a person holding two swords.'] },
-      look: { body: 'female', outfit: 'ranger', hair: 'long', hairColor: 0x2a1c14, skin: 0xd8a682, cloth: 0x7a2a2a, height: 1.74 } },
-  ]);
-  // Old Garth and Brother Aldous each have their own place: they used to be
-  // counted as Wayfarer's Rest folk, and people only come to life near their
-  // settlement, so standing at the chapel (700 m from the inn) you never met them.
-  mk('millbrookFold', v(MILLBROOK.x - 20, MILLBROOK.z - 26), 30, [
-    { id: 'garth', name: 'Old Garth', title: 'Shepherd of Millbrook', post: v(MILLBROOK.x - 24, MILLBROOK.z - 30), activity: 'idle', hours: [6, 19], lines: { any: ['Something big has been at the flock. Bigger than any wolf I\'ve seen.'] },
-      look: { body: 'male', outfit: 'ranger', hair: 'simpleparted', beard: true, hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x6a7f3a, hood: true, height: 1.72 } },
-  ]);
-  mk('chapelOfDawn', v(CHAPEL.x, CHAPEL.z - 4), 30, [
-    { id: 'aldous', name: 'Brother Aldous', title: 'Keeper of the Chapel of the Dawn', post: v(CHAPEL.x - 2, CHAPEL.z - 12), activity: 'idle', hours: [6, 21], lines: { any: ['The Dawn watches over travellers. So do I, when my knees allow.'] },
-      look: { body: 'male', outfit: 'peasant', hair: 'buzzed', beard: false, hairColor: 0xe6e2da, skin: 0xfff0e6, linen: 0xe8d8b8, height: 1.7 } },
-  ]);
-  const L = LANTERN_CAMP;
-  mk('lanternCamp', L.clone(), 60, [
-    { id: 'dagna', name: 'Dagna Holt', title: 'C-Rank Captain · The Iron Lanterns', post: fire(L, -2, 2), activity: 'sit', hours: [0, 24], lines: { any: ['The Iron Lanterns: three blades, one lamp, no retreat.', 'We\'re resting before the Hollow Ridge job. You interested?'] },
-      look: { body: 'female', outfit: 'ranger', hair: 'buzzedfemale', hairColor: 0x1f1a17, skin: 0xa8744e, cloth: 0xe0a830, pauldron: true, height: 1.78 } },
-    { id: 'pell', name: 'Pell Harrow', title: 'D-Rank Mage · The Iron Lanterns', post: fire(L, 2, 2), activity: 'sit', hours: [0, 24], lines: { any: ['Fire keeps the wolves off. Mostly. Some of them like it warm.'] },
-      look: { body: 'male', outfit: 'peasant', hair: 'long', hairColor: 0xd2b26a, skin: 0xfff0e6, linen: 0xd9cfe8, cloth: 0x2f5f9a, height: 1.74 } },
-    { id: 'sif', name: 'Sif Arden', title: 'C-Rank Archer · The Iron Lanterns', post: fire(L, 0, -2.5), activity: 'idle', hours: [0, 24], lines: { any: ['I can hit a crow at eighty paces. Pell can hit one at eight.'] },
-      look: { body: 'female', outfit: 'ranger', hair: 'long', hairColor: 0xb0562a, skin: 0xfff0e6, cloth: 0x3d7a45, hood: true, height: 1.7 } },
-  ]);
-
   let t = 0;
   return {
-    settlements,
     paddock,
     flock,
-    stableYard,
     innDoor,
     clearings,
     update(dt: number, night: number) {

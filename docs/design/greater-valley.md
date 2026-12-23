@@ -22,20 +22,16 @@ Drag to look. Use the left and right arrows for stops, WASD to move, Shift to mo
 - `glen/country.ts` contains the regional terrain functions shared by the terrain worker and the main thread. `terrainHeight.ts` cuts the main river and confluence after the village blend. Keep bridge deck heights separate from the bed used for swimming. Terrain revision 4 uses the existing save migration path.
 - `glen/fields.ts` rasterizes the shared crop, pasture, road and shade map. Under the road, the pasture channel stores lateral distance for the wheel tracks. Close grass follows the terrain triangles. The clumps in `glen/sward.ts` overlap the blades and fade into the wind pattern on the terrain.
 - `glen/countryside.ts` batches scenery in 72 m cells. Tree crowns persist as the density of individual leaves changes. The distant northern peaks belong to the sky. The closer ridges and cascades are world geometry.
-- `glen/freight.ts` drives ambient trade traffic independently of the resident system. The teams use the existing horse walk animation and slow for the player. Wagon drivers and trading interactions are outside this pass.
 - `glen/masonry.ts` builds the streamed bridge. `glen/wayside.ts` places road furniture and dresses the existing inn. The customs house is an exterior landmark.
 
-Run `npm run build` and `npx playwright test tests/greaterValley.spec.ts tests/landscape.spec.ts tests/landscapePhysics.spec.ts tests/landscapeWater.spec.ts tests/freight.spec.ts tests/valleyPost.spec.ts --workers=1`. Inspect the river, bridge ramps and inn at ground level as well as from the overlooks.
+Run `npm run build` and `npx playwright test tests/greaterValley.spec.ts tests/landscape.spec.ts tests/landscapePhysics.spec.ts tests/landscapeWater.spec.ts tests/valleyPost.spec.ts --workers=1`. Inspect the river, bridge ramps and inn at ground level as well as from the overlooks.
 
 ## Close views along the road
 
-The draught teams use a separate skinned mesh so the mounts in saved games retain their original rig. In Blender 4.3.2, run `blender -b --factory-startup -P tools/saddlery.py` from the project root to rebuild the horse. Only the Walk animation is exported. A team stops by slowing its animation clock along with its wheels.
-
-All seven shipped GLBs passed the Blender skill’s Three.js checks for format, triangles, texture resolution, missing textures and transfer size. The counts below are per asset. The game shares the meshes across instances.
+All six shipped GLBs passed the Blender skill’s Three.js checks for format, triangles, texture resolution, missing textures and transfer size. The counts below are per asset. The game shares the meshes across instances.
 
 | Asset | Source triangles | Shipped triangles | Texture limit |
 | --- | ---: | ---: | --- |
-| Quaternius horse with new tack | 2,182 | 22,304 | Shader coat colours |
 | Coastal Cliff 01 | 461,824 | 10,495 | 1,024 px |
 | Namaqualand Cliff 02 | 194,080 | 7,100 | 1,024 px |
 | Rock Face 01 | 20,174 | 3,200 | 1,024 px |
@@ -74,3 +70,27 @@ Run `npx playwright test tests/groundCoverage.spec.ts tests/habitats.spec.ts tes
 The limestone mesh adds intermediate corners at close range. Both detail levels keep the same bedding planes and faults. Project the cliff and moss scans in world metres to preserve surface scale across instance sizes. The stone material receives standard sunlight, shadows and haze.
 
 Lantern Beck tests a rippled reflection ray against the front and back arch profiles. The bridge builder and reflection share the span count, radius ratio, crown depth and surveyed crossing. This approximation covers the masonry silhouette. Passing freight and individual parapet details are outside that reflection model.
+
+## Elder Glen's own country
+
+`src/world/glen/glenlands.ts` is the ground west of the river, within about 700 m of the village. It is a pure height function that the main thread and the tile worker share. The order matters:
+
+1. `land`: the Scar and its coombes to the north, the Downs to the west, the Gravewood basin to the south-west and Barrow Hill to the south.
+2. `pads`: level ground for the crypt court, camp shelves, Sunwheel Stones and quarry.
+3. `corridors`: roads and paths. Each way gets a smoothed profile held to its own maximum grade, then opens the ground beside it like a valley. Side paths go first, so a road keeps its level at a junction.
+4. `waterworn`: the Grey Beck, three fen pools and the flooded quarry floor.
+
+| Place | At | Notes |
+| --- | --- | --- |
+| The Old Crypt | -112, -438 | Carved front and wing walls under the Scar. `CRYPT` follows `CRYPT_AT`. |
+| Coombe Warcamp | -212, -372 | Six orcs and Vrask Halftusk. Palisade, tents, cage. |
+| Gap Watch | -66, -512 | Three orcs and a lookout over Greenwood Road. |
+| Backslope Camp | -206, -528 | Four orcs behind the Scar. |
+| The Old Quarry | -180, -262 | Dry yard with ore, benches, a flooded floor at -228, -300. |
+| The Gravewood | -340, 330 | `GRAVEWOOD_R` is 190 (it was 115). |
+
+`woods.ts` names the woods and plants every stem, living and dead, from one plan. `groves.ts` draws them: far silhouettes in fixed 96 m blocks, near trees instanced by detail. `forestFloor.ts` streams litter and undergrowth under any canopy, and the ground, grass and trees read the same canopy survey. To add a wood, add an entry to `woods`. To keep a site clear, add it to `reserved`.
+
+`orcCamps.ts` builds the camps and fills each one when the player comes within 135 m. `survey()` runs the fires and smoke without a player, which the flythrough uses. The water in `narrows.ts` (`brookGL`) covers every beck and pool that is not Lantern Narrows, and turns to black peat water inside the Gravewood.
+
+Stops 14 to 27 of the flythrough (`?journey&stop=14`) visit all of this. Run `npx playwright test tests/hinterland.spec.ts tests/orcCamps.spec.ts` after changing it. The first checks camp levels, road grades, the beck and the number of dead trees. The second checks who is in each camp.

@@ -1,8 +1,7 @@
-import { test, expect, boot, SLOW } from './fixtures';
-import type { Page } from '@playwright/test';
+import { test, expect, SLOW } from './fixtures';
 
-// World Expansion phase 4: the King's Road network, encounters, caravans,
-// horses, foraging and the road quests.
+// World Expansion phase 4: the King's Road network, encounters, caravans
+// and foraging.
 
 test('the King\'s Road is painted, signed and reaches Port Aurelle; closed roads are barred', async ({ game }) => {
   const { page } = game;
@@ -37,6 +36,7 @@ test('encounters spawn beside the road and are dropped far behind; caravans appe
     const T = g.THREE;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
     const N = await import('/src/world/roadNetwork.ts' as string);
+    Object.assign((await import('/src/world/parked.ts' as string)).PARKED, { encounters: true, caravans: true }); // (parked until the roads have people again)
     const settle = (ms: number) => new Promise((r) => setTimeout(r, ms));
     const kr = N.road('kings');
     const p = N.pointAlong(kr, 1200);
@@ -98,71 +98,5 @@ test('foraged herbs regrow on the world clock', async ({ game }) => {
   expect(res.gained).toBeGreaterThanOrEqual(1);
   expect(res.pickedLabel).toBe('');
   expect(res.regrown).toBe('Gather Sungrass');
-  expect(errors).toEqual([]);
-});
-
-test('a bought horse is ridden at its breed\'s speed and is still owned after a reload', async ({ page }) => {
-  test.setTimeout(240_000 * SLOW);
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('seeded')) return;
-    sessionStorage.setItem('seeded', '1');
-    localStorage.clear();
-  });
-  await boot(page, '?test&save');
-  const ride = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const T = g.THREE;
-    const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    g.player.teleport(new T.Vector3(200, heightAt(200, 30) + 0.5, 30));
-    g.horses.add('runner', 'Comet', 'palomino', 0x2f5f9a, new T.Vector3(201, 0, 31));
-    await new Promise((r) => setTimeout(r, 2500));
-    const a = [...g.horses['actors'].values()][0];
-    g.horses.mount(a);
-    g.input.press('KeyW');
-    g.input.press('ShiftLeft');
-    await new Promise((r) => setTimeout(r, 1800));
-    const speed = Math.hypot(g.player.vel.x, g.player.vel.z);
-    const stamina = g.horses.stamina;
-    g.input.release('KeyW');
-    g.input.release('ShiftLeft');
-    g.horses.dismount();
-    g.save();
-    return { speed, stamina, mounted: g.player.mounted };
-  });
-  expect(ride.speed).toBeGreaterThan(14);
-  expect(ride.stamina).toBeLessThan(125);
-  expect(ride.mounted).toBe(false);
-  await page.reload();
-  await page.waitForFunction(() => (window as any).__game?.steps > 60, null, { timeout: 180_000 * SLOW });
-  const owned = await page.evaluate(() => (window as any).__game.horses.owned.map((h: any) => [h.name, h.breed]));
-  expect(owned).toEqual([['Comet', 'runner']]);
-});
-
-test('the Hollow Ridge bandits fight back and the quest completes when they fall', async ({ game }) => {
-  test.setTimeout(240_000 * SLOW);
-  const { page } = game;
-  const errors = game.errors;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const T = g.THREE;
-    const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    const q = g.quests;
-    q.accept('hollow-ridge');
-    g.player.teleport(new T.Vector3(1952, heightAt(1952, -170) + 0.5, -170));
-    for (let i = 0; i < 30 && !q.isActive('hollow-ridge', 1); i++) await new Promise((r) => setTimeout(r, 300));
-    const bandits = g.encounters.bandits.length;
-    // Give them up to 12 s of game time to land a blow or a bolt.
-    for (let i = 0; i < 24 && g.player.hp >= g.player.maxHp; i++) await (window as any).W(30);
-    const hpAfterFight = g.player.hp;
-    g.player.hp = g.player.maxHp;
-    for (const b of [...g.encounters.bandits]) {
-      for (let k = 0; k < 10 && b.alive; k++) b.takeHit({ damage: 60, poise: 50, dir: new T.Vector3(1, 0, 0), at: b.center.clone(), crit: false, source: 'melee' });
-    }
-    await new Promise((r) => setTimeout(r, 800));
-    return { bandits, hpAfterFight, max: g.player.maxHp, stage: q.state['hollow-ridge'].stage };
-  });
-  expect(res.bandits).toBe(7);
-  expect(res.hpAfterFight).toBeLessThan(res.max);
-  expect(res.stage).toBe(2);
   expect(errors).toEqual([]);
 });

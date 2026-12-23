@@ -69,7 +69,7 @@ Captured views of the actual exported mesh: [review sheet](../art-bible/progress
 [material close-ups](../art-bible/progress/dora/material-detail.png) show the
 skin and cloth on the actual exported model, in the same neutral lighting.
 
-The distributable is `public/assets/characters/benchmark/dora.glb`, including
+The distributable is `assets-src/characters/dora/export/dora.glb`, including
 materials and texture maps. It uses `EXT_meshopt_compression`, decoded by the
 review page with Three's MeshoptDecoder. There is no geometry simplification in
 the packing step; positions use 16-bit and normals 12-bit quantization. UVs in
@@ -89,7 +89,7 @@ node tools/characters/verify-dora-materials.mjs
 Omit `--draft` for larger offline renders and all five camera angles. Use
 `--skip-renders` to export and save the source without offline camera captures.
 The builder retains an editable `.blend` with packed textures in the output folder,
-and creates the GLB in the public benchmark folder. Generated texture sources
+and creates the GLB in `assets-src/characters/dora/export` (outside `public/`, so it never ships with the game). Generated texture sources
 live beside the anatomical source data in `assets-src/characters/dora/textures`.
 The checked-in anatomical cage, shape targets, skin image, PBR source scans and selected braid
 source files are sufficient to rebuild without downloading anything. Copy the
@@ -105,14 +105,14 @@ older generated license header alongside the current publisher's CC0 manifest.
 The builder fits and recolors that hair, adds skin details, and authors the
 costume, eyes, props, skin detail and material adaptations. Poly Haven's scans
 are credited with their authors, original URLs and checksums. See
-[asset credits](../../public/assets/characters/benchmark/LICENSE.txt).
+[asset credits](../../assets-src/characters/dora/export/LICENSE.txt).
 
 ## Recorded verification
 
 - Production build and TypeScript check passed.
 - Export contains 1,479,408 triangles, 21 materials and 20 embedded textures;
   its compressed GLB is 79,765,056 bytes. Detailed metadata and hash are in
-  `public/assets/characters/benchmark/dora.json`.
+  `assets-src/characters/dora/export/dora.json`.
 - All six view buttons, topology toggle and game-light reload were exercised;
   the final run reported no page errors or missing resources.
 - The saved Blender source reopened with a full-figure camera and all file

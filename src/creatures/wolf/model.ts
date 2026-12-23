@@ -1,15 +1,10 @@
-import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { buildGroup, rigidPart, RigSpec, type BoneSpec, type PaintFn } from '../kit/body';
+import type * as THREE from 'three';
+import { RigSpec, type BoneSpec } from '../kit/body';
 import type { Part, V3 } from '../kit/sdf';
-import { fbm3, noise3, smooth } from '../kit/noise';
-import { growTufts } from '../kit/tufts';
-import { tuskGeometry } from '../boar/model';
 
-// The Grey Wolf: long-legged and deep-chested with a tucked waist, a thick
-// ruff over the neck and chest, a long muzzle, tall pointed ears, amber eyes
-// and a bushy tail carried low. Coat: a dark saddle over grey-tan sides,
-// cream throat, belly and legs, a pale mask around the eyes, tawny ear backs.
+// The sculpted wolf frame Old Greyjaw is built on (wolf/greyjaw.ts): long-legged
+// and deep-chested with a tucked waist and a long muzzle. The base wolf itself is
+// the scanned model (wolf/scan.ts).
 // +Z is forward, paws on y = 0, metres.
 
 const legBones = (side: 'L' | 'R', s: number): BoneSpec[] => [
@@ -127,79 +122,6 @@ export function wolfParts(): Part[] {
   ];
 }
 
-function displace(x: number, y: number, z: number, d: number) {
-  if (d > 0.04) return d;
-  return d + (fbm3(x * 10, y * 10, z * 10, 2) - 0.5) * 0.008;
-}
-
-const C = {
-  saddle: new THREE.Color(0x2e2b29),
-  side: new THREE.Color(0x857560),
-  tan: new THREE.Color(0x9c7f5a),
-  cream: new THREE.Color(0xd9d0bf),
-  muzzleTop: new THREE.Color(0x6a5f52),
-  nose: new THREE.Color(0x141110),
-  lip: new THREE.Color(0x2a2522),
-  earIn: new THREE.Color(0xc9b9a2),
-  tailTip: new THREE.Color(0x1d1b19),
-};
-const _c = new THREE.Color();
-
-export const wolfPaint: PaintFn = (p, n, tag, out) => {
-  const t = tag;
-  const legs = t('leg') + t('paw');
-  // Underparts: throat, chest front, belly, inner legs.
-  const under = smooth(0.1, -0.5, n.y) * smooth(0.12, 0.03, Math.abs(p.x) - 0.02);
-  // Saddle: dark over the back and shoulders, fading down the sides.
-  const back = smooth(-0.15, 0.55, n.y) * smooth(-0.64, -0.45, p.z) * smooth(0.5, 0.32, p.z);
-  const brokenSaddle = back * smooth(0.25, 0.55, fbm3(p.x * 9, p.y * 9, p.z * 9) * 0.6 + back * 0.6);
-  out.color.copy(C.side).lerp(C.saddle, brokenSaddle * 0.92);
-  out.color.lerp(C.cream, Math.min(1, under * 0.9 + t('cheek') * smooth(0.86, 0.8, p.y) * 0.8));
-  out.color.lerp(_c.copy(C.tan).lerp(C.cream, smooth(0.3, 0.05, p.y) * 0.3 + under * 0.4).multiplyScalar(0.92), Math.min(1, legs));
-  // Face: pale mask round the eyes and the sides of the muzzle, darker bridge.
-  const face = t('head') + t('muzzle') + t('cheek');
-  if (face > 0.2) {
-    const mask = smooth(0.06, 0.02, Math.abs(Math.abs(p.x) - 0.045)) * smooth(0.82, 0.88, p.y) * smooth(0.66, 0.74, p.z);
-    _c.copy(C.side).lerp(C.muzzleTop, smooth(0.0, 0.03, -Math.abs(p.x) + 0.03) * smooth(0.68, 0.78, p.z));
-    _c.lerp(C.cream, Math.min(1, mask * 0.9 + smooth(0.83, 0.79, p.y) * 0.9));
-    out.color.lerp(_c, Math.min(1, face));
-  }
-  out.color.lerp(C.nose, t('nose'));
-  out.color.lerp(C.lip, t('lip') * smooth(0.79, 0.77, p.y));
-  out.color.lerp(C.cream, t('lip') * smooth(0.775, 0.76, p.y) * 0.7);
-  out.color.lerp(C.tan, t('ear') * 0.6);
-  out.color.lerp(C.earIn, t('earIn'));
-  // Tail: grizzled grey, a dark stripe on top and a black tip.
-  if (t('tail') > 0.2) {
-    _c.copy(C.side).lerp(C.saddle, smooth(0.2, 0.8, n.y) * 0.6).lerp(C.tailTip, smooth(0.5, 0.42, p.y));
-    out.color.lerp(_c, t('tail'));
-  }
-  out.color.multiplyScalar(0.92 + 0.16 * noise3(p.x * 30, p.y * 30, p.z * 30));
-
-  // Fur: thick ruff on neck and chest, full coat, short face and legs, a brush tail.
-  const ruff = t('neck') + smooth(0.25, 0.42, p.z) * smooth(0.55, 0.75, p.y) * t('body');
-  let fur = 0.04 + noise3(p.x * 18, p.y * 18, p.z * 18) * 0.014;
-  fur += Math.min(1, ruff) * 0.045;
-  fur += under * 0.03;
-  // Breeches: long fur down the back of the thighs.
-  fur += t('body') * smooth(-0.4, -0.55, p.z) * smooth(0.75, 0.55, p.y) * 0.03;
-  fur = fur * (1 - Math.min(1, legs)) + Math.min(1, legs) * (0.012 * smooth(0.1, 0.3, p.y) + 0.014);
-  fur = fur * (1 - Math.min(1, face)) + Math.min(1, face) * (0.012 + 0.035 * t('cheek') * smooth(0.0, -0.6, n.z - 0.2));
-  fur = fur * (1 - t('muzzle')) + t('muzzle') * 0.014 * smooth(0.9, 0.84, p.z);
-  fur *= 1 - Math.min(1, t('nose') + t('lip') * 0.7 + t('earIn') + t('paw') * 0.6);
-  fur = fur * (1 - t('ear')) + t('ear') * 0.012;
-  fur = fur * (1 - t('tail')) + t('tail') * (0.1 + 0.025 * smooth(0.7, 0.45, p.y));
-  out.fur = fur;
-
-  // Fur lies back along the body and down the legs; the ruff flares; the face combs back.
-  out.flow.set(0, -0.25, -1);
-  if (ruff > 0.3) out.flow.set(n.x * 0.6, -0.6, -0.5);
-  if (legs > 0.3) out.flow.set(0, -1, -0.1);
-  if (face > 0.3) out.flow.set(0, 0.1, -1);
-  if (t('tail') > 0.3) out.flow.set(0, -0.6, -1);
-  out.mask = t('nose') * 0.9 + t('lip') * 0.4;
-};
-
 export interface WolfGeometry {
   body: THREE.BufferGeometry;
   far: THREE.BufferGeometry;
@@ -208,60 +130,4 @@ export interface WolfGeometry {
   eyes: THREE.BufferGeometry;
   pupils: THREE.BufferGeometry;
   ms: number;
-}
-
-let cached: WolfGeometry | null = null;
-export function provideWolfGeometry(g: WolfGeometry) {
-  cached = g;
-}
-
-export function wolfGeometry(): WolfGeometry {
-  if (cached) return cached;
-  const t0 = performance.now();
-  const g = buildGroup(WOLF_RIG, { parts: wolfParts(), cell: 0.0115, displace, paint: wolfPaint, skinR: 0.04, aoR: 0.08, aoStrength: 1.0 });
-  const coat = growTufts(g.geometry, {
-    budget: 12000, minLen: 0.012, lift: 0.16, droop: 0.18, widthK: 0.24, minW: 0.004, maxW: 0.013, overlap: 3.2,
-    root: 0.6, tip: 1.22, vary: 0.13, grizzle: 0.35, grizzleTint: 0xcfc4b0, seed: 31,
-    liftAt: (p, _n, f) => (f > 0.065 && p.z > 0.25 ? 0.3 : 0.16),
-  });
-  // The brush: long, wide locks all round the tail.
-  const brush = growTufts(g.geometry, {
-    budget: 1400, minLen: 0.08, lift: 0.4, droop: 0.15, widthK: 0.32, minW: 0.012, maxW: 0.03, overlap: 6,
-    root: 0.65, tip: 1.15, vary: 0.12, grizzle: 0.3, grizzleTint: 0xcfc4b0, seed: 37,
-    where: (p) => p.z < -0.6 && p.y < 0.8,
-  });
-  const head = WOLF_RIG.bone('head'), jaw = WOLF_RIG.bone('jaw');
-  const teeth: THREE.BufferGeometry[] = [];
-  for (const s of [1, -1]) {
-    // Canines, upper and lower, for when it snarls.
-    teeth.push(rigidPart(tuskGeometry([[s * 0.021, 0.8, 0.852], [s * 0.021, 0.785, 0.855], [s * 0.019, 0.775, 0.852]], 0.0055, 0.0012, 6, 6, [0xd8ccb2, 0xf3eee2]), head, 0xffffff));
-    teeth.push(rigidPart(tuskGeometry([[s * 0.018, 0.772, 0.835], [s * 0.018, 0.785, 0.838], [s * 0.016, 0.794, 0.835]], 0.005, 0.0012, 6, 6, [0xd8ccb2, 0xf3eee2]), jaw, 0xffffff));
-  }
-  const eyes: THREE.BufferGeometry[] = [], pupils: THREE.BufferGeometry[] = [];
-  for (const s of [1, -1]) {
-    const e = new THREE.SphereGeometry(0.0105, 14, 10);
-    e.scale(1, 0.62, 1);
-    e.rotateZ(s * 0.25);
-    e.translate(s * 0.046, 0.902, 0.717);
-    eyes.push(strip(rigidPart(e, head, 0xffffff)));
-    const pu = new THREE.SphereGeometry(0.0048, 10, 8);
-    pu.scale(1, 1, 0.5);
-    pu.translate(s * 0.05, 0.902, 0.725);
-    pupils.push(strip(rigidPart(pu, head, 0x080605)));
-  }
-  cached = {
-    body: g.geometry,
-    far: g.far!,
-    coat: mergeGeometries([coat, brush])!,
-    teeth: mergeGeometries(teeth.map(strip))!,
-    eyes: mergeGeometries(eyes)!,
-    pupils: mergeGeometries(pupils)!,
-    ms: performance.now() - t0,
-  };
-  return cached;
-}
-
-function strip(g: THREE.BufferGeometry) {
-  for (const k of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight', 'color'].includes(k)) g.deleteAttribute(k);
-  return g;
 }

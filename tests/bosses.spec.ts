@@ -135,7 +135,7 @@ test('Guild bounty on Old Greyjaw: posted on the board, marks him on the map, pa
   const { page, errors } = game;
   await nightAt(page, [-362, -198]);
   const res = await page.evaluate(async (KILL) => {
-    const g = (window as any).__game, T = g.THREE, B = g.bosses, G = g.town.guild;
+    const g = (window as any).__game, T = g.THREE, B = g.bosses, G = g.guild;
     const hit = eval(KILL);
     const news0 = B.rumours();
     const marks0 = B.markers().length;

@@ -81,11 +81,6 @@ export class Legacy {
   get level() {
     return legacyLevel(this.renown);
   }
-  /** Renown still needed for the next level (null at 5). */
-  get toNext() {
-    const L = this.level;
-    return L >= RENOWN_LEVELS.length ? null : RENOWN_LEVELS[L] - this.renown;
-  }
   /** Tier index 0..4 is open. */
   open(tier: number) {
     return this.level > tier;

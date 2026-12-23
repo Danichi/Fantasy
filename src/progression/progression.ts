@@ -27,6 +27,8 @@ export const XP_FOR_KIND: Record<string, [xp: number, gold: number]> = {
   wildAurochs: [55, 14], wildAurochsElite: [180, 50], wildStag: [26, 6], wildStagElite: [100, 28],
   wildGoblin: [20, 6], wildGoblinElite: [80, 24], wildOrc: [60, 18], wildOrcElite: [200, 60],
   wildWisp: [45, 10], wildWispElite: [160, 45], hollowKnight: [90, 30], briarling: [16, 3], briarlingElite: [60, 15], exileOrc: [50, 12],
+  // the camps round the Old Crypt
+  scarOrc: [44, 12], scarChief: [240, 90],
   // the woods bosses
   bristleback: [700, 200], gnarlbark: [1100, 320], greymane: [1200, 360], thornhorn: [1600, 480], ulgra: [1800, 560],
   // the Road to Riches and the Sanctum Below

@@ -145,10 +145,6 @@ export class Input {
     if (this.down.delete(code)) this.released.add(code);
   }
 
-  /** A raw key held (KeyboardEvent.code), for context controls like the helm. */
-  heldKey(code: string) {
-    return this.down.has(code);
-  }
   /** A raw key pressed since the last sim step. */
   pressedKey(code: string) {
     return this.pressed.has(code);
@@ -160,19 +156,6 @@ export class Input {
 
   wasPressed(a: Action) {
     return this.bindings[a].some((c) => this.pressed.has(c));
-  }
-
-  wasReleased(a: Action) {
-    return this.bindings[a].some((c) => this.released.has(c));
-  }
-
-  /** Seconds the action has been held (0 if not held). */
-  heldFor(a: Action) {
-    let best = 0;
-    for (const c of this.bindings[a]) {
-      if (this.down.has(c)) best = Math.max(best, (performance.now() - (this.pressTime.get(c) ?? 0)) / 1000);
-    }
-    return best;
   }
 
   /** Swallow a press that a UI already handled, so the next simulation step never sees it. */

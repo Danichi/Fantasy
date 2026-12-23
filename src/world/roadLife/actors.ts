@@ -1,15 +1,10 @@
-import { RESIDENTS_ENABLED } from '../../npc/availability';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { buildCharacter, type Look, type BuiltCharacter } from '../../npc/charBuilder';
-import { heightAt } from '../terrainHeight';
-import { dampAngle } from '../../core/math';
+import { PARKED } from '../parked';
 import type { WorldMats } from '../buildings';
 
 // The moving parts of road life: people (walking, riding, sitting on a
-// coach box), the animals that carry and pull for them, carts and a noble's
-// carriage, and the speech bubbles travellers call out as you pass.
+// coach box), carts, and the speech bubbles travellers call out as you pass.
 // Everything here is cheap to keep around: a figure's character is built
 // once (asynchronously) and only animated while it's near the player.
 
@@ -36,7 +31,7 @@ export class Figure {
 
   constructor(private scene: THREE.Scene, readonly look: Look, prop?: Prop, propColor = 0x2f5f9a) {
     scene.add(this.root);
-    if (!RESIDENTS_ENABLED) return;
+    if (!PARKED.wayfolk) return;
     void buildCharacter(look, FIGURE_CLIPS).then((b) => {
       if (this.disposed) return;
       this.built = b;
@@ -194,154 +189,6 @@ function buildProp(kind: Prop, color: number): THREE.Object3D {
   return g;
 }
 
-// ---- animals ----------------------------------------------------------------------------------
-
-export type AnimalKind = 'horse' | 'donkey' | 'bull' | 'sheep' | 'dog' | 'cow';
-
-const loader = new GLTFLoader();
-const gltfs = new Map<string, Promise<GLTF>>();
-const loadAnimal = (k: string) => {
-  if (!gltfs.has(k)) gltfs.set(k, loader.loadAsync(`/assets/animals/${k}.glb`));
-  return gltfs.get(k)!;
-};
-const HEIGHT: Record<AnimalKind, number> = { horse: 1.72, donkey: 1.35, bull: 1.55, cow: 1.45, sheep: 0.95, dog: 0.75 };
-const CLIP: Record<AnimalKind, { idle: string; walk: string; run: string; eat: string }> = {
-  horse: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
-  donkey: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
-  bull: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
-  cow: { idle: 'Idle', walk: 'Walk', run: 'Gallop', eat: 'Eating' },
-  sheep: { idle: 'Idle', walk: 'Walk', run: 'Run', eat: 'Idle_Eating' },
-  dog: { idle: 'Idle', walk: 'Walk', run: 'Run', eat: 'Idle_Eating' },
-};
-export const COATS: Record<string, { main: number; dark: number; light: number; hair: number }> = {
-  bay: { main: 0x7a3f1c, dark: 0x4a2410, light: 0x9a5a2a, hair: 0x1a1210 },
-  chestnut: { main: 0x9a4a1e, dark: 0x6a2e12, light: 0xba6a34, hair: 0x7a3a18 },
-  black: { main: 0x1e1a1a, dark: 0x100e0e, light: 0x3a3232, hair: 0x0a0808 },
-  grey: { main: 0x9a9a98, dark: 0x6a6a6a, light: 0xd0d0cc, hair: 0x3a3a3a },
-  white: { main: 0xe6e2da, dark: 0xb8b4ac, light: 0xf6f4f0, hair: 0xd8d0c0 },
-  dun: { main: 0xb8925a, dark: 0x7a5a32, light: 0xd8b880, hair: 0x2a1e14 },
-};
-
-export interface AnimalOpts {
-  coat?: string;
-  /** a saddle and blanket of this colour */
-  saddle?: number;
-  /** panniers of goods */
-  packs?: boolean;
-}
-
-/** A horse, donkey, ox or other beast of the road: loads its model once, animates walk/run/idle. */
-export class Animal {
-  readonly root = new THREE.Group();
-  private mixer: THREE.AnimationMixer | null = null;
-  private actions = new Map<string, THREE.AnimationAction>();
-  private clip = '';
-  pos = new THREE.Vector3();
-  yaw = 0;
-  speed = 0;
-  disposed = false;
-  readonly height: number;
-
-  constructor(scene: THREE.Scene, readonly kind: AnimalKind, opts: AnimalOpts = {}, parent?: THREE.Object3D) {
-    this.height = HEIGHT[kind];
-    (parent ?? scene).add(this.root);
-    void loadAnimal(kind).then((g) => {
-      if (this.disposed) return;
-      const model = SkeletonUtils.clone(g.scene);
-      const bb = new THREE.Box3().setFromObject(g.scene);
-      model.scale.setScalar(this.height / Math.max(0.01, bb.max.y - bb.min.y));
-      const coat = opts.coat ? COATS[opts.coat] : null;
-      model.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (!m.isMesh) return;
-        m.castShadow = true;
-        m.frustumCulled = false;
-        if (coat) {
-          const mat = (m.material as THREE.MeshStandardMaterial).clone();
-          const c = ({ Main: coat.main, Main_Dark: coat.dark, Main_Light: coat.light, Hair: coat.hair } as Record<string, number>)[mat.name];
-          if (c !== undefined) mat.color.set(c);
-          m.material = mat;
-        }
-      });
-      if (opts.saddle !== undefined || opts.packs) {
-        model.updateMatrixWorld(true);
-        const back = model.getObjectByName('Back') ?? model.getObjectByName('Body');
-        if (back) {
-          const tack = new THREE.Group();
-          const blanket = new THREE.MeshStandardMaterial({ color: opts.saddle ?? 0x6a5a3a, roughness: 0.95 });
-          const leather = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.6 });
-          const k = this.height / 1.72;
-          if (opts.saddle !== undefined) {
-            tack.add(new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.03, 0.7), blanket));
-            const seat = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.1, 0.5), leather);
-            seat.position.y = 0.06;
-            tack.add(seat);
-          }
-          if (opts.packs) {
-            for (const s of [-1, 1]) {
-              const bag = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.34, 0.5), new THREE.MeshStandardMaterial({ color: s > 0 ? 0x8a6a44 : 0x7a5a3a, roughness: 1 }));
-              bag.position.set(s * 0.32, -0.12, 0);
-              tack.add(bag);
-            }
-            const roll = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.6, 8), new THREE.MeshStandardMaterial({ color: 0xd8c8a0, roughness: 1 }));
-            roll.rotation.z = Math.PI / 2;
-            roll.position.y = 0.12;
-            tack.add(roll);
-          }
-          tack.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true));
-          const ws = back.getWorldScale(new THREE.Vector3());
-          tack.scale.set(k / ws.x, k / ws.y, k / ws.z);
-          tack.quaternion.copy(back.getWorldQuaternion(new THREE.Quaternion()).invert());
-          tack.position.copy(back.worldToLocal(new THREE.Vector3(0, 1.3 * k, -0.1 * k)));
-          back.add(tack);
-        }
-      }
-      this.root.add(model);
-      this.mixer = new THREE.AnimationMixer(model);
-      for (const c of g.animations) this.actions.set(c.name, this.mixer.clipAction(c));
-      const c = this.clip;
-      this.clip = '';
-      this.play(c || CLIP[kind].idle);
-    });
-  }
-
-  play(name: string, speed = 1) {
-    const a = this.actions.get(name) ?? this.actions.get(CLIP[this.kind].idle);
-    if (!a) {
-      this.clip = name;
-      return;
-    }
-    a.setEffectiveTimeScale(speed);
-    if (this.clip === name) return;
-    const prev = this.actions.get(this.clip);
-    a.reset().play();
-    if (prev && prev !== a) prev.crossFadeTo(a, 0.3, false);
-    this.clip = name;
-  }
-
-  /** Pick walk/run/idle from `speed` (m/s); `grazing` idles with its head down. */
-  gait(grazing = false) {
-    const c = CLIP[this.kind];
-    if (this.speed < 0.15) this.play(grazing ? c.eat : c.idle);
-    else if (this.speed < (this.kind === 'horse' ? 4.2 : 2.6)) this.play(c.walk, Math.max(0.5, this.speed / (this.kind === 'sheep' || this.kind === 'dog' ? 1 : 1.5)));
-    else this.play(c.run, Math.max(0.6, this.speed / (this.kind === 'horse' ? 10 : 4)));
-  }
-
-  /** Free-standing animals sit on the ground at `pos`; hitched ones are placed by their cart. */
-  update(dt: number, free = true) {
-    if (free) {
-      this.root.position.copy(this.pos);
-      this.root.rotation.y = this.yaw;
-    }
-    this.mixer?.update(dt);
-  }
-
-  dispose() {
-    this.disposed = true;
-    this.root.removeFromParent();
-  }
-}
-
 // ---- carts and carriages ----------------------------------------------------------------------
 
 export type Cargo = 'cabbages' | 'barrels' | 'wool' | 'hay' | 'eggs' | 'coffin' | 'charcoal' | 'spice' | 'none';
@@ -349,22 +196,20 @@ export type Cargo = 'cabbages' | 'barrels' | 'wool' | 'hay' | 'eggs' | 'coffin' 
 const cargoColour: Record<Cargo, number> = { cabbages: 0x7aa84a, barrels: 0x8a5a32, wool: 0xe8e0cc, hay: 0xd8b860, eggs: 0xe8d8b0, coffin: 0x3a2a20, charcoal: 0x2a2624, spice: 0xb8602a, none: 0 };
 
 /**
- * A two-wheeled farm cart (or a handcart, with no animal), or a four-wheeled
- * wagon: pulled by an animal walking ahead of it. Faces +Z; `pos` is the
- * middle of the bed on the ground.
+ * A two-wheeled handcart or a four-wheeled wagon. Faces +Z; `pos` is the middle
+ * of the bed on the ground. (Nothing pulls it until the animals are rebuilt.)
  */
 export class Cart {
   readonly root = new THREE.Group();
   readonly body = new THREE.Group();
   private wheels: THREE.Mesh[] = [];
-  animal: Animal | null = null;
   pos = new THREE.Vector3();
   yaw = 0;
   speed = 0;
   /** knocked off: a wheel lies on the road and the bed tips (broken-wagon event) */
   private loose: THREE.Mesh | null = null;
 
-  constructor(private scene: THREE.Scene, m: WorldMats, opts: { animal?: AnimalKind | null; coat?: string; cargo?: Cargo; hood?: number; four?: boolean } = {}) {
+  constructor(private scene: THREE.Scene, m: WorldMats, opts: { cargo?: Cargo; hood?: number; four?: boolean } = {}) {
     scene.add(this.root);
     this.root.add(this.body);
     const four = !!opts.four;
@@ -388,19 +233,11 @@ export class Cart {
       this.body.add(w);
       this.wheels.push(w);
     }
-    if (opts.animal !== null) {
-      for (const s of [-1, 1]) {
-        const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 2.3), m.timber);
-        shaft.position.set(s * 0.45, 0.9, L / 2 + 1.0);
-        this.body.add(shaft);
-      }
-    } else {
-      // A handcart: two handles behind instead of shafts.
-      for (const s of [-1, 1]) {
-        const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.1), m.timber);
-        h.position.set(s * 0.55, 0.95, -L / 2 - 0.5);
-        this.body.add(h);
-      }
+    // Two handles behind, to push it by.
+    for (const s of [-1, 1]) {
+      const h = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.06, 1.1), m.timber);
+      h.position.set(s * 0.55, 0.95, -L / 2 - 0.5);
+      this.body.add(h);
     }
     if (opts.hood !== undefined) {
       const hood = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.85, L - 0.2, 14, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: opts.hood, roughness: 0.95, side: THREE.DoubleSide }));
@@ -411,10 +248,6 @@ export class Cart {
     const cargo = opts.cargo ?? 'none';
     if (cargo !== 'none') this.loadCargo(cargo, L, m);
     this.root.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true));
-    if (opts.animal) {
-      this.animal = new Animal(scene, opts.animal, { coat: opts.coat }, this.root);
-      this.animal.root.position.set(0, 0, L / 2 + 1.9);
-    }
   }
 
   private loadCargo(c: Cargo, L: number, m: WorldMats) {
@@ -471,92 +304,12 @@ export class Cart {
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
     for (const w of this.wheels) w.rotation.x += (this.speed * dt) / 0.58;
-    if (this.animal) {
-      this.animal.speed = this.speed;
-      this.animal.gait();
-      this.animal.update(dt, false);
-    }
   }
 
   dispose() {
-    this.animal?.dispose();
     this.scene.remove(this.root);
   }
 }
-
-/** A noble's travelling coach: a painted body on four wheels, a coachman's box, two horses abreast. */
-export class Carriage {
-  readonly root = new THREE.Group();
-  private wheels: THREE.Mesh[] = [];
-  private horses: Animal[] = [];
-  pos = new THREE.Vector3();
-  yaw = 0;
-  speed = 0;
-  /** where a coachman sits (local) */
-  static readonly BOX = new THREE.Vector3(0, 1.55, 1.55);
-
-  constructor(private scene: THREE.Scene, m: WorldMats, paint = 0x24467e, trim = 0xd8b04a) {
-    scene.add(this.root);
-    const body = new THREE.MeshStandardMaterial({ color: paint, roughness: 0.55, metalness: 0.1 });
-    const gold = new THREE.MeshStandardMaterial({ color: trim, roughness: 0.35, metalness: 0.7 });
-    const dark = new THREE.MeshStandardMaterial({ color: 0x1a1a22, roughness: 0.5 });
-    const add = (g: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number) => {
-      const o = new THREE.Mesh(g, mat);
-      o.position.set(x, y, z);
-      o.castShadow = true;
-      this.root.add(o);
-      return o;
-    };
-    add(new THREE.BoxGeometry(1.6, 1.3, 2.2), body, 0, 1.55, -0.2);
-    add(new THREE.BoxGeometry(1.75, 0.12, 2.35), gold, 0, 2.26, -0.2);
-    add(new THREE.BoxGeometry(1.4, 0.2, 2.0), body, 0, 2.38, -0.2);
-    for (const s of [-1, 1]) {
-      add(new THREE.BoxGeometry(0.02, 0.5, 0.7), dark, s * 0.81, 1.8, -0.2);
-      const crest = add(new THREE.CircleGeometry(0.18, 16), gold, s * 0.815, 1.3, -0.2);
-      crest.rotation.y = s * Math.PI / 2;
-      for (const z of [-0.85, 0.85]) {
-        const lamp = add(new THREE.BoxGeometry(0.12, 0.18, 0.12), new THREE.MeshStandardMaterial({ color: 0xffe0a0, emissive: 0xffb050, emissiveIntensity: 0.8 }), s * 0.9, 2.0, z);
-        void lamp;
-      }
-    }
-    add(new THREE.BoxGeometry(1.3, 0.12, 0.7), m.planks, 0, 1.35, 1.35);
-    add(new THREE.BoxGeometry(1.3, 0.5, 0.08), m.planks, 0, 1.1, 1.7);
-    add(new THREE.BoxGeometry(1.5, 0.1, 0.5), m.planks, 0, 0.9, -1.55);
-    for (const [x, z, r] of [[-0.95, -1.05, 0.62], [0.95, -1.05, 0.62], [-0.95, 0.95, 0.48], [0.95, 0.95, 0.48]]) {
-      const w = add(new THREE.CylinderGeometry(r, r, 0.1, 16), gold, x, r, z);
-      w.rotation.z = Math.PI / 2;
-      this.wheels.push(w);
-    }
-    add(new THREE.BoxGeometry(0.1, 0.1, 2.4), m.timber, 0, 0.9, 2.6);
-    for (const s of [-1, 1]) {
-      const h = new Animal(scene, 'horse', { coat: s < 0 ? 'black' : 'grey', saddle: paint }, this.root);
-      h.root.position.set(s * 0.55, 0, 3.5);
-      this.horses.push(h);
-    }
-  }
-
-  update(dt: number) {
-    this.root.position.copy(this.pos);
-    this.root.rotation.y = this.yaw;
-    this.wheels.forEach((w, i) => (w.rotation.x += (this.speed * dt) / (i < 2 ? 0.62 : 0.48)));
-    for (const h of this.horses) {
-      h.speed = this.speed;
-      h.gait();
-      h.update(dt, false);
-    }
-  }
-
-  dispose() {
-    for (const h of this.horses) h.dispose();
-    this.scene.remove(this.root);
-  }
-}
-
-/** Ground point under (x, z). */
-export const ground = (x: number, z: number, out = new THREE.Vector3()) => out.set(x, heightAt(x, z), z);
-
-/** Turn smoothly toward a heading. */
-export const face = (yaw: number, want: number, dt: number, rate = 6) => dampAngle(yaw, want, rate, dt);
 
 // ---- speech bubbles ----------------------------------------------------------------------------
 

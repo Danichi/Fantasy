@@ -1,7 +1,4 @@
-import { RESIDENTS_ENABLED } from '../npc/availability';
 import * as THREE from 'three';
-import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { walkHeightAt as heightAt } from './landscape/surfaces';
 import { road, roadLength, pointAlong } from './roadNetwork';
 import { buildCharacter, type Look, type BuiltCharacter } from '../npc/charBuilder';
@@ -12,18 +9,13 @@ import type { WorldTime } from './worldTime';
 // Caravans (World Expansion phase 4, prompt §44): merchant wagons that run
 // the King's Road between Elder Glen, the Wayfarer's Rest and Port Aurelle.
 // Far away a caravan is just a number (distance along the road, from the
-// clock); near the player it materialises as a real wagon pulled by a horse,
+// clock); near the player it materialises as a real wagon (its horse went with the old animals),
 // with a driver and outriders. The escort quest drives one wagon by hand.
 
-const loader = new GLTFLoader();
-let horseGltf: Promise<GLTF> | null = null;
 
-/** A painted wagon with a canvas hood, pulled by an animated horse. */
+/** A painted wagon with a canvas hood. */
 export class Wagon {
   root = new THREE.Group();
-  private mixer: THREE.AnimationMixer | null = null;
-  private actions = new Map<string, THREE.AnimationAction>();
-  private clip = '';
   private wheels: THREE.Mesh[] = [];
   s = 0;
   /** the road this wagon travels */
@@ -38,9 +30,7 @@ export class Wagon {
     const hoodM = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.95, 3, 14, 1, true, -Math.PI / 2, Math.PI), new THREE.MeshStandardMaterial({ color: hood, roughness: 0.95, side: THREE.DoubleSide }));
     hoodM.rotation.x = Math.PI / 2;
     hoodM.position.y = 1.3;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 2.2), m.timber);
-    shaft.position.set(0, 0.95, 2.6);
-    this.root.add(bed, hoodM, shaft);
+    this.root.add(bed, hoodM);
     for (const [x, z] of [[-0.95, -1.1], [0.95, -1.1], [-0.95, 1.1], [0.95, 1.1]]) {
       const w = new THREE.Mesh(new THREE.CylinderGeometry(0.62, 0.62, 0.14, 14), m.planks);
       w.rotation.z = Math.PI / 2;
@@ -56,27 +46,6 @@ export class Wagon {
     }
     this.root.traverse((o) => (o as THREE.Mesh).isMesh && (((o as THREE.Mesh).castShadow = true), ((o as THREE.Mesh).receiveShadow = true)));
     scene.add(this.root);
-    void (horseGltf ??= loader.loadAsync('/assets/animals/horse.glb')).then((g) => {
-      const h = SkeletonUtils.clone(g.scene);
-      const box = new THREE.Box3().setFromObject(g.scene);
-      h.scale.setScalar(1.7 / (box.max.y - box.min.y));
-      h.position.set(0, 0, 4.1);
-      h.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true));
-      this.root.add(h);
-      this.mixer = new THREE.AnimationMixer(h);
-      for (const c of g.animations) this.actions.set(c.name, this.mixer.clipAction(c));
-    });
-  }
-
-  private play(n: string, speed = 1) {
-    const a = this.actions.get(n);
-    if (!a) return;
-    a.setEffectiveTimeScale(speed);
-    if (this.clip === n) return;
-    const prev = this.actions.get(this.clip);
-    a.reset().play();
-    if (prev) prev.crossFadeTo(a, 0.3, false);
-    this.clip = n;
   }
 
   /** Place the wagon at distance `s` along its road, travelling `dir`. */
@@ -91,9 +60,6 @@ export class Wagon {
     this.root.position.copy(this.pos);
     this.root.rotation.y = this.yaw;
     for (const w of this.wheels) w.rotation.x += (this.speed * dt) / 0.62;
-    if (this.speed > 0.2) this.play('Walk', this.speed / 1.6);
-    else this.play('Idle');
-    this.mixer?.update(dt);
   }
 
   dispose() {
@@ -112,7 +78,6 @@ export class Follower {
 
   constructor(private scene: THREE.Scene, look: Look, at: THREE.Vector3, readonly name: string) {
     this.pos = at.clone();
-    if (!RESIDENTS_ENABLED) return;
     void buildCharacter(look, ['walk', 'jog', 'idle', 'sit', 'cheer']).then((b) => {
       this.built = b;
       const acts = (b.mixer as unknown as { _actions: THREE.AnimationAction[] })._actions;

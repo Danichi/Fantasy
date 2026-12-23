@@ -1,4 +1,3 @@
-import { RESIDENTS_ENABLED } from '../../npc/availability';
 import { HarbourLandings } from './landings';
 import { phaseState, restorePhase, type PhaseState } from './snapshot';
 import { ShipStores, type StoresSave } from './stores';
@@ -17,16 +16,15 @@ import { heightAt } from '../terrainHeight';
 import { addDropGlow, bestRarity } from '../dropGlow';
 import { SEA_LEVEL } from '../worldMap';
 import { waterSurfaceAt } from '../waterLevel';
-import { QUAY_X, PORT_BERTHS, PORT_LANDING, AURELLE, quayAt, portOwnedBerth } from '../portCity';
-import { buildCharacter, type BuiltCharacter, type Look } from '../../npc/charBuilder';
+import { QUAY_X, PORT_BERTHS, PORT_LANDING, quayAt, portOwnedBerth } from '../portCity';
+import { buildCharacter, type BuiltCharacter } from '../../npc/charBuilder';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
 import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
-import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, brewStorm, type StormCell } from './seaState';
+import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, type StormCell } from './seaState';
 import { seaPerks, canBuy, type SeaPerks } from './seamanship';
 import { FISH, type FishingSpot } from '../fishing';
 import { Gunnery, SHOT_NAMES, type ShotKind, type DeckFoe } from './gunnery';
 import { PirateShip, SeaSerpent, Shark, Consort, type PirateOpts } from './seaThreats';
-import { BLACK_TIDE_SCOUT, BLACK_TIDE_FLAG } from '../../quests/seaQuests';
 import { makeBeast, BEAST_NAMES, Leviathan, type SeaBeast, type BeastId, type BeastCtx } from './seaMonsters';
 import { regionAt } from '../worldMap';
 import { GOODS, GOOD, MARKETS, price, shiftSupply, recoverSupply, offers, type Contract, type Supply } from './trade';
@@ -42,7 +40,6 @@ import type { Input } from '../../core/input';
 import type { ThirdPersonCamera } from '../../player/camera';
 import type { FX } from '../../fx/particles';
 import type { Interactable } from '../../dungeon/instance';
-import type { NpcRecord, Place, ScheduleEntry } from '../../npc/npcManager';
 
 // Boats you own, rent and crew (docs/design/boating.md): the Aurelle
 // Shipwrights sell hulls and fit upgrades; Mira hires out skiffs, sloops and
@@ -152,7 +149,6 @@ export interface SailingHooks {
   openMap?(): void;
   wants?(id: string): boolean;
   shake(n: number): void;
-  dismount(): void;
   enterCabin?(ship:Ship):void;
   fish?(spot:FishingSpot):void;
 }
@@ -266,8 +262,6 @@ export class Sailing {
   /** a hired consort (Fleet Signal) and whether one sails with your next voyage */
   consort: Consort | null = null;
   consortHired = false;
-  /** quest stages that put ships and monsters on the sea (stage hooks) */
-  readonly story = new Set<string>();
   /** one great monster at a time (besides the serpent) */
   beast: SeaBeast | null = null;
   /** the great monsters you've beaten */
@@ -1116,7 +1110,6 @@ export class Sailing {
 
   /** Step aboard a ship: big ships put you on deck, a skiff at the tiller. */
   board(ship: Ship) {
-    this.hooks.dismount();
     if (this.current && this.current !== ship) this.current.disableDeck();
     this.inCabin=false;
     this.current = ship;
@@ -1286,7 +1279,6 @@ export class Sailing {
     this.clearCrewActors();
     const ship = this.current;
     if (!ship || ship.def.model === 'skiff') return;
-    if (!RESIDENTS_ENABLED) return;
     const aboard = this.crew.filter((c) => c.status === 'aboard').slice(0, 8);
     aboard.forEach((c, i) => {
       // Stations: at the masts, the rails, the guns, the bow.
@@ -1784,7 +1776,6 @@ export class Sailing {
 
   private encounters(dt: number, ship: Ship, lookout: number) {
     const danger = dangerAt(ship.pos.x, ship.pos.z);
-    this.storyEncounters(ship);
     // Pirates in open water, more the wilder it gets.
     this.pirateT -= dt;
     if (this.pirateT <= 0) {
@@ -1863,7 +1854,6 @@ export class Sailing {
   private pirateSunk(pr: PirateShip) {
     if (pr.plundered) return;
     pr.plundered = true;
-    this.storyBeaten(pr, true);
     this.stats.pirates++;
     this.wishProgress('pirates');
     this.cheer(0.08);
@@ -2178,7 +2168,6 @@ export class Sailing {
       pr.plundered = true;
       this.plunderBy = null;
       this.stats.pirates++;
-      this.storyBeaten(pr, false);
       this.wishProgress('pirates');
       this.cheer(0.08);
       if (this.boarding === pr) {
@@ -2251,34 +2240,6 @@ export class Sailing {
     this.ships.set(r.id, s);
     this.hooks.toast(`A prize crew sails her into Port Aurelle. She's yours now: ${s.name}, a ${HULLS[s.hull].name}. Barrow can refit her.`);
     this.addXp(120, 'a prize taken');
-  }
-
-  /** Quest stages that put named ships on the sea. */
-  private storyEncounters(ship: Ship) {
-    const near = (at: [number, number], r: number) => Math.hypot(ship.pos.x - at[0], ship.pos.z - at[1]) < r;
-    if (this.story.has('btScout') && this.hooks.wants?.('bt-scout') !== false && !this.pirates.some((p) => p.tag === 'scout') && near(BLACK_TIDE_SCOUT, 900)) {
-      const at = new THREE.Vector3(BLACK_TIDE_SCOUT[0], 0, BLACK_TIDE_SCOUT[1]);
-      this.spawnPirate(at, 3, { name: 'The Gallows Tide', captain: 'Captain Ysolde Marr', hull: 'brigantine', fit: { ...STOCK_FIT(), guns: 2, hull: 1, sails: 1 }, bounty: 420, tag: 'scout' });
-      this.hooks.toast('Sail ho! A black brigantine with a white wave on her flag: the Gallows Tide!');
-    }
-    if (this.story.has('btFlag') && this.hooks.wants?.('bt-calloway') !== false && !this.pirates.some((p) => p.tag === 'calloway') && near(BLACK_TIDE_FLAG, 1000)) {
-      const at = new THREE.Vector3(BLACK_TIDE_FLAG[0], 0, BLACK_TIDE_FLAG[1]);
-      this.spawnPirate(at, 4.2, { name: 'The Widow\'s Wake', captain: 'Captain Rook Calloway', hull: 'galleon', fit: { ...STOCK_FIT(), guns: 3, hull: 2, sails: 2, keel: 1 }, bounty: 1400, tag: 'calloway' });
-      this.spawnPirate(at.clone().add(new THREE.Vector3(60, 0, -40)), 3, { name: 'The Black Gull', hull: 'cutter', fit: { ...STOCK_FIT(), guns: 1, sails: 2 }, tag: 'escort' });
-      this.hooks.toast('The Widow\'s Wake! Calloway\'s black galleon, with a cutter running escort. Clear for action!');
-    }
-  }
-
-  /** A story pirate beaten (sunk, scuttled, ransomed or taken). */
-  private storyBeaten(pr: PirateShip, sunk: boolean) {
-    if (pr.tag === 'scout') this.hooks.signal?.('bt-scout');
-    if (pr.tag === 'calloway') {
-      this.hooks.signal?.('bt-calloway');
-      events.emit('deed', { id: 'boss:calloway', renown: 2, label: 'Broke the Black Tide: Captain Rook Calloway' });
-      if (sunk) this.dropLoot(pr.ship.pos.clone(), 300, [['blackTideColours', 1]]);
-      else this.hooks.give('blackTideColours', 1);
-      this.hooks.toast(sunk ? 'Calloway\'s colours float free of the wreck: haul them in!' : 'You strike the Black Tide\'s colours from Calloway\'s mast with your own hands.');
-    }
   }
 
   // ---- the island harbours, trade and the Maritime Guild ------------------------------------------
@@ -2639,7 +2600,7 @@ export class Sailing {
     const ev = this.event;
     if (ev) {
       ev.update(dt, ship, this.eventCtx());
-      if (ev.done || (ship === null && ev.id !== 'whale')) {
+      if (ev.done || ship === null) {
         ev.dispose();
         this.event = null;
       }
@@ -2655,8 +2616,6 @@ export class Sailing {
     const hour = this.hooks.hours() % 24;
     const night = hour > 20.5 || hour < 5;
     const weights: [SeaEventId, number][] = [
-      ['dolphins', danger < 3.5 && storm < 0.3 ? 3 : 0],
-      ['whale', danger >= 1.2 ? 2 : 0],
       ['flotsam', 2.5],
       ['bottle', 1.2],
       ['waterspout', storm > 0.3 || danger >= 2.5 ? 1.5 : 0],
@@ -2703,12 +2662,6 @@ export class Sailing {
         const d = Math.hypot(t.x - near.x, t.z - near.z);
         const b = Math.round(((Math.atan2(t.x - near.x, -(t.z - near.z)) * 180) / Math.PI + 360) % 360);
         this.hooks.toast(`The map marks ${t.kind === 'dig' ? 'a beach' : 'a spot on the seabed'} ${(d / 1000).toFixed(1)} km away, bearing ${b}°. It's on your chart now.`);
-      },
-      angered: () => {
-        const s = this.current;
-        if (s) brewStorm(s.pos.x, s.pos.z, 700, 0.9);
-        for (const c of this.crew) c.morale = Math.max(0, c.morale - 0.15);
-        this.hooks.toast('The crew go pale. "You don\'t harm them, Captain. The sea remembers." The sky darkens fast.');
       },
       bigGame: this.perks.bigGame,
       shoalSight: this.perks.shoalSight,
@@ -3784,7 +3737,6 @@ export class Sailing {
     this.commission = null;
     this.showSlip();
     this.mutiny = false;
-    this.story.clear();
     this.shot = 'ball';
     this.serpent?.dispose();
     this.serpent = null;
@@ -3796,32 +3748,4 @@ export class Sailing {
     this.clearCrewActors();
     this.hud.hide();
   }
-
-
-}
-
-// ---- harbour folk -------------------------------------------------------------------------------
-
-/** The shipwright, the crew broker and the sailors to be met around the harbour. */
-export function harbourFolk(v: (x: number, z: number) => THREE.Vector3): { records: NpcRecord[]; places: Place[] } {
-  const places: Place[] = [];
-  const records: NpcRecord[] = [];
-  const post = (id: string, x: number, z: number, yaw?: number) => {
-    places.push({ id: 'post:' + id, spots: [v(x, z)], yaw });
-    return 'post:' + id;
-  };
-  const named = (id: string, name: string, title: string, look: Look, at: [number, number], hours: [number, number], lines: NpcRecord['lines'], activity: ScheduleEntry['activity'] = 'idle') => {
-    const p = post(id, at[0], at[1]);
-    records.push({ id, name, title, job: id, settlement: 'portAurelle', look, named: true, lines, schedule: [{ from: 0, activity: 'sleep', place: 'homes' }, { from: hours[0], activity, place: p }, { from: hours[1], activity: 'drink', place: 'tavern' }, { from: Math.min(23.8, hours[1] + 2), activity: 'sleep', place: 'homes' }] });
-  };
-  named('shipwright', 'Master Hale Barrow', 'Aurelle Shipwrights · Hulls, Upgrades, Repairs', { body: 'male', outfit: 'ranger', hair: 'buzzed', beard: true, hairColor: 0xb8b4ae, skin: 0xe0b894, cloth: 0x6a4a2a, bracers: true, height: 1.84 }, [2900, 82], [6, 20],
-    { any: ['Every hull is a promise to the sea. I make good promises.', 'Serpent scales make the finest plating there is. Bring me some and I\'ll show you.'] }, 'work');
-  named('rigby', 'Sal Rigby', 'Crew Broker · The Salty Anchor', { body: 'female', outfit: 'peasant', hair: 'buns', hairColor: 0x8a3f22, skin: 0xa8744e, linen: 0xe8c8c0, cloth: 0x2f4a6a, height: 1.68 }, [AURELLE.saltyAnchor[0]-8, AURELLE.saltyAnchor[1]+10], [9, 23],
-    { any: ['Need hands? I know every sailor in this port, and which ones you can trust with a rope.', 'A crew that\'s paid is a crew that stays.'] }, 'talk');
-  HARBOUR_SAILORS.forEach((c, i) => {
-    const at: [number, number] = c.haunt === 'tavern' ? [2780 + (i % 3) * 3, 266 + (i % 2) * 2] : c.haunt === 'wharf' ? [2916 + i * 2, 308] : [quayAt(120+i*14)-9, 120+i*14];
-    named(c.id, c.name, `${ROLE_INFO[c.role].name} · looking for a berth (level ${c.level})`, c.look, at, [7, 21],
-      { any: [`${ROLE_INFO[c.role].does}. That's me. ${c.wage} gold a day and I'm yours.`, c.traits.length ? TRAIT_INFO[c.traits[0]].split(':')[0] + ', they call me. Fair enough.' : 'Know any captains hiring?'] }, c.haunt === 'tavern' ? 'drink' : 'idle');
-  });
-  return { records, places };
 }

@@ -30,7 +30,6 @@ test('regional island outposts and the field journal render at desktop and small
         );
         g.r.camera.lookAt(s.x, T.heightAt(s.x, s.z) + 2, s.z);
         g.time.skipTo(12);
-        g.npcs.update(0.25, g.player.pos, g.r.camera.position);
         g.r.basePixelRatio = 0.8;
         g.r.resize();
         g.pause(false);

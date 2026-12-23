@@ -66,6 +66,32 @@ export function currentField() {
   map.needsUpdate = true;
   return map;
 }
+// The same optics for every other beck and pool: no bridge to reflect and no
+// planar capture, but moving swell, a broken sky and tree line, and depth
+// colour. The Gravewood's water is black with peat.
+export const brookGL = `
+ vec2 q=reach.xz;
+ vec2 v=q*vec2(.093,.061)-vec2(.017,.041)*riverClock;
+ vec2 swell=texture2D(normalMap,v).xy-.5;
+ vec2 chop=texture2D(normalMap,v*3.1+swell*.62+riverClock*.05).xy-.5;
+ float peat=1.-smoothstep(176.,236.,length((q-vec2(-340.,330.))*vec2(.96,1.05)));
+ float still=mix(1.,.38,peat);
+ vec3 eye=normalize(cameraPosition-reach);
+ vec2 disturbance=(swell*.62+chop*.55)*still;
+ vec3 reflected=reflect(-eye,normalize(vec3(disturbance.x,1.,disturbance.y)));
+ float treeLine=.17+.08*sin(reflected.x*9.+q.x*.05)+.06*sin(reflected.z*17.+q.y*.06)+.09*peat;
+ float sky=smoothstep(treeLine-.08,treeLine+.16,reflected.y+.4*chop.y*still);
+ vec3 reflection=mix(mix(vec3(.039,.083,.046),vec3(.045,.043,.036),peat),mix(vec3(.52,.676,.82),vec3(.42,.47,.47),peat),sky);
+ vec3 bed=mix(vec3(.028,.112,.112),vec3(.03,.026,.016),peat);
+ bed+=mix(vec3(.05,.085,.052),vec3(.018,.014,.006),peat)*(swell.x+swell.y+.5);
+ float fresnel=.07+.8*pow(1.-clamp(abs(eye.y+disturbance.y),0.,1.),3.);
+ vec3 flow=mix(bed,reflection,fresnel);
+ flow+=vec3(.5,.6,.62)*smoothstep(.27,.46,chop.x+swell.y)*.16*still;
+ // Hand over to the river's own surface at a confluence.
+ float mid=110.+34.*sin(q.y*.018)+21.*sin(.034*q.y+1.)+27.*cos(.009*q.y);
+ float open=q.y>-576.&&q.y<485.?smoothstep(12.,19.,abs(q.x-mid)):1.;
+ diffuseColor=vec4(flow,mix(.86,.955,peat)*open);
+`;
 export const narrowsGL = `
  vec2 q=reach.xz,uv=(q-vec2(784.,52.))/vec2(72.,120.);
  vec2 v=q*vec2(.077,.045)-vec2(.013,.062)*riverClock;

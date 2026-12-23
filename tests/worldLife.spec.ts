@@ -1,5 +1,4 @@
-import { test, expect, boot, SLOW } from './fixtures';
-import type { Page } from '@playwright/test';
+import { test, expect, SLOW } from './fixtures';
 
 // Rough edges of phases 3-5: Millbrook Brook and its bridge, the waystones,
 // boat hire in the harbour, and small river life (ducks).
@@ -27,7 +26,7 @@ test('Millbrook Brook runs in a carved bed under a bridge you can walk over', as
   expect(errors).toEqual([]);
 });
 
-test('waystones are Sunwheels: they attune by touch and carry you once the wheel is awake', async ({ game }) => {
+test('waystones are Sunwheels: they attune by touch and carry you between the ones you have touched', async ({ game }) => {
   test.setTimeout(240_000 * SLOW);
   const { page } = game;
   const errors = game.errors;
@@ -43,7 +42,6 @@ test('waystones are Sunwheels: they attune by touch and carry you once the wheel
     stone('rest').action();
     g.dialogue.close();
     const attuned = [g.worldFlags['way:glen'], g.worldFlags['way:rest'], g.worldFlags['way:gull']];
-    g.quests.state['the-sunwheel'] = { status: 'done', stage: 0, progress: [] };
     const label1 = glen.label();
     glen.action();
     const opts = g.dialogue['options'].map((o: any) => o.label);
@@ -94,25 +92,5 @@ test('boat hire: row out of the wharf, then step ashore', async ({ game }) => {
   expect(res.canLand).toBe(true);
   expect(res.after).toBe(false);
   expect(res.x).toBeLessThan(2951);
-  expect(errors).toEqual([]);
-});
-
-test('ducks paddle the Elder Glen river and keep to the water', async ({ game }) => {
-  test.setTimeout(240_000 * SLOW);
-  const { page } = game;
-  const errors = game.errors;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game;
-    const T = g.THREE;
-    const { riverX, heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    const { waterSurfaceAt } = await import('/src/world/waterLevel.ts' as string);
-    g.player.teleport(new T.Vector3(riverX(40) - 20, heightAt(riverX(40) - 20, 40) + 0.5, 40));
-    await new Promise((r) => setTimeout(r, 4000));
-    const ducks = g.riverLife['ducks'].filter((d: any) => d.root.visible);
-    const wet = ducks.filter((d: any) => waterSurfaceAt(d.pos.x, d.pos.z) !== null).length;
-    return { n: ducks.length, wet };
-  });
-  expect(res.n).toBeGreaterThan(2);
-  expect(res.wet).toBe(res.n);
   expect(errors).toEqual([]);
 });

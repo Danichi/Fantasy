@@ -295,7 +295,7 @@ export class CraftUI {
   }
 
   private howToLearn(r: Recipe) {
-    if (r.calling && !this.player.paths.learned(r.calling)) return `Learn ${DISC[r.calling].name} from ${DISC[r.calling].mentor}.`;
+    if (r.calling && !this.player.paths.learned(r.calling)) return `Needs the ${DISC[r.calling].name} class.`;
     if (r.learn === 'node') return `Learn “${r.node ?? ITEMS[r.out].name}” in the ${DISC[r.calling!].name} tree (Skills, K).`;
     if (r.learn.startsWith('book:')) return `Taught by a book: ${ITEMS[r.learn.slice(5)]?.name ?? 'a recipe book'}.`;
     return '';

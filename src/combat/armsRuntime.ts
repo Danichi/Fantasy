@@ -260,9 +260,6 @@ export class ArmsRuntime {
     this.stats.openingsTaken++;
     return o;
   }
-  get openingReady() {
-    return !!this.opening && this.opening.left > 0;
-  }
 
   // ---- Boundary Style focus zone -------------------------------------------------------------------
   /** The zone radius for the family in hand (Boundary Style). */

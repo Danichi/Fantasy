@@ -33,7 +33,7 @@ test('the conversation box shows the speaker: their own portrait, one by trade, 
       g.dialogue.close();
       return r;
     };
-    const named = shown('Ysolde Penwright', 'Royal Cartographer');
+    const named = shown('Captain Mara Thorne', 'The Crown Guard');
     const guard = portraitFor('Gate Warden Oswy', 'Town Watch');
     const sign = shown('Elder Glen', 'A signpost');
     const ok = named ? (await fetch(named, { method: 'HEAD' })).ok : false;

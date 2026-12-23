@@ -4,16 +4,15 @@ import { test, expect, SLOW } from './fixtures';
 // near and their chiefs answer to the Crown's bounties; orc raiders and the
 // barrow dead come down the road; the wreck, the shrine and the Kingsmile.
 
-test('the Red Hand holds the Old Watchtower and Gorrak his warcamp; both bounties can be claimed', async ({ game }) => {
+test('the Red Hand holds the Old Watchtower and Gorrak his warcamp; both can be beaten', async ({ game }) => {
   test.setTimeout(300_000 * SLOW);
   const { page } = game;
   const res = await page.evaluate(async (slow) => {
-    const g = window.__game, T = g.THREE, q = g.quests, th = g.crownRoad.threats;
+    const g = window.__game, T = g.THREE, th = g.crownRoad.threats;
     const { heightAt } = await import('/src/world/terrainHeight.ts');
     const { crownSitePoint } = await import('/src/world/roadData.ts');
     const wait = (ms: number) => new Promise((r) => setTimeout(r, ms * slow));
     const tp = async (x: number, z: number) => { g.player.teleport(new T.Vector3(x, heightAt(x, z) + 1, z)); await (window as any).waitSteps(30); };
-    const talk = (npc: string) => q.options(npc, () => {}, () => {}).find((o: { label: string }) => !o.label.startsWith('❗'))?.run();
     const strike = async (t: any) => {
       for (let i = 0; i < 60 && (t.alive ?? !t.dead) && !t.dead; i++) {
         t.takeHit({ damage: 60, poise: 40, dir: new T.Vector3(1, 0, 0), at: t.center.clone(), crit: false, source: 'melee' });
@@ -28,18 +27,14 @@ test('the Red Hand holds the Old Watchtower and Gorrak his warcamp; both bountie
     };
     const out: Record<string, unknown> = {};
     // The Red Hand.
-    q.accept('red-hand');
     await near('watchtower');
     out.bandits = th.stats().bandits;
     const morwen = th.bandits.find((b: { kind: string }) => b.kind === 'morwen');
     out.morwen = morwen?.name;
     await strike(morwen);
     await wait(300);
-    out.morwenDown = q.isActive('red-hand', 1);
-    talk('brask');
-    out.redHand = q.isDone('red-hand');
+    out.morwenDown = !morwen.alive;
     // Gorrak Bonebreaker.
-    q.accept('bonebreaker');
     await near('orcCamp', 80);
     out.orcs = th.stats().orcs;
     const gorrak = th.orcs.find((o: { kind: string }) => o.kind === 'gorrak');
@@ -47,21 +42,15 @@ test('the Red Hand holds the Old Watchtower and Gorrak his warcamp; both bountie
     for (const o of th.orcs.filter((o: { kind: string }) => o.kind === 'orc').slice(0, 4)) await strike(o);
     await strike(gorrak);
     await wait(300);
-    out.gorrakDown = q.isActive('bonebreaker', 1);
-    talk('brask');
-    out.bonebreaker = q.isDone('bonebreaker');
-    out.claymore = g.player.equip.items.some((i: { def: { id: string } }) => i.def.id === 'claymore');
+    out.gorrakDown = !(gorrak.alive ?? !gorrak.dead);
     return out;
   }, SLOW);
   expect(res.bandits).toBe(6);
   expect(res.morwen).toBe('Red Morwen');
   expect(res.morwenDown).toBe(true);
-  expect(res.redHand).toBe(true);
   expect(res.orcs).toBe(7);
   expect(res.gorrakHp).toBe(420);
   expect(res.gorrakDown).toBe(true);
-  expect(res.bonebreaker).toBe(true);
-  expect(res.claymore).toBe(true);
   expect(game.errors).toEqual([]);
 });
 
@@ -98,30 +87,24 @@ test('orc raiders, the barrow dead and a royal supply train travel the Crown Roa
   expect(game.errors).toEqual([]);
 });
 
-test('the wrecked wagon holds the Kingsmile’s ledger, and the shrine heals the weary', async ({ game }) => {
+test('the wrecked wagon holds a little loot, and the shrine heals the weary', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async () => {
-    const g = window.__game, T = g.THREE, q = g.quests, p = g.player;
+    const g = window.__game, T = g.THREE, p = g.player;
     const { heightAt } = await import('/src/world/terrainHeight.ts');
     const find = (label: string) => g.realm.overworldInteractables.find((i: { label: () => string }) => i.label() === label);
-    q.accept('lost-caravan');
     const wreck = find('Search the wrecked wagon');
     g.player.teleport(wreck.pos.clone().setY(heightAt(wreck.pos.x, wreck.pos.z) + 0.5));
     await (window as any).waitSteps(10);
     wreck.action();
     await (window as any).waitSteps(5);
-    q.update(1, p.pos);
-    const found = { stage: q.state['lost-caravan']?.stage, again: find('Search the wrecked wagon') };
-    q.options('oswin', () => {}, () => {}).find((o: { label: string }) => !o.label.startsWith('❗'))?.run();
-    const delivered = q.isDone('lost-caravan');
+    const found = { again: find('Search the wrecked wagon') };
     p.hp = 5;
     const shrine = find('Pray at the shrine of the Dawn');
     shrine.action();
-    return { found, delivered, healed: p.hp === p.maxHp };
+    return { found, healed: p.hp === p.maxHp };
   });
-  expect(res.found.stage).toBe(1);
   expect(res.found.again).toBeUndefined();
-  expect(res.delivered).toBe(true);
   expect(res.healed).toBe(true);
   expect(game.errors).toEqual([]);
 });

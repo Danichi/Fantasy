@@ -169,11 +169,6 @@ export class InventoryUI {
     this.onToggle?.(this.open);
   }
 
-  /** The transparent window the 3D preview is drawn into (null when closed). */
-  get previewVisible() {
-    return this.open;
-  }
-
   // ---- character side ------------------------------------------------------
   private slotEl(slot: Slot, wide = false) {
     const eq = this.player.equip;
@@ -427,7 +422,7 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
     </div>`;
   const start = document.createElement('div');
   start.className = 'overlay';
-  start.innerHTML = `<div class="title-card"><div class="pause-banner">THE WORLD WAITS</div><h1>ELDERGLEN TOWN</h1><div class="pause-status"></div><p class="sub">A thriving frontier town. Choose your origin, shape your Heroic Legacy, take Guild contracts, and explore beyond the walls.</p>
+  start.innerHTML = `<div class="title-card"><h1>ELDERGLEN TOWN</h1><p class="sub">A thriving frontier town. Choose your origin, shape your Heroic Legacy, take Guild contracts, and explore beyond the walls.</p>
   <div class="origin-picker creator-launch"><span>Six peoples · your face, build and colours · a name: the character creator opens when you begin.</span></div>
   <span class="cta">CLICK TO BEGIN</span><p class="mobile-note">Best played with a keyboard and mouse on a larger screen.</p></div>`;
   root.appendChild(start);
@@ -491,41 +486,6 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
     creator: undefined as ((begin: () => void) => void) | undefined,
     start,
     help,
-    addPauseAction(label: string, run: () => void) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.textContent = label;
-      b.dataset.pauseAction = '';
-      b.hidden = true;
-      b.addEventListener('click', (e) => {
-        e.stopPropagation();
-        run();
-      });
-      row.append(b);
-      return b;
-    },
-
-    showPaused(show: boolean, status = '') {
-      start.classList.toggle('paused', show);
-      row.querySelectorAll<HTMLButtonElement>('[data-pause-action]').forEach((b) => (b.hidden = !show));
-      start.querySelector('.pause-status')!.innerHTML = status;
-      const title = start.querySelector('h1')!;
-      const sub = start.querySelector('.sub')!;
-      const cta = start.querySelector('.cta')!;
-      const controlsEl = start.querySelector('.controls') as HTMLElement | null;
-      if (show) {
-        title.textContent = 'PAUSED';
-        sub.textContent = 'The world is frozen. Resume when you are ready.';
-        cta.textContent = 'RESUME';
-        controlsEl?.classList.remove('pause-hide');
-      } else {
-        title.textContent = 'THE TRAINING GROUNDS';
-        sub.textContent = 'A living fantasy world. Learn from its people before you master its power.';
-        cta.textContent = 'CLICK TO BEGIN';
-        controlsEl?.classList.remove('pause-hide');
-      }
-      start.classList.toggle('hidden', !show);
-    },
     toggleHelp() {
       help.classList.toggle('hidden');
     },

@@ -1,5 +1,6 @@
 import { channel, countryBase, riverBed } from "./glen/country";
-import { blendHeight, inValley, valleyStone, valleyRoad, valleyRoutes } from './glen/layout.js';
+import { CRYPT_AT, YARD, beckMouth, glenlands } from './glen/glenlands';
+import { blendHeight, inValley, valleyStone, valleyRoad } from './glen/layout.js';
 import * as THREE from 'three';
 import { fbm, smoothstep, clamp } from '../core/math';
 import { macroHeight, macroElevAt, reliefAt, RELIEF, SEA_LEVEL, sandWeight, worldMapReady } from './worldMap';
@@ -28,11 +29,9 @@ import { GLEN_WEAR } from './glenCircuitData';
 // player, or generated on the spot if something asks early.
 // ---------------------------------------------------------------------------
 export const WORLD_SIZE = 1024;
-export const TERRAIN_SIZE = WORLD_SIZE; // alias used by the grass and splat maps
 export const PLAZA_CENTER = new THREE.Vector2(5, 1);
 export const PLAZA_R = 12;
 export const TOWN_R = 110;
-export const PALISADE_R = TOWN_R;
 export const GATES = {
   south: new THREE.Vector2(0, TOWN_R),
   north: new THREE.Vector2(0, -TOWN_R),
@@ -40,9 +39,9 @@ export const GATES = {
   west: new THREE.Vector2(-TOWN_R, 0),
 };
 export const RIVER_LEVEL = 0;
-export const CRYPT = new THREE.Vector2(0, -318); // entrance in the hillside
+export const CRYPT = new THREE.Vector2(...CRYPT_AT); // entrance under the Scar
 /** The old quarry: a pit cut into the northern hills (floor level in metres). */
-export const QUARRY_PIT = { x: -180, z: -262, floor: 11.5 };
+export const QUARRY_PIT = { x: YARD.x, z: YARD.z, floor: YARD.level };
 /** The Sinkhole (a discovery site): a collapsed pit in the north hills, with a slope of fallen earth on its east side. */
 export const SINKHOLE = { x: -480, z: -980, r: 15, floor: 7 };
 /**
@@ -57,17 +56,15 @@ export const DROWNED_MERE = { x: -1100, z: -1460, r: 40, water: 3.2, tower: { x:
  * half extents; the gate is in the north wall, where the trail arrives.
  */
 export const GRAVEWOOD = new THREE.Vector2(-340, 330);
-export const GRAVEWOOD_R = 115;
+export const GRAVEWOOD_R = 190;
 export const GRAVEYARD = { hx: 20, hz: 16 };
 /** Signed distance (m) from the graveyard's inner wall line: negative inside. */
 export function graveyardDist(x: number, z: number) {
   return Math.max(Math.abs(x - GRAVEWOOD.x) - GRAVEYARD.hx, Math.abs(z - GRAVEWOOD.y) - GRAVEYARD.hz);
 }
-let graveyardH: number | null = null;
 export const BRIDGE = new THREE.Vector2(0, 12); // x filled in from the river below
 /** Port Aurelle (formerly Tremison): the great port city on the eastern coast. */
 export const PORT_AURELLE = new THREE.Vector2(2760, 150);
-export const PORT_HARBOR = new THREE.Vector2(2940, 150);
 /** Authored Elder Glen terrain blends into the macro world between these radii. */
 export const LOCAL_R0 = 780, LOCAL_R1 = 1400;
 
@@ -97,9 +94,6 @@ const STREETS: P[][] = [
   [[28, -60], [28, 55]],
   [[-55, 55], [55, 55]],
 ];
-
-/** Elder Glen's streets in world metres (NPC walking graphs). */
-export const STREET_LINES: readonly (readonly [number, number])[][] = [...valleyRoutes, ...STREETS.filter(line=>line.every(([x,z])=>!inValley(x,z)))];
 
 function segDist(px: number, pz: number, a: P, b: P) {
   const vx = b[0] - a[0], vz = b[1] - a[1];
@@ -156,34 +150,9 @@ function hillsAt(x: number, z: number) {
   const north = smoothstep(-170, -330, z);
   return north * (18 + 22 * fbm(x / 70, z / 70, 3));
 }
-// The crypt sits on a shelf at the natural hillside height.
-let terraceH: number | null = null;
-
 /** Authored Elder Glen heights (slow). Use heightAt() at runtime. */
 function localHeight(x: number, z: number) {
   let h = lowlandAt(x, z) + hillsAt(x, z);
-  // Shelf in front of the crypt entrance, and a steep face behind it.
-  const tx = CRYPT.x, tz = CRYPT.y + 20;
-  terraceH ??= lowlandAt(tx, tz) + hillsAt(tx, tz);
-  const shelf = smoothstep(28, 13, Math.hypot(x - tx, z - tz));
-  h = h * (1 - shelf) + (terraceH + (fbm(x / 20, z / 20, 2) - 0.5) * 0.8) * shelf;
-  const cd = Math.hypot(x - CRYPT.x, (z - CRYPT.y) * 0.8);
-  // Rises behind the facade (which sits at CRYPT.y + 3), level in front of it.
-  h += smoothstep(CRYPT.y + 0.5, CRYPT.y - 5, z) * smoothstep(26, 7, cd) * 9;
-  // The graveyard stands on a level pad (its walls and graves need flat ground).
-  {
-    const pad = smoothstep(16, 5, graveyardDist(x, z));
-    if (pad > 0) {
-      graveyardH ??= lowlandAt(GRAVEWOOD.x, GRAVEWOOD.y);
-      h = h * (1 - pad) + (graveyardH + (fbm(x / 9, z / 9, 2) - 0.5) * 0.35) * pad;
-    }
-  }
-  // The old quarry: a flat-floored pit cut back into the hillside.
-  {
-    const qd = Math.hypot(x - QUARRY_PIT.x, (z - QUARRY_PIT.z) * 1.15);
-    const pit = smoothstep(19, 13, qd);
-    if (pit > 0) h = h + (Math.min(h, QUARRY_PIT.floor + (fbm(x / 6, z / 6, 2) - 0.5) * 0.5) - h) * pit;
-  }
   // River: banks above the water, channel carved below it.
   const dr = Math.abs(x - riverX(z));
   // The river rises from springs in the northern and southern foothills.
@@ -202,6 +171,9 @@ function localHeight(x: number, z: number) {
 
 /** World height: Elder Glen's authored terrain melting into the continent. */
 export function baseWorldHeightFn(x: number, z: number) {
+  return glenlands(x, z, continentHeight);
+}
+function continentHeight(x: number, z: number) {
   const r = Math.hypot(x, z);
   let h: number;
   if (r <= LOCAL_R0) h = localHeight(x, z);
@@ -253,7 +225,9 @@ export function worldHeightFn(x: number, z: number) {
   const h=blendHeight(x,z,outerHeight);
   if (inValley(x,z)) return h;
   const bank=riverBed(x,z,h);
-  const floor = h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14);
+  const floor = beckMouth(x, z, h + (bank-h) * THREE.MathUtils.smoothstep(Math.max(-145-z,z-184),0,14) *
+    // The Meadow Lane keeps its own even grade down to Fenwater Bridge.
+    (z > 184 && z < 420 ? THREE.MathUtils.smoothstep(x, 1, 32) : 1));
   // Cut the confluence after the two terrain blends, so neither can refill the beck.
   if (x > 70 && x < 237 && z > -257 && z < -170) {
     const w = landscapeWaterAt(x, z, false, 'northspring');
@@ -415,20 +389,6 @@ function tileHeightAt(x: number, z: number) {
   const u = fx - a0, v = fz - b0;
   const p = b0 * TILE_N + a0;
   return (t[p] * (1 - u) + t[p + 1] * u) * (1 - v) + (t[p + TILE_N] * (1 - u) + t[p + TILE_N + 1] * u) * v;
-}
-
-/** Elder Glen's heights as a half-float texture (1 m texels), for the river. */
-let heightTex: THREE.DataTexture | null = null;
-export function heightTexture() {
-  if (heightTex) return heightTex; // shared by grass, flowers and water
-  const N = WORLD_SIZE;
-  const data = new Uint16Array(N * N);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) data[j * N + i] = THREE.DataUtils.toHalfFloat(heightAt(i - N / 2, j - N / 2));
-  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat, THREE.HalfFloatType);
-  t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
-  heightTex = t;
-  return t;
 }
 
 export function normalAt(x: number, z: number, out = new THREE.Vector3()) {

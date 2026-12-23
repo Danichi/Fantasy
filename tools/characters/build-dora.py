@@ -383,7 +383,7 @@ settle_pose(collection)
 # Export in metres, Y-up. The same GLB is used in the browser review.
 for o in collection.objects:
     o.select_set(True)
-export = ROOT / "public/assets/characters/benchmark/dora.glb"
+export = ROOT / "assets-src/characters/dora/export/dora.glb"
 export.parent.mkdir(parents=True, exist_ok=True)
 bpy.ops.export_scene.gltf(
     filepath=str(export),
@@ -451,7 +451,7 @@ scene.render.image_settings.file_format = "PNG"
 scene.render.film_transparent = False
 scene.render.resolution_percentage = 100
 notes = bpy.data.texts.new("READ ME • Dora approval model")
-notes.write((ROOT / "public/assets/characters/benchmark/LICENSE.txt").read_text())
+notes.write((ROOT / "assets-src/characters/dora/export/LICENSE.txt").read_text())
 # Open the editable source on the character, with a usable full-figure camera.
 cam.location = (-0.9, -3.2, 1.6)
 cam.rotation_euler = (Vector((0, 0, 0.88)) - cam.location).to_track_quat("-Z", "Y").to_euler()

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { Character } from '../player/character';
 import { Animator } from '../player/animator';
 import { RigLayer, type ProcPose } from '../player/rigLayer';
-import { HERO } from '../npc/cast';
+import { HERO } from '../npc/heroLook';
 import { MOTIONS, motionAction, motionCtx } from '../combat/skillMotions';
 import { ACTIONS, flairAt } from '../combat/actions';
 import { GREATSWORD } from '../items/weapons/greatsword';

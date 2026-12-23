@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../items/itemDefs';
 import { buildSword } from '../items/weaponModels';
-import { buildKey } from './roadToRiches';
 import { sfx } from '../audio/sfx';
 import type { FX } from '../fx/particles';
 import type { Gravewood } from './gravewood';
@@ -218,4 +217,22 @@ export class GravewoodKey {
   setVisible(v: boolean) {
     this.stair.visible = v && this.gw.cleared && this.gw.pedestalUp >= 1;
   }
+}
+
+/** A small iron key on a pink ribbon. */
+export function buildKey() {
+  const g = new THREE.Group();
+  const iron = new THREE.MeshStandardMaterial({ color: 0x6a6a70, metalness: 0.8, roughness: 0.35 });
+  const bow = new THREE.Mesh(new THREE.TorusGeometry(0.06, 0.015, 6, 14), iron);
+  bow.position.y = 0.06;
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 6), iron);
+  shaft.rotation.z = Math.PI / 2;
+  shaft.position.set(0.15, 0.06, 0);
+  const bit = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.05, 0.015), iron);
+  bit.position.set(0.24, 0.04, 0);
+  const ribbon = new THREE.Mesh(new THREE.TorusGeometry(0.1, 0.008, 4, 16), new THREE.MeshStandardMaterial({ color: 0xe0789a }));
+  ribbon.position.set(-0.08, 0.06, 0);
+  g.add(bow, shaft, bit, ribbon);
+  g.rotation.x = -Math.PI / 2;
+  return g;
 }

@@ -26,7 +26,6 @@
 /* ---------- shared parchment page ---------- */
 #ui .title-card,
 #ui .guild-quest,
-#ui .adventurer-card,
 #ui .guild-roster-intro {
   color: var(--ink-dark);
   background:
@@ -129,32 +128,8 @@
 }
 #ui .desk-row button:hover,
 #ui .title-card .newgame:hover { background: linear-gradient(180deg, #fff6dc, #e2c98d); border-color: var(--ink-red); }
-#ui .origin-choice {
-  color: var(--ink-dark);
-  background: rgba(255, 248, 225, .45);
-  border: 1px solid rgba(122, 90, 46, .55);
-  border-radius: 4px;
-}
-#ui .origin-choice b { color: var(--ink-red); font-family: var(--serif); letter-spacing: .14em; }
-#ui .origin-choice span { color: var(--ink-mid); font: italic 400 14px/1.3 var(--fell); }
-#ui .origin-choice.selected { background: rgba(122, 31, 18, .1); border-color: var(--ink-red); box-shadow: inset 0 0 0 1px var(--ink-red); }
 /* The pause screen: a small banner above the page and a status line. */
 #ui .overlay.paused .title-card { padding-top: 58px; }
-#ui .overlay.paused .title-card .pause-banner {
-  position: absolute; left: 50%; top: -22px; transform: translateX(-50%);
-  padding: 9px 30px 10px;
-  color: #fbe9c4;
-  font: 700 11px/1 var(--serif); letter-spacing: .4em; white-space: nowrap;
-  background: linear-gradient(180deg, #7d2214, #561107);
-  box-shadow: 0 6px 14px rgba(0, 0, 0, .45), inset 0 1px 0 rgba(255, 190, 160, .3);
-  clip-path: polygon(0 0, 100% 0, 96% 50%, 100% 100%, 0 100%, 4% 50%);
-}
-#ui .overlay:not(.paused) .pause-banner, #ui .overlay:not(.paused) .pause-status { display: none; }
-#ui .pause-status {
-  display: flex; justify-content: center; gap: 26px; margin: -10px 0 24px;
-  color: var(--ink-mid); font: 400 15px/1 var(--fell);
-}
-#ui .pause-status b { color: var(--ink-red); font: 700 12px/1 var(--serif); letter-spacing: .12em; margin-right: 6px; }
 
 /* ==========================================================================
    Adventurer's Guild hall: an oak frame round a cork notice board
@@ -294,18 +269,9 @@
 }
 #ui .guild-quest.bounty .quest-progress { color: #6e170c; font-style: normal; font-weight: 700; }
 #ui .guild-empty { color: rgba(43, 26, 10, .9); font: italic 400 16px/1.5 var(--fell); padding: 10px 14px; background: rgba(243, 230, 196, .65); display: inline-block; box-shadow: 0 3px 8px rgba(0, 0, 0, .3); }
-#ui .guild-map { border: 0; border-radius: 2px; box-shadow: 0 0 0 6px #2a170a, 0 0 0 8px #8a6431, 0 14px 30px rgba(0, 0, 0, .55); }
 #ui .guild-roster-intro { padding: 16px 20px; box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
 #ui .guild-roster-intro h2 { color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .18em; }
 #ui .guild-roster-intro p { color: var(--ink-mid); font: 400 15px/1.45 var(--fell); }
-#ui .roster-grid { gap: 12px; }
-#ui .adventurer-card { border: 0; border-radius: 1px; box-shadow: 0 6px 12px rgba(40, 20, 5, .4); padding: 12px 13px; }
-#ui .adventurer-card:nth-child(odd) { transform: rotate(-.6deg); }
-#ui .adventurer-card:nth-child(even) { transform: rotate(.5deg); }
-#ui .adventurer-card h3 { color: var(--ink-dark); font: 700 13px/1.2 var(--serif); }
-#ui .adventurer-card p { color: var(--ink-mid); font: italic 400 14px/1 var(--fell); }
-#ui .adventurer-card small { color: var(--ink-mid); font: 400 13px/1.2 var(--fell); }
-#ui .adventurer-card .adv-rank { text-shadow: 0 0 1px rgba(0, 0, 0, .5); font-family: var(--serif); }
 #ui .guild-foot { border-top: 0; padding: 10px 16px 4px; color: rgba(243, 230, 196, .7); font: italic 400 14px/1.3 var(--fell); }
 
 /* ==========================================================================
@@ -535,17 +501,7 @@
 #ui .bark.hostile { color: #8e1b12; }
 #ui .bark.friend { color: #2f6a3a; }
 /* NPC nameplates: a small parchment label rather than a dark box. */
-#ui .npc-tag {
-  padding: 4px 11px 5px;
-  color: var(--ink-red) !important;
-  font: 700 12px/1.1 var(--serif); letter-spacing: .08em;
-  text-shadow: none !important;
-  background: linear-gradient(180deg, var(--parch-hi), var(--parch-lo));
-  border: 1px solid #8a6431;
-  border-radius: 3px;
-  box-shadow: 0 0 0 1px rgba(47, 28, 14, .55), 0 4px 10px rgba(0, 0, 0, .35);
-}
-#ui .npc-tag small { color: var(--ink-mid) !important; font: italic 400 12px/1.1 var(--fell); letter-spacing: 0; text-shadow: none !important; }
+
 
 /* ==========================================================================
    Shops and the journal: parchment pages in the same oak frame
@@ -643,66 +599,13 @@
 
 #ui .journal header { font: 700 20px/1 var(--serif); letter-spacing: .3em; }
 #ui .journal nav { border-right: 1px solid rgba(122, 90, 46, .35); }
-#ui .journal .j-group { color: var(--ink-red); font: 700 10px/1 var(--serif); letter-spacing: .2em; }
-#ui .journal .j-item { color: var(--ink-dark); border: 1px solid rgba(122, 90, 46, .3); border-radius: 3px; background: rgba(255, 252, 238, .5); }
-#ui .journal .j-item b { color: var(--ink-dark); }
-#ui .journal .j-item small { color: var(--ink-mid); font: italic 400 13px/1.3 var(--fell); }
-#ui .journal .j-item.sel { border-color: var(--ink-red); background: rgba(255, 248, 225, .85); box-shadow: inset 3px 0 0 var(--ink-red); }
-#ui .journal .j-item.tracked b::before { color: var(--ink-red); }
-#ui .journal .j-item.done b { color: rgba(46, 33, 18, .45); }
 #ui .journal h2 { color: var(--ink-red); text-shadow: 0 1px 0 rgba(255, 245, 215, .7); padding-bottom: 12px; background: var(--flourish) no-repeat left bottom / 260px 18px; }
-#ui .journal .j-region { color: var(--ink-mid); font: italic 400 14px/1 var(--fell); letter-spacing: .02em; text-transform: none; }
-#ui .journal .j-summary { color: var(--ink-dark); font: 400 17px/1.55 var(--fell); }
-#ui .journal .j-objs { border: 1px solid rgba(122, 90, 46, .4); border-radius: 3px; background: rgba(255, 252, 238, .55); }
-#ui .journal .j-objs div { color: var(--ink-dark); font: 400 15px/1.35 var(--fell); }
-#ui .journal .j-objs i { color: var(--ink-red); }
-#ui .journal .j-objs div.ok { color: #2f6a24; text-decoration: line-through rgba(47, 106, 36, .4); }
-#ui .journal .j-objs span { color: #6b4a12; }
-#ui .journal .j-log div { color: var(--ink-dark); font: italic 400 15px/1.45 var(--fell); border-left-color: rgba(122, 31, 18, .55); }
-#ui .journal .j-log div.past { color: rgba(46, 33, 18, .45); border-left-color: rgba(122, 90, 46, .25); }
-#ui .journal .j-rewards { color: #6b4a12; font: 700 12px/1 var(--serif); letter-spacing: .08em; }
-#ui .journal .j-track { color: var(--ink-dark); border: 1px solid #8a6431; border-radius: 3px; background: linear-gradient(180deg, rgba(255, 248, 225, .9), rgba(214, 190, 140, .9)); box-shadow: 0 2px 0 rgba(90, 60, 25, .45); font: 700 11px/1 var(--serif); }
-#ui .journal .j-track:hover { color: var(--ink-red); border-color: var(--ink-red); }
-#ui .journal .j-empty { color: var(--ink-mid); font: italic 400 15px/1.5 var(--fell); }
 #ui .journal .j-away { color: #4a3416; background: rgba(169, 135, 79, .18); border-left-color: var(--ink-red); font: italic 400 15px/1.45 var(--fell); }
-body.book-open #ui .npc-tag { display: none !important; }
 
 /* ---- The People page (P): standing with towns and factions, and everyone you know ---- */
-#ui .journal.reputation .rep-tabs { display: flex; gap: 8px; padding: 12px 26px 0; }
-#ui .journal.reputation .rep-tabs button {
-  padding: 7px 14px; border-radius: 3px; cursor: pointer;
-  color: var(--ink-mid); font: 400 15px/1 var(--fell);
-  border: 1px solid rgba(122, 90, 46, .35); background: rgba(255, 252, 238, .4);
-}
-#ui .journal.reputation .rep-tabs button.on { color: var(--ink-red); border-color: var(--ink-red); background: rgba(255, 248, 225, .9); }
-#ui .journal.reputation .rep-body { flex: 1; min-height: 0; overflow-y: auto; padding: 14px 26px 18px; }
+
 #ui .journal.reputation section { padding: 0; overflow: visible; }
 #ui .journal.reputation h3 { margin: 22px 0 8px; color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .2em; text-transform: uppercase; }
-#ui .rep-row { margin-bottom: 12px; }
-#ui .rep-name { display: flex; align-items: baseline; gap: 10px; color: var(--ink-dark); font: 400 17px/1.2 var(--fell); margin-bottom: 5px; }
-#ui .rep-tier { font: 700 10px/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-mid); }
-#ui .rep-tier.tier-hated { color: #8e1b12; }
-#ui .rep-tier.tier-distrusted { color: #b5651d; }
-#ui .rep-tier.tier-liked, #ui .rep-tier.tier-respected { color: #3f7a2a; }
-#ui .rep-tier.tier-honoured { color: #1f6a7a; }
-#ui .rep-bounty { margin-left: auto; padding: 2px 7px; border-radius: 3px; color: #fff8e8; background: #9b2218; font: 700 10px/1.2 var(--sans); letter-spacing: .08em; }
-#ui .rep-bar { position: relative; height: 8px; border-radius: 4px; overflow: hidden; border: 1px solid rgba(122, 90, 46, .45);
-  background: linear-gradient(90deg, rgba(160, 50, 30, .25), rgba(255, 252, 238, .5) 50%, rgba(60, 130, 70, .25)); }
-#ui .rep-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, rgba(122, 90, 46, .35), rgba(122, 90, 46, .6)); }
-#ui .rep-bar b { position: absolute; top: -2px; bottom: -2px; width: 1px; background: rgba(46, 33, 18, .5); }
-#ui .rep-said { margin: 0; padding-left: 18px; color: var(--ink-dark); font: 400 15px/1.5 var(--fell); }
-#ui .rep-said li.bad { color: #8e2a18; }
-#ui .rep-said small { color: var(--ink-mid); font-style: italic; }
-#ui .rep-help { margin-top: 20px; color: var(--ink-mid); font: italic 400 14px/1.5 var(--fell); }
-#ui .rep-person { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 4px 12px; padding: 9px 12px; margin-bottom: 7px;
-  border: 1px solid rgba(122, 90, 46, .3); border-radius: 3px; background: rgba(255, 252, 238, .5); }
-#ui .rep-person b { display: block; color: var(--ink-dark); font: 700 15px/1.2 var(--serif); }
-#ui .rep-person small { color: var(--ink-mid); font: italic 400 13px/1.3 var(--fell); }
-#ui .rep-person p { grid-column: 1 / -1; margin: 0; color: var(--ink-mid); font: 400 13px/1.4 var(--fell); }
-#ui .rep-person .mood { padding: 3px 9px 4px; border-radius: 10px; border: 1px solid currentColor; font: 700 11px/1 var(--sans); letter-spacing: .08em; text-transform: uppercase; }
-#ui .rep-person .mood-hostile { color: #8e1b12; } #ui .rep-person .mood-cold { color: #9a3a1c; } #ui .rep-person .mood-wary { color: #8a6418; }
-#ui .rep-person .mood-neutral { color: #6b5a40; } #ui .rep-person .mood-warm { color: #4f7a2a; } #ui .rep-person .mood-friend { color: #2f7a4a; }
-#ui .rep-person .mood-devoted { color: #1f6a7a; } #ui .rep-person .mood-afraid { color: #6a3a8a; }
 
 /* The decisions you made and the extra things you did (the dynamic main quest). */
 #ui .journal .j-choices { margin: 10px 0 4px; padding: 8px 12px; border: 1px solid rgba(122, 31, 18, .25); border-radius: 4px; background: rgba(122, 90, 46, .06); }
@@ -721,24 +624,6 @@ body.book-open #ui .npc-tag { display: none !important; }
   transition: opacity .2s;
 }
 #ui .lesson-panel.waiting { opacity: .7; }
-#ui .lesson-panel .lp-head {
-  display: flex; justify-content: space-between; align-items: center; gap: 12px;
-  padding-bottom: 6px; margin-bottom: 7px; border-bottom: 1px solid rgba(122, 90, 46, .35);
-  color: var(--ink-red); font: 700 13px/1 var(--serif); letter-spacing: .12em; text-transform: uppercase;
-}
-#ui .lesson-panel .lp-dots { display: flex; gap: 5px; }
-#ui .lesson-panel .lp-dots i { width: 8px; height: 8px; border-radius: 50%; background: rgba(122, 90, 46, .22); }
-#ui .lesson-panel .lp-dots i.done { background: #5f8a3a; }
-#ui .lesson-panel .lp-dots i.on { background: var(--ink-red); box-shadow: 0 0 0 2px rgba(142, 27, 18, .2); }
-#ui .lesson-panel .lp-task { font: 400 18px/1.35 var(--fell); }
-#ui .lesson-panel .lp-task b { margin-left: 6px; color: var(--ink-red); font: 700 14px/1 var(--sans); }
-#ui .lesson-panel .lp-keys {
-  display: inline-block; margin-top: 6px; padding: 3px 8px;
-  color: #3a2810; background: linear-gradient(180deg, var(--brass-hi), #c9a259);
-  border: 1px solid #8a6431; border-bottom-width: 2px; border-radius: 3px; font: 700 11px/1.3 var(--sans);
-}
-#ui .lesson-panel .lp-praise { font: italic 400 17px/1.35 var(--fell); color: #3d5a24; }
-#ui .lesson-panel .lp-skip { margin-top: 8px; color: var(--ink-mid); font: italic 400 12px/1 var(--fell); opacity: .8; }
 /* With a book window open (bag, skills, a station), the lesson waits in the corner, out of its way. */
 body.book-open #ui .lesson-panel, #ui .lesson-panel.corner { top: auto; bottom: 18px; left: 18px; transform: none; width: min(380px, calc(100vw - 36px)); }
 
