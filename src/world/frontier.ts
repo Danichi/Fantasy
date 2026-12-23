@@ -1,3 +1,4 @@
+import { Scatter, type Tier } from './scatter';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { events } from '../core/events';
@@ -139,40 +140,18 @@ function addCropField(scene: THREE.Scene, x: number, z: number, w: number, d: nu
   }
 }
 
-/** Build the instanced crops once every field has been laid out (one draw call per crop type). */
+/** Plant the crops once every field has been laid out: a draw per crop and distance (world/scatter.ts). */
 function finishCrops(scene: THREE.Scene) {
   if (!cropState) return;
-  // One instanced mesh per 48 m cell: a single mesh spanning every field
-  // could never be culled, so all ~10k wheat tufts drew twice a frame
-  // (main and shadow pass) from anywhere in Elder Glen.
-  const make = (geo: THREE.BufferGeometry, mat: THREE.Material, data: CropList, shadow = true) => {
-    if (!data.pos.length) return;
-    const CELL = 48;
-    const cells = new Map<string, number[]>();
-    const p = new THREE.Vector3();
-    data.pos.forEach((m, i) => {
-      p.setFromMatrixPosition(m);
-      const k = Math.floor(p.x / CELL) + ',' + Math.floor(p.z / CELL);
-      let list = cells.get(k);
-      if (!list) cells.set(k, (list = []));
-      list.push(i);
-    });
-    for (const list of cells.values()) {
-      const mesh = new THREE.InstancedMesh(geo, mat, list.length);
-      list.forEach((i, j) => {
-        mesh.setMatrixAt(j, data.pos[i]);
-        mesh.setColorAt(j, data.col[i]);
-      });
-      mesh.castShadow = shadow;
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      scene.add(mesh);
-    }
+  const crops = new Scatter('Crops', 32, 24);
+  const make = (id: number, name: string, material: THREE.Material, data: CropList, reach: number, tiers: Tier[]) => {
+    crops.kind(id, { name, material, reach, tiers });
+    data.pos.forEach((m, i) => crops.add(id, m, data.col[i]));
   };
   // Leafy crops: chunky low-poly heads.
   const head = new THREE.IcosahedronGeometry(1, 0);
   head.translate(0, 0.6, 0);
-  make(head, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), cropState.leafy, false); // low heads: no shadow
+  make(0, 'Leafy crops', new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.9, flatShading: true }), cropState.leafy, 340, [{ geometry: head }]); // low heads: no shadow
   // Wheat: a tuft of thin stalks with heavier ears.
   const parts: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 6; k++) {
@@ -188,7 +167,13 @@ function finishCrops(scene: THREE.Scene) {
       parts.push(g.toNonIndexed());
     }
   }
-  make(mergeGeometries(parts)!, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), cropState.wheat);
+  // Across the field: three stout stalks stand for the six.
+  const few = [0, 1, 2].map((k) => {
+    const stalk = new THREE.CylinderGeometry(0.05, 0.022, 1.08, 3, 1, true), a = (k / 3) * Math.PI * 2;
+    return stalk.translate(Math.cos(a) * 0.09, 0.54, Math.sin(a) * 0.09).toNonIndexed();
+  });
+  make(1, 'Wheat', new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), cropState.wheat, 420, [{ geometry: mergeGeometries(few)! }, { geometry: mergeGeometries(parts)!, within: 34 }]);
+  scene.add(crops.build().group);
   cropState = null;
 }
 

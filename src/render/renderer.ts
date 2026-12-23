@@ -1,7 +1,8 @@
 import { grassSnow } from './grassSnow';
-import { renderRiverMirror } from './riverMirror';
+import { mirrorNear, renderRiverMirror } from './riverMirror';
+import { closeView, openView } from './view';
 import * as THREE from 'three';
-import { Q } from '../core/settings';
+import { AUTO_FLOOR, G, onGraphics, Q } from '../core/settings';
 import { Post } from './post';
 import { Sky, SKY } from './sky';
 
@@ -18,22 +19,23 @@ export class Renderer {
   readonly hemi: THREE.HemisphereLight;
   readonly post: Post | null = null;
   sky: Sky | null = null;
-  private basePixelRatio = Q.pixelRatio;
   private dynScale = 1;
   private frameTimes: number[] = [];
   private lastDynAdjust = 0;
+  /** seconds spent well under the wanted frame rate with nothing left to give (menus: offer lighter settings) */
+  struggling = 0;
   private frameNo = 0;
 
   constructor(container: HTMLElement) {
     // With post-processing the scene renders into an MSAA target, so the
     // canvas itself doesn't need antialiasing.
     const r = new THREE.WebGLRenderer({ antialias: !Q.post && Q.msaa, powerPreference: 'high-performance', stencil: false });
-    r.setPixelRatio(this.basePixelRatio);
+    r.setPixelRatio(Q.pixelRatio);
     r.setSize(window.innerWidth, window.innerHeight);
     // Checking every shader compile blocks on the GPU driver (seconds at boot and
     // a hitch whenever a new material appears); only do it when debugging.
     r.debug.checkShaderErrors = new URLSearchParams(location.search).has('debug');
-    r.shadowMap.enabled = Q.shadows !== false;
+    r.shadowMap.enabled = true; // (the sun decides: see configure)
     r.shadowMap.type = THREE.PCFShadowMap;
     // Shadows refresh every other frame (see render()); at 60fps that's invisible.
     r.shadowMap.autoUpdate = false;
@@ -49,10 +51,9 @@ export class Renderer {
 
     // Sun: warm key light with a tight shadow box that follows the player.
     this.sun = new THREE.DirectionalLight(0xfff1d6, 2.3);
-    this.sun.castShadow = true;
-    this.sun.shadow.mapSize.set(Q.shadowMapSize, Q.shadowMapSize);
-    const s = this.sun.shadow.camera;
-    s.left = -42; s.right = 42; s.top = 42; s.bottom = -42; s.near = 1; s.far = 220;
+    this.sun.shadow.camera.near = 1;
+    this.sun.shadow.camera.far = 220;
+    this.configureShadow();
     this.sun.shadow.radius = 3.2;
     this.sun.shadow.bias = -0.0004;
     this.sun.shadow.normalBias = 0.035;
@@ -64,7 +65,35 @@ export class Renderer {
 
     if (Q.post) this.post = new Post(r, Q.msaa ? 4 : 0);
     this.resize();
+    onGraphics((changed) => {
+      if (changed.has('shadows')) this.configureShadow();
+      if (changed.has('clouds')) this.sky?.configure();
+      this.post?.configure();
+      if (changed.has('resolution') || changed.has('autoResolution') || changed.has('antialias')) {
+        this.dynScale = 1;
+        this.frameTimes.length = 0;
+        this.resize();
+      }
+      this.struggling = 0;
+    });
     window.addEventListener('resize', () => this.resize());
+  }
+
+  /** half the width of the square of ground that has moving shadows */
+  private shadowReach = 42;
+  private configureShadow() {
+    const { shadow } = this.sun, s = shadow.camera;
+    this.sun.castShadow = Q.shadows;
+    const h = (this.shadowReach = G.shadows === 'low' ? 30 : 42);
+    s.left = s.bottom = -h;
+    s.right = s.top = h;
+    s.updateProjectionMatrix();
+    if (shadow.map && shadow.mapSize.x !== Q.shadowMapSize) {
+      shadow.map.dispose();
+      shadow.map = null;
+    }
+    shadow.mapSize.set(Q.shadowMapSize, Q.shadowMapSize);
+    this.frameNo = 0;
   }
 
   /** Elder Glen panorama and its ambient capture for every overworld region. */
@@ -154,7 +183,7 @@ export class Renderer {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const pr = this.basePixelRatio * this.dynScale;
+    const pr = Q.pixelRatio * this.dynScale;
     this.renderer.setPixelRatio(pr);
     this.renderer.setSize(w, h);
     this.post?.setSize(Math.floor(w * pr), Math.floor(h * pr));
@@ -162,7 +191,7 @@ export class Renderer {
 
   /** Keep the shadow frustum centred on the player so it stays sharp. */
   followShadow(focus: THREE.Vector3) {
-    const texel = (42 * 2) / Q.shadowMapSize;
+    const texel = (this.shadowReach * 2) / Q.shadowMapSize;
     // Snap to shadow texels to stop shimmering as the player moves.
     const fx = Math.round(focus.x / texel) * texel;
     const fz = Math.round(focus.z / texel) * texel;
@@ -171,26 +200,57 @@ export class Renderer {
   }
 
   /**
-   * Nudge render resolution only when the frame rate really sags. Chasing
-   * 60 fps on an integrated GPU blurred busy places like Port Aurelle for a
-   * few frames' worth of speed; a sharp ~35-45 fps reads better (the game
-   * this style comes from runs at 30).
+   * Automatic resolution: when frames come slower than asked for, draw fewer
+   * pixels; when there is room again, draw more. If fewer pixels don't make
+   * frames faster (the processor is what is busy), they are given back.
    */
   trackFrame(dtMs: number, now: number) {
+    if (!(dtMs > 0) || dtMs > 400) return; // (paused, loading, another window)
     this.frameTimes.push(dtMs);
-    if (this.frameTimes.length > 60) this.frameTimes.shift();
-    if (now - this.lastDynAdjust < 2000 || this.frameTimes.length < 60) return;
-    const avg = this.frameTimes.reduce((a, b) => a + b, 0) / this.frameTimes.length;
-    let next = this.dynScale;
-    // (Balanced holds a steadier rate: it gives way sooner and may go a little lower.)
-    const target = Q.targetMs ?? 30, floor = Q.minScale ?? 0.75;
-    if (avg > target * 1.08) next = Math.max(floor, this.dynScale - 0.04);
-    else if (avg < target * 0.78) next = Math.min(1, this.dynScale + 0.05);
-    if (next !== this.dynScale) {
-      this.dynScale = next;
-      this.rescale = true;
-    }
+    if (this.frameTimes.length > 40) this.frameTimes.shift();
+    if (now - this.lastDynAdjust < 900 || this.frameTimes.length < 20) return;
     this.lastDynAdjust = now;
+    const took = [...this.frameTimes].sort((p, q) => p - q)[this.frameTimes.length >> 1];
+    const target = 1000 / (G.fpsLimit ? Math.min(G.fpsLimit, G.fpsTarget) : G.fpsTarget);
+    const now0 = this.dynScale, cut = this.cut;
+    let next = now0;
+    this.cut = null;
+    if (cut) {
+      // Did the last cut pay? It should win back at least a fifth of the pixels it took.
+      const pixels = 1 - (now0 / cut.from) ** 2;
+      this.wasted = took > cut.took * (1 - pixels * 0.2) ? this.wasted + 1 : 0;
+      if (this.wasted >= 2) {
+        next = Math.min(1, now0 + 0.25);
+        this.wasted = 0;
+        this.noCuts = now + 30000;
+      }
+    }
+    if (!G.autoResolution) next = 1;
+    else if (next === now0) {
+      if (took > target * 1.12 && now > this.noCuts) next = now0 * Math.max(0.8, Math.sqrt((target / took) * 1.02));
+      else if (took < target * 1.06 && now0 < 1 && now > this.noRaise) next = now0 + 0.04;
+    }
+    // (never so far down that it can't be made out)
+    const floor = Math.min(1, Math.max(AUTO_FLOOR, 0.45 / Q.pixelRatio));
+    next = Math.min(1, Math.max(floor, Math.round(next * 25) / 25));
+    this.struggling = took > 38 && next >= now0 ? this.struggling + 1 : 0;
+    if (Math.abs(next - now0) < 0.02) return;
+    if (next < now0) {
+      this.cut = { from: now0, took };
+      if (now - this.raisedAt < 4000) this.noRaise = now + 20000; // (that last raise was too much)
+    } else this.raisedAt = now;
+    this.dynScale = next;
+    this.rescale = true;
+    this.frameTimes.length = 0;
+  }
+  private cut: { from: number; took: number } | null = null;
+  private wasted = 0;
+  private raisedAt = -1e9;
+  private noCuts = 0;
+  private noRaise = 0;
+  /** share of the chosen resolution in use */
+  get scaleNow() {
+    return this.dynScale;
   }
 
   /** A new resolution waits for the next frame: resizing clears the canvas, and after a draw that is a black flash. */
@@ -204,6 +264,14 @@ export class Renderer {
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
+    openView(this.scene, this.camera, mirrorNear(this.scene, this.camera.position));
+    try {
+      this.draw(dt, surface);
+    } finally {
+      closeView(this.scene);
+    }
+  }
+  private draw(dt: number, surface: number | null) {
     renderRiverMirror(this.renderer, this.scene, this.camera);
     if (this.post) this.post.render(this.scene, this.camera, SUN_DIR, dt);
     else if(surface!==null && this.camera.position.y < surface){

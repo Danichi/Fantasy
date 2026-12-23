@@ -1,7 +1,7 @@
 import { windGL } from './glen/air.js';
 import * as THREE from 'three';
 import type { GroundWindow } from './groundWindow';
-import { Q } from '../core/settings';
+import { onGraphics, Q } from '../core/settings';
 import { mulberry32 } from '../core/math';
 import { worldNoise } from '../render/noise';
 import { MEADOW_FIELD_GLSL } from '../render/palette';
@@ -31,6 +31,9 @@ export function grassLayout(budget: number) {
     { count: Math.round(budget * 0.25), tile: FAR_TILE, width: 0.21, fade: MID_TILE * 0.36, seed: 987, rows: [0], blades: 5, spread: 0.55 },
   ];
 }
+
+/** The Elder Glen country grows its own grass and flowers (world/glen): is this whole square (metres each way from the middle) inside it? */
+export const allGlen = (c: THREE.Vector3, half: number) => c.x - half > -768 && c.x + half < 2552 && c.z - half > -768 && c.z + half < 640;
 
 /**
  * A single tapered, curved blade, height 1, width 1: 3 segments + tip close
@@ -99,7 +102,7 @@ class GrassLayer {
   readonly mesh: THREE.InstancedMesh;
   private center = { value: new THREE.Vector2() };
 
-  constructor(scene: THREE.Scene, count: number, tile: number, width: number, fadeIn: number, seed: number, rows?: number[], blades = 1, spread = 0) {
+  constructor(scene: THREE.Object3D, count: number, private tile: number, width: number, fadeIn: number, seed: number, rows?: number[], blades = 1, spread = 0) {
     const geo = bladeGeometry(rows, blades, spread, seed);
     const offs = new Float32Array(count * 4);
     const rnd = mulberry32(seed);
@@ -229,14 +232,19 @@ class GrassLayer {
 
   update(center: THREE.Vector3) {
     this.center.value.set(center.x, center.z);
+    this.mesh.visible = !allGlen(center, this.tile / 2);
+  }
+  dispose() {
+    this.mesh.removeFromParent();
+    this.mesh.geometry.dispose();
+    (this.mesh.material as THREE.Material).dispose();
+    this.mesh.dispose();
   }
 }
 
 export class Grass {
   readonly mesh = new THREE.Group();
-  private near: GrassLayer;
-  private mid: GrassLayer;
-  private far: GrassLayer;
+  private layers: GrassLayer[] = [];
 
   /** `ground` supplies height, density and tint around the camera. */
   constructor(scene: THREE.Scene, ground: GroundWindow) {
@@ -245,8 +253,12 @@ export class Grass {
     shared.uGroundOrigin = ground.origin;
     shared.uGroundSize = ground.size;
     scene.add(this.mesh);
-    const layers=grassLayout(Q.grassBlades).map(l=>new GrassLayer(this.mesh as unknown as THREE.Scene,l.count,l.tile,l.width,l.fade,l.seed,l.rows,l.blades,l.spread));
-    [this.near,this.mid,this.far]=layers;
+    const plant = () => {
+      for (const l of this.layers) l.dispose();
+      this.layers = Q.grassBlades ? grassLayout(Q.grassBlades).map((l) => new GrassLayer(this.mesh, l.count, l.tile, l.width, l.fade, l.seed, l.rows, l.blades, l.spread)) : [];
+    };
+    plant();
+    onGraphics((changed) => changed.has('grass') && plant());
   }
 
   /** Follow a (mutable) sun direction by reference. */
@@ -261,8 +273,6 @@ export class Grass {
   update(dt: number, center: THREE.Vector3, player: THREE.Vector3) {
     shared.uTime.value += dt;
     shared.uPlayer.value.copy(player);
-    this.near.update(center);
-    this.mid.update(center);
-    this.far.update(center);
+    for (const l of this.layers) l.update(center);
   }
 }

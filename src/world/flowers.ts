@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import type { GroundWindow } from './groundWindow';
-import { Q } from '../core/settings';
+import { onGraphics, Q } from '../core/settings';
+import { allGlen } from './grass';
 import { mulberry32 } from '../core/math';
 import { FLOWER_GLSL } from './flowerNoise';
 
@@ -84,11 +85,12 @@ function sprigGeometry() {
 }
 
 export class Flowers {
-  readonly mesh: THREE.InstancedMesh;
+  mesh: THREE.InstancedMesh;
   private uniforms: Record<string, THREE.IUniform>;
 
   constructor(scene: THREE.Scene, ground: GroundWindow) {
-    const count = Math.round(Q.grassCount * 0.35 * 2.5); // same density over the wider tile
+    // Room for the most there can be; the setting decides how many are drawn.
+    const count = 21000, share = () => Math.min(count, Math.round(Q.grassCount * 0.35 * 2.5));
     const geo = sprigGeometry();
     const offs = new Float32Array(count * 4);
     const rnd = mulberry32(777);
@@ -164,10 +166,13 @@ export class Flowers {
     this.mesh.frustumCulled = false;
     const id = new THREE.Matrix4();
     for (let i = 0; i < count; i++) this.mesh.setMatrixAt(i, id);
+    this.mesh.count = share();
+    onGraphics(() => (this.mesh.count = share()));
     scene.add(this.mesh);
   }
 
   update(dt: number, center: THREE.Vector3) {
+    this.mesh.visible = this.mesh.count > 0 && !allGlen(center, TILE / 2);
     this.uniforms.uTime.value += dt;
     (this.uniforms.uCenter.value as THREE.Vector2).set(center.x, center.z);
   }

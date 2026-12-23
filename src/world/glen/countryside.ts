@@ -10,6 +10,7 @@ import { dressTradeRoute } from './wayside';
 import { scan } from './masonry';
 import { distantGrass } from './sward';
 import * as T from 'three';
+import { Scatter } from '../scatter';
 import { physics } from '../../physics/physics';
 import { mulberry32 } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
@@ -19,7 +20,7 @@ import { channel, bankWidth, roadZ, inCountry } from './country';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
 import { cragModel, limestone } from './limestone';
 import { shrubModel } from './botany';
-import { treeModel, wildMaterial } from './specimen';
+import { wildMaterial } from './specimen';
 import { species, type Species } from './species';
 import { groves } from './groves';
 import { forestFloor } from './forestFloor';
@@ -33,7 +34,6 @@ type Cell = {
   x: number;
   z: number;
   items: Map<number, Instance[]>;
-  meshes: [T.InstancedMesh, number][];
   solids: Solid[];
   active: boolean;
 };
@@ -70,12 +70,23 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     breath = { value: 1 },
     leaves = wildMaterial(sun, night, rain, breath);
   leaves.uniforms.clock = fieldTime;
-  const isTree = (kind: number) => kind < 3 || kind === 7 || kind > 13;
-  const models = Array.from({ length: 17 }, (_, kind) =>
-    [0, 1, 2].map((l) =>
-      isTree(kind) ? treeModel(kind as Species, l) : kind === 3 ? shrubModel(min(l, 1)) : cragModel(kind + 7, l > 0),
-    ),
-  );
+  // One crowd for the whole country: a draw for each model and distance, not
+  // for each patch of land (world/scatter.ts).
+  const scatter = new Scatter('Trees, hedges and stone', 72);
+  root.add(scatter.group);
+  const crag = Array.from({ length: 14 }, (_, kind) => cragModel(kind + 7, 30));
+  for (let k = 0; k < 14; k++)
+    if (k > 3 && k !== 7)
+      scatter.kind(k, { name: 'Limestone', material: stone, reach: 1000, tiers: [
+        { geometry: cragModel(k + 7, 5) },
+        { geometry: cragModel(k + 7, 10), within: 150 },
+        { geometry: crag[k], within: 46 },
+      ] });
+  scatter.kind(3, { name: 'Hedgerow', material: leaves, reach: 620, tiers: [
+    { geometry: shrubModel(-1) },
+    { geometry: shrubModel(0), within: 105 },
+    { geometry: shrubModel(1), within: 34 },
+  ] });
   const cells = new Map<number, Cell>();
   const span = 72;
   const get = (x: number, z: number) => {
@@ -83,7 +94,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       b = floor(z / span),
       id = a * 1000 + b;
     if (!cells.has(id))
-      cells.set(id, { x: (a + 0.5) * span, z: (b + 0.5) * span, items: new Map(), meshes: [], solids: [], active: false });
+      cells.set(id, { x: (a + 0.5) * span, z: (b + 0.5) * span, items: new Map(), solids: [], active: false });
     return cells.get(id)!;
   };
   function add(kind: number, x: number, y: number, z: number, w: number, h: number, d: number, angle: number, hex: number) {
@@ -210,7 +221,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const cell = add(kind, x, base, z, w, h, d, yaw, tint);
     cell.items.get(kind)!.at(-1)!.colour.multiplyScalar(pale);
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
-    contacts.add(models[kind][2], cell.items.get(kind)!.at(-1)!.matrix);
+    contacts.add(crag[kind], cell.items.get(kind)!.at(-1)!.matrix);
   }
   // Field boundaries have openings for carts. Wall stones and trees have matching static bodies nearby.
   for (const plot of plots) {
@@ -470,29 +481,17 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   }
   const scenery = roadside(root, contacts, film);
 
-  const grove = groves(root, stems, leaves, fast);
+  const grove = groves(scatter, stems, leaves);
   const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);
   dressTradeRoute(root);
   finish();
   const litter = forestFloor(root, fast);
   for (const cell of cells.values()) {
-    for (const [k, items] of cell.items) {
-      const mesh = new T.InstancedMesh(models[k][0], k === 3 || isTree(k) ? leaves : stone, items.length);
-      items.forEach(({ matrix, colour }, i) => {
-        mesh.setMatrixAt(i, matrix);
-        mesh.setColorAt(i, colour);
-      });
-      mesh.computeBoundingSphere();
-      mesh.boundingSphere!.radius += 3;
-      mesh.name = isTree(k) ? 'Valley trees' : k === 3 ? 'Hedgerow' : 'Limestone';
-      mesh.visible = false;
-      mesh.receiveShadow = true;
-      root.add(mesh);
-      cell.meshes.push([mesh, k]);
-    }
+    for (const [k, items] of cell.items) for (const { matrix, colour } of items) scatter.add(k, matrix, colour);
     cell.items.clear();
   }
-  const sward = distantGrass(root, fast);
+  scatter.build();
+  const sward = distantGrass(root);
   const banks = margins(root, film, fast);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
@@ -529,14 +528,6 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
             s.collider = undefined;
           }
         }
-      }
-      for (const [m, k] of c.meshes) {
-        m.visible = distance < (k === 3 ? 650 : fast ? 920 : 1250);
-        if (!m.visible) continue;
-        const d = m.boundingSphere!.distanceToPoint(p);
-        const lod = d < (fast ? 27 : 40) ? 2 : d < (fast ? 98 : 139) ? 1 : 0;
-        m.geometry = models[k][lod];
-        m.castShadow = active;
       }
     }
   }

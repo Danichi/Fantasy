@@ -20,6 +20,10 @@ export class Physics {
     await RAPIER.init();
     // Gravity is handled by the character controllers themselves.
     this.world = new RAPIER.World({ x: 0, y: 0, z: 0 });
+    // After each step Rapier looks through every body and collider for ones that
+    // soft bodies made or cut away. There are none here, and it cost more than
+    // the step itself.
+    (this.world as unknown as { mapNewSoftBodies(): void }).mapNewSoftBodies = () => {};
   }
 
   step(dt: number) {

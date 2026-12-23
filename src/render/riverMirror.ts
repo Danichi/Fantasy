@@ -1,8 +1,13 @@
 import { withStandIns } from './standIns';
 import * as T from 'three';
-import { quality } from '../core/settings';
+import { G, Q } from '../core/settings';
 
 const mirrors = new WeakMap<T.Scene, RiverMirror>();
+/** Will a reflection be drawn from here? */
+export function mirrorNear(scene: T.Scene, eye: T.Vector3) {
+  const m = mirrors.get(scene);
+  return !!m?.active && G.reflections && eye.distanceTo(m.middle) < 140;
+}
 export function renderRiverMirror(renderer: T.WebGLRenderer, scene: T.Scene, camera: T.PerspectiveCamera) {
   mirrors.get(scene)?.render(renderer, scene, camera);
 }
@@ -19,6 +24,7 @@ export class RiverMirror {
   private mirror = new T.PerspectiveCamera();
   private frame = 0;
   private bounds = new T.Sphere(new T.Vector3(820, 1, 113), 58);
+  readonly middle = this.bounds.center;
   private frustum = new T.Frustum();
   private vp = new T.Matrix4();
   private lastEye = new T.Vector3();
@@ -39,7 +45,7 @@ export class RiverMirror {
       eye = camera.position;
     const distance = eye.distanceTo(this.bounds.center);
     u.riverAmount.value = 0;
-    if (!this.active || distance >= 140 || quality === 'low' || eye.y <= level || renderer.xr.isPresenting) {
+    if (!this.active || distance >= 140 || !G.reflections || eye.y <= level || renderer.xr.isPresenting) {
       if (this.target && (!this.active || distance > 195)) {
         this.target.dispose();
         this.target = undefined;
@@ -51,7 +57,7 @@ export class RiverMirror {
     this.vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (!this.frustum.setFromProjectionMatrix(this.vp).intersectsSphere(this.bounds)) return;
     u.riverAmount.value = 1 - T.MathUtils.smoothstep(distance, 90, 140);
-    const full = quality === 'high';
+    const full = Q.view > 1.2;
     if (
       !full &&
       this.target &&
