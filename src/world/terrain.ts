@@ -28,7 +28,7 @@ export * from './terrainHeight';
 import { buildRoadTexture, buildRoadTextureWest, ROAD_RECT, ROAD_RECT_W } from './roadNetwork';
 import { CAP_CENTER, CAP_RX, CAP_RZ } from './capitalCity';
 import { PORT_CIRCLE } from './portCity';
-import { CHALK_CLIFFS } from './port/coast';
+import { CHALK_CLIFFS, browAt, chalkInland, inChalkBay } from './port/coast';
 import { normalAt, splatAt, WORLD_SIZE, TILE, TILE_SEG, TILE_N, tileData, tileKey, hasTile, putTile, worldHeightFn } from './terrainHeight';
 import { macroTexture, paintedMapTexture, macroCells, WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H, GW, GH, SEA_LEVEL } from './worldMap';
 // ---- rendering ----------------------------------------------------------------
@@ -305,7 +305,7 @@ vFlooded=flooded; vWN = normal;`);
           col = mix(col, dirtC, wD);
           vec3 setts = pavingAt(vWPos.xz * uCobbleS);
           // Port Aurelle is paved in its own pale limestone, worn smooth and sun-bleached.
-          setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(0.98, 0.9, 0.76), inPort);
+          setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(2.05, 1.84, 1.42), inPort);
           col = mix(col, setts, wC);
         }
 
@@ -738,5 +738,9 @@ function farGeometry() {
 }
 /** Far silhouettes use the same authored landforms as the near mesh. */
 function macroOrLocal(x: number, z: number) {
-  return worldHeightFn(x, z);
+  const h = worldHeightFn(x, z);
+  // One vertex every 120 m would throw green slopes out past the white cliffs'
+  // foot: the carved face (port/build/cliffs.ts) stands there instead.
+  if (inChalkBay(x, z)) { const s = chalkInland(x, z); if (s < 260) return Math.min(h, s < 150 ? -8 : browAt(x, z) * 0.55); }
+  return h;
 }

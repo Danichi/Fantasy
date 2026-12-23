@@ -338,7 +338,7 @@ export function localGround(u: number, v: number) {
     const h = lerp(dome, L.light, court);
     return st.edge < 3 ? lerp(h, st.y, smooth(3, 0, st.edge)) : h;
   }
-  if (sh.mole > -9 && sh.mole >= sh.land && sh.mole > sh.pier) return lerp(-7, L.mole - 0.5, smooth(-5, -0.4, sh.mole));
+  if (sh.mole > -9 && sh.mole >= sh.land && sh.mole > sh.pier) return lerp(-7, L.mole - 0.5, smooth(-1.6, 0.6, sh.mole));
   if (sh.pier > -4 && sh.pier >= sh.land) return lerp(-7, L.pier - (sh.pier < 3 ? 0.7 : 0), smooth(-2.4, 0.4, sh.pier));
 
   // Seabed: the basin is shallow and clear, the harbour dredged, the open sea deeper.
@@ -458,6 +458,8 @@ export const AURELLE = {
   castleGate: at(-24, -470),
   statue: at(-22, -12),
   fountain: at(0, 14),
+  // On the pier beside the Iron Kettle's berth, where her passengers board.
+  kettle: at(161, -84),
 } satisfies Record<string, P2>;
 
 /** Berths: four working places along the pier's sheltered side, then the hire boats' (last). [x, z, yaw] */
@@ -479,6 +481,11 @@ export function portOwnedBerth(index: number): [number, number, number] {
 export const PORT_LANDING: P2 = at(112, -214);
 /** The middle of the harbour roads: outside the pier head, in open water. */
 export const HARBOUR_ROADS: P2 = at(255, 10);
+/** Water inside the breakwater, the pier and the basin (world metres): harbour fishing, calm mooring. */
+export const inHarbour = (x: number, z: number) => {
+  const [u, v] = toLocal(x, z);
+  return u > -20 && u < 200 && v > -372 && v < 165;
+};
 /** Harbour ladders: [dry side, wet side] in world metres. */
 export const LADDERS: [P2, P2][] = [
   [at(9, -140), at(18, -139)],

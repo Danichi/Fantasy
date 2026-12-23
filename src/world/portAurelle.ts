@@ -34,6 +34,8 @@ export interface PortAurelle {
   clearings: [number, number, number][];
   kit: PortKit;
   city: Mason;
+  /** milliseconds each quarter took to raise */
+  timings: Record<string, number>;
   landmarks: Map<string, THREE.Object3D>;
   stateGroups: Map<string, THREE.Group>;
   update(dt: number, night: number): void;
@@ -54,7 +56,7 @@ export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | 
     m.root.add(g);
     y.stateGroups.set(name, g);
   }
-  for (const [name, build] of Object.entries(QUARTERS)) if (!only || only.includes(name as PortQuarter)) build(y);
+  for (const [name, build] of Object.entries(QUARTERS)) if (!only || only.includes(name as PortQuarter)) { const t0 = performance.now(); build(y); y.timings[name] = Math.round(performance.now() - t0); }
   dressStories(y, kit);
   y.clearings.push([PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r]);
   m.finish();
@@ -65,6 +67,7 @@ export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | 
     clearings: y.clearings,
     kit,
     city: m,
+    timings: y.timings,
     landmarks: y.landmarks,
     stateGroups: y.stateGroups,
     update(dt, night) {

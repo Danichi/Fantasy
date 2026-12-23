@@ -1,17 +1,18 @@
 import * as THREE from 'three';
 import type { Ship } from './ship';
 import { formatDistance } from './runtime';
+import { at } from '../portCity';
 export const TRAINING_MARKS: [number, number][] = [
-  [3055, 245],
-  [3150, 155],
-  [3070, 65],
+  at(230, 0),
+  at(330, -90),
+  at(340, 60),
 ];
 export const COASTAL_JOBS = [
   {
     id: 'keeper',
     name: 'Keeper’s supply run',
     brief: 'Take a sealed supply crate to the lighthouse tender, then return to Aurelle.',
-    at: [3050, -100],
+    at: at(515, -400),
     pay: 85,
     xp: 90,
   },
@@ -19,7 +20,7 @@ export const COASTAL_JOBS = [
     id: 'rescue',
     name: 'A fisherman overdue',
     brief: 'Search the coastal marker for a stranded fisherman. Bring him home.',
-    at: [3330, 390],
+    at: at(560, 230),
     pay: 120,
     xp: 130,
   },
@@ -27,7 +28,7 @@ export const COASTAL_JOBS = [
     id: 'survey',
     name: 'Chart the outer shoal',
     brief: 'Take a sounding at the chart buoy north of the harbour. Return with the survey.',
-    at: [3370, -240],
+    at: at(640, -640),
     pay: 100,
     xp: 110,
   },

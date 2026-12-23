@@ -1,7 +1,7 @@
 import { seaRandom } from './runtime';
 import * as THREE from 'three';
 import { regionAt, SEA_LEVEL } from '../worldMap';
-import { PORT_AURELLE } from '../terrainHeight';
+import { HARBOUR_ROADS } from '../portCity';
 import { ISLAND_PORTS } from './islandPortsData';
 
 // The state of the sea (docs/design/boating.md §5–6): one set of Gerstner
@@ -106,7 +106,7 @@ const REGION_DANGER: Record<string, number> = {
 const SEA_REGIONS = new Set(['ocean', 'portAurelle', 'emeraldIsles', 'azureIsles', 'sunkenIsles', 'shatteredIsles', 'demonContinent']);
 export const DANGER_NAMES = ['Sheltered Waters', 'Coastal Waters', 'Open Sea', 'Wild Sea', 'Perilous Sea', 'Abyssal Sea'];
 /** Where the harbour mouth is: the sea is gentlest here and grows wilder with distance. */
-export const HARBOUR = new THREE.Vector2(PORT_AURELLE.x + 160, PORT_AURELLE.y);
+export const HARBOUR = new THREE.Vector2(...HARBOUR_ROADS);
 
 /**
  * How dangerous the sea is at a point (0..5): the further from Port Aurelle's
@@ -209,8 +209,8 @@ export function brewStorm(x: number, z: number, r = 500, power = 1) {
  */
 export interface Current { id: string; name: string; pts: [number, number][]; speed: number; width: number }
 export const CURRENTS: Current[] = [
-  { id: 'aurelleStream', name: 'the Aurelle Stream', pts: [[3300, 300], [3900, 620], [4500, 1000], [5200, 1600]], speed: 2.2, width: 140 },
-  { id: 'northReach', name: 'the North Reach', pts: [[3400, -200], [4200, -900], [5000, -1600], [6000, -2500], [7000, -3300]], speed: 2.5, width: 150 },
+  { id: 'aurelleStream', name: 'the Aurelle Stream', pts: [[4480, -1020], [4680, -300], [4820, 600], [5200, 1600]], speed: 2.2, width: 140 },
+  { id: 'northReach', name: 'the North Reach', pts: [[4600, -1240], [5000, -1720], [6150, -1720], [6850, -2600], [7000, -3300]], speed: 2.5, width: 150 },
   { id: 'shatterGut', name: 'the Shatter Gut', pts: [[4000, 3300], [4200, 4100], [4400, 4800], [4500, 5500]], speed: 3, width: 120 },
   { id: 'sunkenDrift', name: 'the Sunken Drift', pts: [[6700, 4100], [7300, 4600], [7900, 5000], [8300, 5500]], speed: 2, width: 160 },
   { id: 'abyssRun', name: 'the Abyss Run', pts: [[7400, 2100], [8100, 1700], [8800, 1400], [9500, 1200]], speed: 2.8, width: 150 },

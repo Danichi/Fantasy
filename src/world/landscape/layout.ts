@@ -14,7 +14,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 6;
+export const TERRAIN_REVISION = 7;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -757,7 +757,6 @@ export function landscapeTrailDistance(x: number, z: number) {
 }
 export function shapeLandscape(x: number, z: number, base: Height) {
   const original = base(x, z);
-  if (x >= 2696 && x <= 2968 && z >= 18 && z <= 340) return original;
   let h = landHeight(x, z, original);
   for (const t of trails.at(x, z)) {
     const p = trailProfile(t, base);

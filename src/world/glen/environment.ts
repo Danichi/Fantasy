@@ -1,6 +1,6 @@
 // Static survey shared by placement, vegetation and the terrain material.
 // Sample the same eight-metre grid at its centres, including negative tiles.
-import { bounds, bankWidth, channel, ease, roadZ } from './country';
+import { bounds, bankWidth, channel, ease, roadZ, ROAD_END } from './country';
 import { landscapeWaterAt } from '../landscape/layout';
 import { rockNoise } from '../landscape/geology';
 import { surveyHeightAt } from '../terrainHeight';
@@ -41,8 +41,8 @@ function survey(i: number, j: number) {
   const hollow = (l + r + n + s) * 0.25 - h;
   const water = shoreline(x, z),
     shore = min(160, water.distance);
-  // West of the village the other roads own the verge.
-  const road = x > 176 && x < 2550 ? abs(roadSide(x, z)) : 4.25 + wayGap(x, z);
+  // West of the village, and past the turn for the coast, the other roads own the verge.
+  const road = x > 176 && x < ROAD_END ? abs(roadSide(x, z)) : 4.25 + wayGap(x, z);
   const coast = ease(1740, 2410, x),
     high = ease(30, 110, h);
   const exposure = unit(0.42 + high * 0.45 + coast * 0.27 - 0.21 * hollow + 0.28 * dx);
@@ -87,7 +87,7 @@ export function siteAt(x: number, z: number, wear = 0, wet = 0) {
   const cell = landAt(x, z),
     canopy = cover(x, z),
     water = shoreline(x, z);
-  const traffic = max(wear, x > 176 && x < 2550 ? 1 - ease(4, 7, abs(roadSide(x, z))) : 0);
+  const traffic = max(wear, x > 176 && x < ROAD_END ? 1 - ease(4, 7, abs(roadSide(x, z))) : 0);
   return {
     ...cell,
     shore: water.distance,

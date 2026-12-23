@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { PortAurelle } from '../portAurelle';
-import { AURELLE, PORT_DISTRICTS, type P2 } from '../portCity';
+import { AURELLE, PORT_DISTRICTS, at, type P2 } from '../portCity';
 import type { Player } from '../../player/player';
 import type { Interactable } from '../../dungeon/instance';
 import type { Interior } from '../interior';
@@ -123,7 +123,7 @@ export class PortLife {
     this.hotspot(AURELLE.marketBoard, 'Read the city noticeboard', () =>
       this.read(
         'Aurelle Today',
-        'Fish auction: Netters’ Reach, dawn to noon.\nCargo hoist: work available at the Great Quays by day.\nSparring exhibition: Academy ring, afternoons.\nEvening music: the Salty Anchor after six.\nRooms: ask for the key at the Salty Anchor.\n\nHarbour Week brings visiting stalls and special catches.',
+        'Fish auction: Netters’ Basin, dawn to noon.\nCargo hoist: work available on the Great Quay by day.\nSparring exhibition: the Academy parade, afternoons.\nEvening music: the Salty Anchor after six.\nRooms: ask for the key at the Salty Anchor.\n\nHarbour Week brings visiting stalls and special catches.',
       ),
     );
     this.hotspot(
@@ -209,7 +209,7 @@ export class PortLife {
       () => this.d.time.hour >= 8 && this.d.time.hour < 18,
     );
     this.hotspot(
-      [2822, 96],
+      at(-124, -96), // the edge of the Academy's parade
       'Enter the afternoon cadet exhibition',
       () => {
         if (this.d.duelling())
@@ -247,7 +247,7 @@ export class PortLife {
       () => this.d.time.hour >= 12 && this.d.time.hour < 18,
     );
     this.hotspot(
-      [2776, 264],
+      at(23, 90), // outside the Anchor on Wisteria Quay
       'Listen to the Anchor’s evening music',
       () => {
         sfx.chime(0.1);
@@ -259,7 +259,7 @@ export class PortLife {
       () => this.d.time.hour >= 18 || this.d.time.hour < 2,
     );
     this.hotspot(
-      [2888, 204],
+      at(26, -58), // the customs steps on the Great Quay
       'Watch the customs inspection',
       () =>
         this.read(
@@ -298,7 +298,7 @@ export class PortLife {
   }
   private roomDoor(): Door {
     return {
-      pos: this.at([2784, 259.5]),
+      pos: this.at(AURELLE.room),
       yaw: 0,
       spec: { w: 9, d: 10, floors: 1, roof: 'slate', seed: 9241 },
       kind: 'home',
@@ -472,7 +472,8 @@ export class PortLife {
             ? 18 - time.hour
             : 0;
     traffic.visible = arrival > 0;
-    traffic.position.set(3210 - 205 * arrival, -0.5, 190 - 30 * arrival);
+    // From the open sea to an anchorage in the roads, clear of the pier head (city metres).
+    traffic.position.set(700 - 442 * arrival, -0.5, -40 - 60 * arrival);
     traffic.rotation.y = time.hour < 17 ? -Math.PI / 2 : Math.PI / 2;
     const h = Math.floor(time.hour);
     if (h !== this.bellHour) {

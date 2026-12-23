@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import REGIONS from './data/regions.json';
 import { fbm, smoothstep } from '../core/math';
-import { localGround, portWeight, shoreAt, toLocal } from './portCity';
+import { inPortZone, localGround, portWeight, shoreAt, toLocal } from './portCity';
 import { chalkInland, inChalkBay } from './port/coast';
 
 // Macro world data from the painted world map (tools/build-worldmap.mjs):
@@ -183,6 +183,8 @@ export function regionAt(x: number, z: number) {
   // Kettle Cove's shore and the foot of the Great Winch belong to the White Mountains (the map paints them as the woods' edge).
   if (x > 4200 && x < 4720 && z < -3880 && z > -4200) return 'whiteMountains';
   const r = cells[cellIndex(x, z)];
+  // Port Aurelle's quays and pier are finer than a map cell: anything you can stand on there is the city's.
+  if (r === 255 && inPortZone(x, z) && shoreAt(...toLocal(x, z)).d > -1) return 'portAurelle';
   return r === 255 ? 'ocean' : REGION_IDS[r];
 }
 

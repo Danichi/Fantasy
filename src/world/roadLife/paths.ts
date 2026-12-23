@@ -1,4 +1,5 @@
 import { ROAD_SPECS, roadPoint, type P2 } from '../roadData';
+import { PORT_CIRCLE } from '../portCity';
 
 // Road life (the roads into and out of the Royal Capital): the routes its
 // travellers walk, and where its wayside places stand. Pure data and maths
@@ -204,7 +205,7 @@ export const STOPS: StopDef[] = [
 
 /** Every place a road event shouldn't happen on top of (towns, sites, the existing Crown Road stops): x, z, radius. */
 export const BUSY_ZONES: [number, number, number][] = [
-  [0, 0, 190], [-3440, -1060, 420], [2760, 150, 300],
+  [0, 0, 190], [-3440, -1060, 420], [PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r],
   ...STOPS.filter((s) => s.kind !== 'town').map((s) => [s.at[0], s.at[1], 90] as [number, number, number]),
   ...Object.values(RL_SITES).map((p) => [p[0], p[1], 80] as [number, number, number]),
   [cr(640)[0], cr(640)[1], 110], [cr(1290)[0], cr(1290)[1], 150], [cr(1690, 78)[0], cr(1690, 78)[1], 120],

@@ -28,7 +28,7 @@ export const PORT_VIEWS: Record<string, [number, number, number, number, number,
 async function yard() {
   const q = new URLSearchParams(location.search), tag = document.getElementById('tag')!;
   // Review pictures are drawn at full quality even on a software rasteriser.
-  if (q.has('still')) Object.assign(Q, { pixelRatio: 1, shadowMapSize: 4096, shadows: true });
+  if (q.has('still')) Object.assign(Q, { post: !q.has('nopost'), pixelRatio: 1, shadowMapSize: 4096, shadows: true });
   const r = new Renderer(document.getElementById('game')!), { camera, scene, renderer } = r, canvas = renderer.domElement, eye = camera.position;
   camera.fov = Number(q.get('fov') ?? 45); camera.updateProjectionMatrix();
   initCompressedGltf(renderer);
@@ -42,7 +42,8 @@ async function yard() {
   const port = buildPortAurelle(scene, { ...paintedMaterials(renderer.capabilities.getMaxAnisotropy()), glass: new T.MeshStandardMaterial({ color: '#8fb4c4' }) }, null, only);
   const built = Math.round(performance.now() - t0), ocean = new Ocean(scene, SUN_DIR), time = new WorldTime(), weather = new Weather();
   weather.forced = 'clear';
-  time.skipTo(Number(q.get('hour') ?? 15));
+  time.skipTo(Number(q.get('hour') ?? 16.2));
+  for (let i = 0; i < 130; i++) weather.update(1, 'cresha', time.hour); // the sky settles
   let yaw = 0, pitch = 0, drag = false, last = performance.now();
   const look = (u: number, v: number, y: number, tu: number, tv: number, ty: number) => {
     eye.set(PORT_ORIGIN[0] + u, y, PORT_ORIGIN[1] + v);
@@ -68,7 +69,7 @@ async function yard() {
   canvas.onpointerup = () => (drag = false);
   canvas.onpointermove = (e) => { if (drag) { yaw -= e.movementX * 0.003; pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -1.5, 1.5); } };
   view(q.get('view') ?? '1');
-  Object.assign(window, { yard: { port, scene, camera, renderer, terrain, heightAt, built, look, view, frame, eye, info: () => ({ built, triangles: Math.round(port.city.triangles), meshes: port.city.root.children.length, calls: renderer.info.render.calls, drawn: renderer.info.render.triangles }) } });
+  Object.assign(window, { yard: { port, scene, camera, renderer, terrain, heightAt, built, look, view, frame, eye, info: () => ({ built, timings: port.timings, triangles: Math.round(port.city.triangles), meshes: port.city.root.children.length, calls: renderer.info.render.calls, drawn: renderer.info.render.triangles }) } });
   if (q.has('still')) return;
   const tick = (t: number) => {
     const dt = Math.min(0.08, (t - last) * 0.001), s = (keys.has('ShiftLeft') ? 90 : 22) * dt, f = held('W') - held('S'), g = held('D') - held('A');

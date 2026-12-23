@@ -1,11 +1,12 @@
 import { reliefAt, RELIEF } from '../worldMap';
-import { heightAt, roadDist, GRAVEWOOD, CRYPT, PORT_AURELLE } from '../terrainHeight';
+import { heightAt, roadDist, GRAVEWOOD, CRYPT } from '../terrainHeight';
+import { PORT_CIRCLE, PORT_ORIGIN } from '../portCity';
 import { crownSitePoint, CROWN_SITES } from '../roadData';
 import { fbm, smoothstep, clamp } from '../../core/math';
 
 // The wilds' danger gradient. Elder Glen is safe; walk west along the Crown
-// Road toward the Royal Capital (or east along the King's Road toward Port
-// Aurelle) and the country gets steadily nastier: bigger packs, tougher
+// Road toward the Royal Capital (or east along the King's Road and north up
+// the coast toward Port Aurelle) and the country gets steadily nastier: bigger packs, tougher
 // beasts, elite variants, and new kinds of monster that never come near the
 // Glen. Leaving the road makes it worse again. Everything in the wilds
 // (roaming packs, their stats and loot, the bosses' summoned packs) reads one
@@ -13,11 +14,23 @@ import { fbm, smoothstep, clamp } from '../../core/math';
 
 /** Where the two roads lead (world metres). */
 export const CAPITAL_AT = { x: -3300, z: -1000 };
-export const PORT_AT = { x: 2760, z: 150 };
+/** The King's Road runs at the sea for this point, then the coast road turns north for Port Aurelle. */
+export const COAST_AT = { x: 2404, z: 118 };
+const EAST_AIM = { x: 2760, z: 150 };
+export const PORT_AT = { x: PORT_ORIGIN[0] - 420, z: PORT_ORIGIN[1] + 196 };
 const CAP_LEN = Math.hypot(CAPITAL_AT.x, CAPITAL_AT.z);
-const PORT_LEN = Math.hypot(PORT_AT.x, PORT_AT.z);
+const EAST_LEN = Math.hypot(EAST_AIM.x, EAST_AIM.z);
 const CU = { x: CAPITAL_AT.x / CAP_LEN, z: CAPITAL_AT.z / CAP_LEN };
-const PU = { x: PORT_AT.x / PORT_LEN, z: PORT_AT.z / PORT_LEN };
+const PU = { x: EAST_AIM.x / EAST_LEN, z: EAST_AIM.z / EAST_LEN };
+/** How far along the eastern way the coast is, and the coast road's own direction. */
+const COAST_P = (COAST_AT.x * PU.x + COAST_AT.z * PU.z) / EAST_LEN;
+const CV = { x: PORT_AT.x - COAST_AT.x, z: PORT_AT.z - COAST_AT.z };
+function eastProgress(x: number, z: number) {
+  const p = (x * PU.x + z * PU.z) / EAST_LEN;
+  // Up the coast the last of the danger comes on over the whole coast road.
+  const t = clamp(((x - COAST_AT.x) * CV.x + (z - COAST_AT.z) * CV.z) / (CV.x * CV.x + CV.z * CV.z), 0, 1);
+  return clamp(Math.min(p, COAST_P) + (1 - COAST_P) * t * smoothstep(COAST_P - 0.12, COAST_P, p), 0, 1);
+}
 
 /** Danger by fraction of the way from the Glen to the city: [progress, danger] keys, linear between. */
 const CURVE: [number, number][] = [[0, 0], [0.12, 0.04], [0.3, 0.24], [0.5, 0.5], [0.7, 0.74], [0.85, 0.92], [1, 1]];
@@ -39,7 +52,7 @@ const PORT_SCALE = 0.86;
 export function corridorProgress(x: number, z: number) {
   return {
     crown: clamp((x * CU.x + z * CU.z) / CAP_LEN, 0, 1.1),
-    kings: clamp((x * PU.x + z * PU.z) / PORT_LEN, 0, 1.1),
+    kings: eastProgress(x, z),
   };
 }
 
@@ -114,7 +127,7 @@ export const NO_ROAM: [number, number, number][] = [
   [CRYPT.x, CRYPT.y, 70],
   [GRAVEWOOD.x, GRAVEWOOD.y, 235],
   [-3440, -1060, 560], // the Royal Capital and its fields
-  [PORT_AURELLE.x, PORT_AURELLE.y, 400],
+  [PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r + 40],
   [640, 70, 160], // Millbrook
   [668, 184, 60], // the Chapel of the Dawn
   [1385, 92, 150], // the Wayfarer's Rest

@@ -1,7 +1,7 @@
 import { ACADEMY_FRAME, CASTLE_FRAME, PARADE, PLAZA_RECT, STREETS, along, shoreAt, streetAt, localGround, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import type { Cloth } from './atlas';
-import { house, seeded, type HouseOpts } from './parts';
+import { TINT, gardenWall, house, seeded, type HouseOpts } from './parts';
 
 // The town houses that fill the slopes and streets. Lots are laid along every
 // street from the plan: walk both kerbs, set a house wherever one fits between
@@ -71,21 +71,77 @@ export function lots(): Lot[] {
       }
     }
   }
+  // Then the blocks between: houses packed up the slopes, facing the water, with
+  // gardens where the ground is too steep or the dice say so.
+  for (const [u0, u1, v0, v1, step, fill] of INFILL) for (let v = v0; v < v1; v += step) for (let u = u0; u < u1; u += step) {
+    const pu = u + (r() - 0.5) * step * 0.7, pv = v + (r() - 0.5) * step * 0.7;
+    if (r() > fill) continue;
+    const s = shoreAt(pu, pv);
+    if (s.land < 9 || streetAt(pu, pv).edge < 4) continue;
+    // Look downhill; on the flat, toward the harbour.
+    const gx = localGround(pu + 5, pv) - localGround(pu - 5, pv), gz = localGround(pu, pv + 5) - localGround(pu, pv - 5), slope = Math.hypot(gx, gz) / 10;
+    if (slope > 0.62) continue;
+    const yaw = slope > 0.08 ? Math.round(Math.atan2(-gx, -gz) / 0.26) * 0.26 : [Math.PI / 2, 0, Math.PI / 2, Math.PI][Math.floor(r() * 4)] + (r() - 0.5) * 0.12;
+    const w = 7.5 + r() * 5.5, d = 7.5 + r() * 3, lot = { u: pu, v: pv, w, d, yaw, y: 0, low: 0, street: 'infill', n: Math.round(pu * 11 + pv * 17) }, c = corners(lot, 0.4);
+    if (c.some(([a, b]) => shoreAt(a, b).land < 3 || streetAt(a, b).edge < 0.4) || polys.some((q) => clash(c, q))) continue;
+    const hs = c.map(([a, b]) => localGround(a, b)), f = localGround(pu + Math.sin(yaw) * (d / 2 + 0.8), pv + Math.cos(yaw) * (d / 2 + 0.8));
+    lot.y = Math.max(f, Math.min(...hs) + 0.2); lot.low = Math.min(...hs, f);
+    if (Math.max(...hs) - lot.low > 7.5) continue;
+    out.push(lot); polys.push(corners(lot));
+  }
   return (cache = out);
 }
+/** Blocks filled between the streets: u0, u1, v0, v1, spacing, share built. */
+const INFILL: [number, number, number, number, number, number][] = [
+  [-52, 24, 50, 160, 6, 0.95], [-120, -50, -40, 100, 6, 0.9], [-90, 22, -230, -54, 5.5, 0.95], [-130, 40, -440, -230, 6, 0.85], [-250, -90, -50, 140, 6.5, 0.8], [-60, 30, 160, 176, 8, 0.4], [146, 200, 20, 130, 7, 0.9], [-230, -110, -420, -230, 9, 0.45], [-190, -40, 130, 200, 9, 0.35],
+];
+/** Is a point inside (or within `pad` of) a house or a landmark's ground? */
+export function builtOver(u: number, v: number, pad = 0) {
+  if (!index) {
+    index = new Map();
+    const add = (l: { u: number; v: number; w: number; d: number; yaw: number }) => { const q = Math.hypot(l.w, l.d) / 2 + 3; for (let i = Math.floor((l.u - q) / CELL); i <= Math.floor((l.u + q) / CELL); i++) for (let j = Math.floor((l.v - q) / CELL); j <= Math.floor((l.v + q) / CELL); j++) { const k = i * 1000 + j; if (!index!.has(k)) index!.set(k, []); index!.get(k)!.push(l); } };
+    lots().forEach(add); RESERVED.forEach(([a, b, hu, hv, yaw]) => add({ u: a, v: b, w: hu * 2, d: hv * 2, yaw }));
+  }
+  return (index.get(Math.floor(u / CELL) * 1000 + Math.floor(v / CELL)) ?? []).some((l) => { const c = Math.cos(l.yaw), s = Math.sin(l.yaw), x = u - l.u, z = v - l.v; return Math.abs(x * c - z * s) < l.w / 2 + pad && Math.abs(x * s + z * c) < l.d / 2 + pad; });
+}
+const CELL = 20;
+let index: Map<number, { u: number; v: number; w: number; d: number; yaw: number }[]> | null = null;
 const AWNINGS: Cloth[] = ['navy', 'gold', 'navy', 'tan', 'canvas', 'teal'];
+/** Where a street runs above or below its neighbours' ground, a wall holds the difference. */
+function terraceWalls(y: PortYard) {
+  const { m } = y, STEP = 3;
+  for (const st of STREETS) {
+    if (['approach', 'quay', 'pier', 'mole', 'tavern', 'bridgeHead'].includes(st.id)) continue;
+    const pts = along(st.pts, STEP);
+    for (const side of [1, -1]) {
+      // Each stretch: how far the ground beside it falls (+) or rises (-).
+      const kerb = pts.map((p) => {
+        const o = st.half + 0.55, u = p.u - p.dir[1] * side * o, v = p.v + p.dir[0] * side * o, far = 4.6, g = localGround(u - p.dir[1] * side * far, v + p.dir[0] * side * far);
+        const clear = STREETS.every((q) => q === st || Math.abs(streetAt(u, v).edge) > 0.35) && streetAt(u, v).edge > 0.2 && !builtOver(u, v, 0.35) && shoreAt(u, v).land > 3;
+        return { u, v, y: p.y, fall: p.y - g, clear };
+      });
+      for (let i = 1; i < kerb.length; i++) {
+        const a = kerb[i - 1], b = kerb[i], fall = (a.fall + b.fall) / 2;
+        if (!a.clear || !b.clear || Math.hypot(a.u - b.u, a.v - b.v) < 1) continue;
+        if (fall > 1.5) gardenWall(m, [a.u, a.y, a.v], [b.u, b.y, b.v], 0.95, { sink: 2.4, tint: TINT.aged });
+        else if (fall < -1.7) gardenWall(m, [a.u, a.y, a.v], [b.u, b.y, b.v], Math.min(3.4, -fall * 0.72), { sink: 0.6, tint: TINT.honey, thick: 0.8 });
+      }
+    }
+  }
+}
 export function buildTown(y: PortYard) {
   const { m } = y;
+  terraceWalls(y);
   for (const l of lots()) {
-    const r = seeded(l.n), busy = ['gate', 'exchange', 'quay', 'southStep', 'lowTown', 'rise'].includes(l.street), hill = ['west', 'castle', 'highWay', 'riseTop'].includes(l.street);
+    const r = seeded(l.n), busy = ['gate', 'exchange', 'quay', 'southStep', 'lowTown', 'rise'].includes(l.street), hill = ['west', 'castle', 'highWay', 'riseTop'].includes(l.street), infill = l.street === 'infill';
     const o: HouseOpts = {
       n: l.n, floors: busy ? 2 + Math.floor(r() * 1.7) : hill ? 2 + (r() < 0.3 ? 1 : 0) : 2 + (r() < 0.45 ? 1 : 0),
       front: busy && r() < 0.62 ? 'shop' : l.street === 'quay' && r() < 0.5 ? 'arcade' : 'home', awning: AWNINGS[Math.floor(r() * AWNINGS.length)],
-      oriel: r() < (busy ? 0.42 : 0.2), wisteria: r() < 0.2, banner: busy && r() < 0.28, footing: l.y - l.low + 1.4, roof: r() < 0.12 ? 'cross' : undefined,
+      oriel: !infill && r() < (busy ? 0.42 : 0.2), wisteria: r() < (infill ? 0.08 : 0.2), plain: infill && r() < 0.6, banner: busy && r() < 0.28, footing: l.y - l.low + 1.4, roof: r() < 0.12 ? 'cross' : undefined,
     };
     m.at(l.u, l.v, l.y, l.yaw, () => {
       const h = house(m, l.w, l.d, o);
-      y.door(h.door[0], 0.1, h.door[1], { kind: o.front === 'shop' ? 'shop' : 'home', name: l.street === 'lowTown' || l.street === 'lowCross' ? 'A Lantern Ward Lodging' : hill ? 'An Academy Heights House' : 'A Merchant’s House', w: Math.round(l.w), d: Math.round(l.d), floors: 2 });
+      if (!infill) y.door(h.door[0], 0.1, h.door[1], { kind: o.front === 'shop' ? 'shop' : 'home', name: l.street === 'lowTown' || l.street === 'lowCross' ? 'A Lantern Ward Lodging' : hill ? 'An Academy Heights House' : 'A Merchant’s House', w: Math.round(l.w), d: Math.round(l.d), floors: 2 });
     });
   }
 }

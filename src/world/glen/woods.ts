@@ -52,10 +52,12 @@ export function deadwoodAt(x: number, z: number) {
   if (x < -575 || x > -105 || z < 95 || z > 560) return 0;
   return 1 - s(0.9, 1.06, gravewoodReach(x, z) + (fbm(x / 24, z / 24, 3) - 0.44) * 0.3);
 }
-const paths = ROAD_SPECS.filter((r) => ['south', 'crypt', 'west', 'capital', 'forest', 'gravewood'].includes(r.id));
+const paths = ROAD_SPECS.filter((r) => ['south', 'crypt', 'west', 'capital', 'forest', 'gravewood', 'coast'].includes(r.id))
+  .map((r) => ({ id: r.id, kind: r.kind, pts: r.pts, x0: min(...r.pts.map((p) => p[0])) - 40, x1: max(...r.pts.map((p) => p[0])) + 40 }));
 export function wayGap(x: number, z: number) {
   let d = Infinity;
   for (const r of paths) {
+    if (x < r.x0 || x > r.x1) continue;
     const half = r.id === 'gravewood' ? 1.4 : r.kind === 'kings' ? 4.4 : 3;
     for (let i = 1; i < r.pts.length; i++) {
       const [a, b] = r.pts[i - 1], [u, v] = r.pts[i];

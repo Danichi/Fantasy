@@ -1,6 +1,7 @@
 import { PLACE_DEFS, pxToWorld } from './worldMap';
 import { PALACE, PLAZA, TEMPLE, LIBRARY, COLLEGIUM, COMMANDERY, GUILD, KINGSBRIDGE } from './capitalCity';
 import { crownSitePoint } from './roadData';
+import { AURELLE, LIGHTHOUSE, MARKET, PORT_ORIGIN } from './portCity';
 
 // Every region of the known world (World Expansion prompt §§2–16, §82).
 // Outlines live in data/regions.json (traced from the world map); this file
@@ -96,14 +97,17 @@ export const REGIONS: Record<string, RegionDef> = {
     id: 'portAurelle', name: 'Port Aurelle', subtitle: 'Great Port City of Cresha', levels: [14, 28],
     weather: { clear: 4, cloudy: 3, rain: 2, fog: 2, storm: 0.8 }, ambience: 'harbor', music: 'city', encounters: 'portAurelle', faction: 'cresha',
     resources: ['fish', 'salt', 'pearls'], exports: ['fish', 'imported goods', 'ships'], imports: ['grain', 'ore', 'spices', 'timber'],
-    landmarks: [at('portAurelle', 'Port Aurelle', 'city', 2760, 150), at('lighthouse', 'The Aurelle Light', 'landmark', 2960, -18), at('academy', 'The Knight’s Academy', 'landmark', 2806, 70), at('portMarket', 'The Grand Market', 'landmark', 2792, 172), at('wharf', 'Fisherman’s Wharf', 'landmark', 2926, 300)],
-    surface: ['Grand Market', 'Adventurer’s Quarter', 'Knight’s District', 'the Harbour and Fisherman’s Wharf', 'the Dwarven Quarter', 'the Noble District'],
-    hidden: ['the Lower City’s black market', 'smugglers’ sea caves', 'the thieves’ den'],
+    landmarks: [
+      at('portAurelle', 'Port Aurelle', 'city', ...PORT_ORIGIN), at('lighthouse', 'The Aurelle Light', 'landmark', ...LIGHTHOUSE), at('academy', 'The Knight’s Academy', 'landmark', ...AURELLE.academyRing),
+      at('portMarket', 'The Grand Exchange', 'landmark', ...MARKET), at('wharf', 'Netters’ Basin', 'landmark', ...AURELLE.fishMarket), at('castleAurelle', 'Castle Aurelle', 'castle', ...AURELLE.castleGate),
+    ],
+    surface: ['the Grand Exchange', 'Kingsgate', 'Academy Heights', 'the Bonded Pier and the Great Quay', 'Netters’ Basin', 'Forgewater', 'Castle Aurelle'],
+    hidden: ['Lantern Ward’s black market', 'smugglers’ sea caves', 'the thieves’ den'],
     deep: ['the drowned catacombs under the old harbour'],
     coherence: {
-      geography: 'A sheltered bay on the eastern coast where the King’s Road meets the Grand Ocean.', people: 'Sailors, merchants, dwarves and adventurers from every land.',
-      produces: 'Fish, ships and trade.', threats: 'Pirates, smugglers, sea monsters beyond the reef.', roads: 'The King’s Road west; sea routes to the islands, the White Mountains and beyond.',
-      power: 'A royal governor, the merchant guilds and the Academy’s knights.', unique: 'White stone and blue slate, canals, towers and sails.',
+      geography: 'A deep bay among steep green hills, north up the coast from the end of the King’s Road.', people: 'Sailors, merchants, dwarves and adventurers from every land.',
+      produces: 'Fish, ships and trade.', threats: 'Pirates, smugglers, sea monsters beyond the reef.', roads: 'The coast road south to the King’s Road; sea routes to the islands, the White Mountains and beyond.',
+      power: 'A royal governor, the merchant guilds and the Academy’s knights.', unique: 'Pale stone and blue slate stacked up the hills, the Academy’s spires over a harbour full of sails.',
       secrets: 'The harbour is built on older quays than anyone remembers.', draw: 'The Academy, the second guild, ships and the dwarves’ expedition.', story: 'Where the hero begins real training.',
     },
   },

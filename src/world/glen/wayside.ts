@@ -95,7 +95,7 @@ export function dressTradeRoute(parent: T.Group) {
       k = offset / Math.hypot(1, m);
     return place(x - m * k, roadZ(x) + k, -Math.atan(m));
   }
-  for (const x of [212, 297, 437, 558, 706, 767, 875, 1028, 1160, 1285, 1437, 1588, 1730, 1854, 1981, 2102, 2229, 2341, 2465]) {
+  for (const x of [212, 297, 437, 558, 706, 767, 875, 1028, 1160, 1285, 1437, 1588, 1730, 1854, 1981, 2102, 2229, 2341, 2392]) {
     const p = verge(x, 5.43);
     p.rotation.y -= Math.PI / 2;
     block(p, stone, 0, 0.62, 0, 0.67, 1.59, 0.54, 0.075);
@@ -116,7 +116,7 @@ export function dressTradeRoute(parent: T.Group) {
     [1665, 1742, 1, 1.27],
     [1918, 2010, -1, 0.87],
     [2128, 2220, 1, 0.78],
-    [2352, 2429, -1, 0.93],
+    [2352, 2400, -1, 0.93],
   ]) {
     for (let x = start; x < end; x += 3) {
       const p = verge(x, s * (height > 0.4 ? 5.99 : 4.6));

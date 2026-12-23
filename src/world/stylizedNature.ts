@@ -5,7 +5,8 @@ import { landscapeWaterAt, landscapeTrailDistance } from './landscape/layout';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { compressedGltf } from '../core/gltf';
-import { heightAt, hasTile, riverX, roadDist, TOWN_R, WORLD_SIZE, CRYPT, TILE, PORT_AURELLE, LOCAL_R0 } from './terrainHeight';
+import { heightAt, hasTile, riverX, roadDist, TOWN_R, WORLD_SIZE, CRYPT, TILE, LOCAL_R0 } from './terrainHeight';
+import { cityGround } from './port/limits';
 import { reliefAt, regionAt, RELIEF, SEA_LEVEL, sandWeight } from './worldMap';
 import { sunspirePad } from './desert/desertLayout';
 import { fbm, mulberry32, smoothstep } from '../core/math';
@@ -588,7 +589,7 @@ export class StylizedNature {
     if (roadDist(x, z) < 6.5) return false;
     if (r < LOCAL_R0 + 200 && Math.abs(x - riverX(z)) < 11 && Math.abs(z) < 440) return false;
     if (Math.hypot(x - CRYPT.x, z - CRYPT.y - 12) < 28) return false;
-    if (Math.hypot(x - PORT_AURELLE.x, z - PORT_AURELLE.y) < 210) return false;
+    if (cityGround(x, z, 4)) return false; // Port Aurelle plants its own; the hills beyond it are open country
     if (x < -4800 && sunspirePad(x, z) > 0) return false; // inside Ghagrabba's walls
     return true;
   }

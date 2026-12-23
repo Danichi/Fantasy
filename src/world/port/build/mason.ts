@@ -496,6 +496,16 @@ export class Mason {
     this.buffers.clear();
     return this.built;
   }
+  /** Build something that moves (a ship, a cart) with this yard's materials, about its own origin: a free group of merged meshes. */
+  static model(from: Mason, name: string, fn: (m: Mason) => void): THREE.Group {
+    const m = Object.create(Mason.prototype) as Mason, half = CHUNK / 2, f: Frame = { u: half, v: half, y: 0, c: 1, s: 0, yaw: 0 };
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [] });
+    fn(m);
+    for (const mesh of m.finish()) { mesh.geometry.translate(-half, 0, -half); from.models.push(mesh.geometry); }
+    m.root.name = name;
+    return m.root as THREE.Group;
+  }
+  private models: THREE.BufferGeometry[] = [];
   get triangles() { return this.built.reduce((n, m) => n + m.geometry.index!.count / 3, 0); }
   /** Lamps and windows warm up at dusk. */
   update(night: number) {
@@ -505,6 +515,7 @@ export class Mason {
   dispose() {
     for (const c of this.colliders) if (physics.world.getCollider(c.handle)) physics.removeStatic(c);
     for (const m of this.built) m.geometry.dispose();
+    for (const g of this.models) g.dispose();
     for (const o of this.owned) o.dispose();
     this.root.removeFromParent();
   }

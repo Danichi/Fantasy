@@ -183,7 +183,13 @@ export class Ocean {
 
           // ---- body colour: turquoise shallows, teal, deep navy; storms go grey-green ----
           vec3 shallow = vec3(0.06, 0.5, 0.52), mid = vec3(0.018, 0.26, 0.4), deep = vec3(0.007, 0.07, 0.18);
+          // Off Port Aurelle the bed is pale chalk and weed: green glass over the
+          // shallows of the basin, a cool slate blue in the dredged harbour.
+          vec2 hq = (vW.xz - uHarbour.xy) / uHarbour.zw;
+          float home = smoothstep(0.0, 0.12, min(min(hq.x, hq.y), min(1.0 - hq.x, 1.0 - hq.y)));
+          shallow = mix(shallow, vec3(0.055, 0.27, 0.225), home); mid = mix(mid, vec3(0.018, 0.135, 0.15), home); deep = mix(deep, vec3(0.008, 0.052, 0.098), home);
           vec3 water = mix(shallow, mid, smoothstep(0.6, 4.5, depth));
+          water = mix(water, deep, smoothstep(3.6, 9.0, depth) * home);
           water = mix(water, deep, smoothstep(4.5, 34.0, depth));
           water = mix(water, deep * 1.1, smoothstep(40.0, 600.0, viewDist) * 0.5);
           water = mix(water, vec3(0.06, 0.14, 0.15), uStorm * 0.55);

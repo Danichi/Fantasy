@@ -1,5 +1,6 @@
 import { ITEMS } from '../items/itemDefs';
 import { REGIONS } from '../world/regionDefinitions';
+import { AURELLE } from '../world/portCity';
 
 // The Quest Wall's contracts (docs/design/guild.md). Each guild hall posts its
 // own work, drawn fresh every dawn from its region: a named client, a kind of
@@ -54,7 +55,7 @@ export const HALLS: Record<HallId, HallDef> = {
     clients: ['the Crown Chancery', 'Gerrit Vale', 'Odile Brightforge', 'Fenwick Ashgrove', 'the Silver Lance', 'Archmage Venn', 'the Royal Library', 'the Temple of the Dawn'],
     hunts: [['bandit', 'highwaymen'], ['undead', 'barrow-dead'], ['construct', 'old war-engines'], ['orc', 'orc raiders'], ['beast', 'road beasts']],
     gathers: ['silverOre', 'leather', 'bone', 'feather', 'logs', 'wool'],
-    deliveries: [['Port Aurelle', 2746, 256, 'Wendeline Ashcombe'], ['Elder Glen', 0, -4, 'Elder Maud'], ['the Wayfarer\'s Rest', 1385, 92, 'Hester Brightwater']],
+    deliveries: [['Port Aurelle', ...AURELLE.guildHall, 'Wendeline Ashcombe'], ['Elder Glen', 0, -4, 'Elder Maud'], ['the Wayfarer\'s Rest', 1385, 92, 'Hester Brightwater']],
   },
 };
 

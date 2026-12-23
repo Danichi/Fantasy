@@ -19,6 +19,7 @@ export class PortYard {
   readonly stateGroups = new Map<string, THREE.Group>();
   /** tree-free discs in world metres */
   readonly clearings: [number, number, number][] = [];
+  readonly timings: Record<string, number> = {};
   private made: { dispose(): void }[] = [];
   constructor(readonly m: Mason, readonly kit: PortKit, readonly mats: WorldMats) {}
 
