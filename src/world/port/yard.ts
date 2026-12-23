@@ -20,7 +20,7 @@ import { buildPortAurelle, type PortQuarter } from '../portAurelle';
 /** Eye u, v, y and target u, v, y, in city metres (y absolute): the five paintings, then working views. */
 export const PORT_VIEWS: Record<string, [number, number, number, number, number, number, number?]> = {
   1: [5.6, 246.4, 72.7, 5.6, 146, 48.2],
-  2: [557, -415, 8.5, 461, -387, 10.6],
+  2: [600, -454, 9, 460, -400, 16, 25],
   3: [-285.2, 98.8, 82.6, -194.6, 56.5, 62],
   4: [-55, 9, 7.8, -17.4, -4.7, 8.9, 50],
   5: [58, 141, 4.8, 58, 101.1, 1.2, 58],

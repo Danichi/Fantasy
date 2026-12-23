@@ -211,6 +211,8 @@ function market(y: PortYard) {
   // before the south houses, a clear step from their doors
   row([[-39.4, 17.4, N, 'navy'], [-34.9, 17.4, N, 'gold'], [-24, 17.4, N, 'navy']], 5);
   row([[-19.6, 23.2, N, 'canvas'], [-15.2, 23.2, N, 'navy'], [-8.6, 23.2, N, 'gold'], [-4.2, 23.2, N, 'navy'], [2.4, 23.2, N, 'canvas'], [13.6, 23.2, N, 'navy']], 1);
+  // an open crescent between the statue and the fountain
+  row([[-13.5, -9.5, 0.5, 'navy'], [-8.6, -11.2, 0.2, 'gold'], [11.5, -9.6, -0.35, 'canvas'], [-20.5, 11.5, N - 0.35, 'gold'], [-11, 13.6, N, 'canvas']], 0);
   // by the west wing
   row([[-46, -18.2, 0, 'gold'], [-41.4, -18.2, 0, 'gold']], 3);
   // the handcart of bales by the fountain
