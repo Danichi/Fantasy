@@ -140,3 +140,39 @@
 #ui .ts-pause .ts-icon, #ui .ts-pause .ts-icon img { width: 38px; height: 38px; }
 #ui .ts-pause .ts-label { font-size: clamp(15px, 2.2vh, 19px); }
 #ui .ts-label.ts-saved::after { content: 'Saved'; margin-top: 3px; font: italic 500 12px/1 var(--sans, sans-serif); letter-spacing: .06em; text-transform: none; color: #9fdc8a; }
+
+/* ---- the Graphics page (graphicsMenu.ts) ---------------------------------- */
+#ui .ts-panel[data-kind="settings"] { width: min(560px, 46vw); }
+/* Lift the blur while choosing, so changes show in the world behind. */
+#ui .ts-pause:has(.ts-panel[data-kind="settings"]) { backdrop-filter: none; }
+#ui .ts-tabs { display: flex; gap: 18px; margin: 12px 0 14px; border-bottom: 1px solid rgba(232, 199, 122, .25); }
+#ui .ts-tabs button { padding: 0 2px 9px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; cursor: pointer;
+  font: 600 14px/1 var(--serif); letter-spacing: .1em; text-transform: uppercase; color: rgba(243, 230, 196, .55); }
+#ui .ts-tabs button.on { color: #fff4d6; border-color: var(--ts-gold); }
+#ui .ts-settings[hidden], #ui .gfx[hidden] { display: none; }
+#ui .gfx-presets { display: flex; gap: 6px; }
+#ui .gfx-presets button { flex: 1; padding: 10px 4px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(232, 199, 122, .3); background: rgba(255, 255, 255, .03);
+  color: var(--ts-ink); font: 600 13px/1.1 var(--sans, sans-serif); white-space: nowrap; }
+#ui .gfx-presets button:hover { background: rgba(232, 199, 122, .1); }
+#ui .gfx-presets button.on { background: rgba(232, 199, 122, .22); border-color: var(--ts-gold); color: #fff4d6; }
+#ui .gfx-about { margin: 9px 0 4px; min-height: 1.3em; }
+#ui .gfx h3 { margin: 16px 0 4px; font: 700 12px/1 var(--serif); letter-spacing: .16em; text-transform: uppercase; color: var(--ts-gold); }
+#ui .gfx-row { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 8px 0; border-bottom: 1px solid rgba(232, 199, 122, .12); }
+#ui .gfx-row.idle { opacity: .42; }
+#ui .gfx-row b { font: 600 14px/1.2 var(--sans, sans-serif); color: var(--ts-ink); }
+#ui .gfx-row i { margin-left: 8px; padding: 1px 6px; border-radius: 3px; font: 600 10px/1.4 var(--sans, sans-serif); background: rgba(232, 150, 80, .2); color: #f0b27a; }
+#ui .gfx-row small { display: block; margin-top: 3px; font: 400 12px/1.35 var(--sans, sans-serif); color: rgba(243, 230, 196, .6); }
+#ui .gfx-pick { flex: none; display: flex; align-items: center; }
+#ui .gfx-pick output { width: 78px; text-align: center; font: 600 13px/1 var(--sans, sans-serif); color: #fff1cf; }
+#ui .gfx-pick button { width: 30px; height: 30px; border-radius: 4px; cursor: pointer; border: 1px solid rgba(232, 199, 122, .35); background: rgba(255, 255, 255, .05);
+  color: var(--ts-gold); font: 600 18px/1 var(--sans, sans-serif); }
+#ui .gfx-pick button:hover:not(:disabled) { background: rgba(232, 199, 122, .18); }
+#ui .gfx-pick button:disabled { opacity: .25; cursor: default; }
+#ui .ts-panel button:focus-visible { outline: 2px solid #fff4d6; outline-offset: 2px; }
+#ui .gfx-restart { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 8px 0; padding: 9px 12px; border-radius: 4px;
+  background: rgba(232, 150, 80, .16); border: 1px solid rgba(240, 178, 122, .5); font: 500 13px/1.3 var(--sans, sans-serif); color: #fbe3cb; }
+#ui .gfx-restart[hidden] { display: none; }
+#ui .gfx-restart button { flex: none; padding: 7px 12px; border-radius: 4px; cursor: pointer; border: 1px solid #f0b27a; background: rgba(240, 178, 122, .25); color: #fff; font: 600 12px/1 var(--sans, sans-serif); }
+#ui .fps-counter { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); z-index: 700; padding: 3px 8px; border-radius: 3px; pointer-events: none;
+  background: rgba(0, 0, 0, .55); color: #d9f2c4; font: 600 12px/1.3 ui-monospace, monospace; white-space: nowrap; }
+@media (max-width: 900px) { #ui .ts-panel[data-kind="settings"] { width: auto; left: 12px; right: 12px; } }

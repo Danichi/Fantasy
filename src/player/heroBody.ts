@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { compressedGltf } from '../core/gltf';
-import { SOFTWARE_GL } from '../core/settings';
+import { G, onGraphics, SOFTWARE_GL } from '../core/settings';
 import { buildCharacter, finishCharacter, type BuiltCharacter, type Look } from '../npc/charBuilder';
 import { dressHero } from '../npc/sculpt';
 import type { StandIn } from '../render/standIns';
@@ -20,13 +20,33 @@ import type { StandIn } from '../render/standIns';
 // - AdventurerSeams: small hidden patches where his arms rested on his clothes.
 // - AdventurerLight: the same body thinned to 60,000 triangles. It casts his
 //   shadow, is what gets measured, and is drawn in his place only where there
-//   is no graphics card to draw him with.
+//   is no graphics card to draw him with, or where the player asks for it
+//   (Settings, Graphics, "Your hero's model"; never by a preset).
 
 const FILE = '/assets/characters/adventurer.glb';
 let file: Promise<GLTF> | null = null;
 
 /** Is this look worn by the scanned Adventurer (rather than sculpted)? */
 export const isAdventurer = (look: { body: 'male' | 'female' }) => look.body === 'male';
+
+const inPlay = new Set<WeakRef<THREE.Object3D>>();
+const casting = new WeakMap<THREE.Object3D, THREE.Material>();
+/** Draw him in full, or his light copy, as the player chose. */
+function wear(model: THREE.Object3D) {
+  const s = model.userData.standIn as StandIn | undefined;
+  if (!s) return;
+  if (!casting.has(model)) casting.set(model, s.light.material as THREE.Material);
+  s.full.visible = G.hero === 'full';
+  s.light.material = G.hero === 'full' ? casting.get(model)! : s.full.material;
+}
+onGraphics((changed) => {
+  if (!changed.has('hero')) return;
+  for (const ref of inPlay) {
+    const model = ref.deref();
+    if (model) wear(model);
+    else inPlay.delete(ref);
+  }
+});
 
 async function adventurer() {
   file ??= compressedGltf.loadAsync(FILE);
@@ -71,6 +91,8 @@ async function adventurer() {
   });
   if (!anchor || !lightBody) throw new Error('adventurer.glb: body missing');
   if (!SOFTWARE_GL) model.userData.standIn = { full: anchor, light: lightBody } satisfies StandIn;
+  wear(model);
+  inPlay.add(new WeakRef(model));
   return { model, anchor: anchor as THREE.SkinnedMesh };
 }
 

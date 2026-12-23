@@ -65,8 +65,19 @@ export function treeModel(type: number, lod: number) {
   }
   return f.mesh();
 }
+/** `lod` -1: a few plain mounds, for hedges across a field. */
 export function shrubModel(lod: number) {
   const f = new Form();
+  if (lod < 0) {
+    for (let j = 0; j < 4; j++) {
+      const c = new V(0.25 * cos(j * 2.4), j === 3 ? 0.57 : 0.31, 0.24 * sin(j * 2.4)), light = 0.82 + 0.05 * j;
+      const top = f.point(c.clone().add(new V(0, 0.4, 0)), light * 1.15, 0, 0.45), at = f.p.length / 3;
+      for (let i = 0; i < 5; i++) f.point(c.clone().add(new V(0.4 * cos(j + i * 1.257), (i % 2) * 0.14 - 0.04, 0.4 * sin(j + i * 1.257))), light * 0.9, 0, 0.45);
+      const low = f.point(c.clone().add(new V(0, -0.34, 0)), light * 0.5, 0, 0.45);
+      for (let i = 0; i < 5; i++) f.index.push(top, at + ((i + 1) % 5), at + i, low, at + i, at + ((i + 1) % 5));
+    }
+    return f.mesh();
+  }
   for (let j = 0; j < 4; j++)
     crown(
       f,

@@ -23,7 +23,7 @@ Click the title screen to lock the mouse. Press **Esc** to release it and
 pause.
 
 URL options:
-- `?quality=low|medium|high`: quality preset. Medium is tuned for Intel Iris Xe.
+- `?quality=verylow|low|balanced|medium|high`: graphics preset for this visit. The game's own Settings, Graphics page has these and every single option (docs/design/graphics.md).
 - `?debug`: exposes `window.__game` for poking at the game from the console.
 - `?test`: no title screen, no slime spawner, and it never pauses. The tests use this.
 

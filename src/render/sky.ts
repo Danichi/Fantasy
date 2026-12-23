@@ -1,8 +1,9 @@
 import { airUniforms, densityGL, skyVolumeGL } from './atmosphere';
-import { quality } from '../core/settings';
+import { G } from '../core/settings';
 import * as THREE from 'three';
 import { skyGL } from '../world/glen/air.js';
 
+const CLOUD_STEPS = { low: 7, medium: 13, high: 24 };
 export const SKY = {
   zenith: new THREE.Color('#618ac4'),
   horizon: new THREE.Color('#d6cdbb'),
@@ -22,7 +23,7 @@ export class Sky {
   private speed = 1.4;
   private uniforms = {
     ...this.air,
-    cloudSteps: { value: quality === 'high' ? 28 : quality === 'medium' ? 20 : quality === 'balanced' ? 14 : 8 },
+    cloudSteps: { value: CLOUD_STEPS[G.clouds] },
     sky: { value: new THREE.Texture() },
     night: { value: 0 },
     rain: { value: 0 },
@@ -108,6 +109,10 @@ export class Sky {
     this.mesh.renderOrder = 1000;
     this.capture.add(new THREE.Mesh(shell, mat));
   }
+  /** Follow the graphics settings. */
+  configure() {
+    this.uniforms.cloudSteps.value = CLOUD_STEPS[G.clouds];
+  }
   async load() {
     const texture = await this.panorama;
     texture.wrapS = THREE.RepeatWrapping;
@@ -123,7 +128,7 @@ export class Sky {
     try {
       this.target = this.pmrem.fromScene(this.capture, 0.06, 1, 2000, {
         position,
-        size: quality === 'high' ? 128 : 64,
+        size: G.clouds === 'high' ? 128 : 64,
       });
     } finally {
       steps.value = count;

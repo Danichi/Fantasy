@@ -69,7 +69,7 @@ export function createPauseScreen(o: PauseOptions) {
 
     const panel = root.querySelector('.ts-panel') as HTMLElement;
     const body = root.querySelector('.ts-panel-body') as HTMLElement;
-    const closePanel = () => (panel.hidden = true);
+    const closePanel = () => ((panel.hidden = true), (panel.dataset.kind = ''));
     root.querySelector('.ts-close')!.addEventListener('click', closePanel);
     const open = (fill: () => void) => {
       fill();
@@ -100,7 +100,7 @@ export function createPauseScreen(o: PauseOptions) {
             buildSavePicker(body);
           }),
       },
-      { id: 'settings', label: 'Settings', icon: 'settings', run: () => open(() => settingsInto(body, o.settings)) },
+      { id: 'settings', label: 'Settings', icon: 'settings', run: () => open(() => ((panel.dataset.kind = 'settings'), settingsInto(body, o.settings, () => (o.save(), location.reload())))) },
       { id: 'controls', label: 'Controls', icon: 'controls', run: o.controls },
       ...o.extra().map((x, i) => ({ id: 'x' + i, ...x })),
       { id: 'title', label: 'Return to Title', icon: 'title', run: () => (o.save(), o.toTitle()) },
@@ -111,6 +111,7 @@ export function createPauseScreen(o: PauseOptions) {
     onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).closest('input, textarea, form')) return;
       e.stopPropagation();
+      if ((e.target as HTMLElement).closest('.ts-panel') && e.key !== 'Escape') return; // (the panel's own controls)
       if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') menu.select(menu.sel + 1);
       else if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') menu.select(menu.sel - 1);
       else if (e.key === 'Enter' || e.key === ' ') items[menu.sel].run();

@@ -1,4 +1,4 @@
-import { Q as bladeQuality } from '../../core/settings';
+import { onGraphics, Q as bladeQuality } from '../../core/settings';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { grassLightVertex, grassLightFragment } from './grassLight';
@@ -14,9 +14,9 @@ import { inValley, valleyRoad, valleyRiver } from './layout.js';
 import { heightAt } from '../terrainHeight';
 import { windGL } from './air.js';
 
-export function distantGrass(root: T.Group, fast: boolean) {
-  const radius = fast ? 125 : 177,
-    step = 32;
+export function distantGrass(root: T.Group) {
+  const step = 32;
+  let radius = 0;
   const mat = new T.ShaderMaterial({
     lights: true,
     uniforms: {
@@ -25,7 +25,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
       night: fieldNight,
       snowLoad: grassSnow,
       tCountry: fieldMap,
-      nearEdge: { value: fast ? 14 : 23 },
+      nearEdge: { value: 0 },
       rangeEnd: { value: radius },
     },
     side: T.DoubleSide,
@@ -87,7 +87,7 @@ export function distantGrass(root: T.Group, fast: boolean) {
       slope: number[] = [];
     let lo = Infinity,
       hi = -Infinity;
-    for (let k = 0; k < (fast ? 1870 : 2880); k++) {
+    for (let k = 0; k < 2880 * Math.min(1, 0.3 + 0.7 * bladeQuality.grassShare); k++) {
       const x = (i + r()) * step,
         z = (j + r()) * step;
       if (!inCountry(x, z) || x > 2548) continue;
@@ -121,27 +121,47 @@ export function distantGrass(root: T.Group, fast: boolean) {
     return mesh;
   }
   let prev = -Infinity;
+  const clear = (id: number, m: T.Mesh) => {
+    root.remove(m);
+    m.geometry.dispose();
+    cells.delete(id);
+  };
+  function configure() {
+    const reach = bladeQuality.grassReach;
+    radius = 177 * reach;
+    mat.uniforms.rangeEnd.value = radius;
+    mat.uniforms.nearEdge.value = 23 * reach;
+    for (const [id, m] of cells) clear(id, m);
+    prev = -Infinity;
+  }
+  configure();
+  onGraphics((changed) => changed.has('grass') && configure());
+  const wanted: [number, number, number, number][] = [];
   return (p: T.Vector3) => {
+    // New cells grow one a frame, nearest first.
+    const next = wanted.pop();
+    if (next && !cells.has(next[1])) cells.set(next[1], build(next[2], next[3]));
     const a = Math.floor(p.x / 12),
       b = Math.floor(p.z / 12),
       key = a * 8192 + b;
     if (prev === key) return;
     prev = key;
-    const desired = new Set<number>();
-    if (p.x > -980 && p.x < 2750 && p.z > -980 && p.z < 860) {
+    const desired = new Set<number>(), first = !cells.size;
+    wanted.length = 0;
+    if (radius && p.x > -980 && p.x < 2750 && p.z > -980 && p.z < 860) {
       for (let i = Math.floor((p.x - radius - 36) / step); i <= (p.x + radius + 36) / step; i++)
         for (let j = Math.floor((p.z - radius - 36) / step); j <= (p.z + radius + 36) / step; j++) {
-          if (Math.hypot(p.x - (i + 0.5) * step, p.z - (j + 0.5) * step) > radius + 40) continue;
+          const far = Math.hypot(p.x - (i + 0.5) * step, p.z - (j + 0.5) * step);
+          if (far > radius + 40) continue;
           const id = i * 8192 + j;
           desired.add(id);
-          if (!cells.has(id)) cells.set(id, build(i, j));
+          if (cells.has(id)) continue;
+          if (first) cells.set(id, build(i, j));
+          else wanted.push([far, id, i, j]);
         }
     }
     for (const [id, m] of cells)
-      if (!desired.has(id)) {
-        root.remove(m);
-        m.geometry.dispose();
-        cells.delete(id);
-      }
+      if (!desired.has(id)) clear(id, m);
+    wanted.sort((a, b) => b[0] - a[0]);
   };
 }

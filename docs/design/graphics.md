@@ -93,9 +93,53 @@ Standard rooms (homes, taverns, shops, smithies) now have:
   along the walls (a procedural decal atlas, no downloads).
 - A lower fill light and ambient level, so the window light does the work.
 
+## Settings and speed
+
+Settings, Graphics (title and pause screens, `src/ui/graphicsMenu.ts`) has five
+presets, Very low to Ultra, and every option on its own. They live in
+`src/core/settings.ts`: `G` holds the choices, `Q` the numbers behind them.
+Everything applies while playing except the screen effects, which need a restart
+because materials are built for one or the other. Whoever draws something either
+reads `G`/`Q` as it draws or listens with `onGraphics`. Choices are kept in
+localStorage under `graphics`. `?quality=verylow|low|balanced|medium|high` picks a
+preset for one visit (`medium` is "High" in the menu, `high` is "Ultra").
+
+The hero is always drawn as made unless the player picks the light copy; no
+preset touches that option.
+
+Rules that keep the frame cheap:
+
+- **Many copies of a model** go through `src/world/scatter.ts`: one draw per model
+  and distance for the whole country, filled each time the view changes from the
+  blocks of land in sight. Trees, rocks, hedges, crops and the village's leaves use
+  it. Do not make an instanced mesh per patch of land.
+- **Still things out of sight** are taken out whole before each frame by
+  `src/render/view.ts`, which also skips anything that would be a speck, and only
+  updates positions of what moves or is near. Nothing has to register; anything
+  with a light, a skeleton or `frustumCulled = false` is left alone.
+- **The village** is welded into one mesh per material and 110 m square (`weld` in
+  `glen/valley.js`). Things that move must be taken out of the scene root first.
+- **Grass** grows a little each frame, nearest first, so running does not stall.
+- **Smoothing** is blending over frames plus a small edge filter. 4x multisampling
+  is only in "Best": it was most of the cost of a frame on laptops.
+- **Automatic resolution** (`trackFrame` in `renderer.ts`) lowers the resolution to
+  hold the frame rate, gives it back when there is room, and stops if fewer pixels
+  do not help.
+
+Measured at Balanced, 960x540, per frame (no graphics card here, so counts and
+processor time, not frame rates):
+
+| Spot | Draws before | after | Triangles before | after | Drawing code before | after |
+| --- | --- | --- | --- | --- | --- | --- |
+| Village square | 1,222 | 475 | 8.8M | 5.2M | 14.8 ms | 7.3 ms |
+| Hill above the village | 1,951 | 530 | 12.4M | 6.6M | 15.5 ms | 5.6 ms |
+| Northern woods | 2,776 | 764 | 13.7M | 6.2M | 33.2 ms | 6.9 ms |
+
+1.5M of the triangles in every row are the hero.
+
 ## Cost
 
-- Post-processing only runs on Medium and High (unchanged). The shafts add
+- Post-processing runs with the screen effects on (Balanced and up). The shafts add
   three quarter-resolution passes; adaptation adds one 1×1 pass.
 - Each standard interior adds two 512² spot shadow maps. Interiors are small,
   so this is well inside the budget.
