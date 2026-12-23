@@ -7,7 +7,7 @@ import type { Target } from '../../combat/targets';
 import type { NumMod } from '../effects';
 import { ROSTER_SPECS } from '../roster';
 import { forgedEmblems } from '../../ui/art/emblems';
-import { motionAction, MOTIONS } from '../../combat/skillMotions';
+import { castingHand, motionAction, MOTIONS } from '../../combat/skillMotions';
 import type { Shape } from '../skillShapes';
 import { blink, familiar, fireNew, FORGED_PROCS, NEW_KINDS, PROC_TEXT, procRun, type Ally, type Cast, type NewKind, type Proc } from './forgeKinds';
 
@@ -192,6 +192,11 @@ function shareOf(sp: Spec, beat: number) {
 
 type Run = { skip?: Set<number> };
 
+/** Where a technique's effect leaves the body: the casting palm, the blade's tip, or the right hand. */
+function origin(rt: SkillRuntime, disc: string, sp: Spec) {
+  const hand = castingHand(sp.mo);
+  return hand ? rt.palms(hand) : melee(disc) && !BODILY.has(sp.mo) ? rt.hand() : rt.castFrom();
+}
 /** Do the thing. Called on the action's events (or at once for blinks). */
 function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending & Run) {
   const P = pl(rt), V = rt.vfx, s = sp.s;
@@ -209,7 +214,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
     one: (t, amount, dir) => hitOne(rt, disc, blow, t, amount, dir, once),
     area: (at, r, amount, extra = {}) => hitArea(rt, disc, blow, at, r, amount, { ...soft, ...extra }),
     at: () => landing(p),
-    from: () => (melee(disc) && !BODILY.has(sp.mo) ? rt.hand() : rt.castFrom()),
+    from: () => origin(rt, disc, sp),
     summon: FORGE_HOOKS.summon,
   };
   if (NEW.has(sp.k)) return fireNew(sp.k as NewKind, cast);
@@ -217,7 +222,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
     case 'bolt':
     case 'drain':
     case 'lance': {
-      const from = melee(disc) ? rt.hand() : rt.castFrom();
+      const from = origin(rt, disc, sp);
       V.gather(from, s, 0.8 * big);
       const lance = sp.k === 'lance';
       V.projectile({
@@ -232,7 +237,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       return;
     }
     case 'volley': {
-      const from = melee(disc) ? rt.hand() : rt.castFrom();
+      const from = origin(rt, disc, sp);
       const n = sp.n ?? 5;
       const aim = rt.aimDir(p, from);
       const blade = s === 'steel' || s === 'gale' || s === 'wind' || s === 'blood';
@@ -247,7 +252,7 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
       return;
     }
     case 'chain': {
-      const from = rt.castFrom();
+      const from = origin(rt, disc, sp);
       let cur: Target | null = p.target?.alive ? p.target : rt.nearestEnemy(P.center, 18);
       if (!cur) {
         V.lightning(from, from.clone().addScaledVector(P.forward, 9), s, 1.4 * big);

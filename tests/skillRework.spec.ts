@@ -5,6 +5,9 @@ import type { ProbeResult } from '../src/dev/skillProbe';
 // move the same way, no motion or mechanic takes over the roster, and every
 // technique in the game does what its kind promises.
 
+// (The parts don't lean on each other: workers may share them.)
+test.describe.configure({ mode: 'parallel' });
+
 test('techniques differ: one motion each within a class, and no kind or motion dominates', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
@@ -81,36 +84,53 @@ test('a counter waits, turns the next blow aside and answers it; a leap reaches 
     };
     g.pause(true);
     const f = pl.forward.clone(), home = pl.pos.clone();
-    const foe = g.slimes.spawn('blue', home.x + f.x * 1.8, home.z + f.z * 1.8);
-    foe.hp = foe.maxHp = 1e5;
-    g.stepSim(20);
+    // A stand-in that never strikes by itself, and flies and falls when thrown.
+    const { targets } = await import('/src/combat/targets.ts');
+    const foe: any = {
+      id: 987654, kind: 'bandit', alive: true, lockable: true, stunned: false, hp: 1e5, maxHp: 1e5, poiseMax: 38, radius: 0.4, halfHeight: 0.5, yaw: 0, grounded: true,
+      position: home.clone().addScaledVector(f, 1.8), vel: new g.THREE.Vector3(),
+      get center() { return this.position.clone().setY(this.position.y + 1); },
+      takeHit(h: any) { this.hp -= h.damage; },
+    };
+    targets.add(foe);
+    const step = (n: number) => {
+      for (let i = 0; i < n; i++) {
+        g.stepSim(1);
+        if (foe.grounded) continue;
+        foe.vel.y -= 18 / 60;
+        foe.position.addScaledVector(foe.vel, 1 / 60);
+        if (foe.position.y < home.y && foe.vel.y < 0) (foe.position.y = home.y), foe.vel.set(0, 0, 0), (foe.grounded = true);
+      }
+    };
+    step(20);
     // Counter: nothing happens until something strikes.
     const whyC = use('monk', 'Counter Stance');
-    g.stepSim(20);
+    step(20);
     const calm = foe.hp;
     const hp = pl.hp;
     const got = pl.receiveAttack({ damage: 40, from: pl.pos.clone().addScaledVector(pl.forward, 1.5), parryable: true, poise: 30 });
     const counter = { whyC, got, hurt: hp - pl.hp, answered: calm - foe.hp };
-    g.stepSim(90);
+    step(90);
     // Leap: from ten metres off, he lands beside it.
     pl.act = null;
     pl.teleport(home.clone().addScaledVector(f, -8));
     pl.yaw = Math.atan2(f.x, f.z);
     pl.lock = foe;
-    g.stepSim(4);
+    step(4);
     const d0 = pl.pos.distanceTo(foe.position);
     const whyL = use('dragoon', 'Jump');
-    g.stepSim(70);
+    step(70);
     const leap = { whyL, d0, d1: pl.pos.distanceTo(foe.position) };
     // Throw: grabbed, then gone.
     pl.act = null;
     pl.teleport(foe.position.clone().addScaledVector(f, -1.6));
-    g.stepSim(4);
+    step(4);
     const whyT = use('brawler', 'Grab and Throw');
     const at = foe.position.clone();
     let far = 0;
-    for (let i = 0; i < 130; i++) (g.stepSim(1), (far = Math.max(far, foe.position.distanceTo(at))));
+    for (let i = 0; i < 130; i++) (step(1), (far = Math.max(far, foe.position.distanceTo(at))));
     pl.lock = null;
+    targets.delete(foe);
     g.pause(false);
     return { counter, leap, thrown: { whyT, far } };
   });

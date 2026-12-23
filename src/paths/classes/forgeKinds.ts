@@ -235,7 +235,7 @@ export function fireNew(kind: NewKind, c: Cast): boolean | void {
         const dir = aim(i), reach = physics.castRay(from, dir, len) ?? len;
         let t = 0;
         V.ray(() => c.from(), () => c.from().addScaledVector(aim(i), reach), s, () => (t += 1 / 60) < until, (n > 1 ? 0.07 : 0.12) * big, n > 1 ? new THREE.Color().setHSL((i / n) * 0.85, 1, 0.5).multiplyScalar(3.6) : undefined);
-        for (const e of V.near(from.clone().addScaledVector(dir, reach / 2), reach / 2 + 1)) {
+        for (const e of V.near(from.clone().addScaledVector(dir, reach / 2).setY(P.pos.y), reach / 2 + 1)) {
           const k = THREE.MathUtils.clamp(e.center.clone().sub(from).dot(dir), 0, reach);
           if (struck.has(e.id) || from.clone().addScaledVector(dir, k).distanceTo(e.center) > e.radius + 0.7) continue;
           struck.add(e.id);

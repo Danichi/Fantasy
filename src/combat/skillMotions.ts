@@ -398,3 +398,11 @@ export function motionAs(id: string, ev: string): string {
   ACTIONS[aid] ??= { id: aid, ...motionDef(id, ev) };
   return aid;
 }
+
+/** Which empty hand a motion casts with, or null if the weapon (or the fist) does it. */
+export function castingHand(id: string): 'left' | 'both' | null {
+  const m = MOTIONS[id];
+  if (!m?.open) return null;
+  // The right hand rests or hangs back: the left is doing the work.
+  return m.r.split(' ').some((s: string) => /^(palm|orb|reach|spread|wide|pray|chest)/.test(s) && !/^wideHi/.test(s)) ? 'both' : 'left';
+}

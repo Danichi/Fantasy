@@ -42,6 +42,10 @@ the landing frame marked. `hold` is `bare`, `sword`, `dual`, `greatsword`, `axe`
 `spear`, `staff` or `bow`; `view` is `front`, `side` or `back`; `w` and `cols` size
 it; `full` draws his real surface where there is no graphics card.
 
+**Where the effect leaves the body** is worked out from the motion
+(`castingHand`): the left palm when the right hand rests, between both palms, or
+else the blade's tip or the right hand.
+
 ## Mechanics
 
 The first twenty-one are in `src/paths/classes/forge.ts`; the rest in
@@ -60,7 +64,7 @@ times shares it out.
 | `wave` | rolls outward along the ground; with a shape, a herd or a shield line |
 | `fissure` | breaks the ground open in a line |
 | `rings` | three shocks, each wider than the last |
-| `breath`, `beam` | pour out over time and turn with you |
+| `breath`, `beam` | pour out over time and turn with you (`n` splits a beam into a fan) |
 | `barrage` | shots one after another, on the motion's beats |
 | `seeker` | hunts its target round corners |
 | `boomerang` | cuts out and back to the hand |
@@ -79,6 +83,11 @@ times shares it out.
 A buff may also carry a **proc** (`pr`): `blade`, `echo`, `thorns`, `arcs`, `leech` or
 `regen`. Leaps carry you to the target (`SkillDef.reach`), and blinks and dashes
 may be used in mid-air (`air`).
+
+What a class does "on a hit" (marks, Chill, curses, Verdict) answers a technique
+that lands many times once a second for each foe (`HitOpts.once`), so a long breath
+is not worth more than one great blow. Foes too heavy to lift take a throw's damage
+but stay put (`combat/impacts.ts`).
 
 ## Shapes
 

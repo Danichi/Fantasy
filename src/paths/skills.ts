@@ -635,6 +635,14 @@ export class SkillRuntime {
     else v.copy(p.center);
     return v.addScaledVector(p.forward, 0.4);
   }
+  /** Just ahead of the open palm (or of both together). */
+  palms(which: 'left' | 'both'): THREE.Vector3 {
+    const p = this.player, v = new THREE.Vector3(), l = p.char.bone('LeftHand'), r = p.char.bone('RightHand');
+    if (!l || !r) return this.castFrom();
+    l.getWorldPosition(v);
+    if (which === 'both') v.add(r.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+    return v.addScaledVector(p.forward, 0.25);
+  }
   aimDir(p: Pending, from: THREE.Vector3) {
     const to = p.target?.alive ? p.target.center.clone() : from.clone().addScaledVector(this.player.forward, 10).setY(from.y);
     return to.sub(from).normalize();
