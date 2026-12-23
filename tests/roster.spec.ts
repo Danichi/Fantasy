@@ -42,7 +42,8 @@ test('every roster class is complete: tree, techniques, written passives, Ascens
   expect(errors).toEqual([]);
 });
 
-test('Ranger: arrows build Tension and lay Quarry; a full draw looses a Hail of Arrows', async ({ game }) => {
+// Class meters are off for now (combat/rules.ts): marks still land, nothing gathers.
+test('Ranger: arrows lay Quarry, a full draw looses a Hail of Arrows, and Tension does not gather', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, rt = g.skillRt, P = g.player.paths, pl = g.player, W = (window as any).waitSteps;
@@ -66,16 +67,16 @@ test('Ranger: arrows build Tension and lay Quarry; a full draw looses a Hail of 
     return { tension, quarry, ready, after: rt.roster.value('ranger'), hurt: hp0 - s.hp, bars, wield: pl.equip.mainWeapon?.def.kind };
   });
   expect(res.wield).toBe('bow');
-  expect(res.tension).toBe(24);
+  expect(res.tension).toBe(0);
   expect(res.quarry).toBe(2);
   expect(res.ready).toBe(true);
   expect(res.after).toBe(0);
   expect(res.hurt).toBeGreaterThan(5);
-  expect(res.bars).toContain('TENSION');
+  expect(res.bars).toEqual([]);
   expect(errors).toEqual([]);
 });
 
-test('Earthshaper: its techniques build Stone and lay Tremor; Brawler fights bare-handed', async ({ game }) => {
+test('Earthshaper: its techniques lay Tremor; Brawler fights bare-handed', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, rt = g.skillRt, P = g.player.paths, pl = g.player, W = (window as any).waitSteps;
@@ -98,11 +99,11 @@ test('Earthshaper: its techniques build Stone and lay Tremor; Brawler fights bar
     g.events.emit('meleeHit', { target: s, amount: 10, crit: true, action: 'slash2' });
     return { stone, tremor, fists, combo: rt.roster.value('brawler'), noWeapon: !pl.equip.mainWeapon };
   });
-  expect(res.stone).toBe(16);
+  expect(res.stone).toBe(0);
   expect(res.tremor).toBe(2);
   expect(res.fists).toBe(true);
   expect(res.noWeapon).toBe(true);
-  expect(res.combo).toBe(3);
+  expect(res.combo).toBe(0);
   expect(errors).toEqual([]);
 });
 

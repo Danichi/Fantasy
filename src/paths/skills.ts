@@ -569,7 +569,7 @@ export class SkillRuntime {
       this.cds.set(s.key, def.cd * (1 - Math.min(0.5, this.x('cdr'))) * (second ? 1.25 : 1));
       this.uses.set(s.key, 0);
     } else this.uses.set(s.key, used);
-    this.kits.onUse(s.key);
+    this.lent(s.key, () => this.kits.onUse(s.key));
     this.roster.onUse(s.key);
     events.emit('combatMove', { id: def.action ?? s.key, name: s.n.name });
     events.emit('spellCast', { spell: s.key });
@@ -744,6 +744,7 @@ export class SkillRuntime {
     if (SKILLS[key]?.needHeat) this.heat = 50;
     if (key.startsWith('cross:')) this.cc.tempo = 3;
     if (key.startsWith('warbreaker:')) this.cc.rage = 50;
+    if (key === 'shadowcaller:Soul Storm') this.kits.souls = 3;
     const r = go();
     this.still();
     return r;
