@@ -250,7 +250,7 @@ export class AdventureTraversal {
       const s = this.state,
         drop = !input.uiMode && (input.wasPressed('dodge') || (input.held('back') && s.kind === 'hang'));
       const jump = wasAttached && !input.uiMode && input.wasPressed('jump');
-      this.eat(input, 'jump', 'dodge', 'interact', 'attack', 'heavy', 'offhand', 'parry', 'cast', 'kick');
+      this.eat(input, 'jump', 'dodge', 'interact', 'attack', 'heavy', 'offhand', 'parry');
       p.vel.set(0, 0, 0);
       p.grounded = false;
       p.sprinting = false;
@@ -374,7 +374,7 @@ export class AdventureTraversal {
       }
       return true;
     }
-    const pressedAttack = ['attack', 'heavy', 'kick', 'cast', 'originAbility'].some((a) => input.wasPressed(a as Action));
+    const pressedAttack = ['attack', 'heavy', 'originAbility'].some((a) => input.wasPressed(a as Action));
     const floor = this.ray(p.pos.clone().add(new THREE.Vector3(0, 0.2, 0)), new THREE.Vector3(0, -1, 0), 2.4);
     const magic = !!p.fieldGlide?.();
     this.gliding =

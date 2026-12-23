@@ -188,12 +188,19 @@ export class Renderer {
     else if (avg < target * 0.78) next = Math.min(1, this.dynScale + 0.05);
     if (next !== this.dynScale) {
       this.dynScale = next;
-      this.resize();
+      this.rescale = true;
     }
     this.lastDynAdjust = now;
   }
 
+  /** A new resolution waits for the next frame: resizing clears the canvas, and after a draw that is a black flash. */
+  private rescale = false;
+
   render(dt = 1 / 60, surface: number | null = null) {
+    if (this.rescale) {
+      this.rescale = false;
+      this.resize();
+    }
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;

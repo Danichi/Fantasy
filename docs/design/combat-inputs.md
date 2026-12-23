@@ -1,5 +1,7 @@
 # Weapon inputs and the technique library
 
+> Replaced by [combat.md](combat.md) in the combat rebuild. Kept as a record; most of what follows is no longer in the game.
+
 The six moveset slots are optional favorites. Weapon combat, held class inputs and the complete learned-technique library are separate routes into the existing action and skill runtimes.
 
 ## Controls

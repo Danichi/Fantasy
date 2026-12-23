@@ -11,17 +11,17 @@ import { RigLayer, blendPose, overlayPose, type ProcPose, type HandPose } from '
 import { Animator } from './animator';
 import { PoseFrames } from './poseFrames';
 import { actionPhase, actionMobility } from '../combat/phases';
+import { BUFFER_TIME, CHARGE_TIME, WALK_OUT, STAMINA, POISE, ROLL_WEIGHT } from '../combat/rules';
 import { familyOf } from '../items/weapons';
 import { ThirdPersonCamera } from './camera';
 import { Input } from '../core/input';
-import { afflictions } from '../combat/afflictions';
 import { physics, groups, G_PLAYER, STATIC_ONLY } from '../physics/physics';
-import { clamp, damp, lerp, stepAngle, wrapAngle, segmentSegmentDistance, smoothstep } from '../core/math';
+import { clamp, damp, lerp, stepAngle, wrapAngle, smoothstep } from '../core/math';
 import { events } from '../core/events';
 import { Equipment } from '../items/equipment';
-import { ACTIONS, BRANCHES, STRING_BRANCH, GUARD_R, SHIELD_BLOCK_L, SHIELD_CARRY_L, OFFHAND_GUARD_L, resolveAction, flairAt, moveLabel, type ActionDef } from '../combat/actions';
-import { strike, combat, combatOf, finisherOpen, isBoss, FAMILY_DMG, type DmgType } from '../combat/core';
-import { targets, hurtSegment, type Target, type IncomingAttack, type DefenceResult } from '../combat/targets';
+import { ACTIONS, BUILT, GUARD_R, SHIELD_BLOCK_L, SHIELD_CARRY_L, OFFHAND_GUARD_L, resolveAction, flairAt, type ActionDef } from '../combat/actions';
+import { combat, FAMILY_DMG, type DmgType } from '../combat/core';
+import { targets, type Target, type IncomingAttack, type DefenceResult } from '../combat/targets';
 import { surfaceAt, heightAt as heightAtGround } from '../world/terrain';
 import { waterSurfaceAt } from '../world/waterLevel';
 import { SEA_LEVEL } from '../world/worldMap';
@@ -29,93 +29,18 @@ import { waveAt } from '../world/sea/seaState';
 import { Progression } from '../progression/progression';
 import { Paths } from '../paths/paths';
 import { baseMods, type CombatMods } from '../combat/mods';
-import { ARMOUR, armourBlow, armourCut, maxArmourOf } from './armour';
-import { launch, juggle, spike, knock, kickBarrels, barrelHit, airborne } from '../combat/impacts';
-import { vaultTarget } from '../combat/flow';
-
-/** The enemy a blow most likely came from (attacks that don't name their attacker). */
-function nearestAttacker(from: THREE.Vector3): Target | undefined {
-  let best: Target | undefined, bd = 3.5;
-  for (const t of targets) {
-    if (!t.alive) continue;
-    const d = Math.hypot(t.position.x - from.x, t.position.z - from.z) - t.radius;
-    if (d < bd) (bd = d), (best = t);
-  }
-  return best;
-}
+import { takeAttack } from './defence';
+import { answer, findCritical, weighRoll, type Press } from './moves';
+import { Blades, isHeavyMove } from './strikes';
+import { DrinkProp } from './drinkProp';
+import type { ActiveAction } from './activeAction';
 
 const CAPSULE_HALF = 0.55;
 const CAPSULE_R = 0.32;
 const CENTER_Y = CAPSULE_HALF + CAPSULE_R;
 const GRAVITY = 22;
 const JUMP_V = 5.8;
-const BUFFER_TIME = 0.22;
 export const SIM_STEP = 1 / 60;
-
-type Buffered = 'heavy' | 'attack' | 'offhand' | 'dodge' | 'parry' | 'cast' | 'originAbility' | 'kick' | 'roll';
-
-// ---- combat rework: timing (seconds of action time) ----
-/** a press this long after the string window opens takes the delayed branch */
-const DELAY_GAP = 0.24;
-/** a blow that connects lets you cancel this much earlier; a whiff, this much later */
-const HIT_CONFIRM = 0.14;
-const WHIFF_LAG = 0.08;
-/** a parry this close to its first frame is perfect; later in the window it only deflects */
-const PERFECT_PARRY = 0.12;
-/** a blow that meets a dodge this soon into its i-frames is a perfect dodge */
-const PERFECT_DODGE = 0.16;
-/** after a perfect dodge, the next blow inside this many seconds is a counter */
-const COUNTER_WINDOW = 1.1;
-/** a heavy released this soon after reaching full charge lands on the beat */
-const PERFECT_RELEASE = 0.16;
-/** charge (seconds held) for each tier, and what each tier is worth */
-const CHARGE_TIERS = [0, 0.25, 0.55, 0.9];
-const TIER_DMG = [1, 1.2, 1.45, 1.75];
-/** blows the player can't be staggered out of */
-const HYPER = new Set(['heavy', 'airAttack', 'link3', 'finisher', 'guardCounter']);
-/** hit-stop per weapon family (heavier weapons bite longer) */
-/** knockback (m/s) for moves that don't set their own: kicks and charges drive a foe into the world */
-const KNOCK: Record<string, number> = { barge: 5.5, shieldBash: 5, sprintAttack: 3.5, heavy: 0, link3: 3, finisher: 0, dashStrike: 2.5, guardCounter: 3.5 };
-/** moves that roll a barrel they meet */
-const KICKS = new Set(['barge', 'shieldBash', 'shieldPush', 'slideTackle']);
-/** striking down from 0.9 m or more above */
-const HIGH_GROUND = 1.2;
-const WEIGHT_STOP: Record<string, number> = { dagger: 0.045, sword: 0.065, spear: 0.065, staff: 0.06, axe: 0.08, mace: 0.09, greatsword: 0.105 };
-
-interface ActiveAction {
-  def: ActionDef; // resolved (clip timing applied when the clip is loaded)
-  t: number;
-  speed: number;
-  hitSet: Set<number>;
-  rollDir?: THREE.Vector3;
-  charge: number;
-  charging: boolean;
-  fired: boolean;
-  usingClip: boolean;
-  landed: boolean;
-  /** skill damage multiplier on this action's blade hits */
-  mult: number;
-  /** action time of the last simulation sample checked for hits */
-  hitCheckedAt?: number;
-  /** index of the next entry in def.events */
-  ev: number;
-  /** a blow connected (hit-confirm cancels) */
-  connected: boolean;
-  /** charge tier reached (0-3), when it was full, and a release on the beat */
-  tier: number;
-  fullAt: number;
-  perfect: boolean;
-  /** the button let go of a charge */
-  released: boolean;
-  /** seconds its clip takes to blend in (longer out of another clip: a combo's link) */
-  blendIn?: number;
-  /** a dash strike or counter slide: the foe it closes on */
-  dashTarget?: Target | null;
-  /** a launcher that connected has sent you up after the foe */
-  leapt?: boolean;
-  /** a kick has already met any barrels in its way */
-  kicked?: boolean;
-}
 
 /**
  * The player. `update()` runs on the fixed 60Hz simulation step and owns
@@ -132,14 +57,6 @@ const MOUNT_TIME = 0.5;
 const WALK_SPEED = 1.7;
 /** how long a sprint pivot lasts */
 const PIVOT_TIME = 0.3;
-
-/** Between a and b round a vertical axis through `c` (angle, distance and height each eased across). */
-function arcLerp(a: THREE.Vector3, b: THREE.Vector3, u: number, c: THREE.Vector3, out: THREE.Vector3) {
-  const ra = Math.hypot(a.x - c.x, a.z - c.z), rb = Math.hypot(b.x - c.x, b.z - c.z);
-  const aa = Math.atan2(a.x - c.x, a.z - c.z), ab = Math.atan2(b.x - c.x, b.z - c.z);
-  const ang = aa + wrapAngle(ab - aa) * u, r = ra + (rb - ra) * u;
-  return out.set(c.x + Math.sin(ang) * r, a.y + (b.y - a.y) * u, c.z + Math.cos(ang) * r);
-}
 
 export class Player {
   /** the hero's body (replaced whole by rebuildBody when the look changes) */
@@ -183,27 +100,6 @@ export class Player {
   hp = 120;
   stamina = 100;
   mana = 80;
-  /** The armour pool laid over health (see player/armour.ts): worn down by blows, mends out of combat. */
-  armour = 0;
-  /** seconds since a blow last wore the armour */
-  armourIdle = 99;
-  /** the pool's size last step: armour you put on arrives whole */
-  private armourMaxSeen = 0;
-  get maxArmour() {
-    return maxArmourOf(this.equip?.armorValue ?? 0);
-  }
-  /** The share of a blow your armour turns aside right now (0 when it is broken). */
-  get armourCutNow() {
-    const max = this.maxArmour;
-    if (this.armour <= 0 || max <= 0) return 0;
-    return armourCut(this.equip.armorValue) * (ARMOUR.floor + (1 - ARMOUR.floor) * Math.min(1, this.armour / max));
-  }
-  /** Rest, respawn, load: the armour is whole again. */
-  restoreArmour(frac = 1) {
-    const max = this.maxArmour;
-    this.armourMaxSeen = max;
-    this.armour = Math.min(max, this.armour + max * frac);
-  }
   readonly prog = new Progression();
   /** disciplines, attributes and the active combat class */
   readonly paths = new Paths(this.prog);
@@ -230,39 +126,27 @@ export class Player {
 
   readonly adventure = new AdventureTraversal(this);
   act: ActiveAction | null = null;
-  private buffer: { a: Buffered; t: number; actT: number; actId: string | null } | null = null;
-  /** Held class input layer; the technique controller consumes its action presses. */
-  techniqueMode = false;
-  setTechniqueMode(on: boolean) {
-    if (on && !this.techniqueMode) { this.buffer = null; this.aiming = false; }
-    this.techniqueMode = on;
-  }
+  /** the last press, kept a moment while you finish what you're doing */
+  private buffer: { a: Press; t: number; uid?: number } | null = null;
   clearCombatInput() { this.buffer = null; }
-  get combatGuide() {
-    const a = this.act, c = a?.def.combo;
-    const ready = !a || !!c && a.t >= c.from || a.t >= a.def.cancel;
-    const light = !this.grounded ? this.airOpener() : a?.def.roll ? this.evadeAttack(true) : c?.next ?? (this.sprinting && !(this.counterT > 0) ? 'sprintAttack' : this.opener(true));
-    const heavy = !this.grounded ? 'airAttack' : c?.heavy ?? this.heavyOpener();
-    return { current: a ? moveLabel(a.def.id) : 'Ready', phase: a ? actionPhase(a.def, a.t, a.charging) : 'idle', ready,
-      light: moveLabel(light), heavy: moveLabel(heavy), combo: !!c, charging: !!a?.charging, tier: a?.tier ?? 0 };
-  }
-  /** seconds left of the counter window a perfect dodge opens */
-  counterT = 0;
-  /** after a perfect parry: the next attack is a riposte */
-  riposteT = 0;
-  /** a dodge out of a string keeps your place in it for a moment (the dodge offset) */
-  private flowOffset: { next: string; until: number } | null = null;
-  /** seconds since a roll or step ended (an attack right out of one rises from the ground) */
-  private sinceRoll = 9;
-  /** seconds of slow fall the air string still has (a launcher gives the most) */
-  airHang = 0;
-  /** wall kicks left in this jump */
-  private wallKicks = 2;
+  /** seconds since a roll or backstep ended, and since a block held */
+  sinceRoll = 9;
+  sinceBlock = 9;
+  /** blows wear your poise; past `toughness` you stagger, and it comes back when they stop */
+  poiseWorn = 0;
+  poiseIdle = 9;
   /** can't be staggered again until this runs out */
-  private staggerCd = 0;
-  private perfectDodgeAct: ActiveAction | null = null;
-  /** who the finisher is for */
-  private finTarget: Target | null = null;
+  staggerCd = 0;
+  get toughness() {
+    return (POISE.base + (this.equip.poise + this.poiseFlat) * POISE.perPoint) * this.poiseMul;
+  }
+  /** a bow or crossbow in hand: no blade to strike a critical with */
+  get rangedInHand() {
+    const k = this.equip.mainWeapon?.def.kind;
+    return k === 'bow' || k === 'crossbow';
+  }
+  readonly blades = new Blades(this);
+  private drinkProp = new DrinkProp();
   blocking = false;
   sprinting = false;
   lock: Target | null = null;
@@ -279,18 +163,19 @@ export class Player {
   stillForDomain = false;
   /** Hold Fast: the Boundary survives walking */
   domainMoves = false;
-  /** an attack passed through you during a dodge's i-frames (Gale Style's Slipstream) */
+  /** an attack passed through you during a roll's untouchable moment */
   onDodged?: (att: IncomingAttack) => void;
   /** how long the shield has been up (it takes a moment to raise) */
   private blockT = 0;
-  private blockHitT = 9;
+  get guardUp() {
+    return this.blockT > 0.06;
+  }
   private poseFrom: ProcPose | null = null;
   private poseFade = 1;
   private lastPose: ProcPose = {};
   /** camera-relative movement wish this step (boats steer from it) */
   readonly moveIntent = new THREE.Vector3();
   private push = new THREE.Vector3();
-  private bladePrev: Record<'main' | 'off', [THREE.Vector3, THREE.Vector3] | null> = { main: null, off: null };
   private poses!: PoseFrames;
   private gameTime = 0;
   inputLatency = 0;
@@ -554,7 +439,6 @@ export class Player {
     this.prevStepOffset = this.stepOffset;
     this.prevYaw = this.yaw;
     this.updateStats(dt);
-    this.blockHitT += dt;
 
     if (this.dead) {
       this.mantle = null;
@@ -634,48 +518,41 @@ export class Player {
     }
     this.riseHeld = false;
     const now = this.gameTime;
-    const priority: Record<Buffered, number> = { heavy: 1, attack: 0, offhand: 0, cast: 1, originAbility: 1, kick: 2, parry: 3, dodge: 4, roll: 4 };
-    const buf = (a: Buffered) => {
-      if (this.buffer?.t === now && priority[this.buffer.a] > priority[a]) return;
-      this.buffer = { a, t: now, actT: this.act?.t ?? -1, actId: this.act?.def.id ?? null };
+    const priority: Partial<Record<Press, number>> = { heavy: 1, parry: 3, dodge: 4 };
+    const buf = (a: Press) => {
+      // Two keys in the same instant: the one that saves you wins. Otherwise the last press does.
+      if (this.buffer?.t === now && (priority[this.buffer.a] ?? 0) > (priority[a] ?? 0)) return;
+      this.buffer = { a, t: now };
     };
-    if (input.wasPressed('kick') && !this.aiming) buf('kick');
     // Locked on: the wheel moves the lock to the next enemy left or right.
     if (this.lock && input.wheel !== 0) this.switchLock(cam, Math.sign(input.wheel));
     // Boundary Style: F held while standing still raises the ring (the skill runtime decides if it can).
-    this.parryHeldT = !this.techniqueMode && input.held('parry') ? this.parryHeldT + SIM_STEP : 0;
-    this.stillForDomain = !this.techniqueMode && this.grounded && !this.mounted && !this.swimming && !this.sprinting && (this.moveIntent.lengthSq() < 0.001 || this.domainMoves);
-    if (!this.techniqueMode && input.wasPressed('attack') && !this.aiming) buf('attack');
-    if (!this.techniqueMode && input.wasPressed('heavy')) buf('heavy');
+    this.parryHeldT = input.held('parry') ? this.parryHeldT + SIM_STEP : 0;
+    this.stillForDomain = this.grounded && !this.mounted && !this.swimming && !this.sprinting && (this.moveIntent.lengthSq() < 0.001 || this.domainMoves);
+    if (input.wasPressed('attack') && !this.aiming) buf('attack');
+    if (input.wasPressed('heavy')) buf('heavy');
     if (input.wasPressed('offhand') && this.equip.dualWield) buf('offhand');
     if (input.wasPressed('parry')) buf('parry');
-    if (input.wasPressed('dodge')) buf(input.held('sprint') ? 'roll' : 'dodge');
-    if (input.wasPressed('cast')) buf('cast');
+    if (input.wasPressed('dodge')) buf('dodge');
     if (input.wasPressed('originAbility')) buf('originAbility');
-    // Raising the shield (or a weapon that can guard) also cuts short the tail end of an attack (once it can be cancelled).
-    const wantBlock = !this.techniqueMode && input.held('offhand') && (this.equip.hasShield || !!this.weaponGuard?.()) && this.mods.canBlock;
+    // Raising the shield (or a weapon that can guard) also cuts short the tail end of a move, once its recovery allows.
+    const wantBlock = input.held('offhand') && (this.equip.hasShield || !!this.weaponGuard?.()) && this.mods.canBlock;
     const ac = this.act;
     const guardAct = (id: string) => id === 'parryShield' || id === 'parryWeapon';
-    if (wantBlock && ac && !guardAct(ac.def.id) && !ac.def.roll && ac.def.id !== 'stagger' && ac.def.id !== 'guardBreak' && ac.t >= ac.def.cancel) this.act = null;
+    if (wantBlock && ac && !guardAct(ac.def.id) && ac.t >= ac.def.cancel) this.endAction();
     this.blocking = wantBlock && (!this.act || guardAct(this.act.def.id));
     this.blockT = this.blocking ? this.blockT + SIM_STEP : 0;
     this.diveHeld = input.held('jump');
-    const jumpAct = this.act;
-    if (input.wasPressed('jump') && this.grounded && jumpAct?.def.hit && !jumpAct.def.roll && !jumpAct.def.air && !jumpAct.def.aerial && jumpAct.def.id !== 'launcher' && jumpAct.t >= Math.min(jumpAct.def.hit.from, 0.12) && (this.equip.mainWeapon || this.canFightUnarmed?.())) {
-      // Jump during a string: the launcher (the foe goes up, and you after it).
-      this.startAction('launcher');
-    } else if (input.wasPressed('jump') && this.tryMantle()) {
+    if (input.wasPressed('jump') && this.tryMantle()) {
       // A low, clear ledge: rise, then move onto it with collision checks.
-    } else if (input.wasPressed('jump') && !this.grounded && !this.swimming && !this.flying && this.wallKicks > 0 && this.tryWallKick()) {
-      // (kicked off a wall)
-    } else if (input.wasPressed('jump') && this.grounded && !this.act) {
+    } else if (input.wasPressed('jump') && this.grounded && (!this.act || (this.act.t >= this.act.def.cancel && !!(this.act.def.hit || this.act.def.roll)))) {
+      if (this.act) this.endAction();
       this.vel.y = JUMP_V;
       this.grounded = false;
       this.airTime = 0;
       this.airJumps = 0;
-      this.wallKicks = 2;
     } else if (input.wasPressed('jump') && !this.grounded && !this.swimming && !this.act && this.airJumps < (this.fieldAirJumps?.() ?? 0)) {
-      // Gale Style's field ability: a step off the wind itself.
+      // A class's field ability: a step off the wind itself.
       this.airJumps++;
       this.vel.y = JUMP_V * 0.9;
       this.onAirJump?.();
@@ -691,99 +568,99 @@ export class Player {
     return this.actionFor?.(id) ?? ACTIONS[id];
   }
 
-  private startAction(id: string, t0?: number): boolean {
+  /** Begin a move, if there is any stamina left for it. */
+  private startAction(id: string): boolean {
     id = this.remapAction?.(id) ?? id;
-    // Branches and directional moves are built from the family's own moves.
-    const br = BRANCHES[id];
-    const raw = br ? this.moveDef(br.base) : this.moveDef(id);
+    const critical = id === 'critical' ? this.findCritical() : null;
+    if (id === 'critical' && !critical) id = 'heavy';
+    if (critical && critical.kind !== 'critical') id = 'stab';
+    // The rolling attack, the guard counter and the criticals are built from the weapon's own moves.
+    const built = BUILT[id];
+    const raw = this.moveDef(built?.base ?? id);
     if (!raw) return false;
     const usingClip = !!raw.clip && this.char.has(raw.clip);
     let def = resolveAction(raw, usingClip);
-    if (br) def = { ...br.build(def), clipTiming: undefined };
-    // The light string's branches ride on whatever family's cut this is.
-    const sb = STRING_BRANCH[id];
-    if (sb && def.combo) def = { ...def, combo: { ...def.combo, heavy: def.combo.heavy ?? sb.heavy, delayed: def.combo.delayed ?? sb.delayed } };
-    // Rolls by armour weight: light gear rolls far and long, heavy gear short and costly.
-    if (def.roll && !def.roll.back && !def.roll.step) def = this.weighRoll(def);
+    const rate = (built?.rate ?? 1) * (usingClip ? raw.clipTiming?.speed ?? 1 : 1);
+    if (built && def.hit) def = { ...built.build(def), id };
+    if (def.roll && !def.roll.back) def = weighRoll(def, this.loadClass);
     const m = this.mods;
-    const stam = def.stamina * m.staminaCost * (def.roll ? m.dodgeCost * this.paths.rollCost : 1);
-    // A dodge needs most of its cost in hand (you can't roll on an empty tank);
-    // anything else just needs something left.
-    if (stam > 0 && (this.stamina <= 0 || (def.roll && this.stamina < stam * 0.7))) {
+    const stam = def.stamina * m.staminaCost * (def.roll ? Math.max(0.6, m.dodgeCost * this.paths.rollCost) : 1);
+    // Anything can be done on the last drop of stamina, and nothing without it.
+    if (stam > 0 && this.stamina <= 0) {
       events.emit('notEnough', { stat: 'stamina' });
       return false;
     }
     this.stamina = Math.max(0, this.stamina - stam);
-    if (stam > 0) this.staminaDelay = def.roll?.step ? 0.55 : def.roll ? 0.9 : 0.75;
+    if (stam > 0) this.staminaPause(def.roll ? STAMINA.afterRoll : STAMINA.afterSwing);
     const w = def.hit?.hand === 'off' ? this.equip.offItem : this.equip.mainWeapon;
-    const speed = (def.weaponSpeed ? (w?.def.stats.speed ?? 1) * m.attackSpeed : 1) * (usingClip ? def.clipTiming?.speed ?? 1 : 1) * (id.startsWith('cast') ? m.castSpeed : 1);
+    const speed = (def.weaponSpeed ? (w?.def.stats.speed ?? 1) * m.attackSpeed : 1) * rate * (id.startsWith('cast') ? m.castSpeed : 1) * (def.roll && !def.roll.back ? ROLL_WEIGHT[this.loadClass].speed : 1);
     this.poseFrom = this.lastPose;
     this.poseFade = 0;
-    this.act = { def, t: t0 ?? def.startAt ?? 0, speed, hitSet: new Set(), charge: 0, charging: false, fired: false, usingClip, landed: false, mult: 1, ev: 0, connected: false, tier: 0, fullAt: 0, perfect: false, released: false };
-    this.bladePrev.main = this.bladePrev.off = null;
-    // Reactions and guards snap in; a cut out of another cut takes a beat longer to flow into.
-    const snap = !!def.parry || id === 'stagger' || id === 'guardBreak';
+    this.act = { def, t: def.startAt ?? 0, speed, hitSet: new Set(), charge: 0, charging: false, charged: false, released: false, fired: false, usingClip, landed: false, mult: 1, ev: 0 };
+    this.blades.reset();
+    this.drinkProp.hide();
+    // Reactions, guards and rolls snap in; a cut out of another cut takes a beat longer to flow into.
+    const snap = !!def.parry || !!def.roll || id === 'stagger' || id === 'guardBreak' || id === 'knockdown';
     this.act.blendIn = snap ? 0.07 : this.anim.fullWeight > 0.25 ? 0.2 : 0.13;
 
     if (def.roll) {
       // Rolling tears you most of the way out of webbing.
       this.webbed *= 0.25;
-      const dir = def.roll.back || (def.roll.step && this.moveIntent.lengthSq() === 0) ? this.forward.negate() : this.moveIntent.lengthSq() > 0 ? this.moveIntent.clone() : this.forward;
-      this.act.rollDir = dir;
+      this.act.rollDir = def.roll.back || this.moveIntent.lengthSq() === 0 ? this.forward.negate() : this.moveIntent.clone();
+      this.sinceRoll = 0;
     }
-    // Dash strike and counter slide close the gap to their foe, however far it is.
-    if (id === 'dashStrike' || id === 'dodgeCounter') {
-      const tg = id === 'dashStrike' ? this.dashPick : this.counterFoe();
-      this.dashPick = null;
-      if (tg) {
-        const to = tg.position.clone().sub(this.pos).setY(0);
-        const gap = Math.max(0, to.length() - tg.radius - 0.95);
-        const hitAt = def.hit ? def.hit.from : def.dur * 0.4;
-        this.act.def = def = { ...def, boost: undefined, move: { dist: clamp(gap, 0.3, 6.5), from: 0.0, to: Math.max(0.08, hitAt * 0.95) } };
-        this.act.dashTarget = tg;
-        if (to.lengthSq() > 1e-4) this.act.rollDir = to.normalize();
-        this.yaw = Math.atan2(to.x, to.z);
-      }
+    if (critical) {
+      // Close the last of the gap and hold them there for it.
+      const to = critical.target.position.clone().sub(this.pos).setY(0);
+      const gap = Math.max(0, to.length() - critical.target.radius - 0.85);
+      const hitAt = def.hit!.from;
+      this.act.critical = critical;
+      this.act.def = def = { ...def, boost: undefined, move: { dist: gap, from: 0, to: hitAt * 0.8 } };
+      if (to.lengthSq() > 1e-4) this.act.rollDir = to.normalize();
+      this.yaw = Math.atan2(to.x, to.z);
+      this.yawVel = 0;
+      combat.hold(critical.target, hitAt / speed + 0.25);
     }
-    // A slide tackle down a slope goes a long way further.
-    if (id === 'slideTackle') {
-      const f = this.forward;
-      const h0 = this.probeGround(this.pos.x, this.pos.z), h1 = this.probeGround(this.pos.x + f.x * 2.5, this.pos.z + f.z * 2.5);
-      if (h0 !== null && h1 !== null && h0 - h1 > 0.35 && def.move) this.act.def = def = { ...def, move: { ...def.move, dist: def.move.dist * 1.5, to: def.move.to * 1.2 }, dur: def.dur * 1.15 };
+    if (def.air && this.moveIntent.lengthSq() > 0) {
+      const sp = Math.max(5.2, Math.hypot(this.vel.x, this.vel.z));
+      this.vel.x = this.moveIntent.x * sp;
+      this.vel.z = this.moveIntent.z * sp;
     }
-    if (id === 'vault') {
-      const v = this.vaultPick;
-      this.vaultPick = null;
-      const to = v ? v.position.clone().sub(this.pos).setY(0) : this.forward;
-      this.act.rollDir = to.lengthSq() > 1e-4 ? to.normalize() : this.forward;
-      this.yaw = Math.atan2(this.act.rollDir.x, this.act.rollDir.z);
-      this.vel.y = Math.max(this.vel.y, 2.2);
+    if (def.hit) events.emit('swing', { heavy: isHeavyMove(id) });
+    if (id === 'guardCounter') {
+      this.sinceBlock = 9;
+      events.emit('guardCounter', { at: this.center });
     }
-    // An air cut buys a little hang (a launcher bought more already).
-    if (def.aerial && !this.grounded) {
-      this.airHang = Math.max(this.airHang, 0.32);
-      this.vel.y = Math.max(this.vel.y, 0.6);
-    }
-    if (def.roll) this.sinceRoll = 0;
-    if (def.hit) events.emit('swing', { heavy: HYPER.has(id) });
-    if (!id.startsWith('sk_')) events.emit('combatMove', { id, name: moveLabel(id) });
     return true;
   }
 
-  /** the foe a dash strike was aimed at when it was chosen */
-  private dashPick: Target | null = null;
-  private vaultPick: Target | null = null;
-
-  /** Whoever you just dodged: the lock, or the nearest foe within 7 m. */
-  private counterFoe(): Target | null {
-    if (this.lock?.alive) return this.lock;
-    let best: Target | null = null, bd = 7;
-    for (const t of targets) {
-      if (!t.alive || !t.lockable) continue;
-      const d = t.position.distanceTo(this.pos);
-      if (d < bd) (bd = d), (best = t);
-    }
-    return best;
+  findCritical() {
+    return findCritical(this);
+  }
+  /** A blow has moved you (defence.ts): stagger, guard broken, or off your feet. */
+  react(id: 'stagger' | 'guardBreak' | 'knockdown') {
+    this.poiseWorn = 0;
+    this.staggerCd = POISE.grace + (id === 'knockdown' ? 1.4 : 0);
+    this.buffer = null;
+    this.startAction(id);
+  }
+  /** Pushed away from `from` (a unit vector toward the attacker) at `speed` m/s. */
+  shove(from: THREE.Vector3, speed: number) {
+    this.vel.addScaledVector(from, -speed);
+  }
+  /** The body gives with a blow, away from where it came from. */
+  jolt(from: THREE.Vector3, amt: number) {
+    this.flinch = { t: 0, x: from.x, z: from.z, amt };
+  }
+  /** Stamina waits this long before it comes back. */
+  staminaPause(sec: number) {
+    this.staminaDelay = Math.max(this.staminaDelay, sec);
+  }
+  /** What a blow leaves behind: venom, webbing, fire. */
+  suffer(att: IncomingAttack) {
+    if (att.poison) this.poison = { dps: Math.max(att.poison, this.poison.left > 0 ? this.poison.dps : 0), left: 4 };
+    if (att.web) this.webbed = Math.max(this.webbed, att.web);
+    if (att.burn) this.burn = { dps: att.burn * (1 - this.fireResist), left: 3 };
   }
 
   /** Low ledges only; combat movement and class abilities retain their controls. */
@@ -846,131 +723,25 @@ export class Player {
   }
   traversalResetFall() { this.airTime = 0; this.fallSpeed = 0; }
 
-  /** Jump in the air against a wall: push off it, up and away. */
-  private tryWallKick(): boolean {
-    const dir = this.moveIntent.lengthSq() > 0.1 ? this.moveIntent.clone() : this.forward;
-    for (const d of [dir, this.forward]) {
-      const hit = physics.castRay(this.center, d, CAPSULE_R + 0.7);
-      if (hit === null) continue;
-      this.wallKicks--;
-      const away = d.clone().setY(0).normalize().negate();
-      this.vel.set(away.x * 6.2, JUMP_V * 1.05, away.z * 6.2);
-      this.yaw = Math.atan2(away.x, away.z);
-      this.airTime = 0;
-      this.fallSpeed = 0;
-      events.emit('combatMove', { id: 'wallKick', name: 'Wall Kick' });
-      this.onShake?.(0.08);
-      return true;
-    }
-    return false;
-  }
-
   /** How heavy the armour is: light (< 10), medium, heavy (> 20). */
   get loadClass(): 'light' | 'medium' | 'heavy' {
     const a = this.equip?.armorValue ?? 0;
     return a < 10 ? 'light' : a > 20 ? 'heavy' : 'medium';
   }
-  private weighRoll(d: ActionDef): ActionDef {
-    const load = this.loadClass;
-    if (load === 'medium') return d;
-    const k = load === 'light' ? { dist: 1.12, i: 1.15, st: 0.85 } : { dist: 0.78, i: 0.8, st: 1.3 };
-    const i = d.iframes && ([d.iframes[0], d.iframes[0] + (d.iframes[1] - d.iframes[0]) * k.i] as [number, number]);
-    return { ...d, roll: { ...d.roll!, dist: d.roll!.dist * k.dist }, iframes: i, stamina: d.stamina * k.st };
-  }
-
   /** Damage type of the weapon in a hand (unarmed blows are blunt). */
   weaponDmgType(hand: 'main' | 'off' = 'main'): DmgType {
     const w = hand === 'off' ? this.equip?.offItem : this.equip?.mainWeapon;
     return w ? FAMILY_DMG[w.def.kind] ?? 'slash' : 'blunt';
   }
 
-  /** A broken or downed enemy close in front: the one a finisher is for. */
-  finisherTarget(): Target | null {
-    // No finishers in the air, or on someone still flying (the air string keeps cutting).
-    if (!this.grounded) return null;
-    const f = this.forward;
-    const ok = (t: Target, reach: number) => {
-      if (!finisherOpen(t) || airborne(t)) return false;
-      const to = t.position.clone().sub(this.pos).setY(0);
-      const d = to.length() - t.radius;
-      return d < reach && (d < 0.5 || to.normalize().dot(f) > 0.2) && Math.abs(t.center.y - this.center.y) < 1.8;
-    };
-    if (this.lock && ok(this.lock, 3)) return this.lock;
-    let best: Target | null = null, bd = Infinity;
-    for (const t of targets) {
-      if (!t.alive || !ok(t, 2.4)) continue;
-      const d = t.position.distanceTo(this.pos);
-      if (d < bd) (bd = d), (best = t);
-    }
-    return best;
-  }
-
-  /** What an attack press from rest does: a finisher, a directional opener when locked on, or the first cut. */
-  private heavyOpener(): string {
-    if (!this.grounded) return 'airAttack';
-    if (this.blocking && this.blockHitT < 0.7) return 'guardCounter';
-    if (this.blocking && this.equip.hasShield && this.moveIntent.dot(this.forward) > 0.5) return 'shieldPush';
-    return 'heavy';
-  }
-
-  private opener(preview = false): string {
-    const fin = this.finisherTarget();
-    if (fin) {
-      if (!preview) this.finTarget = fin;
-      return 'finisher';
-    }
-    // Right out of a perfect dodge: the counter slide. Out of a perfect parry: the riposte.
-    if (this.counterT > 0 && this.counterFoe()) return 'dodgeCounter';
-    if (this.riposteT > 0) {
-      if (!preview) this.riposteT = 0;
-      return 'riposte';
-    }
-    // From behind a raised guard: a counter right after it took a blow; walking in, a shield drive.
-    if (this.blocking && this.blockHitT < 0.7) return 'guardCounter';
-    if (this.blocking) return this.equip.hasShield ? 'shieldBash' : 'barge';
-    return this.flowNext(!preview) ?? this.shapedOpener();
-  }
-
-  /** A string you dodged out of picks up where it left off (the dodge offset). */
-  private flowNext(consume = true): string | null {
-    const f = this.flowOffset;
-    if (consume) this.flowOffset = null;
-    if (!f || this.gameTime >= f.until) return null;
-    if (consume) events.emit('combatMove', { id: 'dodgeOffset', name: 'Dodge Offset' });
-    return f.next;
-  }
-
-  /**
-   * The first cut, shaped by how you move: at a foe a few strides off, a dash
-   * strike; toward the one in front, a lunge; away, a retreating cut; across
-   * it, a sweep; just out of a roll, a rising cut.
-   */
-  private shapedOpener(): string {
-    const moving = this.moveIntent.lengthSq() > 0.25;
-    if (this.sinceRoll < 0.4) return 'risingCut';
-    if (moving) {
-      const to = this.lock?.alive ? this.lock.position.clone().sub(this.pos).setY(0).normalize() : this.forward;
-      const d = this.moveIntent.dot(to);
-      if (d > 0.6) return 'thrust';
-      if (d < -0.6) return 'retreatCut';
-      return 'sideSweep';
-    }
-    return 'slash1';
-  }
-
-  /** What an attack out of a roll or step becomes. */
-  private evadeAttack(preview = false): string {
-    if (this.counterT > 0 && this.counterFoe()) return 'dodgeCounter';
-    return this.flowNext(!preview) ?? 'risingCut';
-  }
-
   private endAction() {
     this.poseFrom = this.lastPose;
     this.poseFade = 0;
+    this.drinkProp.hide();
     this.act = null;
   }
 
-  /** Start whatever the buffered input asks for, if the current state allows it. */
+  /** Start whatever the last press asks for, once the current move allows it. */
   private consumeBuffer() {
     const b = this.buffer;
     if (!b) return;
@@ -978,89 +749,15 @@ export class Player {
       this.buffer = null;
       return;
     }
-    const a = this.act;
-    const eq = this.equip;
-    const parry = () => (eq.hasShield ? 'parryShield' : eq.dualWield ? 'parryDual' : this.actionFor?.('parryWeapon') ? 'parryWeapon' : null);
-    const shove = () => (this.grounded && !this.mounted ? (eq.hasShield ? 'shieldBash' : 'barge') : null);
-    let next: string | null = null;
-    if (!a) {
-      if (b.a === 'originAbility') {
-        this.buffer = null;
-        this.useOriginAbility();
-        return;
-      }
-      if (b.a === 'attack' && (eq.mainWeapon || this.canFightUnarmed?.())) next = !this.grounded ? this.airOpener() : this.sprinting && !(this.counterT > 0) ? 'sprintAttack' : this.opener();
-      else if (b.a === 'heavy' && (eq.mainWeapon || this.canFightUnarmed?.())) next = this.heavyOpener();
-      else if (b.a === 'offhand' && eq.dualWield) next = 'offslash1';
-      else if (b.a === 'kick') next = !this.grounded ? (eq.mainWeapon || this.canFightUnarmed?.() ? 'airAttack' : null) : this.sprinting && !this.mounted ? 'slideTackle' : shove();
-      else if (b.a === 'dodge' || b.a === 'roll') next = this.grounded ? this.vaultOrDodge(b.a) : null;
-      else if (b.a === 'parry') next = parry();
-      else if (b.a === 'cast') next = this.spellAction();
-      if (next === null && (b.a === 'dodge' || b.a === 'roll') && !this.grounded) return; // keep it for landing
-    } else {
-      const d = a.def;
-      const comboOpen = d.combo && a.t >= d.combo.from;
-      // Hit-confirm: a blow that connected can be cancelled sooner; a whiff leaves you open longer.
-      const cancelAt = d.cancel + (a.connected ? -HIT_CONFIRM : d.hit ? WHIFF_LAG : 0);
-      // Costed cancels: a dodge can cut a swing short before the blow (a feint) or
-      // once it is past (a recovery cancel), for extra stamina. Not in the blow itself.
-      const evade = b.a === 'dodge' || b.a === 'roll';
-      const cancelable = d.hit && !d.roll && d.id !== 'stagger' && d.id !== 'guardBreak' && !d.air && d.id !== 'finisher';
-      const feint = evade && cancelable && a.t < d.hit!.from - 0.02;
-      const recover = evade && cancelable && a.t > d.hit!.to && a.t < cancelAt;
-      if (b.a === 'heavy' && (eq.mainWeapon || this.canFightUnarmed?.()) && (comboOpen || a.t >= cancelAt)) next = !this.grounded ? 'airAttack' : d.combo?.heavy ?? this.heavyOpener();
-      else if (b.a === 'attack' && d.roll && (eq.mainWeapon || this.canFightUnarmed?.())) {
-        // Out of a roll or step: a counter slide after a perfect dodge (at once), else a rising cut as it ends.
-        if (this.counterT > 0 && a.t >= 0.08) next = this.evadeAttack();
-        else if (a.t >= d.cancel * 0.85) next = this.evadeAttack();
-        else return;
-      } else if (b.a === 'attack' && d.parry && this.riposteT > 0 && (eq.mainWeapon || this.canFightUnarmed?.())) {
-        // A perfect parry cuts straight into the riposte.
-        this.riposteT = 0;
-        next = 'riposte';
-      } else if (b.a === 'kick' && d.aerial && !this.grounded) next = 'airAttack';
-      else if ((feint || recover) && this.grounded) {
-        const extra = feint ? 8 : a.connected ? 6 : 12;
-        if (this.stamina < extra + 6) return;
-        this.spendStamina(extra);
-        if (d.combo) this.flowOffset = { next: d.combo.next, until: this.gameTime + 0.9 };
-        events.emit('combatMove', feint ? { id: 'feint', name: 'Feint' } : { id: 'recoverCancel', name: 'Cancel' });
-        next = this.vaultOrDodge(b.a as 'dodge' | 'roll');
-      } else if (b.a === 'attack' && (eq.mainWeapon || this.canFightUnarmed?.()) && comboOpen) {
-        const c = d.combo!;
-        // A broken enemy in reach: the string ends in a finisher.
-        const fin = this.finisherTarget();
-        if (fin) {
-          this.finTarget = fin;
-          next = 'finisher';
-        } else if (c.delayed && b.actId === d.id && b.actT > c.from + DELAY_GAP) next = c.delayed;
-        else next = c.next;
-      } else if (b.a === 'offhand' && eq.dualWield && comboOpen) next = d.id.startsWith('offslash') && d.combo ? d.combo.next : 'offslash1';
-      else if (b.a === 'kick' && a.t >= cancelAt) next = shove();
-      else if ((b.a === 'dodge' || b.a === 'roll') && a.t >= cancelAt && this.grounded) {
-        if (d.combo && d.hit) this.flowOffset = { next: d.combo.next, until: this.gameTime + 0.9 };
-        next = this.vaultOrDodge(b.a);
-      }
-      else if (b.a === 'parry' && a.t >= cancelAt) next = parry();
-      else return; // keep buffering
-    }
+    let next = answer(this, b.a);
+    if (next === 'wait') return;
     this.buffer = null;
-    if (next) { this.inputLatency = Math.max(0, this.gameTime - b.t); this.startAction(next); }
+    if (next === 'originAbility') return this.useOriginAbility();
+    if (next === 'cast') next = this.spellAction();
+    if (!next) return;
+    this.inputLatency = Math.max(0, this.gameTime - b.t);
+    if (this.startAction(next) && next === 'drink') this.act!.drinking = b.uid;
   }
-
-  /** A dodge toward a reeling or guarding foe close in front vaults it; otherwise a step or a roll. */
-  private vaultOrDodge(kind: 'dodge' | 'roll'): string {
-    const dir = this.moveIntent.lengthSq() > 0.1 ? this.moveIntent : null;
-    const v = dir && !this.mounted ? vaultTarget(this.pos, dir) : null;
-    if (v) {
-      this.vaultPick = v;
-      return 'vault';
-    }
-    return kind === 'dodge' && this.lock ? 'quickstep' : 'roll';
-  }
-
-  /** An attack in the air: the air string if there is someone up here to cut (or a launcher bought the time), else the plunge. */
-  private airOpener(): string { return 'airSlash1'; }
 
   private spellAction(): string | null {
     const sp = this.equip.get(this.equip.activeSpell);
@@ -1082,30 +779,19 @@ export class Player {
     if (!a) return;
     const d = a.def;
 
-    // Charging: hold at the charge point while the button stays down. Three
-    // tiers; let go just as it fills and the blow lands on the beat.
-    const wasCharging = a.charging;
+    // Charging: hold at the charge point while the button stays down. Full, it
+    // swings by itself; let go before that and it is an ordinary heavy.
     a.charging = false;
-    if (d.chargeAt !== undefined && a.t >= d.chargeAt * d.dur && input.held('heavy') && !this.techniqueMode && !input.uiMode && !a.released) {
-      a.charge += dt;
-      const tier = CHARGE_TIERS.reduce((t, need, i) => (a.charge >= need ? i : t), 0);
-      if (tier > a.tier) {
-        a.tier = tier;
-        if (tier === 3) a.fullAt = a.charge;
-        events.emit('chargeTier', { tier, perfect: false });
-      }
-      // Held far too long: the arms give and it swings anyway.
-      if (a.charge < CHARGE_TIERS[3] + 0.75) {
+    if (d.chargeAt !== undefined && a.t >= d.chargeAt * d.dur && !a.released) {
+      if (input.held('heavy') && !input.uiMode && a.charge < CHARGE_TIME) {
+        a.charge += dt;
         a.charging = true;
         return;
       }
       a.released = true;
-    }
-    if (wasCharging && !a.charging) {
-      a.released = true;
-      if (a.tier === 3 && a.charge - a.fullAt <= PERFECT_RELEASE) {
-        a.perfect = true;
-        events.emit('chargeTier', { tier: 3, perfect: true });
+      if (a.charge >= CHARGE_TIME) {
+        a.charged = true;
+        events.emit('charged', {});
       }
     }
     // Air attack: hold the falling pose until we actually land.
@@ -1115,32 +801,24 @@ export class Player {
     }
 
     a.t += dt * a.speed;
-    // A launcher that sent someone up: you go after it, with time to cut in the air.
-    if (d.launch && d.hit && !a.leapt && a.t >= d.hit.to && a.connected) {
-      a.leapt = true;
-      let up = false;
-      for (const id of a.hitSet) for (const t of targets) if (t.id === id && airborne(t)) up = true;
-      if (up && this.grounded) {
-        this.vel.y = 7.4;
-        this.grounded = false;
-        this.airTime = 0;
-        this.airHang = 1.4;
-        this.endAction();
-        return;
-      }
-    }
     if (d.event && !a.fired && a.t >= d.event.at) {
       a.fired = true;
       this.fireEvent(d.event.name);
     }
     while (d.events && a.ev < d.events.length && a.t >= d.events[a.ev].at) this.onSkillEvent?.(d.events[a.ev++].name);
-    if (a.t >= d.dur) {
+    // Past its recovery you walk out of a move rather than wait for the clip to settle.
+    const walkOut = (d.hit || d.roll || d.id === 'drink') && this.grounded && !d.combo?.next.startsWith('sk_') && a.t >= d.cancel + WALK_OUT * a.speed && this.moveIntent.lengthSq() > 0;
+    if (a.t >= d.dur || walkOut) {
       this.endAction();
       this.consumeBuffer();
     }
   }
 
   private fireEvent(name: string) {
+    if (name === 'drink') {
+      if (this.act?.drinking !== undefined) this.useConsumable(this.act.drinking);
+      return;
+    }
     if (name !== 'fireball' && name !== 'heal') {
       this.onSkillEvent?.(name);
       return;
@@ -1252,7 +930,7 @@ export class Player {
     return physics.lineOfSight(eye, t.center) || physics.lineOfSight(this.center, t.center);
   }
   /** A blow can only land if no wall stands between the swing and the target. */
-  private reachable(t: Target) {
+  reachable(t: Target) {
     // Stop the ray just outside the target's own body: a training dummy's post is
     // static geometry, and a ray to its centre would call the dummy its own wall.
     return physics.lineOfSight(this.center, t.center, t.radius + 0.25);
@@ -1287,9 +965,10 @@ export class Player {
   private baseTravelAt(a: ActiveAction, t: number): number {
     const def = a.def;
     if (def.roll) {
-      const end = def.dur * (def.roll.back ? 0.6 : 0.7);
-      const u = clamp((t - 0.02) / (end - 0.02), 0, 1);
-      return (1 - Math.pow(1 - u, 3)) * def.roll.dist;
+      // Fast off the mark, nearly still by the time you can act again.
+      const from = def.startAt ?? 0;
+      const u = clamp((t - from) / (def.cancel - from), 0, 1);
+      return (1 - Math.pow(1 - u, 1.9)) * def.roll.dist;
     }
     if (def.move) return smoothstep(def.move.from, def.move.to, t) * def.move.dist;
     const info = a.usingClip ? this.char.clipInfo.get(def.clip!) : undefined;
@@ -1415,27 +1094,25 @@ export class Player {
     this.strafeMove = (toLock !== null && !this.sprinting) || this.blocking || this.aiming;
     let steered = false;
     this.pivotT = Math.max(0, this.pivotT - dt);
-    if (a && (a.def.roll || a.def.move || a.def.boost || a.usingClip)) {
+    const falling = !!a?.def.air && !this.grounded;
+    if (a && !falling && (a.def.roll || a.def.move || a.def.boost || a.usingClip)) {
       // Root motion: follow the action's travel curve along its direction.
       const dir = a.rollDir ?? this.forward;
       let d = this.travelAt(a, a.t + (a.charging ? 0 : dt * a.speed)) - this.travelAt(a, a.t);
       // Don't lunge through an enemy we're already touching.
-      if (!a.def.roll && a.def.id !== 'vault' && this.lock && this.lock.center.distanceTo(this.center) < 1.4) d *= 0.2;
-      if (a.dashTarget?.alive && a.dashTarget.position.distanceTo(this.pos) < a.dashTarget.radius + 1.0) d *= 0.15;
+      if (!a.def.roll && !a.critical && this.lock && this.lock.center.distanceTo(this.center) < 1.4) d *= 0.2;
       const v = d / dt;
       // Blend in so the transition from running isn't a hard stop: the body
       // carries its momentum into the first beat of the move.
       const keep = a.t < 0.22 * a.speed ? Math.exp(-10 * dt) : 0;
       hv.multiplyScalar(keep).addScaledVector(dir, v * (1 - keep));
-      const mobility = actionMobility(a.def, a.t);
-      if (mobility > 0 && this.grounded) {
-        const control = intent.clone();
-        if (a.def.hit && a.t <= a.def.hit.to) control.addScaledVector(dir, -control.dot(dir));
-        hv.addScaledVector(control, targetSpeed * mobility * (1 - keep));
-      }
-    } else if (a) {
+    } else if (falling) {
+      // A jump attack carries your jump on; it doesn't sail past what it is for.
+      const t = this.lock ?? this.aimTarget(3);
+      if (t && Math.hypot(t.position.x - this.pos.x, t.position.z - this.pos.z) - t.radius < 0.9) hv.multiplyScalar(Math.exp(-12 * dt));
+    } else if (a && !falling) {
       const k = Math.exp(-12 * dt);
-      hv.multiplyScalar(k).addScaledVector(intent, targetSpeed * actionMobility(a.def, a.t) * (1 - k));
+      hv.multiplyScalar(k).addScaledVector(intent, targetSpeed * actionMobility(a.def) * (1 - k));
     } else if (!this.flying) {
       const onFoot = this.grounded && !this.mounted && !this.swimming;
       if (onFoot && !this.strafeMove) {
@@ -1465,16 +1142,12 @@ export class Player {
     if (steered) {
       // (steer() has turned the body already)
     } else if (a) {
-      if (a.def.roll?.step) {
-        if (toLock !== null) this.turnToward(toLock, dt, 300);
-      } else if (a.def.roll && !a.def.roll.back) {
+      if (a.def.roll && !a.def.roll.back) {
         this.turnToward(Math.atan2(a.rollDir!.x, a.rollDir!.z), dt, 500, 22);
-      } else if (a.t < Math.min(a.def.track, a.def.hit ? Math.max(0, a.def.hit.from - 0.08) : a.def.track) || (a.def.hit && a.t > a.def.hit.to && !a.def.air)) {
+      } else if (!a.critical && a.t < Math.min(a.def.track, a.def.hit ? Math.max(0, a.def.hit.from - 0.08) : a.def.track)) {
         const soft = a.def.hit ? this.aimTarget(this.combatReach + 1.5) : null;
         const toSoft = soft ? Math.atan2(soft.position.x - this.pos.x, soft.position.z - this.pos.z) : null;
-        const dt2 = a.dashTarget?.alive ? a.dashTarget : null;
-        const toDash = dt2 ? Math.atan2(dt2.position.x - this.pos.x, dt2.position.z - this.pos.z) : null;
-        const want = toDash ?? toLock ?? toSoft ?? (intent.lengthSq() > 0 ? Math.atan2(intent.x, intent.z) : this.yaw);
+        const want = toLock ?? toSoft ?? (intent.lengthSq() > 0 ? Math.atan2(intent.x, intent.z) : this.yaw);
         this.turnToward(want, dt, 220);
       } else this.yawVel *= Math.exp(-20 * dt);
     } else if (this.aiming) {
@@ -1501,10 +1174,6 @@ export class Player {
     } else if (this.swimming && surface !== null) {
       // Buoyancy: ease toward treading water at the surface.
       this.vel.y = (surface - 1.25 - this.diveDepth - this.pos.y) * 5;
-    } else if (!this.flying && a?.def.aerial && !this.grounded && this.airHang > 0) {
-      // The air string: you hang while you cut (on a budget; a launcher gives the most).
-      this.airHang = Math.max(0, this.airHang - dt);
-      this.vel.y = damp(this.vel.y, -0.5, 9, dt);
     } else if (!this.flying) {
       this.vel.y -= GRAVITY * dt;
       if (this.grounded && this.vel.y < 0) this.vel.y = 0;
@@ -1525,7 +1194,6 @@ export class Player {
       const dx = this.pos.x - t.position.x, dz = this.pos.z - t.position.z;
       const d = Math.hypot(dx, dz);
       const min = CAPSULE_R + t.radius * 0.85;
-      if (a?.def.id === 'vault') break; // over them, not into them
       if (d < min && d > 1e-4 && Math.abs(t.center.y - this.center.y) < 1.4) {
         this.push.x += (dx / d) * (min - d) * 0.6;
         this.push.z += (dz / d) * (min - d) * 0.6;
@@ -1584,8 +1252,6 @@ export class Player {
 
   private onLand() {
     this.airJumps = 0;
-    this.wallKicks = 2;
-    this.airHang = 0;
     const a = this.act;
     if (this.fallSpeed > 8) this.onShake?.(Math.min(0.35, this.fallSpeed * 0.02));
     if (this.airTime > 0.15) {
@@ -1596,20 +1262,7 @@ export class Player {
       a.landed = true;
       if (a.def.hit) a.t = Math.max(a.t, a.def.hit.from + 0.1);
       this.onPlungeLand?.(this.pos.clone());
-      this.onShake?.(0.3 + Math.min(0.3, this.fallSpeed * 0.02));
-      // Shockwave: everything close takes a hit.
-      const base = this.equip.mainWeapon?.def.stats.damage ?? 10;
-      for (const t of targets) {
-        if (!t.alive || a.hitSet.has(t.id)) continue;
-        const d = t.position.distanceTo(this.pos);
-        if (d > 2.6 + t.radius) continue;
-        if (!this.reachable(t)) continue;
-        a.hitSet.add(t.id);
-        const dir = t.position.clone().sub(this.pos).setY(0).normalize();
-        const r = strike(t, { base: base * 1.2 * (1 - (d / (2.6 + t.radius)) * 0.5), type: 'blunt', poise: 60, from: this.pos.clone(), at: t.center.clone(), source: 'melee', heavy: true, noCrit: true, react: 'stagger' });
-        void dir;
-        events.emit('enemyHit', { at: t.center.clone(), amount: r.damage, crit: false, enemyId: t.id });
-      }
+      this.onShake?.(0.22 + Math.min(0.3, this.fallSpeed * 0.02));
     }
     this.airTime = 0;
     this.fallSpeed = 0;
@@ -1633,7 +1286,7 @@ export class Player {
     this.airTime = 0;
     this.landT = 1;
     if (this.poses) { this.advancePose(0); this.poses.capture(true); }
-    this.bladePrev.main = this.bladePrev.off = null;
+    this.blades.reset();
     this.onTeleport?.(p);
   }
   /** Moved by what you stand on (a ship's deck): keeps your velocity, unlike teleport. */
@@ -1668,7 +1321,7 @@ export class Player {
     this.poses.restore();
     this.advancePose(dt);
     const a = this.act;
-    if (a?.def.hit) this.detectHits(a, a.t);
+    if (a?.def.hit) this.blades.sweep(a);
     this.poses.capture();
   }
   /** Animation, IK and collision are evaluated once per fixed gameplay step. */
@@ -1714,14 +1367,14 @@ export class Player {
     // Local velocity for directional locomotion.
     const c = Math.cos(-yawR), s = Math.sin(-yawR);
     const local = { x: this.vel.x * c + this.vel.z * s, z: -this.vel.x * s + this.vel.z * c };
-    if ((a && actionMobility(a.def, a.t) < 0.15) || this.mounted || this.vehicle || this.flying || this.swimming) local.x = local.z = 0;
+    if ((a && actionMobility(a.def) < 0.15) || this.mounted || this.vehicle || this.flying || this.swimming) local.x = local.z = 0;
 
     // ---- clip layers ------------------------------------------------------
     const anim = this.anim;
-    anim.mobility = damp(anim.mobility, a?.def.hit ? Math.min(0.85, actionMobility(a.def, a.t) * 0.85) : 0, 20, dt);
-    const rolling = a?.def.roll && !a.def.roll.back && !a.def.roll.step;
+    anim.mobility = damp(anim.mobility, 0, 20, dt);
+    const rolling = a?.def.roll && !a.def.roll.back;
     if (this.dead && anim.has('death')) anim.setFull('death', this.deadT, 0.15);
-    else if (a?.usingClip) anim.setFull(a.def.clip!, at, a.blendIn ?? 0.12, 0.2);
+    else if (a?.usingClip) anim.setFull(a.def.clip!, a.def.clipAt?.(at) ?? at, a.blendIn ?? 0.12, 0.2);
     else if (rolling && anim.has('jump_air')) anim.setFull('jump_air', 0.42, 0.06, 0.18); // tucked ball for the roll
     // Airborne for the clip only on a real jump or a real fall: a body that is a
     // hair off the ground (spawning, a teleport, a bump in the road) stays standing.
@@ -1736,7 +1389,7 @@ export class Player {
     this.blockW = damp(this.blockW, this.blocking ? 1 : 0, 16, dt);
     if (this.armsFromClips) {
       anim.setUpper('block_idle', this.blocking, this.idleClock, 0.1);
-      anim.setUpper('block_hit', this.blockHitT < 0.45, this.blockHitT, 0.06);
+      anim.setUpper('block_hit', this.sinceBlock < 0.45, this.sinceBlock, 0.06);
     }
     this.landT += dt;
     anim.update(dt, { local, grounded: this.grounded || !!a, strafe: this.strafeMove || !this.grounded });
@@ -1887,12 +1540,13 @@ export class Player {
       pose = { spinePitch: wing ? 0.15 : -0.1, headPitch: -0.18, legTuck: hanging ? 0.22 : wing ? 0.05 : 0.15, right: hand(-1), left: hand(1) };
     }
     this.equip.setHandsVisible(!this.adventure.busy && !this.adventure.gliding);
+    this.drinkProp.show(this.equip, this.rig, a, at);
     this.rig.apply(pose);
     // Feet on the real ground (slopes, stairs), hips sinking into a long sprint stride or a pivot.
     const plant = !this.adventure.busy && !this.adventure.gliding && this.grounded && !this.dead && !rolling && !this.mounted && !this.vehicle && !this.swimming && !this.flying && !a?.def.air;
     this.footW = damp(this.footW, plant ? 1 : 0, plant ? 10 : 20, dt);
     // Pinned feet through attacks and casts, and while turning on the spot.
-    const lockWant = plant && a && !a.def.roll ? 1 - actionMobility(a.def, a.t) : plant && !a && speed < 0.4 ? 1 : 0;
+    const lockWant = plant && a && !a.def.roll ? 1 - actionMobility(a.def) : plant && !a && speed < 0.4 ? 1 : 0;
     this.footLock = damp(this.footLock, lockWant, lockWant ? 30 : 12, dt);
     if (this.footW > 0.01) {
       const reachDrop = (anim.stride - 1) * 0.12 + 0.1 * pivot;
@@ -1966,258 +1620,9 @@ export class Player {
     return out;
   }
 
-  // ---- melee hit detection -----------------------------------------------------
-  private bladeSegment(slot: 'main' | 'off'): [THREE.Vector3, THREE.Vector3] | null {
-    const m = this.equip.model(slot);
-    if (!m || m.userData.bladeTip === undefined) return null;
-    m.updateWorldMatrix(true, false);
-    return [m.localToWorld(new THREE.Vector3(0, m.userData.bladeBase, 0)), m.localToWorld(new THREE.Vector3(0, m.userData.bladeTip + 0.03, 0))];
-  }
-
-  private detectHits(a: ActiveAction, at: number) {
-    if (!a.def.hit) return;
-    const h = a.def.hit;
-    // Bare fists have no blade to trace: they hit by reach in front of you.
-    const fists = !this.equip.model(h.hand) && !!this.canFightUnarmed?.();
-    const sweep = a.def.sweep ?? (fists ? { reach: 1.7, arc: 0.35 } : undefined);
-    const fin = a.def.id === 'finisher';
-    const seg = sweep ? null : this.bladeSegment(h.hand);
-    const bladeReach = seg ? Math.max(seg[0].distanceTo(this.center), seg[1].distanceTo(this.center)) : this.combatReach;
-    const prev = this.bladePrev[h.hand];
-    this.bladePrev[h.hand] = seg;
-    // Hits are checked against the drawn pose. A slow frame can jump right over a fast blade's
-    // window (a dagger's is a tenth of a second), so a frame that passes it still counts.
-    const before = a.hitCheckedAt ?? -1;
-    a.hitCheckedAt = at;
-    if ((!seg && !sweep && !fin) || at < h.from || before > h.to) return;
-    const from = prev ?? seg;
-    const weapon = h.hand === 'off' ? this.equip.offItem : this.equip.mainWeapon;
-    const base = weapon?.def.stats.damage ?? this.fistDamage?.() ?? 10;
-    // Kicks, shoves and slides send any barrel in the way rolling.
-    if (!a.kicked && KICKS.has(a.def.id)) {
-      a.kicked = true;
-      barrelHit.base = base;
-      kickBarrels(this.pos, this.forward, (a.def.sweep?.reach ?? 1.4) + 0.3);
-    }
-    const b = new THREE.Vector3(), t = new THREE.Vector3();
-    const fwd = this.forward;
-    for (const tg of targets) {
-      if (!tg.alive || a.hitSet.has(tg.id)) continue;
-      if (fin && tg !== this.finTarget) continue;
-      if (tg.center.distanceTo(this.center) > (sweep ? sweep.reach + tg.radius + 0.5 : Math.max(bladeReach, prev ? prev[1].distanceTo(this.center) : 0) + tg.radius + 0.18)) continue;
-      if (!this.reachable(tg)) continue; // the blade stops at the wall
-      let swept = false;
-      if (fin) swept = true; // a finisher always lands on the one it's for
-      else if (sweep) {
-        // Shoves and spinning cuts hit by reach, not by the blade's path.
-        const to = tg.position.clone().sub(this.pos).setY(0);
-        const d = to.length() - tg.radius;
-        swept = d < sweep.reach && (d < 0.3 || to.normalize().dot(fwd) >= sweep.arc) && Math.abs(tg.center.y - this.center.y) < 1.6;
-      } else if (seg && from) {
-        // Sweep between the blade's previous and current positions: straight
-        // across, and round the body along the swing's arc (after a long frame
-        // the straight chord cuts inside the arc and falls short of the tip's reach).
-        const [ha, hb] = hurtSegment(tg);
-        for (let i = 0; i <= 6 && !swept; i++) {
-          const u = i / 6;
-          b.lerpVectors(from[0], seg[0], u);
-          t.lerpVectors(from[1], seg[1], u);
-          swept = segmentSegmentDistance(b, t, ha, hb) < tg.radius + 0.06;
-          if (!swept && i > 0 && i < 6) {
-            arcLerp(from[0], seg[0], u, this.center, b);
-            arcLerp(from[1], seg[1], u, this.center, t);
-            swept = segmentSegmentDistance(b, t, ha, hb) < tg.radius + 0.06;
-          }
-        }
-      }
-      // Short blades (the dagger) also land on whatever is right in front at the height of the thrust.
-      if (!swept && !(at >= (h.from + h.to) / 2 && this.hitAssist?.(tg))) continue;
-      a.hitSet.add(tg.id);
-      a.connected = true;
-      const extra = this.meleeBonus?.(tg);
-      const ws = weapon?.def.stats ?? {};
-      const tierK = TIER_DMG[a.tier] * (a.perfect ? 1.2 : 1);
-      const light = a.def.id.startsWith('slash') || a.def.id.startsWith('offslash') ? this.mods.lightAttack : 1;
-      const bonus = (1 + this.equip.bonus('damagePct')) * this.paths.meleePower(weapon?.def.stats.speed ?? 1) * this.mods.melee * light * a.mult * (extra?.mult ?? 1);
-      const dir = tg.position.clone().sub(this.pos).setY(0).normalize();
-      const at2 = tg.center.clone().addScaledVector(dir, -tg.radius * 0.8);
-      const counter = this.counterT > 0;
-      const heavy = HYPER.has(a.def.id) || a.tier >= 2;
-      const poise = h.poise * (1 + a.tier * 0.25) * (a.perfect ? 1.5 : 1) * this.paths.poisePower * this.mods.poise * (ws.stagger ?? 1);
-      // From above (a ledge, a step, the air) blows land harder.
-      const high = this.pos.y - tg.position.y > 0.9 ? HIGH_GROUND : 1;
-      const dmg0 = base * h.dmg * tierK * bonus * high;
-      // Through the combat core (combat/core.ts): type, play-made crits, posture, reactions.
-      const r = strike(tg, {
-        base: fin ? dmg0 + tg.maxHp * (isBoss(tg) ? 0.07 : 0.22) : dmg0,
-        type: a.def.dtype ?? this.weaponDmgType(h.hand),
-        poise,
-        posture: (poise * 0.7 + dmg0 * 0.18) * (a.def.posture ?? 1) * (counter ? 1.5 : 1),
-        from: this.pos.clone(),
-        at: at2,
-        source: 'melee',
-        heavy,
-        keen: this.mods.crit + this.paths.critChance + (ws.crit ?? 0),
-        forceCrit: !!extra?.crit || counter,
-        pierce: ws.pierce,
-        finisher: fin,
-        react: a.def.react,
-        guardBreak: a.def.guardBreak,
-      });
-      const amount = r.damage, crit = r.crit;
-      if (counter) this.counterT = 0;
-      // Fluid combat: up, held up, driven down, or thrown back into the world.
-      if (tg.alive) {
-        if (a.def.launch && this.grounded) launch(tg, a.def.launch);
-        else if (a.def.spike) spike(tg);
-        else if (a.def.aerial) juggle(tg, this.pos, this.pos.y);
-        const ks = a.def.knock ?? KNOCK[a.def.id] ?? (a.tier >= 3 ? 4.5 : 0);
-        if (ks > 0) knock(tg, dir, ks, dmg0);
-      }
-      if (fin) {
-        // The break is spent: the enemy gets up (if it can).
-        const st = combatOf(tg);
-        st.brokenT = Math.min(st.brokenT, 0.05);
-        tg.stunned = false;
-        events.emit('finisher', { target: tg, at: at2 });
-        events.emit('slowMo', { scale: 0.3, sec: 0.45 });
-      }
-      // The weapon's own nature: fire that lingers, frost that locks, a blade that feeds you.
-      if (ws.burn && tg.alive) afflictions.burn(tg, ws.burn);
-      if (ws.frost && tg.alive && Math.random() < ws.frost) afflictions.freeze(tg);
-      if (ws.lifesteal && !this.dead) this.hp = Math.min(this.maxHp, this.hp + amount * ws.lifesteal);
-      events.emit('enemyHit', { at: at2, amount, crit, enemyId: tg.id });
-      events.emit('meleeHit', { target: tg, amount, crit, action: a.def.id });
-      // Hit-stop by the weapon's weight: a dagger flicks, a greatsword bites.
-      const wstop = WEIGHT_STOP[weapon?.def.kind ?? ''] ?? 0.06;
-      this.onHitStop?.(fin ? 0.22 : wstop * (heavy ? 1.6 : 1) * (crit ? 1.45 : 1) * (r.broke ? 1.8 : 1));
-      this.onShake?.(fin ? 0.5 : crit ? 0.4 : heavy ? 0.3 : 0.16);
-    }
-  }
-
   // ---- defence ----------------------------------------------------------------
   receiveAttack(att: IncomingAttack): DefenceResult {
-    if (this.dead) return 'dodged';
-    att.attacker ??= att.projectile ? undefined : nearestAttacker(att.from);
-    // Older attacks don't say what they are: the attacker's last tell does (a red slam is
-    // unblockable), or else a big blow that can't be parried is heavy (blockable, at a price).
-    const armed = !att.kind && att.attacker && !att.projectile ? combatOf(att.attacker) : null;
-    const kind = att.kind ?? (armed && armed.armedT > 0 && armed.armedKind !== 'normal' ? armed.armedKind : !att.parryable && !att.projectile && att.poise >= 70 ? 'heavy' : 'normal');
-    const answerable = kind !== 'unblockable' && kind !== 'grab';
-    if (this.inIframes()) {
-      // Perfect dodge: the blow meets the very start of the roll. Time slows and
-      // the next blow is a counter.
-      const a = this.act;
-      if (a?.def.iframes && !att.projectile && a !== this.perfectDodgeAct && a.t - a.def.iframes[0] <= (a.def.roll?.step ? 0.07 : PERFECT_DODGE) * a.speed) {
-        this.perfectDodgeAct = a;
-        this.counterT = COUNTER_WINDOW;
-        events.emit('perfectDodge', { at: this.center });
-        events.emit('slowMo', { scale: 0.35, sec: 0.4 });
-      }
-      this.onDodged?.(att);
-      events.emit('attackDodged', { at: this.center });
-      return 'dodged';
-    }
-    const toAtt = att.from.clone().sub(this.pos).setY(0).normalize();
-    const facing = toAtt.dot(this.forward);
-    const hooked = this.defend?.(att, facing);
-    if (hooked) return hooked;
-    const a = this.act;
-    // Parry: inside the first frames it's perfect (the attacker reels, open to a
-    // riposte); later in the window it only deflects (no damage, no opening).
-    if (a?.def.parry && answerable && att.parryable && facing > 0.1) {
-      const p0 = a.def.parry[0];
-      const p1 = p0 + (a.def.parry[1] - p0) * this.mods.parryWindow;
-      if (a.t >= p0 && a.t <= p1) {
-        const at = this.center.addScaledVector(toAtt, 0.6);
-        const perfect = a.t - p0 <= PERFECT_PARRY * this.mods.parryWindow;
-        combat.parried(att.attacker, perfect);
-        if (perfect) {
-          this.riposteT = 1.0;
-          att.onParried?.();
-          events.emit('perfectParry', { at });
-          events.emit('parrySuccess', { at, perfect: true });
-          events.emit('slowMo', { scale: 0.4, sec: 0.3 });
-          this.onHitStop?.(0.18);
-          this.onShake?.(0.25);
-          return 'parried';
-        }
-        this.stamina = Math.max(0, this.stamina - 6 - att.damage * 0.12);
-        this.staminaDelay = 0.6;
-        this.blockHitT = 0;
-        events.emit('parrySuccess', { at, perfect: false });
-        events.emit('blockImpact', { at, guardBroken: false });
-        this.onShake?.(0.14);
-        return 'blocked';
-      }
-    }
-    // A raised shield (or a guarding weapon) covers what's in front of you.
-    const guard = this.equip.hasShield ? null : this.weaponGuard?.() ?? null;
-    if (this.blocking && answerable && (this.equip.hasShield || guard) && facing > this.blockFacing && this.blockT > 0.06) {
-      const st = guard ?? this.equip.offItem!.def.stats;
-      // Heavy blows cost far more to hold.
-      const cost = (att.damage * (1 - (st.stability ?? 0.4)) * 1.1 + 4) * this.mods.blockCost * this.paths.blockCost * (kind === 'heavy' ? 1.8 : 1);
-      this.stamina -= cost;
-      this.staminaDelay = 0.8;
-      this.blockHitT = 0;
-      const through = att.damage * (1 - Math.min(96, st.block ?? 80) / 100);
-      const at = this.center.addScaledVector(toAtt, 0.5);
-      if (this.stamina < 0) {
-        this.stamina = 0;
-        this.blocking = false;
-        this.startAction('guardBreak');
-        this.applyDamage(through + att.damage * 0.25);
-        events.emit('blockImpact', { at, guardBroken: true });
-        this.onShake?.(0.35);
-        return 'guardBroken';
-      }
-      this.applyDamage(through);
-      if (att.knock) this.vel.addScaledVector(toAtt, -att.knock * 0.35);
-      events.emit('blockImpact', { at, guardBroken: false });
-      this.onShake?.(0.12);
-      return 'blocked';
-    }
-    // Unblockables and grabs go straight through a guard or a parry: dodge them.
-    if (!answerable && (this.blocking || a?.def.parry)) events.emit('unblockable', { kind, from: att.from.clone() });
-    else if (this.blocking && this.equip.hasShield) events.emit('guardMissed', { from: att.from.clone() });
-    // Armour takes the blow first (player/armour.ts): while it holds, part of the hit is
-    // turned aside and the plates wear; once it breaks, the whole blow lands.
-    const raw = att.damage * (att.burn ? 1 - this.fireResist : 1);
-    const crushing = kind === 'heavy' || kind === 'unblockable' || kind === 'grab' || att.poise >= 70;
-    const ab = armourBlow(this.armour, this.maxArmour, this.equip.armorValue, { damage: raw, projectile: att.projectile, elemental: !!att.burn, crushing });
-    if (ab.wear > 0 && !this.invulnerable) {
-      this.armour = ab.broke ? 0 : Math.max(0, this.armour - ab.wear);
-      this.armourIdle = 0;
-    }
-    const dmg = ab.toHealth;
-    this.applyDamage(dmg);
-    if (att.poison) this.poison = { dps: Math.max(att.poison, this.poison.left > 0 ? this.poison.dps : 0), left: 4 };
-    if (att.web) this.webbed = Math.max(this.webbed, att.web);
-    if (att.burn) {
-      const burnScale = 1 - this.fireResist;
-      this.burn = { dps: att.burn * burnScale, left: 3 };
-    }
-    // Hyper-armour through the middle of heavy swings (and the whole of finishers and guard counters).
-    const heavyArmor = (!!a && HYPER.has(a.def.id) && !!a.def.hit && a.t > a.def.hit.from - 0.2 && a.t < a.def.hit.to) || (!!a && (a.def.hyper ?? false) && a.def.id !== 'heavy') || !!this.hyperArmour?.();
-    if (kind === 'grab' && !this.dead && !this.staggerImmune) {
-      // Seized and thrown: down for a moment, whatever your poise.
-      this.startAction('guardBreak');
-      this.vel.addScaledVector(toAtt, -4.5);
-      this.vel.y = Math.max(this.vel.y, 2.5);
-    } else if (!this.dead && !heavyArmor && !this.staggerImmune && this.staggerCd <= 0 && att.poise > (this.equip.poise + this.poiseFlat) * this.poiseMul * 0.8) {
-      // A moment's grace after each stagger: a crowd can't stunlock you.
-      this.startAction('stagger');
-      this.staggerCd = 1.0;
-      this.vel.addScaledVector(toAtt, -3.5);
-    }
-    if (att.knock && !this.dead) {
-      this.vel.addScaledVector(toAtt, -att.knock);
-      this.vel.y = Math.max(this.vel.y, att.knock * 0.4);
-    }
-    // The body gives with the blow, away from where it came from.
-    if (!this.dead) this.flinch = { t: 0, x: toAtt.x, z: toAtt.z, amt: clamp(raw / 30, 0.45, 1) };
-    this.onShake?.(0.3);
-    return 'hit';
+    return takeAttack(this, att);
   }
 
   private applyDamage(d: number) {
@@ -2246,7 +1651,6 @@ export class Player {
 
   respawn(at: THREE.Vector3) {
     this.buffer = null;
-    this.setTechniqueMode(false);
     this.inputLatency = 0;
     this.poseFrom = null;
     this.poseFade = 1;
@@ -2257,7 +1661,6 @@ export class Player {
     this.hp = this.maxHp;
     this.stamina = this.maxStamina;
     this.mana = this.maxMana;
-    this.restoreArmour();
     this.burn.left = 0;
     this.poison.left = 0;
     this.webbed = 0;
@@ -2268,22 +1671,16 @@ export class Player {
   }
 
   private updateStats(dt: number) {
-    this.counterT = Math.max(0, this.counterT - dt);
-    this.riposteT = Math.max(0, this.riposteT - dt);
     if (!this.act?.def.roll) this.sinceRoll += dt;
+    this.sinceBlock += dt;
+    this.poiseIdle += dt;
+    if (this.poiseIdle > POISE.rest) this.poiseWorn = 0;
     this.staggerCd = Math.max(0, this.staggerCd - dt);
-    if (this.staminaDelay > 0) this.staminaDelay -= dt;
-    else if (!this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + (this.blocking ? 12 : 34) * (1 + this.equip.bonus('staminaRegen') + this.paths.staminaRegen + this.mods.staminaRegen) * dt);
+    const committed = this.act && this.act.t < this.act.def.cancel && (this.act.def.hit || this.act.def.roll || this.act.def.parry);
+    if (this.staminaDelay > 0) this.staminaDelay -= committed ? 0 : dt;
+    else if (!this.sprinting) this.stamina = Math.min(this.maxStamina, this.stamina + (this.blocking ? STAMINA.guarding : STAMINA.regen) * (1 + this.equip.bonus('staminaRegen') + this.paths.staminaRegen + this.mods.staminaRegen) * dt);
     this.mana = Math.min(this.maxMana, this.mana + MANA_REGEN * (1 + this.equip.bonus('manaRegen') + this.paths.manaRegen + this.mods.manaRegen) * dt);
     this.hp = Math.min(this.hp, this.maxHp);
-    // Armour: what you put on arrives whole, what you take off goes with it; out of
-    // the fight a while, the straps and plates settle back into place.
-    const amax = this.maxArmour;
-    if (amax > this.armourMaxSeen) this.armour += amax - this.armourMaxSeen;
-    this.armourMaxSeen = amax;
-    this.armourIdle += dt;
-    if (this.armourIdle > ARMOUR.regenDelay && !this.dead) this.armour += amax * ARMOUR.regenRate * dt;
-    this.armour = Math.max(0, Math.min(amax, this.armour));
     if (this.hot.left > 0 && !this.dead) {
       this.hot.left -= dt;
       const want = this.hp + this.hot.rate * dt;
@@ -2301,7 +1698,18 @@ export class Player {
     }
   }
 
-  /** Drink/use a consumable instantly. */
+  /**
+   * Drink something from the belt: a slow swallow you can be hit out of (and
+   * lose nothing but the time). Things that aren't drunk are used at once.
+   */
+  drink(uid: number) {
+    const it = this.equip.get(uid);
+    if (!it || it.def.kind !== 'consumable' || this.dead) return;
+    if (!isDrunk(it.def) || this.mounted || this.vehicle || this.swimming) return this.useConsumable(uid);
+    this.buffer = { a: 'drink', t: this.gameTime, uid };
+  }
+
+  /** A consumable's effect, at once. */
   useConsumable(uid: number) {
     const it = this.equip.get(uid);
     if (!it || it.def.kind !== 'consumable' || this.dead) return;
@@ -2317,8 +1725,6 @@ export class Player {
     }
     if (st.restoreMana) this.mana = Math.min(this.maxMana, this.mana + st.restoreMana);
     if (st.restoreStamina) this.stamina = Math.min(this.maxStamina, this.stamina + st.restoreStamina);
-    // A Repair Kit mends half your armour on the spot.
-    if (it.def.id === 'repairKit') this.restoreArmour(0.5);
     if (st.waterBreathing) {
       this.waterBreathT = st.waterBreathing;
       this.breath = 1;
@@ -2335,7 +1741,7 @@ export class Player {
     const it = this.equip.get(ref);
     if (!it || it.def.kind !== 'spell' || this.dead) return;
     this.equip.activeSpell = ref;
-    this.buffer = { a: 'cast', t: this.gameTime, actT: this.act?.t ?? -1, actId: this.act?.def.id ?? null };
+    this.buffer = { a: 'cast', t: this.gameTime };
   }
 
 
@@ -2352,37 +1758,31 @@ export class Player {
   startSkill(id: string, mult = 1, needGround = true): boolean {
     if (this.dead || (needGround && !this.grounded)) return false;
     const a = this.act;
-    if (a && a.t < a.def.cancel && !this.weaveOpen(a)) return false;
-    const woven = !!a && a.t < a.def.cancel;
+    if (a && a.t < a.def.cancel) return false;
     if (!this.startAction(id)) return false;
-    if (woven) events.emit('combatMove', { id: 'skillWeave', name: 'Skill Weave' });
     this.act!.mult = mult;
     return true;
   }
 
-  /** Arrive cutting (the hook's zip): a dash strike at `t`. */
+  /** Arrive cutting (the hook's zip) at `t`. */
   strikeAt(t: Target) {
     if (this.dead || !(this.equip.mainWeapon || this.canFightUnarmed?.())) return;
     this.act = null;
-    this.dashPick = t;
-    this.startAction('dashStrike');
+    const to = t.position.clone().sub(this.pos);
+    this.yaw = Math.atan2(to.x, to.z);
+    this.startAction('sprintAttack');
   }
 
   /** Is the player free to start a skill right now? */
   get canAct() {
-    return !this.dead && !this.adventure.busy && (!this.act || this.act.t >= this.act.def.cancel || this.weaveOpen(this.act));
-  }
-
-  /** Skill weaving: a blow that landed can flow straight into a skill once it is past. */
-  private weaveOpen(a: ActiveAction) {
-    return !!a.def.hit && a.connected && a.t > a.def.hit.to && !a.def.roll && a.def.id !== 'stagger' && a.def.id !== 'guardBreak';
+    return !this.dead && !this.adventure.busy && (!this.act || this.act.t >= this.act.def.cancel);
   }
 
   /** Pay stamina for a skill; regen pauses like it does after an attack. */
   spendStamina(n: number) {
     if (n <= 0) return;
     this.stamina = Math.max(0, this.stamina - n);
-    this.staminaDelay = Math.max(this.staminaDelay, 0.65);
+    this.staminaPause(STAMINA.afterSwing);
   }
 
   heal(amount: number) {
@@ -2413,6 +1813,14 @@ export class Player {
     for (let i = 0; i < 12; i++) this.advancePose(1 / 30); // debug sampling never deals damage
     this.poses.capture(true);
   }
+}
+
+/** Things rubbed on, tied on or hammered in rather than swallowed. */
+const NOT_DRUNK = new Set(['bladeOil', 'whetstone', 'lure', 'patch']);
+/** Swallowed (a potion, an elixir, a meal), so it takes a moment. */
+function isDrunk(def: import('../items/itemDefs').ItemDef) {
+  const s = def.stats;
+  return !!(s.heal || s.restoreMana || s.restoreStamina || s.waterBreathing || (def.buff && !NOT_DRUNK.has(def.buff.id)));
 }
 
 function blendHandSimple(a: typeof SHIELD_CARRY_L, b: typeof SHIELD_BLOCK_L, t: number) {

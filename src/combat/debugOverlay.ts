@@ -6,7 +6,7 @@ import type { Player } from '../player/player';
 
 // F9: the combat debug overlay (combat rework, phase 6). The player's action
 // and its windows (blow, parry, i-frames, combo, cancel), the counter window,
-// and for every enemy near: posture, poise, wind-up, the tell it armed, super
+// and for every enemy near: stance, openings, wind-up, super
 // armour, and who holds an attack turn. Blades and hurt capsules are drawn
 // in the world.
 
@@ -46,14 +46,14 @@ export class CombatDebug {
     const out: string[] = [];
     if (a) {
       const d = a.def;
-      out.push(`ACT ${d.id}  t ${f(a.t)}/${f(d.dur)}  x${f(a.speed)}  tier ${a.tier}${a.perfect ? ' PERFECT' : ''}${a.connected ? '  hit' : ''}`);
+      out.push(`ACT ${d.id}  t ${f(a.t)}/${f(d.dur)}  x${f(a.speed)}${a.charging ? '  charging ' + f(a.charge) : ''}${a.charged ? '  CHARGED' : ''}${a.critical ? '  ' + a.critical.kind.toUpperCase() : ''}`);
       if (d.hit) out.push(`  blow ${f(d.hit.from)}-${f(d.hit.to)}  dmg ${f(d.hit.dmg)}  poise ${d.hit.poise}  ${d.dtype ?? p.weaponDmgType(d.hit.hand)}`);
       if (d.parry) out.push(`  parry ${f(d.parry[0])}-${f(d.parry[1])}`);
       if (d.iframes) out.push(`  i-frames ${f(d.iframes[0])}-${f(d.iframes[1])}`);
-      if (d.combo) out.push(`  combo ${d.combo.next} @${f(d.combo.from)}${d.combo.heavy ? '  hold: ' + d.combo.heavy : ''}${d.combo.delayed ? '  late: ' + d.combo.delayed : ''}`);
+      if (d.combo) out.push(`  combo ${d.combo.next} @${f(d.combo.from)}`);
       out.push(`  cancel ${f(d.cancel)}`);
     } else out.push('ACT -');
-    out.push(`counter ${f(p.counterT)}  stamina ${Math.round(p.stamina)}  load ${p.loadClass}  turns ${director.busy}/${director.capacity}`);
+    out.push(`poise ${Math.round(p.toughness - p.poiseWorn)}/${Math.round(p.toughness)}  stamina ${Math.round(p.stamina)}  load ${p.loadClass}  turns ${director.busy}/${director.capacity}`);
     let n = 0;
     const seg = (a1: THREE.Vector3, b1: THREE.Vector3) => {
       if (n >= 400) return;
@@ -64,7 +64,7 @@ export class CombatDebug {
     for (const t of near.slice(0, 8)) {
       const s = peekCombat(t);
       const tag = t === p.lock ? '>' : ' ';
-      out.push(`${tag}${t.kind.padEnd(12)} hp ${Math.round(t.hp)}/${t.maxHp}` + (s ? `  post ${Math.round(s.posture)}/${s.postureMax}${s.broken ? ' BROKEN ' + f(s.brokenT) : ''}  poise ${Math.round(s.poise)}/${s.poiseMax}${s.windupT > 0 ? '  windup ' + s.windupKind + ' ' + f(s.windupT) : ''}${s.armedT > 0 ? '  armed ' + s.armedKind : ''}${s.superArmour ? '  ARMOUR' : ''}${director.holds(t) ? '  TURN' : ''}` : ''));
+      out.push(`${tag}${t.kind.padEnd(12)} hp ${Math.round(t.hp)}/${t.maxHp}` + (s ? `  stance ${Math.round(s.stance)}/${Math.round(s.stanceMax)}${s.broken ? ' DOWN ' + f(s.brokenT) : ''}${s.reelT > 0 ? ' REELING ' + f(s.reelT) : ''}${s.windupT > 0 ? '  windup ' + s.read?.kind + ' ' + f(s.windupT) : ''}${s.armedT > 0 ? '  armed ' + s.armedKind : ''}${s.superArmour ? '  ARMOUR' : ''}${director.holds(t) ? '  TURN' : ''}` : ''));
       // Hurt capsule: a vertical line and a ring of four ticks.
       const h = t.halfHeight ?? 0;
       seg(new THREE.Vector3(t.center.x, t.center.y - h - t.radius, t.center.z), new THREE.Vector3(t.center.x, t.center.y + h + t.radius, t.center.z));

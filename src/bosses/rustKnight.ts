@@ -247,7 +247,7 @@ export class RustKnight extends Creature implements BossBody {
   }
 
   private setMode(m: Mode, len = 1) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ windSweep: ['heavy', 0.15, 0.8], overUp: ['normal', 0.1, 0], slamUp: ['unblockable', 0.2, 1.2], charge: ['heavy', 0, 0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;
@@ -283,7 +283,7 @@ export class RustKnight extends Creature implements BossBody {
       this.stats.blocked++;
       this.fx.sparks(h.at.clone(), h.dir.clone().negate());
       events.emit('blockImpact', { at: h.at.clone(), guardBroken: false });
-      this.guard += h.poise >= 60 ? 2 : 1;
+      this.guard += (h.wear ?? h.poise) >= 45 ? 2 : 1;
       if (this.guard >= 3) this.breakGuard();
     } else {
       this.hp -= h.damage * (this.mode === 'stagger' ? 1.5 : 1);

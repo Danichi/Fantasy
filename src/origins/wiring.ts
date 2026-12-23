@@ -13,7 +13,6 @@ import type { Realm } from '../dungeon/realm';
 import { targets } from '../combat/targets';
 import { regionAt } from '../world/worldMap';
 import { REGIONS } from '../world/regionDefinitions';
-import { skillIcon } from '../ui/skillTree';
 import { Origins } from './origins';
 
 // How the origins plug into the rest of the game, kept here so main.ts only
@@ -73,24 +72,9 @@ export function wireOrigins(w: OriginsWiring) {
   origins.setFaction(() => REGIONS[here()]?.faction ?? 'cresha');
   player.originAbility = () => origins.abilities.pressV();
 
-  // Origin abilities on the moves bar.
+  // Origin abilities by reference (tests, the technique runtime).
   const useSkill = skillRt.use.bind(skillRt);
   skillRt.use = (ref: string) => (ref.startsWith('origin:') ? origins.abilities.use(ref.slice(7)) : useSkill(ref));
-  const slot = hud.skillSlot;
-  hud.skillSlot = (ref) => {
-    if (!ref.startsWith('origin:')) return slot?.(ref) ?? null;
-    const id = ref.slice(7), x = origins.abilities.tier(id);
-    if (!x) return null;
-    const c = x.t.cost ?? {};
-    const why = origins.abilities.blocked(id);
-    return {
-      svg: skillIcon('legendaryHero', '--c-gold', x.t.name, Math.max(0, x.i + 1), 'origin:' + id),
-      name: `${x.t.name} (${origins.def.name})`,
-      cost: c.stamina ? `${c.stamina}` : c.mana ? `${c.mana}` : c.hpPct ? `${c.hpPct}%HP` : c.energy ? `${c.energy}E` : '',
-      cd: x.t.cd ? origins.abilities.cooldown(id) / x.t.cd : 0,
-      ready: !why || why === 'busy',
-    };
-  };
 
   // People react to what you are: a little on the price here; what they say
   // about it is part of their own greeting (social/conversation.ts, originLines.ts).

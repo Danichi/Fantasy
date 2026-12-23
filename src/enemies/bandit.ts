@@ -127,8 +127,10 @@ export class Bandit implements Target {
   private col: RAPIER.Collider;
   private kcc: RAPIER.KinematicCharacterController;
   private patrolTarget: THREE.Vector3;
-  /** posture (combat/core.ts): the drill yard softens it */
-  postureMax?: number;
+  /** a person: small enough to flinch, and open in the back (combat/core.ts) */
+  readonly person = true;
+  big: boolean | undefined = false;
+  stance?: number;
   /** sparring: never drops below 1 hp */
   nonLethal = false;
   /** melee damage per landed swing, and a cooldown multiplier (sparring ladder tuning) */
@@ -249,7 +251,7 @@ export class Bandit implements Target {
     }
   }
 
-  /** Posture broken: reel, open to a finisher (combat/core.ts). */
+  /** Held down for `sec` seconds: struck a critical, or on its knee (combat/core.ts). */
   onBreak(sec: number) {
     this.brain.interrupt();
     this.state = 'hurt';

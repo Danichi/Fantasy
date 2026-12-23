@@ -329,7 +329,6 @@ export class PortLife {
     p.hp = p.maxHp;
     p.mana = p.maxMana;
     p.stamina = p.maxStamina;
-    p.restoreArmour();
   }
   private stash(): Stored[] {
     try {

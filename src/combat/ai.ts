@@ -58,7 +58,7 @@ class Director {
     }
     this.turtle = player?.blocking ? this.turtle + dt : 0;
     const id = player?.act?.def.id ?? '';
-    this.vulnerable = !!player && (id === 'castHeal' || id === 'castFireball' || (player.act?.def.id.startsWith('cast') ?? false));
+    this.vulnerable = !!player && (id === 'drink' || id === 'castHeal' || id === 'castFireball' || (player.act?.def.id.startsWith('cast') ?? false));
   }
 }
 export const director = new Director();
@@ -91,7 +91,7 @@ export interface MoveDef {
   /** damage x the enemy's base, and stagger power */
   dmg: number;
   poise: number;
-  /** how it can be answered: white parryable, gold heavy, red unblockable, yellow grab */
+  /** how it can be answered: parried or blocked, a heavy (hard to block), only rolled, or a grab */
   kind?: AttackKind;
   /** forward speed (m/s) through the blow, and from how long before it */
   lunge?: number;
@@ -137,11 +137,11 @@ export interface Archetype {
 }
 
 export const ARCHETYPES: Record<Archetype['name'], Archetype> = {
-  grunt: { name: 'grunt', hold: 3.4, run: 3.8, strafe: 1.5, aggression: 0.75, evade: 0.12, guard: 0, retaliate: 0.25, flank: false, rest: [0.9, 0.9] },
-  shield: { name: 'shield', hold: 3.0, run: 3.2, strafe: 1.3, aggression: 0.55, evade: 0.05, guard: 0.6, retaliate: 0.35, flank: false, rest: [1.1, 0.8] },
-  spear: { name: 'spear', hold: 4.2, run: 3.6, strafe: 1.6, aggression: 0.7, evade: 0.25, guard: 0, retaliate: 0.2, flank: false, rest: [0.8, 0.8] },
-  brute: { name: 'brute', hold: 3.8, run: 3.4, strafe: 1.1, aggression: 0.85, evade: 0, guard: 0, retaliate: 0.55, flank: false, rest: [1.2, 0.8] },
-  skirmisher: { name: 'skirmisher', hold: 4.6, run: 4.6, strafe: 2.4, aggression: 0.65, evade: 0.55, guard: 0, retaliate: 0.3, flank: true, rest: [0.6, 0.7] },
+  grunt: { name: 'grunt', hold: 3.4, run: 3.8, strafe: 1.5, aggression: 0.75, evade: 0.08, guard: 0, retaliate: 0.12, flank: false, rest: [0.9, 0.9] },
+  shield: { name: 'shield', hold: 3.0, run: 3.2, strafe: 1.3, aggression: 0.55, evade: 0.05, guard: 0.5, retaliate: 0.25, flank: false, rest: [1.1, 0.8] },
+  spear: { name: 'spear', hold: 4.2, run: 3.6, strafe: 1.6, aggression: 0.7, evade: 0.18, guard: 0, retaliate: 0.12, flank: false, rest: [0.8, 0.8] },
+  brute: { name: 'brute', hold: 3.8, run: 3.4, strafe: 1.1, aggression: 0.85, evade: 0, guard: 0, retaliate: 0.35, flank: false, rest: [1.2, 0.8] },
+  skirmisher: { name: 'skirmisher', hold: 4.6, run: 4.6, strafe: 2.4, aggression: 0.65, evade: 0.3, guard: 0, retaliate: 0.2, flank: true, rest: [0.6, 0.7] },
   archer: { name: 'archer', hold: 11, run: 3.8, strafe: 1.9, aggression: 0.9, evade: 0.35, guard: 0, retaliate: 0, flank: false, rest: [1.6, 1] },
 };
 
@@ -189,6 +189,8 @@ export const moveName = (m: MoveDef) =>
 export type BrainMode = 'approach' | 'hold' | 'attack' | 'evade' | 'guard' | 'broken';
 
 const _v = new THREE.Vector3();
+/** After its last blow a fighter settles at this fraction of its speed: your opening. */
+const RECOVERY = 0.62;
 
 export class HumanoidBrain {
   mode: BrainMode = 'approach';
@@ -197,7 +199,9 @@ export class HumanoidBrain {
   mt = 0;
   private held = 0;
   private committed = false;
-  private rate = 1;
+  /** clip rates of the current swing: the raise (slow, to be read) and the blow (fast) */
+  private raise = 1;
+  private raiseTo = 0;
   /** Practice drills may loop a predictable sequence; ordinary enemies still choose tactically. */
   practiceSequence = false;
   private sequenceAt = 0;
@@ -270,13 +274,13 @@ export class HumanoidBrain {
     const fwd = _v.set(Math.sin(this.body.yaw), 0, Math.cos(this.body.yaw));
     if (fwd.dot(h.dir) > -0.3) return 1; // from the side or behind
     if (h.guardBreak || h.type === 'blunt' && h.poise > 70) {
-      // Battered aside: the guard drops and posture takes the rest.
+      // Battered aside: the guard drops and it reels behind it.
       this.mode = 'hold';
       this.hooks.onGuard?.(false);
-      combat.addPosture(this.body, combatOf(this.body).postureMax * 0.3);
+      combat.wear(this.body, combatOf(this.body).stanceMax * 0.4, h.at);
       return 0.6;
     }
-    combat.addPosture(this.body, h.poise * 0.5 + h.damage * 0.3);
+    combat.wear(this.body, h.poise * 0.5, h.at);
     return 0.15;
   }
 
@@ -321,12 +325,28 @@ export class HumanoidBrain {
     this.mt = 0;
     this.held = m.hold ?? 0;
     this.committed = false;
-    const minTell = m.tell ?? (m.kind === 'unblockable' ? 0.95 : m.kind === 'grab' ? 0.85 : m.kind === 'heavy' ? 0.85 : 0.6);
-    this.rate = Math.min(m.speed, m.blows[0][0] / Math.max(0.08, minTell - this.held));
+    // A slow raise you can read, then a quick swing: the wind-up lasts `tell`
+    // seconds however fast the clip is.
+    const tell = m.tell ?? (m.kind === 'unblockable' ? 1.05 : m.kind === 'grab' || m.kind === 'heavy' ? 0.95 : 0.7);
+    const first = m.blows[0][0];
+    this.raiseTo = Math.min(first, m.holdAt ?? first * 0.62);
+    this.raise = Math.min(m.speed, this.raiseTo / Math.max(0.05, tell - this.held - (first - this.raiseTo) / m.speed));
     this.blowDone = m.blows.map(() => false);
     this.mode = 'attack';
-    const firstBlow = m.blows[0][0] / this.rate + (m.hold ?? 0);
-    combat.windup(this.body, firstBlow, m.kind ?? 'normal', m.armour ? firstBlow + (m.blows[m.blows.length - 1][1] - m.blows[0][0]) / this.rate : 0, { managed: true, name: moveName(m), range: moveReach(m), arc: m.arc ?? 0.2, shape: m.sweep ? 'circle' : 'cone', blows: m.blows.length });
+    const firstBlow = this.until(0, first) + this.held;
+    combat.windup(this.body, firstBlow, m.kind ?? 'normal', m.armour ? firstBlow + (m.blows[m.blows.length - 1][1] - first) / m.speed : 0, { managed: true, name: moveName(m), range: moveReach(m), arc: m.arc ?? 0.2, shape: m.sweep ? 'circle' : 'cone', blows: m.blows.length });
+  }
+
+  /** How fast the clip runs at `t`: the raise, the swing, then a slower settling that leaves it open. */
+  private rateAt(t: number) {
+    const m = this.move!;
+    return t < this.raiseTo ? this.raise : t > m.blows[m.blows.length - 1][1] ? m.speed * RECOVERY : m.speed;
+  }
+  /** Seconds the clip takes from `a` to `b`. */
+  private until(a: number, b: number) {
+    const m = this.move!, last = m.blows[m.blows.length - 1][1];
+    const part = (x: number, y: number, rate: number) => Math.max(0, Math.min(b, y) - Math.max(a, x)) / rate;
+    return part(0, this.raiseTo, this.raise) + part(this.raiseTo, last, m.speed) + part(last, 99, m.speed * RECOVERY);
   }
 
   private endOf(m: MoveDef) {
@@ -359,27 +379,27 @@ export class HumanoidBrain {
     if (this.mode === 'attack' && this.move) {
       const m = this.move;
       const first = m.blows[0][0];
-      if (this.held > 0 && this.mt >= (m.holdAt ?? first * 0.6)) {
+      if (this.held > 0 && this.mt >= this.raiseTo) {
         this.held -= dt; // frozen in the wind-up: the delayed swing
-        if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, this.mt, first, dt, m.track ?? 6, (m.commit ?? 0.24) * this.rate);
-      } else this.mt += dt * this.rate;
+        if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, this.mt, first, dt, m.track ?? 6, (m.commit ?? 0.24) * m.speed);
+      } else this.mt += dt * this.rateAt(this.mt);
       const t = this.mt;
-      const commitAt = Math.max(0, first - (m.commit ?? (m.kind === 'heavy' ? 0.28 : 0.24)) * this.rate);
+      const commitAt = Math.max(0, first - (m.commit ?? (m.kind === 'heavy' ? 0.28 : 0.24)) * m.speed);
       if (this.held <= 0 && t >= commitAt) this.committed = true;
-      if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, t, first, dt, m.track ?? 8, (m.commit ?? 0.24) * this.rate);
+      if (!this.committed) b.yaw = turnBeforeStrike(b.yaw, wantYaw, t, first, dt, m.track ?? 8, (m.commit ?? 0.24) * m.speed);
       const blow = m.blows.findIndex(([, end]) => t <= end);
       const i = blow < 0 ? m.blows.length - 1 : blow;
       const [hitFrom, hitTo] = m.blows[i];
       const previousEnd = i ? m.blows[i - 1][1] : 0;
-      const phase = t > m.blows[m.blows.length - 1][1] ? 'recovery' : t >= hitFrom ? 'active' : t >= hitFrom - (m.commit ?? 0.24) * this.rate && this.held <= 0 ? 'commit' : 'windup';
+      const phase = t > m.blows[m.blows.length - 1][1] ? 'recovery' : t >= hitFrom ? 'active' : t >= hitFrom - (m.commit ?? 0.24) * m.speed && this.held <= 0 ? 'commit' : 'windup';
       const from = phase === 'recovery' ? hitTo : phase === 'active' ? hitFrom : previousEnd;
       const to = phase === 'recovery' ? this.endOf(m) : phase === 'active' ? hitTo : hitFrom;
       combat.describe(b, {
         name: moveName(m),
         kind: m.kind ?? 'normal',
         phase,
-        left: Math.max(0, (to - t) / this.rate + this.held),
-        total: Math.max(0.01, (to - from) / this.rate + (phase === 'windup' ? (m.hold ?? 0) : 0)),
+        left: Math.max(0, this.until(t, to) + this.held),
+        total: Math.max(0.01, this.until(from, to) + (phase === 'windup' ? (m.hold ?? 0) : 0)),
         range: moveReach(m),
         arc: m.arc ?? 0.2,
         yaw: b.yaw,
@@ -390,7 +410,7 @@ export class HumanoidBrain {
       });
       // Lunge through the blow.
       const last = m.blows[m.blows.length - 1];
-      const lead = Math.min(m.lungeLead ?? 0.18, 0.24 * this.rate);
+      const lead = Math.min(m.lungeLead ?? 0.18, 0.24 * m.speed);
       const k = Math.exp(-18 * dt);
       const sp = this.committed && m.lunge ? Math.max(...m.blows.map(([a, z]) => strikeSpeed(t, a - lead, z, m.lunge!))) : 0;
       b.vel.x = b.vel.x * k + Math.sin(b.yaw) * sp * (1 - k);
@@ -622,12 +642,19 @@ export const MOVESETS = {
   }),
 };
 
-/** UAL clips (people built with the character kit: bandits, raiders). Two swings, held and retimed into a set. */
+/**
+ * Swordsmen (people built with the character kit: bandits, raiders). Two clips,
+ * retimed into a set you learn by eye: a plain cut that may be followed by a
+ * second, a three-cut string to roll through, a thrust from out of reach, an
+ * overhead held a beat too long for anyone who rolls early, and two big swings
+ * it pays for. All of them can be blocked; the big ones cost you.
+ */
 export const UAL_MOVES: MoveDef[] = [
-  { id: 'cut', label: 'Sword cut', strikeReach: 2.1, tell: 0.52, clip: 'sword_attack', speed: 1.15, blows: [[0.52, 0.72]], end: 1.2, reach: 2.2, dmg: 1, poise: 26, lunge: 3, next: ['flurry', 'cut'], nextChance: 0.35 },
-  { id: 'flurry', label: 'Three-cut string', strikeReach: 2.1, tell: 0.52, clip: 'sword_combo', speed: 1.1, blows: [[0.45, 0.62], [1.05, 1.25], [1.9, 2.15]], end: 2.5, reach: 2.2, dmg: 0.75, poise: 20, lunge: 2.2, weight: 0.8, cooldown: 4 },
-  { id: 'lunge', label: 'Lunging thrust', strikeReach: 2.35, tell: 0.65, commit: 0.22, clip: 'sword_attack', speed: 1.25, blows: [[0.52, 0.72]], end: 1.1, reach: 5, minRange: 2.8, dmg: 1.2, poise: 34, lunge: 7, lungeLead: 0.45, weight: 1, cooldown: 3 },
-  { id: 'delayed', label: 'Held overhead', strikeReach: 2.2, clip: 'sword_attack', speed: 1.1, blows: [[0.52, 0.72]], end: 1.2, reach: 2.3, dmg: 1.25, poise: 34, hold: 0.55, holdAt: 0.36, lunge: 3, weight: 0.5, cooldown: 4 },
-  { id: 'cleave', label: 'Leaping cleave', strikeReach: 2.4, tell: 0.85, commit: 0.24, clip: 'sword_attack', speed: 0.8, blows: [[0.52, 0.76]], end: 1.3, reach: 2.6, dmg: 1.8, poise: 70, kind: 'unblockable', armour: true, lunge: 3.5, leap: 0.35, weight: 0.45, cooldown: 7 },
-  { id: 'whirl', label: 'Sweeping cut', strikeReach: 2.35, tell: 0.75, clip: 'sword_attack', speed: 0.95, blows: [[0.5, 0.8]], end: 1.25, reach: 2.4, dmg: 1.1, poise: 40, kind: 'heavy', sweep: true, spin: 1, armour: true, weight: 0.4, cooldown: 6 },
+  { id: 'cut', label: 'Sword cut', strikeReach: 2.1, tell: 0.8, clip: 'sword_attack', speed: 1.2, blows: [[0.52, 0.72]], end: 1.3, reach: 2.2, dmg: 1, poise: 26, lunge: 3, next: ['second', 'second', 'delayed'], nextChance: 0.45, weight: 1.2 },
+  { id: 'second', label: 'Second cut', strikeReach: 2.1, tell: 0.55, clip: 'sword_attack', speed: 1.25, blows: [[0.52, 0.72]], end: 1.35, reach: 2.6, dmg: 1, poise: 26, lunge: 4, weight: 0 },
+  { id: 'flurry', label: 'Three-cut string', strikeReach: 2.1, tell: 0.8, clip: 'sword_combo', speed: 0.88, blows: [[0.45, 0.62], [1.05, 1.25], [1.9, 2.15]], end: 2.75, reach: 2.2, dmg: 0.8, poise: 22, lunge: 2.6, weight: 0.8, cooldown: 5 },
+  { id: 'lunge', label: 'Lunging thrust', strikeReach: 2.35, tell: 0.9, commit: 0.22, clip: 'sword_attack', speed: 1.25, blows: [[0.52, 0.72]], end: 1.35, reach: 5, minRange: 2.8, dmg: 1.2, poise: 34, lunge: 7.5, lungeLead: 0.45, weight: 1, cooldown: 4 },
+  { id: 'delayed', label: 'Held overhead', strikeReach: 2.2, tell: 1.45, clip: 'sword_attack', speed: 1.35, blows: [[0.52, 0.72]], end: 1.35, reach: 2.4, dmg: 1.5, poise: 48, kind: 'heavy', hold: 0.7, holdAt: 0.36, lunge: 3.5, track: 4, weight: 0.6, cooldown: 4 },
+  { id: 'cleave', label: 'Leaping cleave', strikeReach: 2.4, tell: 1.15, commit: 0.3, clip: 'sword_attack', speed: 0.95, blows: [[0.52, 0.76]], end: 1.45, reach: 3.2, dmg: 1.9, poise: 78, kind: 'heavy', armour: true, lunge: 4.5, leap: 0.45, weight: 0.45, cooldown: 8 },
+  { id: 'whirl', label: 'Sweeping cut', strikeReach: 2.35, tell: 0.95, clip: 'sword_attack', speed: 0.95, blows: [[0.5, 0.8]], end: 1.4, reach: 2.4, dmg: 1.15, poise: 40, kind: 'heavy', lunge: 3, sweep: true, spin: 1, weight: 0.35, cooldown: 7 },
 ];

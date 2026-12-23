@@ -1,10 +1,10 @@
 import { test, expect } from './fixtures';
 
-// The combat rework (src/combat/core.ts, ai.ts; player.ts): damage types,
-// poise and stagger immunity, posture breaks and finishers, crits from play,
-// the parry and dodge ladder, unblockables, attack turns, string branches,
-// and the humanoid brain. Pure rules are checked on stand-in
-// targets; the rest on the real player and a real bandit, stepped directly.
+// The rules every blow goes through (src/combat/core.ts, ai.ts; docs/design/combat.md):
+// damage types, the hidden stance that light and heavy blows wear down, what opens
+// an enemy to a critical, parrying and blocking, attack turns, and the humanoid
+// brain. Checked on stand-in targets, the real player and a real bandit. The
+// player's own moves are in player-combat.spec.ts.
 
 /** A stand-in target: records the last blow it took. */
 const FAKE = `(over = {}) => {
@@ -40,122 +40,74 @@ test('damage types: blunt shatters bone, slash glances off it; pierce finds the 
   expect(game.errors).toEqual([]);
 });
 
-test('poise: light blows stagger only once the pool runs dry, then a moment of immunity', async ({ game }) => {
+test('stance: a small enemy flinches when it runs out, a big one drops to its knee, and it comes back when left alone', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async (fakeSrc) => {
     const fake = eval(fakeSrc);
-    const g = (window as any).__game, T = g.THREE;
-    const { strike, combatOf } = await import('/src/combat/core.ts');
-    const t = fake({ hp: 9999, maxHp: 110, postureMax: 99999 }); // posture would break it: keep to poise
-    const from = new T.Vector3(0, 0, 2); // in front (it faces +Z)
-    const reacts = [1, 2, 3, 4].map(() => strike(t, { base: 5, type: 'slash', poise: 22, from, source: 'melee', noCrit: true }).react);
-    const st = combatOf(t);
-    st.update(1.2); // the immunity wears off
-    const after = [1, 2].map(() => strike(t, { base: 5, type: 'slash', poise: 22, from, source: 'melee', noCrit: true }).react);
-    return { reacts, after, pool: st.poiseMax, passedPoise: t.last.poise };
+    const T = (window as any).__game.THREE;
+    const { strike, combat, combatOf, criticalOpen } = await import('/src/combat/core.ts');
+    const from = new T.Vector3(0, 0, 2);
+    const blow = (poise: number) => ({ base: 5, type: 'slash' as const, poise, from, source: 'melee' as const, noCrit: true });
+    const small = fake({ hp: 9999, maxHp: 110, stance: 40, big: false });
+    const light = [1, 2, 3].map(() => strike(small, blow(16)).react);
+    const big = fake({ hp: 9999, maxHp: 600, stance: 120, big: true });
+    const heavy = [1, 2].map(() => strike(big, blow(50)).react);
+    const st = combatOf(big);
+    const worn = st.stance;
+    const before = criticalOpen(big);
+    strike(big, blow(50));
+    const knelt = { broken: st.broken, open: criticalOpen(big), acts: combat.canAct(big), breaks: big.breaks };
+    for (let i = 0; i < 60 * 8; i++) st.update(1 / 60);
+    const up = { broken: st.broken, open: criticalOpen(big), acts: combat.canAct(big) };
+    // Worn but not broken, then left alone: it recovers.
+    const rested = fake({ hp: 9999, maxHp: 600, stance: 120, big: true });
+    strike(rested, blow(60));
+    const low = combatOf(rested).stance;
+    for (let i = 0; i < 60 * 20; i++) combatOf(rested).update(1 / 60);
+    return { light, heavy, worn, before, knelt, up, low, full: combatOf(rested).stance };
   }, FAKE);
-  expect(res.pool).toBe(38);
-  expect(res.reacts).toEqual(['none', 'stagger', 'none', 'none']);
-  expect(res.after).toContain('stagger');
-  expect(game.errors).toEqual([]);
-});
-
-test('posture: it fills, breaks (open to a finisher), and drains back', async ({ game }) => {
-  const { page } = game;
-  const res = await page.evaluate(async (fakeSrc) => {
-    const fake = eval(fakeSrc);
-    const { combat, combatOf, finisherOpen } = await import('/src/combat/core.ts');
-    const t = fake({ hp: 200, maxHp: 200 });
-    const st = combatOf(t);
-    const max = st.postureMax;
-    combat.addPosture(t, max * 0.6);
-    const before = finisherOpen(t);
-    const broke = combat.addPosture(t, max * 0.5);
-    const open = finisherOpen(t) && !combat.canAct(t);
-    for (let i = 0; i < 240; i++) st.update(1 / 60); // four seconds
-    const recovered = !st.broken;
-    const left = st.posture;
-    for (let i = 0; i < 600; i++) st.update(1 / 60); // ten more: it drains away
-    return { max, before, broke, open, breaks: t.breaks, recovered, left, drained: st.posture };
-  }, FAKE);
-  expect(res.max).toBeGreaterThan(50);
+  expect(res.light).toEqual(['none', 'none', 'stagger']);
+  expect(res.heavy).toEqual(['none', 'none']);
+  expect(res.worn).toBeLessThan(40);
   expect(res.before).toBe(false);
-  expect(res.broke).toBe(true);
-  expect(res.open).toBe(true);
-  expect(res.breaks).toBe(1);
-  expect(res.recovered).toBe(true);
-  expect(res.drained).toBeLessThan(res.left);
+  expect(res.knelt).toEqual({ broken: true, open: true, acts: false, breaks: 1 });
+  expect(res.up).toEqual({ broken: false, open: false, acts: true });
+  expect(res.low).toBeLessThan(80);
+  expect(res.full).toBe(120);
   expect(game.errors).toEqual([]);
 });
 
-test('crits come from play: a backstab, a counter-hit, a riposte, a broken guard', async ({ game }) => {
-  const { page } = game;
-  const res = await page.evaluate(async (fakeSrc) => {
-    const fake = eval(fakeSrc);
-    const g = (window as any).__game, T = g.THREE;
-    const { strike, combat } = await import('/src/combat/core.ts');
-    const base = { base: 20, type: 'slash' as const, poise: 10, source: 'melee' as const, steady: true };
-    const front = new T.Vector3(0, 0, 2), back = new T.Vector3(0, 0, -2);
-    const plain = strike(fake({ hp: 999, maxHp: 999 }), { ...base, from: front });
-    const backstab = strike(fake({ hp: 999, maxHp: 999 }), { ...base, from: back });
-    const w = fake({ hp: 999, maxHp: 999 });
-    combat.windup(w, 0.5, 'normal');
-    const counter = strike(w, { ...base, from: front });
-    const riposte = strike(fake({ hp: 999, maxHp: 999, stunned: true }), { ...base, from: front });
-    const b = fake({ hp: 999, maxHp: 999 });
-    combat.addPosture(b, 99999);
-    const broken = strike(b, { ...base, from: front });
-    return {
-      plain: [plain.crit, plain.damage], backstab: [backstab.reason, backstab.damage],
-      counter: [counter.reason, counter.react], riposte: riposte.reason, broken: broken.reason,
-    };
-  }, FAKE);
-  expect(res.plain[0]).toBe(false);
-  expect(res.backstab[0]).toBe('backstab');
-  expect(res.backstab[1]).toBeGreaterThan((res.plain[1] as number) * 1.5);
-  expect(res.counter).toEqual(['counter', 'stagger']);
-  expect(res.riposte).toBe('riposte');
-  expect(res.broken).toBe('broken');
-  expect(game.errors).toEqual([]);
-});
-
-test('the defence ladder: perfect parry, late deflect, perfect dodge into a counter, and unblockables', async ({ game }) => {
+test('parry and block: all or nothing in the window, no parrying what cannot be, and a riposte once it lands', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async (fakeSrc) => {
     const fake = eval(fakeSrc);
     const g = (window as any).__game, T = g.THREE, P = g.player;
-    const { combatOf } = await import('/src/combat/core.ts');
-    const seen: string[] = [];
-    for (const k of ['perfectParry', 'perfectDodge', 'unblockable']) g.events.on(k, () => seen.push(k));
+    const { criticalOpen } = await import('/src/combat/core.ts');
+    if (!P.equip.offItem) P.equip.equip(P.equip.add('roundShield').uid, 'off');
     const from = P.pos.clone().addScaledVector(P.forward, 1.5);
-    const foe = fake({ position: from.clone(), center: from.clone().setY(from.y + 1), hp: 300, maxHp: 300 });
-    const att = (kind?: string) => ({ damage: 10, from: from.clone(), parryable: true, poise: 20, kind, attacker: foe, onParried: () => (foe.stunned = true) });
+    const make = () => fake({ position: from.clone(), center: from.clone().setY(from.y + 1), hp: 300, maxHp: 300, person: true });
     const parryAt = (dt: number, kind?: string) => {
+      const foe = make();
+      P.act = null;
+      P.staggerCd = 0;
+      P.stamina = P.maxStamina;
+      P.hp = P.maxHp;
       P['startAction']('parryShield');
-      P.act.t = P.act.def.parry[0] + dt;
-      return P.receiveAttack(att(kind));
+      const [a, b] = P.act.def.parry;
+      P.act.t = dt < 0.5 ? a + 0.01 : b + 0.05;
+      const r = P.receiveAttack({ damage: 10, from: from.clone(), parryable: kind !== 'unblockable', poise: 20, kind, attacker: foe });
+      return { r, open: criticalOpen(foe) };
     };
-    const perfect = parryAt(0.03);
-    const posturePerfect = combatOf(foe).posture;
-    const late = parryAt(0.2);
-    const redParry = parryAt(0.03, 'unblockable');
-    P.act = null;
-    P['startAction']('roll');
-    P.act.t = P.act.def.iframes[0] + 0.04;
-    const dodge = P.receiveAttack(att());
-    const counterOpen = P.counterT > 0;
+    const out = { inTime: parryAt(0), late: parryAt(1), grab: parryAt(0, 'grab') };
     P.act = null;
     P.hp = P.maxHp;
-    return { perfect, late, redParry, dodge, counterOpen, stunned: foe.stunned, posturePerfect, seen };
+    void T;
+    return out;
   }, FAKE);
-  expect(res.perfect).toBe('parried');
-  expect(res.stunned).toBe(true);
-  expect(res.posturePerfect).toBeGreaterThan(0);
-  expect(res.late).toBe('blocked'); // a deflect: no damage, no opening
-  expect(res.redParry).toBe('hit'); // a red tell can't be parried
-  expect(res.dodge).toBe('dodged');
-  expect(res.counterOpen).toBe(true);
-  expect(res.seen).toEqual(expect.arrayContaining(['perfectParry', 'perfectDodge', 'unblockable']));
+  expect(res.inTime).toEqual({ r: 'parried', open: true });
+  expect(res.late.r).not.toBe('parried');
+  expect(res.late.open).toBe(false);
+  expect(res.grab.r).toBe('hit');
   expect(game.errors).toEqual([]);
 });
 
@@ -179,47 +131,7 @@ test('attack turns: only two swing at once, more while the player turtles', asyn
   expect(game.errors).toEqual([]);
 });
 
-test('strings: explicit heavy branches, delayed light cuts and shove with G', async ({ game }) => {
-  const { page } = game;
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, P = g.player;
-    if (!P.equip.mainWeapon) P.equip.equip(P.equip.add('longsword').uid, 'main');
-    const now = () => P['gameTime'];
-    const branchFrom = (id: string, held: number, late = false) => {
-      P.act = null;
-      P.stamina = P.maxStamina;
-      P['startAction'](id);
-      const a = P.act;
-      a.t = a.def.combo.from + (late ? 0.3 : 0.02);
-      P['buffer'] = { a: held > 0 ? 'heavy' : 'attack', t: now(), actT: a.t, actId: a.def.id };
-      P['consumeBuffer']();
-      return P.act?.def.id;
-    };
-    const tap = branchFrom('slash1', 0);
-    const hold1 = branchFrom('slash1', 0.3);
-    const hold2 = branchFrom('slash2', 0.3);
-    const hold3 = branchFrom('slash3', 0.3);
-    const late = branchFrom('slash1', 0, true);
-    P.act = null;
-    P.stamina = P.maxStamina;
-    P['buffer'] = { a: 'kick', t: now(), actT: -1, actId: null };
-    P['consumeBuffer']();
-    const shove = P.act?.def.id;
-    const sweep = P.act?.def.sweep;
-    P.act = null;
-    return { tap, hold1, hold2, hold3, late, shove, sweep: !!sweep };
-  });
-  expect(res.tap).toBe('slash2');
-  expect(res.hold1).toBe('link1');
-  expect(res.hold2).toBe('link2');
-  expect(res.hold3).toBe('link3');
-  expect(res.late).toBe('delay2');
-  expect(['barge', 'shieldBash']).toContain(res.shove);
-  expect(res.sweep).toBe(true);
-  expect(game.errors).toEqual([]);
-});
-
-test('a bandit fights with the brain: it holds its distance, shows its tells and swings in turn', async ({ game }) => {
+test('a bandit fights with the brain: it holds its distance, winds up before every swing and takes its turn', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, T = g.THREE, P = g.player;

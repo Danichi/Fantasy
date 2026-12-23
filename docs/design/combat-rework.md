@@ -1,5 +1,7 @@
 # Combat rework (2026-10)
 
+> Replaced by [combat.md](combat.md) in the combat rebuild. Kept as a record; most of what follows is no longer in the game.
+
 Deliberate, posture-centred fighting in the spirit of Sekiro and God of War
 (2018): read the enemy, answer each attack the right way, wear its posture
 down, finish it. All six phases of the plan are in.

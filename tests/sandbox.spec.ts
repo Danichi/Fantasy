@@ -31,7 +31,7 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
       kind: g.realm.interior?.kind,
       sandbox: !!g.sandbox,
       all: DISCIPLINES.filter((d: any) => d.fam === 'combat').every((d: any) => g.player.paths.level(d.id) === capOf(d.id)),
-      moves: g.player.equip.moves.filter(Boolean).length,
+      technique: g.techniques.equipped?.ref,
       targets: g.sandbox.actors.length,
       normal: localStorage.getItem('fantasy-rpg-save-v6:3'),
       index: localStorage.getItem('fantasy-rpg-slots'),
@@ -45,11 +45,12 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
     targets: 1,
     normal: 'slot-three-sentinel',
   });
-  expect(initial.moves).toBeGreaterThan(0);
-  const swing = await page.evaluate(() => {
+  expect(initial.technique).toBeTruthy();
+  const swing = await page.evaluate(async () => {
     const g = (window as any).__game,
       s = g.sandbox,
       t = s.actors[0];
+    s.settings.enemyAI = false; // it opens on the sparring partner: hold it still
     g.player.teleport(t.position.clone().add(new g.THREE.Vector3(0, 0.1, 1.6)));
     g.player.yaw = Math.PI;
     g.cam.yaw = Math.PI;
@@ -60,6 +61,7 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
         g.player.present(1, 1 / 60);
       }
     };
+    await t.ready;
     advance(20);
     g.input.press('Mouse0');
     advance(4);
@@ -181,14 +183,14 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
   await page.locator('[data-gear-search]').fill('Iron Arrows');
   await page.getByRole('button', { name: 'Add selected item to inventory' }).click();
   await page.locator('[data-tab="build"]').click();
-  await page.locator('[data-move="5"]').selectOption('');
+  await page.locator('[data-technique]').selectOption({ index: 3 });
   await page.getByRole('button', { name: 'Resume · F6 / Esc' }).click();
   const saved = await page.evaluate(() => {
     const g = (window as any).__game;
     g.save();
     return {
       ammo: g.player.equip.items.filter((i: any) => i.def.id === 'arrowIron').reduce((n: number, i: any) => n + i.qty, 0),
-      moves: g.player.equip.moves,
+      technique: g.techniques.equipped?.ref,
     };
   });
   await page.reload();
@@ -199,12 +201,13 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
     const g = (window as any).__game;
     return {
       ammo: g.player.equip.items.filter((i: any) => i.def.id === 'arrowIron').reduce((n: number, i: any) => n + i.qty, 0),
-      moves: g.player.equip.moves,
+      technique: g.techniques.equipped?.ref,
       instant: g.sandbox.settings.instantCooldowns,
     };
   });
   expect(loaded.ammo).toBe(saved.ammo);
-  expect(loaded.moves).toEqual(saved.moves);
+  expect(saved.technique).toBeTruthy();
+  expect(loaded.technique).toBe(saved.technique);
   expect(loaded.instant).toBe(true);
   expect(errors).toEqual([]);
 });

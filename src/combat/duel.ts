@@ -44,7 +44,7 @@ export class Duel {
     b.alerted = true;
     b.nonLethal = true;
     (b as import('./targets').Target).boss=false;b.label=spec.name;b.level=spec.level??14;b.armour='leather';
-    b.postureMax=Math.round(180+spec.hp*.045);b.poiseMax=65+Math.round((spec.level??14)*2);
+    b.stance=60+Math.round((spec.level??14)*2);
     if(spec.style){
       Object.assign(b.brain.arch,ARCHETYPES[spec.style==='gale'?'skirmisher':spec.style==='boundary'?'brute':'grunt']);
       if(spec.style==='cross'){b.brain.arch.guard=.35;b.brain.arch.retaliate=.65;}

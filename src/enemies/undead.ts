@@ -254,6 +254,7 @@ export class Undead implements Target {
   alive = true;
   lockable = false; // not until it has climbed out
   stunned = false;
+  readonly person = true;
   hp: number;
   maxHp: number;
   damageScale=1;
@@ -424,7 +425,7 @@ export class Undead implements Target {
     }
   }
 
-  /** Posture broken: reel, open to a finisher (combat/core.ts). */
+  /** Held down for `sec` seconds: parried, or struck a critical (combat/core.ts). */
   onBreak(sec: number) {
     this.brain.interrupt();
     this.setState('hurt');
@@ -531,7 +532,7 @@ export class Undead implements Target {
     if (s === 'dying') anim.setFull('death', Math.min(this.deathT, 2.2), 0.15);
     else if (s === 'rising') anim.setFull('cast_big', 0.35 + this.st * 0.35, 0.05);
     else if (this.brain.clip) anim.setFull(this.brain.clip, this.brain.mt, 0.12, 0.25);
-    else if (s === 'hurt' && this.daze > 0.6 && !this.stunned) anim.setFull('guard_break', Math.min(0.6, this.st), 0.1, 0.2); // posture broken
+    else if (s === 'hurt' && this.daze > 0.6 && !this.stunned) anim.setFull('guard_break', Math.min(0.6, this.st), 0.1, 0.2); // down on a knee
     else if (s === 'hurt') anim.setFull('hit_react', this.st * 1.1, 0.08, 0.2);
     else anim.setFull(null, 0);
     const c = Math.cos(-this.yaw), sn = Math.sin(-this.yaw);

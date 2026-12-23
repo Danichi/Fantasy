@@ -1,3 +1,4 @@
+import { CLASS_METERS } from '../../combat/rules';
 import * as THREE from 'three';
 import { R, type SkillDef, type SkillRuntime } from '../skills';
 
@@ -202,8 +203,8 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
     cd: 25, stamina: 10, needDual: true,
     text: (r) => `Spend 30 Rage to spit, roll your shoulders and keep going: heal ${n(20 * R(r))}% of your health over 3 seconds.`,
     now: (rt, p) => {
-      if (rt.cc.rage < 30) return false;
-      rt.cc.rage -= 30;
+      if (CLASS_METERS && rt.cc.rage < 30) return false;
+      rt.cc.rage = Math.max(0, rt.cc.rage - 30);
       const P = pl(rt);
       for (let i = 1; i <= 6; i++) rt.later(i * 0.5, () => { if (!P.dead) P.hp = Math.min(P.maxHp, P.hp + (P.maxHp * 0.2 * R(p.rank)) / 6); });
       rt.vfx.spiral(P.pos, 'blood', 2.2, 0.8, 20);

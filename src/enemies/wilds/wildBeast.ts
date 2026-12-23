@@ -120,7 +120,6 @@ export class WildBeast implements Target {
   protected preparedWindup = 0.65;
   protected preparedAim = new THREE.Vector3();
   protected slamAt = new THREE.Vector3();
-  protected poiseAcc = 0;
   protected walkSpeed = 1.2;
   protected runSpeed = 3.5;
   protected wander: THREE.Vector3 | null = null;
@@ -287,10 +286,20 @@ export class WildBeast implements Target {
 
   // ---- damage ------------------------------------------------------------------------------
 
-  readonly ownPoise = true;
-  /** Posture broken (combat/core.ts): it reels. */
-  onBreak() {
-    if (this.state !== 'dying') this.flinch(new THREE.Vector3());
+  get stance() {
+    return this.spec.poise * this.scale * (this.big ? 1.4 : 1);
+  }
+  /** the big ones (bears, aurochs) drop when their stance goes; wolves and the like only flinch */
+  get big() {
+    return this.spec.poise * this.scale >= 110;
+  }
+  /** seconds it reels for */
+  protected reel = 0.55;
+  /** Stance gone (combat/core.ts): it goes down, open to a critical. */
+  onBreak(sec: number) {
+    if (this.state === 'dying' || this.state === 'dormant') return;
+    this.flinch(new THREE.Vector3());
+    this.reel = sec;
   }
 
   takeHit(h: HitInfo) {
@@ -309,10 +318,8 @@ export class WildBeast implements Target {
       wildsSfx.yelp(0, (this.spec.pitch ?? 1) * 0.8, 0.5);
       this.fx.add.spawn({ pos: this.center.clone(), spread: 2.5, count: 26, life: [0.4, 0.9], size: [0.14, 0.02], color: 0xff4020, color2: 0x600000, upBias: 0.8 });
     }
-    this.poiseAcc += h.poise * (this.state === 'charge' || this.state === 'leap' ? 0.3 : 1);
-    const heavy = h.crit || this.stunned || this.poiseAcc > this.spec.poise * this.scale;
+    const heavy = h.poise > 0 || this.stunned;
     if (heavy && this.state !== 'leap') {
-      this.poiseAcc = 0;
       this.flinch(h.dir);
     } else this.vel.addScaledVector(h.dir, 1.2 / this.scale);
   }
@@ -321,6 +328,7 @@ export class WildBeast implements Target {
     this.ctx.tele.cancel(this.mark);
     this.mark = null;
     this.stunned = true;
+    this.reel = 0.55;
     this.move = null;
     this.setState('hurt');
     this.play('hurt', 0.05);
@@ -463,6 +471,7 @@ export class WildBeast implements Target {
     const res = player.receiveAttack({
       damage: dmg, from: this.position.clone(), parryable, poise, burn,
       onParried: () => {
+        this.reel = 2;
         this.stunned = true;
         this.move = null;
         this.setState('hurt');
@@ -507,7 +516,7 @@ export class WildBeast implements Target {
     const mul = this.enraged > 0 ? 1.25 : 1;
     switch (this.state) {
       case 'hurt':
-        if (this.st > 0.55) {
+        if (this.st > this.reel) {
           this.stunned = false;
           this.setState('chase');
         }
@@ -827,7 +836,6 @@ export class WildBeast implements Target {
     this.enraged = 0;
     this.frenzied = false;
     this.move = null;
-    this.poiseAcc = 0;
     this.ctx.tele.cancel(this.mark);
     this.home.copy(at);
     this.place(at.clone().setY(heightAt(at.x, at.z)));

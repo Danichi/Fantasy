@@ -228,7 +228,7 @@ export class Beast implements Target {
   /** seconds left reeling from a parry (wide open to a riposte) */
   private daze = 0;
 
-  /** Posture broken (combat/core.ts): it reels. */
+  /** Held down for `sec` seconds (combat/core.ts): it reels. */
   onBreak(sec: number) {
     if (!this.alive || this.state === 'dying') return;
     this.state = 'idle';

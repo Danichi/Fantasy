@@ -359,7 +359,7 @@ body #ui .dialogue .opts button {
 }
 
 /* Compact HUD and standalone screens use the same plaques, not web cards. */
-body :is(.sea-hud, .combat-input-guide, .cold-meter, .lesson-panel, .technique-launcher, .traversal-controls),
+body :is(.sea-hud, .cold-meter, .lesson-panel, .technique-launcher, .traversal-controls),
 body #ui :is(#dark-tether, .toast.show) {
   border: 9px solid transparent;
   border-image: var(--codex-plaque) 24 fill / 9px / 0 stretch;
@@ -367,7 +367,7 @@ body #ui :is(#dark-tether, .toast.show) {
   background-color: #251c17;
   box-shadow: 0 6px 22px #0006;
 }
-body :is(.sea-hud, .combat-input-guide, .lesson-panel, .technique-library, .sandbox-panel) {
+body :is(.sea-hud, .lesson-panel, .technique-library, .sandbox-panel) {
   font-family: var(--font-body);
 }
 body #ui .prompt {

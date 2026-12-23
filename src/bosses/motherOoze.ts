@@ -167,7 +167,7 @@ export class MotherOoze extends Creature implements BossBody {
   }
 
   private setMode(m: Mode, len = 1) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ gather: ['unblockable', 0.25, 1.0], bulge: ['heavy', 0.15, 0], spit: ['normal', 0, 0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;
@@ -204,7 +204,7 @@ export class MotherOoze extends Creature implements BossBody {
       if (this.mode === 'lurk' || this.mode === 'home') this.setMode('creep', 1);
     }
     // A heavy blow knocks a lump of her loose.
-    if ((h.poise >= 50 || h.damage >= this.maxHp * 0.05) && this.splitCd <= 0) {
+    if (((h.wear ?? h.poise) >= 45 || h.damage >= this.maxHp * 0.05) && this.splitCd <= 0) {
       this.splitCd = 1.5;
       this.spawnLump(1);
     }

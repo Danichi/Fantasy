@@ -80,7 +80,6 @@ export class Rootwarden implements Target {
   yaw: number;
   private cooldown = 1.5;
   private hitDone = false;
-  private poise = 0;
   private flash = 0;
   private mark: Telegraph | null = null;
   private lines: { from: THREE.Vector3; dir: THREE.Vector3; len: number }[] = [];
@@ -197,16 +196,16 @@ export class Rootwarden implements Target {
     return this.state === 'fallen';
   }
 
-  readonly ownPoise = true;
   readonly boss = true;
-  /** Posture broken (combat/core.ts): the giant kneels. */
+  readonly stance = 420;
+  /** Stance gone (combat/core.ts): the giant kneels, open to a critical. */
   onBreak() {
-    if (this.state === 'stagger' || this.state === 'dying' || this.state === 'fallen' || this.state === 'dormant') return;
-    this.poise = 0;
+    if (this.state === 'stagger' || this.state === 'dying' || this.state === 'fallen' || this.state === 'dormant' || this.state === 'waking') return;
     this.tele.cancel(this.mark);
     this.lines = [];
     this.set('stagger');
     this.stunned = true;
+    wildsSfx.creak(0, 0.6);
   }
 
   takeHit(h: HitInfo) {
@@ -222,15 +221,6 @@ export class Rootwarden implements Target {
     this.fx.add.spawn({ pos: h.at ?? this.center, spread: 2.5, count: 10, life: [0.4, 0.9], size: [0.12, 0.03], color: 0x8a6a3a, color2: 0x3a2a18, gravity: 8, upBias: 0.4 });
     if (this.hp <= 0) return this.die();
     this.checkPhase();
-    this.poise += h.poise + (h.source === 'spell' ? 25 : 0);
-    if (this.poise > 300 && this.state !== 'stagger' && this.state !== 'waking') {
-      this.poise = 0;
-      this.tele.cancel(this.mark);
-      this.lines = [];
-      this.set('stagger');
-      this.stunned = true;
-      wildsSfx.creak(0, 0.6);
-    }
   }
 
   private checkPhase() {
@@ -264,7 +254,7 @@ export class Rootwarden implements Target {
   }
 
   private set(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ slam: ['unblockable', 0.9, 1.2], sweep: ['heavy', 0.7, 1.0], roots: ['unblockable', 0.6, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;
@@ -579,7 +569,6 @@ export class Rootwarden implements Target {
     if (!this.alive) return;
     this.hp = this.maxHp;
     this.phase = 0;
-    this.poise = 0;
     this.enraged = false;
     this.pendingSummon = false;
     this.lines = [];

@@ -426,7 +426,9 @@ export class Paths {
     return (this.charLevel - 1) * 4 + this.attrs.vig * 7;
   }
   get bonusStamina() {
-    return (this.charLevel - 1) * 2 + this.attrs.end * 6;
+    // Levels off: rolls and swings cost the same all game long, so the bar must
+    // keep mattering (never more than 90 on top of the 100 you start with).
+    return 90 * (1 - Math.exp(-((this.charLevel - 1) * 2 + this.attrs.end * 6) / 90));
   }
   get bonusMana() {
     return (this.charLevel - 1) * 2 + this.attrs.int * 8 + this.attrs.spi * 4;

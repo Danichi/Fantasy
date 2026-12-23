@@ -189,12 +189,12 @@ export const AGES: { age: 1 | 2 | 3 | 4 | 5; when: string; walk: number; note: s
 ];
 
 /** How strong a champion of each age is. */
-export const AGE_STATS: Record<number, { hp: number; dmg: number; posture: number; pace: number; poiseK: number; special: number }> = {
-  5: { hp: 480, dmg: 15, posture: 170, pace: 1.0, poiseK: 0.9, special: 9 },
-  4: { hp: 1500, dmg: 26, posture: 420, pace: 1.15, poiseK: 0.55, special: 7 },
-  3: { hp: 3800, dmg: 44, posture: 950, pace: 1.25, poiseK: 0.3, special: 5.5 },
-  2: { hp: 9500, dmg: 80, posture: 2400, pace: 1.35, poiseK: 0.12, special: 4.5 },
-  1: { hp: 60000, dmg: 170, posture: 1e6, pace: 1.5, poiseK: 0, special: 3.5 },
+export const AGE_STATS: Record<number, { hp: number; dmg: number; stance: number; pace: number; poiseK: number; special: number }> = {
+  5: { hp: 480, dmg: 15, stance: 170, pace: 1.0, poiseK: 0.9, special: 9 },
+  4: { hp: 1500, dmg: 26, stance: 420, pace: 1.15, poiseK: 0.55, special: 7 },
+  3: { hp: 3800, dmg: 44, stance: 950, pace: 1.25, poiseK: 0.3, special: 5.5 },
+  2: { hp: 9500, dmg: 80, stance: 2400, pace: 1.35, poiseK: 0.12, special: 4.5 },
+  1: { hp: 60000, dmg: 170, stance: 1e6, pace: 1.5, poiseK: 0, special: 3.5 },
 };
 
 export interface ChampionHooks {
@@ -247,7 +247,8 @@ export class Champion extends Bandit {
     this.maxHp = this.hp = Math.round(s.hp * scale);
     this.hitDamage = Math.round(s.dmg * Math.sqrt(scale));
     this.pace = s.pace;
-    this.postureMax = s.posture * scale;
+    this.stance = s.stance * scale;
+    this.big = true;
     this.specialT = s.special;
     this.alerted = true;
   }

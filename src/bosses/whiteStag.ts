@@ -141,7 +141,7 @@ export class WhiteStag extends Creature implements BossBody {
   }
 
   private setMode(m: Mode, len = 1) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ paw: ['heavy', 0.35, 0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;

@@ -1,3 +1,4 @@
+import { CLASS_METERS } from '../combat/rules';
 import * as THREE from 'three';
 import '../combat/skillActions';
 import { events } from '../core/events';
@@ -334,7 +335,7 @@ export class SkillRuntime {
     if (!t.alive || amount <= 0) return 0;
     const dir = o.dir ?? t.position.clone().sub(this.player.pos).setY(0).normalize();
     if (dir.lengthSq() < 1e-4) dir.copy(this.player.forward);
-    // Through the combat core (combat/core.ts): damage type, play-made crits, posture and stagger.
+    // Through the combat core (combat/core.ts): damage type, play-made crits and stagger.
     const src = o.source ?? 'spell';
     const type: DmgType = o.type ?? (o.fire ? 'fire' : src === 'melee' ? this.player.weaponDmgType() : 'arcane');
     const r = strike(t, { base: amount * this.targetMult(t, o.fire) * this.kits.mult(t, o) * this.roster.mult(t), type, poise: (o.poise ?? 20) * this.player.mods.poise, from: this.player.pos.clone().sub(dir), source: src, forceCrit: !!o.crit, noCrit: !!o.chained, keen: this.player.mods.crit });
@@ -436,7 +437,7 @@ export class SkillRuntime {
   }
   /** Build Heat; reaching 100 overheats. */
   addHeat(n: number) {
-    if (!this.paths.learned('pyromancer') || this.buff('overheat')) return;
+    if (!CLASS_METERS || !this.paths.learned('pyromancer') || this.buff('overheat')) return;
     this.heat = Math.max(0, Math.min(100, this.heat + n));
     if (n > 0) this.heatIdle = 0;
     if (this.heat >= 100) this.overheat(true);
@@ -509,13 +510,13 @@ export class SkillRuntime {
     if (p.dead) return 'You are dead';
     if (this.cooldown(s.key) > 0) return `${s.n.name} is recharging`;
     if (s.d.id === 'pyromancer' && this.buff('overheat')) return 'You are overheated';
-    if (def.needHeat && this.heat < def.needHeat) return `Needs ${def.needHeat} Heat`;
+    if (CLASS_METERS && def.needHeat && this.heat < def.needHeat) return `Needs ${def.needHeat} Heat`;
     if (def.needShield && !p.equip.hasShield) return `${s.n.name} needs a shield`;
     if (def.stamina && p.stamina < def.stamina * p.mods.staminaCost * 0.5) return 'Not enough stamina';
     if (def.mana && p.mana < this.manaCost(def)) return 'Not enough mana';
-    if (def.flow && this.flow < def.flow) return `Needs ${def.flow} Flow`;
-    if (def.tempo && this.cc.tempo < def.tempo) return `Needs ${def.tempo} Tempo`;
-    if (def.focus && this.cc.focus < def.focus) return `Needs ${def.focus} Focus`;
+    if (CLASS_METERS && def.flow && this.flow < def.flow) return `Needs ${def.flow} Flow`;
+    if (CLASS_METERS && def.tempo && this.cc.tempo < def.tempo) return `Needs ${def.tempo} Tempo`;
+    if (CLASS_METERS && def.focus && this.cc.focus < def.focus) return `Needs ${def.focus} Focus`;
     if (def.needDual && !p.equip.dualWield) return `${s.n.name} needs a weapon in each hand`;
     if (def.needTarget && !this.aim(def.needTarget).target) return 'No target in range';
     // Attack spells go where you lock on (middle mouse or Q), like Fireball.
@@ -552,13 +553,13 @@ export class SkillRuntime {
     if (def.action) {
       if (!p.startSkill(def.action, R(rank), def.action !== 'sk_dash')) return 'busy';
       this.pending = pend;
-    } else if (def.now && def.now(this, pend) === false) return 'Nothing happens';
+    } else if (def.now && this.lent(s.key, () => def.now!(this, pend)) === false) return 'Nothing happens';
     // Pay.
     if (def.stamina) p.spendStamina(def.stamina * p.mods.staminaCost);
     p.mana -= this.manaCost(def);
-    if (def.flow) this.flow -= def.flow;
-    if (def.tempo) this.cc.tempo -= def.tempo;
-    if (def.focus) this.cc.focus -= def.focus;
+    if (CLASS_METERS && def.flow) this.flow -= def.flow;
+    if (CLASS_METERS && def.tempo) this.cc.tempo -= def.tempo;
+    if (CLASS_METERS && def.focus) this.cc.focus -= def.focus;
     if (def.heat) this.addHeat(def.heat);
     const extra = def.charges && this.has(def.charges) ? 2 : 1;
     const used = (this.uses.get(s.key) ?? 0) + 1;
@@ -587,7 +588,7 @@ export class SkillRuntime {
         this.hit(t, this.spell(30, 'wind'), { poise: 60 });
       }
     }
-    def?.on?.(this, p, name);
+    this.lent(p.key, () => def?.on?.(this, p, name));
     p.n++;
   }
 
@@ -737,6 +738,22 @@ export class SkillRuntime {
   }
 
   // ---- reactions -------------------------------------------------------------------------
+  /** With the meters off, a technique that spends one finds it half full, so what it spends still counts. */
+  private lent<T>(key: string, go: () => T): T {
+    if (CLASS_METERS) return go();
+    if (SKILLS[key]?.needHeat) this.heat = 50;
+    if (key.startsWith('cross:')) this.cc.tempo = 3;
+    if (key.startsWith('warbreaker:')) this.cc.rage = 50;
+    const r = go();
+    this.still();
+    return r;
+  }
+  /** With class meters off (combat/rules.ts) nothing gathers. */
+  private still() {
+    this.cc.still();
+    this.heat = this.radiance = this.kits.souls = this.kits.entropy = 0;
+  }
+
   private onMeleeHit(t: Target, amount: number, crit: boolean, action: string) {
     const P = this.paths;
     this.lastHitT = 0;
@@ -843,6 +860,7 @@ export class SkillRuntime {
 
   // ---- per step ------------------------------------------------------------------------------
   update(dt: number) {
+    if (!CLASS_METERS) this.still();
     this.time += dt;
     this.lastHitT += dt;
     const p = this.player, P = this.paths;
@@ -1098,8 +1116,8 @@ export class SkillRuntime {
 
   /** HUD: the class resources in play right now (the active combat class's, plus Heat and Radiance once learned). */
   resources(): { name: string; value: number; max: number; kind: 'pips' | 'bar'; color: string; hot?: boolean }[] {
-    const a = this.paths.active, out: ReturnType<SkillRuntime['resources']> = [];
-    void a;
+    const out: ReturnType<SkillRuntime['resources']> = [];
+    if (!CLASS_METERS) return out;
     this.cc.resources(out);
     this.kits.resources(out);
     this.roster.resources(out);

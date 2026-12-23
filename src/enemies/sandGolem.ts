@@ -71,7 +71,6 @@ export class SandGolem implements Target {
   private throwAim = new THREE.Vector3();
   private cooldown = 2;
   private hitDone = false;
-  private poiseDmg = 0;
   private flash = 0;
   private boulders: Boulder[] = [];
   private rb: RAPIER.RigidBody;
@@ -136,12 +135,16 @@ export class SandGolem implements Target {
     return this.state !== 'dormant' && this.state !== 'gone';
   }
 
-  readonly ownPoise = true;
-  /** Posture broken (combat/core.ts): it kneels, open to a finisher. */
+  readonly big = true;
+  get stance() {
+    return 260 * this.size;
+  }
+  /** Stance gone (combat/core.ts): it kneels, open to a critical. */
   onBreak() {
-    if (this.state === 'stagger' || this.state === 'dying') return;
+    if (this.state === 'stagger' || this.state === 'dying' || this.state === 'dormant' || this.state === 'rising') return;
     this.set('stagger');
     this.stunned = true;
+    sfx.rumble(1.2, 0.6);
   }
 
   takeHit(h: HitInfo) {
@@ -155,13 +158,6 @@ export class SandGolem implements Target {
       this.enraged = true;
       sfx.roar(1);
       this.onPhase?.(2);
-    }
-    this.poiseDmg += h.poise + (h.source === 'spell' ? 20 : 0);
-    if (this.poiseDmg > 260 * this.size && this.state !== 'stagger' && this.state !== 'slam') {
-      this.poiseDmg = 0;
-      this.set('stagger');
-      this.stunned = true;
-      sfx.rumble(1.2, 0.6);
     }
   }
 
@@ -177,7 +173,7 @@ export class SandGolem implements Target {
   }
 
   private set(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ slam: ['unblockable', 0.9, 1.2], sweep: ['heavy', 0.7, 1.0], throw: ['normal', 0.6, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;
@@ -463,7 +459,6 @@ export class SandGolem implements Target {
   reset() {
     if (!this.alive) return;
     this.hp = this.maxHp;
-    this.poiseDmg = 0;
     this.enraged = false;
     for (const s of this.strikes) this.scene.remove(s.ring, s.pillar);
     this.strikes = [];

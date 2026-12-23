@@ -24,7 +24,7 @@ async function setup(page: Page) {
   });
 }
 
-test('Pyromancer Heat builds, overheats, burns you and vents', async ({ game }) => {
+test('Pyromancer: with the meters off, fire builds no Heat, never overheats, and Vent still bursts', async ({ game }) => {
   const { page, errors } = game;
   await setup(page);
   const res = await page.evaluate(async (learnSrc) => {
@@ -33,57 +33,28 @@ test('Pyromancer Heat builds, overheats, burns you and vents', async ({ game }) 
     const kindle = learn('pyromancer', 'Kindle');
     const vent = learn('pyromancer', 'Vent');
     pl.mana = pl.maxMana = 999;
-    // Kindle needs no lock-on and builds Heat.
-    for (let i = 0; i < 600 && !pl.canAct; i++) await W(1);
+    const ready = async () => { for (let i = 0; i < 600 && !pl.canAct; i++) await W(1); };
+    await ready();
     const why = rt.use(kindle);
-    const afterKindle = rt.heat; // Heat is built when the spell is cast
+    await W(5);
+    const heat = rt.heat;
+    rt.addHeat(150);
+    const over = { heat: rt.heat, blocked: rt.blocked(kindle) === 'You are overheated' };
     await W(80);
-    // Heat cools after 2 seconds of quiet.
-    await W(260);
-    const cooled = rt.heat;
-    // Heat adds fire damage.
-    rt.heat = 0;
-    const cold = rt.spell(10, 'fire');
-    rt.heat = 60;
-    const hot = rt.spell(10, 'fire');
-    // Above 80 you burn.
-    rt.heat = 90;
-    const hp0 = pl.hp;
-    await W(60);
-    const burnt = hp0 - pl.hp;
-    // At 100 you overheat: hurt, Heat reset, fire locked for 3 s.
-    const hp1 = pl.hp;
-    rt.addHeat(50);
-    const over = { heat: rt.heat, hurt: hp1 - pl.hp, blocked: rt.blocked(kindle) };
-    await W(200);
-    const unlocked = rt.blocked(kindle);
-    // Vent: spends every point of Heat on a ring of fire.
     const s = g.slimes.spawn('blue', pl.pos.x + Math.sin(pl.yaw) * 2, pl.pos.z + Math.cos(pl.yaw) * 2);
     s.cooldown = 1e9;
     await W(20);
-    rt.heat = 70;
-    const shp = s.hp;
-    for (let i = 0; i < 600 && !pl.canAct; i++) await W(1);
-    const vwhy = rt.use(vent);
+    await ready();
+    const hp = s.hp, vwhy = rt.use(vent);
     await W(90);
-    return { why, afterKindle, cooled, cold, hot, burnt, over, unlocked, vwhy, ventHeat: rt.heat, ventDmg: shp - Math.max(0, s.hp) };
+    return { why, heat, over, vwhy, left: rt.heat, damage: hp - Math.max(0, s.hp) };
   }, LEARN);
-  expect(res.why).toBeNull();
-  expect(res.afterKindle).toBeGreaterThan(8);
-  expect(res.cooled).toBeLessThan(res.afterKindle);
-  expect(res.hot / res.cold).toBeCloseTo(1.3, 2);
-  expect(res.burnt).toBeGreaterThan(1);
-  expect(res.over.heat).toBe(0);
-  expect(res.over.hurt).toBeGreaterThan(5);
-  expect(res.over.blocked).toBe('You are overheated');
-  expect(res.unlocked === null || res.unlocked === 'busy').toBe(true);
-  expect(res.vwhy).toBeNull();
-  expect(res.ventHeat).toBeLessThan(5);
-  expect(res.ventDmg).toBeGreaterThan(20);
+  expect(res).toMatchObject({ why: null, heat: 0, over: { heat: 0, blocked: false }, vwhy: null, left: 0 });
+  expect(res.damage).toBeGreaterThan(20);
   expect(errors).toEqual([]);
 });
 
-test('Lightbinder Verdict, Sentence, Radiance and Halo Ward', async ({ game }) => {
+test('Lightbinder Verdict, Sentence and Halo Ward', async ({ game }) => {
   const { page, errors } = game;
   await setup(page);
   const res = await page.evaluate(async (learnSrc) => {
@@ -104,14 +75,11 @@ test('Lightbinder Verdict, Sentence, Radiance and Halo Ward', async ({ game }) =
     const bwhy = rt.use(brand);
     await W(80);
     const branded = rt.branded(s);
-    // Hits on a branded enemy lay Verdict and give Radiance.
-    const rad0 = rt.radiance;
+    // Hits on a branded enemy lay Verdict.
     for (let i = 0; i < 4; i++) rt.hit(s, 1);
     const verdict = rt.statusOf(s)?.verdict;
-    const radGain = rt.radiance - rad0;
     // Sentence cashes the stacks in.
     const hp0 = s.hp;
-    rt.radiance = 0; // no empowering, for a clean number
     await ready();
     const swhy = rt.use(sentence);
     await W(80);
@@ -132,12 +100,11 @@ test('Lightbinder Verdict, Sentence, Radiance and Halo Ward', async ({ game }) =
     rt.use(mote);
     await W(240);
     const healed = pl.hp - (pl.maxHp - 30);
-    return { bwhy, hwhy, halo: rt.halo, branded, verdict, radGain, swhy, sentenced, r: [r1, r2, r3], haloHp, healed, mote: !!rt.mote };
+    return { bwhy, hwhy, halo: rt.halo, branded, verdict, swhy, sentenced, r: [r1, r2, r3], haloHp, healed, mote: !!rt.mote };
   }, LEARN);
   expect(res.bwhy).toBeNull();
   expect(res.branded).toBe(true);
   expect(res.verdict).toBe(4);
-  expect(res.radGain).toBeGreaterThan(4);
   expect(res.swhy).toBeNull();
   expect(res.sentenced.dmg).toBeGreaterThan(50); // 15 + 12 x 4, before spell power
   expect(res.sentenced.left).toBe(0);

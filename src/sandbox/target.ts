@@ -5,22 +5,22 @@ import { targets, newTargetId, type Target, type HitInfo } from '../combat/targe
 
 export type DummyKind = 'straw' | 'moving' | 'shield' | 'iron';
 
-const LOOK: Record<DummyKind, { label: string; color: number; poise: number; posture: number }> = {
-  straw: { label: 'Straw dummy', color: 0xd9b36a, poise: 30, posture: 180 },
-  moving: { label: 'Moving range target', color: 0xc9a05a, poise: 30, posture: 180 },
-  shield: { label: 'Shield bearer', color: 0x9aa4ae, poise: 60, posture: 140 },
-  iron: { label: 'Iron dummy', color: 0x5a6068, poise: 220, posture: 400 },
+const LOOK: Record<DummyKind, { label: string; color: number; stance: number; big?: boolean }> = {
+  straw: { label: 'Straw dummy', color: 0xd9b36a, stance: 40 },
+  moving: { label: 'Moving range target', color: 0xc9a05a, stance: 40 },
+  shield: { label: 'Shield bearer', color: 0x9aa4ae, stance: 60 },
+  iron: { label: 'Iron dummy', color: 0x5a6068, stance: 220, big: true },
 };
 
 const GRAVITY = 22;
 
 /**
- * A training dummy. It takes blows through the real damage and posture
- * pipeline, and it has a body: it can be launched, juggled, knocked into a
- * wall or off the high ground (combat/impacts.ts). Straw dummies are light
- * enough to throw about; the iron one only staggers. The shield bearer guards
- * in front (blows there do a fifth) until its guard is broken or it reels:
- * vault it, or break it.
+ * A training dummy. It takes blows through the real damage and stagger rules
+ * (combat/core.ts). The straw ones flinch like a small foe and can be driven
+ * into a wall or off the high ground; the iron one stands like a big foe until
+ * it drops to its knee for a critical hit. The shield bearer guards in front
+ * (blows there do a fifth) until its guard is broken. Any of them can be
+ * stabbed in the back.
  */
 export class SandboxTarget implements Target {
   id = newTargetId();
@@ -33,8 +33,11 @@ export class SandboxTarget implements Target {
   halfHeight = 0.65;
   maxHp: number;
   hp: number;
-  postureMax: number;
-  poiseMax: number;
+  stance: number;
+  big: boolean;
+  /** it has a back to stab */
+  readonly person = true;
+  readonly boss = false;
   yaw = 0;
   center: THREE.Vector3;
   position: THREE.Vector3;
@@ -58,8 +61,8 @@ export class SandboxTarget implements Target {
   ) {
     const look = LOOK[dummy];
     this.label = look.label;
-    this.poiseMax = look.poise;
-    this.postureMax = look.posture;
+    this.stance = look.stance;
+    this.big = !!look.big;
     this.home = at.clone();
     this.position = at.clone();
     this.center = at.clone().add(new THREE.Vector3(0, 1.1, 0));

@@ -47,7 +47,7 @@ function triggerText(t: Trigger, s: ClassSpec) {
     case 'spell': return `each ${s.name} technique that lands`;
     case 'cast': return `each ${s.name} technique you use`;
     case 'kill': return 'each kill';
-    case 'dodge': return 'each perfect dodge';
+    case 'dodge': return 'each blow you roll through';
     case 'parry': return 'each parry';
     case 'hurt': return 'each blow you take';
     case 'block': return 'each blow you block';
