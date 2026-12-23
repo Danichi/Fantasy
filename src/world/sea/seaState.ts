@@ -121,6 +121,8 @@ export function dangerAt(x: number, z: number) {
   if (!SEA_REGIONS.has(id)) return 0.3;
   const region = REGION_DANGER[id] ?? 1;
   let danger = Math.max(0, Math.min(5, Math.max(byDistance, region * 0.85 + byDistance * 0.15)));
+  // Port Aurelle's roads lie behind the breakwater: flat calm to its light, the open sea's own way by 900 m.
+  danger *= Math.max(0, Math.min(1, (d - 420) / 480));
   // The island harbours are sheltered water: calm by the quays, wild again a few hundred metres out.
   for (const p of ISLAND_PORTS) {
     const dp = Math.hypot(x - p.land[0], z - p.land[1]);

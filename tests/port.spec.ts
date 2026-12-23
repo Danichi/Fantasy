@@ -125,16 +125,20 @@ test('swimming: deep water floats you and drains stamina', async ({ game }) => {
     const T = g.THREE;
     // Off the end of the pier, in the open harbour.
     const [hx, hz] = (await import('/src/world/portCity.ts' as string)).HARBOUR_ROADS;
+    const { dangerAt } = await import('/src/world/sea/seaState.ts' as string);
+    const danger = [dangerAt(hx, hz), dangerAt(hx + 1500, hz)];
     g.player.teleport(new T.Vector3(hx, 0, hz));
     await (window as any).W(90);
     const s0 = g.player.stamina;
     g.input.press('KeyW');
     await (window as any).W(90);
     g.input.release('KeyW');
-    return { swimming: g.player.swimming, y: g.player.pos.y, stamina: g.player.stamina, s0 };
+    return { swimming: g.player.swimming, y: g.player.pos.y, stamina: g.player.stamina, s0, danger };
   });
   expect(res.swimming).toBe(true);
   expect(res.y).toBeGreaterThan(-3);
+  expect(res.danger[0]).toBe(0); // sheltered behind the breakwater...
+  expect(res.danger[1]).toBeGreaterThan(1); // ...and the open sea beyond
   expect(res.stamina).toBeLessThan(res.s0);
   expect(errors).toEqual([]);
 });
