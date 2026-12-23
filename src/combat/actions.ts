@@ -18,8 +18,6 @@ export interface ActionDef {
   hit?: { from: number; to: number; dmg: number; poise: number; hand: 'main' | 'off' };
   /** damage type of this move's blows (default: the weapon family's) */
   dtype?: DmgType;
-  /** posture damage multiplier (shoves and shield bashes break guards and posture) */
-  posture?: number;
   /** at least this reaction on every blow */
   react?: Reaction;
   /** batters a raised guard aside */
@@ -28,10 +26,9 @@ export interface ActionDef {
   sweep?: { reach: number; arc: number };
   /** the player can't be staggered through this move */
   hyper?: boolean;
-  /** next in the string; `heavy`: explicit heavy input takes this branch; `delayed`: press late for this one */
-  combo?: { next: string; from: number; heavy?: string; delayed?: string };
-  heavyFrom?: string; // light attack that turns into this heavy if held
-  cancel: number; // dodge may interrupt after this time
+  /** the next cut in the chain, and when it may follow */
+  combo?: { next: string; from: number };
+  cancel: number; // committed until this time: then you may roll, guard, or walk out of it
   move?: { dist: number; from: number; to: number };
   track: number; // may turn toward target/input until this time
   iframes?: [number, number];
@@ -49,15 +46,11 @@ export interface ActionDef {
   startAt?: number;
   /** airborne action: gravity keeps acting; lands with a shockwave */
   air?: boolean;
+  /** the clip's own time at action time `t` (default: the same): a clip held, or run backwards */
+  clipAt?: (t: number) => number;
   /** procedural flourishes layered over the clip (skills): see Flair */
   flair?: Flair[];
-  /** fluid combat (combat/flow.ts): an air cut (you hang in the air while it swings; it keeps a launched foe up) */
-  aerial?: boolean;
-  /** pops a light foe this many m/s into the air */
-  launch?: number;
-  /** drives an airborne foe down into the ground */
-  spike?: boolean;
-  /** knocks the foe back this many m/s (walls, fences, braziers, water, ledges) */
+  /** drives a small foe back this many m/s (into walls, fences, braziers, water, off ledges) */
   knock?: number;
   /** timing for the real Mixamo clip (measured from the clip), replacing the procedural timing */
   clipTiming?: Partial<Omit<ActionDef, 'id' | 'clip' | 'proc' | 'clipTiming'>> & { speed?: number };
@@ -271,9 +264,9 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
   airAttack: {
     id: 'airAttack', dur: 1.55, stamina: 16, clip: 'attack_plunge', proc: heavy, air: true, startAt: 0.75,
-    hit: { from: 0.9, to: 1.15, dmg: 1.7, poise: 55, hand: 'main' },
+    hit: { from: 0.9, to: 1.15, dmg: 1.75, poise: 78, hand: 'main' },
     cancel: 1.3, track: 1.0, weaponSpeed: true,
-    clipTiming: { dur: 2.33, startAt: 0.95, hit: { from: 1.0, to: 1.32, dmg: 1.7, poise: 55, hand: 'main' }, cancel: 1.75, track: 1.1 },
+    clipTiming: { dur: 2.33, startAt: 0.95, hit: { from: 1.0, to: 1.32, dmg: 1.75, poise: 78, hand: 'main' }, cancel: 1.75, track: 1.1 },
   },
   // ---- off-hand (dual wield) -------------------------------------------------
   offslash1: {
@@ -309,23 +302,30 @@ export const ACTIONS: Record<string, ActionDef> = {
   },
   // ---- movement ---------------------------------------------------------------
   roll: {
-    id: 'roll', dur: 0.78, stamina: 32, clip: 'roll',
-    iframes: [0.06, 0.46], roll: { dist: 4.6 }, cancel: 0.62, track: 0.02,
+    id: 'roll', dur: 0.78, stamina: 14, clip: 'roll',
+    iframes: [0, 0.43], roll: { dist: 4.4 }, cancel: 0.66, track: 0.02,
     // Mixamo "Stand To Roll" (2.33 s) at 1.9x, from 0.22 s in: the slow
     // crouch of the stand-up start is skipped, so the roll starts as you
-    // press. Times here are clip seconds; you can act from 1.55 s, before
-    // the get-up finishes.
-    clipTiming: { dur: 2.33, speed: 1.9, startAt: 0.22, iframes: [0.26, 1.25], cancel: 1.55, track: 0.3 },
-  },
-  quickstep: {
-    id: 'quickstep', dur: 0.38, stamina: 18,
-    iframes: [0.045, 0.17], roll: { dist: 1.65, step: true }, cancel: 0.27, track: 0,
-    proc: (t) => ({ hipsDrop: Math.sin(t * Math.PI) * 0.1, spinePitch: -Math.sin(t * Math.PI) * 0.08 }),
+    // press. Times here are clip seconds: untouchable for the first 0.43 s
+    // of real time, free to act from 1.55 s (0.7 s real), before the get-up
+    // finishes. Armour weight changes it (rules.ts ROLL_WEIGHT).
+    clipTiming: { dur: 2.33, speed: 1.9, startAt: 0.22, iframes: [0.22, 1.04], cancel: 1.55, track: 0.3 },
   },
   backstep: {
-    id: 'backstep', dur: 0.5, stamina: 22, clip: 'backstep',
-    iframes: [0.04, 0.24], roll: { dist: 1.9, back: true }, cancel: 0.36, track: 0,
+    id: 'backstep', dur: 0.55, stamina: 9, clip: 'backstep',
+    iframes: [0, 0.2], roll: { dist: 2, back: true }, cancel: 0.4, track: 0,
     proc: (t) => ({ spinePitch: sampleF([[0, 0], [0.3, -0.2], [1, 0]], t), hipsDrop: sampleF([[0, 0], [0.3, 0.08], [1, 0]], t) }),
+  },
+  // A slow swallow from the hip: you can walk, not fight, and anything can hit you.
+  drink: {
+    id: 'drink', dur: 1.55, stamina: 0, event: { at: 0.85, name: 'drink' }, cancel: 1.3, track: 0,
+    proc: (t) => {
+      const up = sampleF([[0, 0], [0.24, 1], [0.74, 1], [1, 0]], t), tip = sampleF([[0, 0], [0.3, 0], [0.46, 1], [0.7, 1], [0.85, 0], [1, 0]], t);
+      return {
+        left: { grip: [0.24 - 0.2 * up, 0.98 + 0.52 * up + 0.03 * tip, 0.18 + 0.05 * up], dir: n([-0.1 * up, 1 - 0.75 * tip, -0.15 - 0.85 * tip]), normal: n([-0.4, 0, -1]), w: Math.min(1, up * 1.3), pole: [0.8, 0.9, 0.2] },
+        headPitch: -0.32 * tip, spinePitch: -0.1 * tip,
+      };
+    },
   },
   // ---- magic ------------------------------------------------------------------
   castFireball: {
@@ -351,225 +351,59 @@ export const ACTIONS: Record<string, ActionDef> = {
     clipTiming: { dur: 0.95, cancel: 0.95 },
     proc: (t) => ({ spinePitch: sampleF([[0, 0], [0.15, -0.45], [0.7, -0.3], [1, 0]], t), hipsDrop: sampleF([[0, 0], [0.15, 0.12], [1, 0]], t), left: { ...SHIELD_CARRY_L, grip: [0.4, 1.2, 0.0], w: sampleF([[0, 0], [0.15, 1], [0.8, 1], [1, 0]], t) } }),
   },
+  // Off your feet: down longer, and nothing more can land until you are nearly up.
+  knockdown: {
+    id: 'knockdown', dur: 1.8, stamina: 0, clip: 'death', cancel: 1.7, iframes: [0.3, 1.65], track: 0,
+    // There is no get-up clip: the fall runs, holds on the ground, then plays back up.
+    clipAt: (t) => sampleF([[0, 0.4], [0.42, 1.7], [0.95, 1.9], [1.8, 0.15]], t),
+    proc: (t) => ({ spinePitch: sampleF([[0, 0], [0.15, -0.7], [0.6, -0.4], [1, 0]], t), hipsDrop: sampleF([[0, 0], [0.18, 0.5], [0.6, 0.45], [1, 0]], t) }),
+  },
 };
 
-Object.assign(ACTIONS, {
-  swordsmanLunge: { ...ACTIONS.slash3, id: 'swordsmanLunge', stamina: 18, hit: { from: 0.42, to: 0.62, dmg: 1.65, poise: 42, hand: 'main' }, move: { dist: 1.75, from: 0.2, to: 0.62 }, track: 0.55 },
-  swordsmanRising: { ...ACTIONS.slash2, id: 'swordsmanRising', stamina: 16, hit: { from: 0.34, to: 0.52, dmg: 1.85, poise: 52, hand: 'main' }, move: { dist: 0.9, from: 0.22, to: 0.54 }, track: 0.48 },
-  swordsmanCrosscut: { ...ACTIONS.slash1, id: 'swordsmanCrosscut', stamina: 17, hit: { from: 0.32, to: 0.5, dmg: 1.55, poise: 30, hand: 'main' }, move: { dist: 0.65, from: 0.22, to: 0.5 }, track: 0.4 },
-  swordsmanExecutioner: { ...ACTIONS.heavy, id: 'swordsmanExecutioner', dur: 1.65, stamina: 30, hit: { from: 0.88, to: 1.16, dmg: 3.15, poise: 92, hand: 'main' }, move: { dist: 1.2, from: 0.72, to: 1.14 }, track: 0.95 },
-  swordsmanTempest: { ...ACTIONS.sprintAttack, id: 'swordsmanTempest', dur: 1.25, stamina: 24, hit: { from: 0.44, to: 0.72, dmg: 2.15, poise: 58, hand: 'main' }, move: { dist: 2.8, from: 0.04, to: 0.72 }, track: 0.32 },
-  bulwarkBreaker: { ...ACTIONS.heavy, id: 'bulwarkBreaker', dur: 1.72, stamina: 30, hit: { from: 0.92, to: 1.2, dmg: 2.65, poise: 110, hand: 'main' }, move: { dist: 0.9, from: 0.78, to: 1.2 }, track: 1.0 },
-  bulwarkCharge: { ...ACTIONS.sprintAttack, id: 'bulwarkCharge', dur: 1.35, stamina: 24, hit: { from: 0.46, to: 0.75, dmg: 2.25, poise: 82, hand: 'main' }, move: { dist: 3, from: 0.04, to: 0.74 }, track: 0.34 },
-  bulwarkCounter: { ...ACTIONS.slash3, id: 'bulwarkCounter', stamina: 20, hit: { from: 0.5, to: 0.72, dmg: 2.05, poise: 118, hand: 'main' }, move: { dist: 0.55, from: 0.38, to: 0.72 }, track: 0.6 },
-  bulwarkCrush: { ...ACTIONS.heavy, id: 'bulwarkCrush', dur: 1.82, stamina: 34, hit: { from: 0.98, to: 1.28, dmg: 3.35, poise: 128, hand: 'main' }, move: { dist: 0.75, from: 0.82, to: 1.28 }, track: 1.05 },
-  bulwarkAdvance: { ...ACTIONS.sprintAttack, id: 'bulwarkAdvance', dur: 1.4, stamina: 28, hit: { from: 0.5, to: 0.82, dmg: 2.85, poise: 140, hand: 'main' }, move: { dist: 2.5, from: 0.05, to: 0.8 }, track: 0.38 },
-});
-
-Object.assign(ACTIONS, {
-  galeStep: { ...ACTIONS.slash1, id: 'galeStep', dur: 0.72, stamina: 11, hit: { from: 0.28, to: 0.44, dmg: 1.05, poise: 18, hand: 'main' }, move: { dist: 0.95, from: 0.12, to: 0.46 }, track: 0.38 },
-  galeRush: { ...ACTIONS.slash2, id: 'galeRush', dur: 0.76, stamina: 12, hit: { from: 0.26, to: 0.46, dmg: 1.1, poise: 20, hand: 'main' }, move: { dist: 1.2, from: 0.1, to: 0.5 }, track: 0.36 },
-  galeCrosswind: { ...ACTIONS.slash3, id: 'galeCrosswind', dur: 0.9, stamina: 14, hit: { from: 0.36, to: 0.58, dmg: 1.3, poise: 26, hand: 'main' }, move: { dist: 0.8, from: 0.25, to: 0.62 }, track: 0.46 },
-  galeFinish: { ...ACTIONS.heavy, id: 'galeFinish', dur: 1.32, stamina: 24, hit: { from: 0.72, to: 0.98, dmg: 2.6, poise: 70, hand: 'main' }, move: { dist: 1.0, from: 0.62, to: 1.02 }, track: 0.78 },
-  galeTempest: { ...ACTIONS.sprintAttack, id: 'galeTempest', dur: 1.05, stamina: 19, hit: { from: 0.36, to: 0.68, dmg: 2.0, poise: 44, hand: 'main' }, move: { dist: 2.4, from: 0.03, to: 0.7 }, track: 0.34 },
-
-  boundaryPulse: { ...ACTIONS.slash3, id: 'boundaryPulse', dur: 0.95, stamina: 15, hit: { from: 0.38, to: 0.62, dmg: 1.4, poise: 64, hand: 'main' }, move: { dist: 0.2, from: 0.35, to: 0.62 }, track: 0.52 },
-  boundaryCounter: { ...ACTIONS.heavy, id: 'boundaryCounter', dur: 1.4, stamina: 22, hit: { from: 0.78, to: 1.04, dmg: 2.55, poise: 92, hand: 'main' }, move: { dist: 0.75, from: 0.66, to: 1.08 }, track: 0.86 },
-
-  crossParry: { ...ACTIONS.parryDual, id: 'crossParry', dur: 0.66, stamina: 9, parry: [0.05, 0.34], cancel: 0.45, track: 0.12 },
-  crossLunge: { ...ACTIONS.slash1, id: 'crossLunge', dur: 0.78, stamina: 13, hit: { from: 0.28, to: 0.48, dmg: 1.5, poise: 42, hand: 'main' }, move: { dist: 1.3, from: 0.12, to: 0.52 }, track: 0.4 },
-  crossFeint: { ...ACTIONS.slash2, id: 'crossFeint', dur: 0.75, stamina: 12, hit: { from: 0.25, to: 0.46, dmg: 1.3, poise: 34, hand: 'main' }, move: { dist: 0.7, from: 0.1, to: 0.5 }, track: 0.34 },
-  crossExecution: { ...ACTIONS.heavy, id: 'crossExecution', dur: 1.45, stamina: 25, hit: { from: 0.8, to: 1.08, dmg: 2.9, poise: 96, hand: 'main' }, move: { dist: 0.95, from: 0.64, to: 1.1 }, track: 0.9 },
-  crossMaster: { ...ACTIONS.sprintAttack, id: 'crossMaster', dur: 1.0, stamina: 18, hit: { from: 0.34, to: 0.62, dmg: 2.1, poise: 68, hand: 'main' }, move: { dist: 1.9, from: 0.04, to: 0.68 }, track: 0.32 },
-});
-
-
-
 // ---------------------------------------------------------------------------
-// Combat rework (phase 2): branches, directional moves, shoves, finishers.
-//
-// These are built at the moment they start from whatever the equipped weapon
-// family's own moves are (its clip, its reach, its timing), so a spear's lunge
-// is a spear's lunge. Each transform takes the RESOLVED base move (clip timing
-// already applied) and returns the new move.
+// Attacks built from the equipped weapon's own moves (its clip, its reach, its
+// pace), so a spear's roll attack is a spear's thrust. Each takes the resolved
+// base move (clip timing already applied) and returns the new one.
 // ---------------------------------------------------------------------------
 
-/** Scale a resolved move's blow. */
-function blow(d: ActionDef, dmg: number, poise: number): ActionDef['hit'] {
-  return d.hit ? { ...d.hit, dmg, poise } : undefined;
-}
-/** Slow or quicken a resolved move: every time in it scales by k (k < 1 is faster). */
-function retime(d: ActionDef, k: number): ActionDef {
-  const sc = (v?: number) => (v === undefined ? v : v * k);
-  return {
-    ...d,
-    dur: d.dur * k,
-    hit: d.hit && { ...d.hit, from: d.hit.from * k, to: d.hit.to * k },
-    combo: d.combo && { ...d.combo, from: d.combo.from * k },
-    cancel: d.cancel * k,
-    track: d.track * k,
-    move: d.move && { ...d.move, from: d.move.from * k, to: d.move.to * k },
-    iframes: d.iframes && [d.iframes[0] * k, d.iframes[1] * k],
-    chargeAt: d.chargeAt,
-    startAt: sc(d.startAt),
-  } as ActionDef;
-}
-
-export interface Branch {
-  /** the move it's built from (the family's version) */
+export interface BuiltMove {
+  /** the weapon's move it is built from */
   base: string;
-  name: string;
+  /** how much faster than that move it plays */
+  rate?: number;
   build(d: ActionDef): ActionDef;
 }
 
-export const BRANCHES: Record<string, Branch> = {
-  // ---- strings: press heavy during the next-cut window for its branch ----
-  link1: {
-    base: 'sprintAttack', name: 'Rising Thrust',
-    build: (d) => ({ ...d, id: 'link1', stamina: 18, dtype: 'pierce', hit: blow(d, 1.7, 50), posture: 1.3, move: { dist: 1.2, from: d.hit ? d.hit.from * 0.3 : 0.1, to: d.hit ? d.hit.to : 0.6 }, combo: { next: 'slash3', from: d.cancel * 0.9 } }),
+export const BUILT: Record<string, BuiltMove> = {
+  // Out of a roll or a backstep: straight up into them.
+  rollAttack: {
+    base: 'sprintAttack', rate: 1.12,
+    build: (d) => ({ ...d, stamina: Math.round(d.stamina * 0.75), hit: d.hit && { ...d.hit, dmg: 1.15, poise: Math.max(24, d.hit.poise * 0.6) }, move: { dist: 1.3, from: 0.02, to: d.hit?.from ?? 0.4 }, combo: { next: 'slash2', from: d.cancel * 0.94 } }),
   },
-  link2: {
-    base: 'slash1', name: 'Whirling Cut',
-    build: (d) => ({ ...d, id: 'link2', stamina: 20, hit: blow(d, 1.4, 42), sweep: { reach: 2.4, arc: -1 }, flair: [{ kind: 'spin', from: d.hit ? d.hit.from - 0.12 : 0.2, to: d.hit ? d.hit.to + 0.1 : 0.6, amt: 1 }], combo: { next: 'slash3', from: d.cancel } }),
-  },
-  link3: {
-    base: 'heavy', name: 'Crushing Overhead',
-    build: (d) => ({ ...retime({ ...d, chargeAt: undefined }, 0.85), id: 'link3', stamina: 26, hit: blow(d, 2.4, 80), posture: 1.6, hyper: true, react: 'stagger', combo: undefined }),
-  },
-  delay2: {
-    base: 'slash2', name: 'Hesitation Cut',
-    build: (d) => ({ ...d, id: 'delay2', stamina: 16, hit: blow(d, 1.4, 34), posture: 1.25, combo: { next: 'slash3', from: d.combo?.from ?? d.cancel, heavy: 'link2' } }),
-  },
-  // ---- locked on: the direction you push picks the opener ----
-  thrust: {
-    base: 'sprintAttack', name: 'Lunge',
-    build: (d) => ({ ...d, id: 'thrust', stamina: 16, dtype: 'pierce', hit: blow(d, 1.35, 34), move: { dist: 1.7, from: 0.05, to: d.hit ? d.hit.to : 0.6 }, combo: { next: 'slash2', from: d.cancel * 0.9, heavy: 'link2' } }),
-  },
-  retreatCut: {
-    base: 'slash2', name: 'Retreating Cut',
-    build: (d) => ({ ...d, id: 'retreatCut', stamina: 15, hit: blow(d, 0.95, 22), move: { dist: -1.6, from: 0.02, to: d.hit ? d.hit.to : 0.5 }, iframes: [0.02, 0.16], combo: { next: 'thrust', from: d.cancel } }),
-  },
-  sideSweep: {
-    base: 'slash1', name: 'Side Sweep',
-    build: (d) => ({ ...d, id: 'sideSweep', stamina: 15, hit: blow(d, 1.05, 26), sweep: { reach: 2.3, arc: -0.2 }, flair: [{ kind: 'bank', from: 0.05, to: d.hit ? d.hit.to + 0.1 : 0.6, amt: 0.25 }], combo: { next: 'slash2', from: d.combo?.from ?? d.cancel, heavy: 'link2' } }),
-  },
-  // ---- out of a guard ----
+  // Heavy, right after a block: the blow you just caught, returned.
   guardCounter: {
-    base: 'slash3', name: 'Guard Counter',
-    build: (d) => ({ ...retime(d, 0.78), id: 'guardCounter', stamina: 14, dtype: 'pierce', hit: blow(d, 1.55, 55), posture: 1.8, hyper: true, combo: { next: 'slash1', from: d.cancel * 0.78 } }),
+    base: 'slash3', rate: 1.25,
+    build: (d) => ({ ...d, stamina: Math.round(d.stamina * 1.1), hit: d.hit && { ...d.hit, dmg: 1.75, poise: Math.max(72, d.hit.poise * 1.9) }, hyper: true, combo: undefined }),
   },
-  // ---- finisher: on a broken or downed enemy ----
-  finisher: {
-    base: 'heavy', name: 'Finisher',
-    build: (d) => ({ ...retime({ ...d, chargeAt: undefined }, 0.9), id: 'finisher', stamina: 0, hit: blow(d, 4, 200), hyper: true, react: 'knockdown', iframes: [0, d.dur * 0.9], combo: undefined, track: d.dur * 0.6 }),
+  // An enemy down on its knee: everything you have, brought down on it.
+  critical: {
+    base: 'heavy',
+    build: (d) => ({ ...d, chargeAt: undefined, stamina: 0, weaponSpeed: false, hyper: true, iframes: [0, d.dur], combo: undefined, track: d.hit?.from ?? 0.4 }),
+  },
+  // Reeling from a parry, or turned away: the point, straight through.
+  stab: {
+    base: 'sprintAttack',
+    build: (d) => ({ ...d, stamina: 0, dtype: 'pierce', weaponSpeed: false, hyper: true, iframes: [0, d.dur], combo: undefined, track: d.hit?.from ?? 0.4 }),
   },
 };
 
-// ---- fluid combat (docs/design/combat-flow.md) ----
-Object.assign(BRANCHES, {
-  // Out of a perfect dodge: a sliding cut that closes the gap (the dash is set when it starts).
-  dodgeCounter: {
-    base: 'sprintAttack', name: 'Counter Slide',
-    build: (d: ActionDef) => ({ ...retime(d, 0.78), id: 'dodgeCounter', stamina: 0, hit: blow(d, 1.7, 60), posture: 1.6, hyper: true, iframes: [0, d.hit ? d.hit.from * 0.78 : 0.3], combo: { next: 'slash2', from: d.cancel * 0.7, heavy: 'link2' } }),
-  },
-  // Out of a perfect parry: straight in, while they reel.
-  riposte: {
-    base: 'slash3', name: 'Riposte',
-    build: (d: ActionDef) => ({ ...retime(d, 0.66), id: 'riposte', stamina: 0, dtype: 'pierce', hit: blow(d, 2.2, 95), posture: 2.1, hyper: true, move: { dist: 1.1, from: 0.02, to: d.hit ? d.hit.from * 0.66 : 0.3 }, combo: { next: 'slash1', from: d.cancel * 0.6 } }),
-  },
-  // Out of a roll or step: a cut rising from the ground.
-  risingCut: {
-    base: 'slash2', name: 'Rising Cut',
-    build: (d: ActionDef) => ({ ...retime(d, 0.82), id: 'risingCut', stamina: 12, hit: blow(d, 1.2, 30), move: { dist: 0.9, from: 0.02, to: d.hit ? d.hit.to * 0.82 : 0.4 }, combo: { next: 'slash3', from: (d.combo?.from ?? d.cancel) * 0.82, heavy: 'launcher' } }),
-  },
-  // Jump during a string: the foe goes up, and you go after it.
-  launcher: {
-    base: 'slash2', name: 'Launcher',
-    build: (d: ActionDef) => ({ ...retime(d, 0.9), id: 'launcher', stamina: 16, hit: blow(d, 1.0, 55), launch: 8.2, posture: 1.3, move: { dist: 0.35, from: 0.05, to: d.hit ? d.hit.to : 0.4 }, combo: undefined, flair: [{ kind: 'crouch', from: 0, to: d.hit ? d.hit.from * 0.9 : 0.3, amt: 0.18 }] }),
-  },
-  // In the air: three cuts, then you drop (or plunge).
-  airSlash1: {
-    base: 'slash1', name: 'Air Cut',
-    build: (d: ActionDef) => ({ ...retime(d, 0.6), id: 'airSlash1', stamina: 8, hit: blow(d, 0.9, 22), aerial: true, move: { dist: 0.35, from: 0.05, to: 0.35 }, combo: { next: 'airSlash2', from: (d.combo?.from ?? d.cancel) * 0.6 }, track: d.track * 0.6 }),
-  },
-  airSlash2: {
-    base: 'slash2', name: 'Air Cut',
-    build: (d: ActionDef) => ({ ...retime(d, 0.6), id: 'airSlash2', stamina: 8, hit: blow(d, 0.95, 22), aerial: true, move: { dist: 0.35, from: 0.05, to: 0.35 }, combo: { next: 'airSlash3', from: (d.combo?.from ?? d.cancel) * 0.6 }, track: d.track * 0.6 }),
-  },
-  airSlash3: {
-    base: 'slash3', name: 'Falling Strike',
-    build: (d: ActionDef) => ({ ...retime(d, 0.62), id: 'airSlash3', stamina: 10, hit: blow(d, 1.45, 55), aerial: true, spike: true, posture: 1.4, combo: undefined, flair: [{ kind: 'spin', from: 0.02, to: d.hit ? d.hit.to * 0.62 : 0.4, amt: 1 }] }),
-  },
-  // Toward another foe a few strides away: a dash that ends in a cut (the distance is set when it starts).
-  dashStrike: {
-    base: 'sprintAttack', name: 'Dash Strike',
-    build: (d: ActionDef) => ({ ...retime(d, 0.8), id: 'dashStrike', stamina: 14, hit: blow(d, 1.3, 36), iframes: [0.02, 0.2], combo: { next: 'slash2', from: d.cancel * 0.7, heavy: 'link2' } }),
-  },
-  // Sprint and kick: a low slide that takes their legs (further down a slope).
-  slideTackle: {
-    base: 'barge', name: 'Slide Tackle',
-    build: (d: ActionDef) => ({
-      ...d, id: 'slideTackle', clip: undefined, clipTiming: undefined, dur: 0.86, stamina: 16, cancel: 0.62, track: 0.08,
-      hit: { from: 0.1, to: 0.55, dmg: 0.6, poise: 90, hand: 'main' }, react: 'knockdown', posture: 2, sweep: { reach: 1.5, arc: 0.2 },
-      move: { dist: 4.6, from: 0.02, to: 0.66 }, iframes: [0.02, 0.24], knock: 4,
-      proc: (t: number) => ({ hipsDrop: sampleF([[0, 0], [0.12, 0.5], [0.66, 0.46], [1, 0]], t), spinePitch: sampleF([[0, 0], [0.12, -0.42], [0.66, -0.38], [1, 0]], t), right: { ...GUARD_R, w: 0.6 } }),
-    }),
-  },
-  // Shield up, walking in: drive it into them.
-  shieldPush: {
-    base: 'shieldBash', name: 'Shield Drive',
-    build: (d: ActionDef) => ({ ...d, id: 'shieldPush', stamina: 14, hit: d.hit && { ...d.hit, poise: 95 }, posture: 2.9, guardBreak: true, knock: 7, move: { dist: 1.7, from: 0.04, to: d.hit ? d.hit.to : 0.4 } }),
-  },
-});
-
-/** Every move's name for the move feed (branches, and the plain moves people will see). */
+/** What a move is called (the Sandbox's move list and read-outs). */
 export function moveLabel(id: string): string {
-  const br = BRANCHES[id];
-  if (br) return br.name;
-  return ({ slash1: 'Cut', slash2: 'Cut', slash3: 'Cut', heavy: 'Heavy', sprintAttack: 'Charging Strike', airAttack: 'Plunge', offslash1: 'Off-hand Cut', offslash2: 'Off-hand Cut', barge: 'Kick', shieldBash: 'Shield Bash', roll: 'Roll', quickstep: 'Step', backstep: 'Backstep', vault: 'Vault', parryShield: 'Parry', parryDual: 'Parry', parryWeapon: 'Parry' } as Record<string, string>)[id] ?? id.replace(/([a-z])([A-Z])/g, '$1 $2').replace(/^./, (c) => c.toUpperCase());
+  return ({
+    slash1: 'Light attack', slash2: 'Second cut', slash3: 'Third cut', offslash1: 'Off-hand attack', offslash2: 'Off-hand attack',
+    heavy: 'Heavy attack', sprintAttack: 'Running attack', rollAttack: 'Rolling attack', airAttack: 'Jump attack', guardCounter: 'Guard counter',
+    critical: 'Critical hit', stab: 'Critical hit', roll: 'Roll', backstep: 'Backstep', drink: 'Drink',
+    parryShield: 'Parry', parryDual: 'Parry', parryWeapon: 'Parry', stagger: 'Staggered', guardBreak: 'Guard broken', knockdown: 'Knocked down',
+    castFireball: 'Spell', castHeal: 'Spell',
+  } as Record<string, string>)[id] ?? id;
 }
-
-// Over a reeling or guarding foe and down behind them.
-ACTIONS.vault = {
-  id: 'vault', dur: 0.62, stamina: 18, iframes: [0, 0.5], cancel: 0.46, track: 0,
-  move: { dist: 3.3, from: 0.02, to: 0.5 },
-  flair: [{ kind: 'hop', from: 0.02, to: 0.52, amt: 1.5 }, { kind: 'spin', from: 0.05, to: 0.55, amt: 0.5 }],
-  proc: (t) => ({ hipsDrop: sampleF([[0, 0.2], [0.15, -0.1], [0.5, 0.1], [0.8, 0.2], [1, 0]], t), spinePitch: sampleF([[0, 0], [0.2, 0.35], [0.5, 0.2], [1, 0]], t), right: GUARD_R }),
-};
-
-/** The light string's heavy and delayed branches. */
-export const STRING_BRANCH: Record<string, { heavy: string; delayed?: string }> = {
-  slash1: { heavy: 'link1', delayed: 'delay2' },
-  slash2: { heavy: 'link2' },
-  slash3: { heavy: 'link3' },
-};
-
-// A shove (G): no weapon needed. Batters guards aside and breaks posture.
-ACTIONS.barge = {
-  id: 'barge', dur: 0.72, stamina: 14,
-  proc: (t) => ({
-    right: { ...GUARD_R, grip: [-0.15, 1.1, sampleF([[0, 0.2], [0.3, 0.05], [0.45, 0.42], [0.7, 0.4], [1, 0.3]], t)], w: 1 },
-    spinePitch: sampleF([[0, 0], [0.25, -0.15], [0.42, 0.3], [0.7, 0.2], [1, 0]], t),
-    spineYaw: sampleF([[0, 0], [0.25, 0.4], [0.42, -0.25], [1, 0]], t),
-    hipsDrop: sampleF([[0, 0], [0.25, 0.1], [0.5, 0.04], [1, 0]], t),
-  }),
-  hit: { from: 0.3, to: 0.46, dmg: 0.35, poise: 62, hand: 'main' }, dtype: 'blunt', posture: 2.2, guardBreak: true, react: 'stagger',
-  sweep: { reach: 1.75, arc: 0.45 }, move: { dist: 1.0, from: 0.22, to: 0.46 }, cancel: 0.5, track: 0.28,
-  // The hero's Mixamo front kick, when it's loaded.
-  clip: 'kick',
-  clipTiming: { dur: 1.167, speed: 1.3, hit: { from: 0.4, to: 0.62, dmg: 0.35, poise: 62, hand: 'main' }, cancel: 0.78, track: 0.36 },
-};
-// The same with a shield: the rim driven into them.
-ACTIONS.shieldBash = {
-  ...ACTIONS.barge, id: 'shieldBash', stamina: 16,
-  proc: (t) => ({
-    left: { ...SHIELD_BLOCK_L, grip: [0.08, 1.22, sampleF([[0, 0.3], [0.25, 0.2], [0.42, 0.62], [0.7, 0.55], [1, 0.36]], t)], w: 1 },
-    right: GUARD_R,
-    spinePitch: sampleF([[0, 0], [0.25, -0.1], [0.42, 0.28], [1, 0]], t),
-    spineYaw: sampleF([[0, 0], [0.25, -0.35], [0.42, 0.3], [1, 0]], t),
-  }),
-  hit: { from: 0.28, to: 0.46, dmg: 0.55, poise: 75, hand: 'main' }, posture: 2.6,
-  // The shield's own thrust (the parry clip, played slower and driven forward).
-  clip: 'parry_shield',
-  clipTiming: { dur: 0.458, speed: 0.7, hit: { from: 0.12, to: 0.32, dmg: 0.55, poise: 75, hand: 'main' }, cancel: 0.4, track: 0.14 },
-};

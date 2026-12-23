@@ -72,7 +72,7 @@ test('each weapon family attacks with its own clip, timing and reach', async ({ 
   expect(game.errors).toEqual([]);
 });
 
-test("a greatsword's heavy has hyper-armour from the first frame; a sword's does not", async ({ game }) => {
+test("a greatsword's heavy has poise from the first frame; a sword's does not", async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async (H) => {
     const { g, p, equip } = eval(H);
@@ -89,7 +89,7 @@ test("a greatsword's heavy has hyper-armour from the first frame; a sword's does
       // A heavy blow early in the wind-up, before the swing itself.
       p.act.t = 0.1;
       const from = p.pos.clone().add(p.forward.multiplyScalar(1.2));
-      p.receiveAttack({ damage: 5, from, parryable: false, poise: 999 });
+      p.receiveAttack({ damage: 5, from, parryable: false, poise: 50 });
       out[id] = p.act?.def.id ?? 'none';
       g.input.release('KeyR');
       g.stepSim(120);
@@ -131,25 +131,12 @@ test('daggers strike from behind for double damage', async ({ game }) => {
   expect(res.back).toBeGreaterThan(res.front * 1.5);
 });
 
-test('each school adapter changes its number: Gale Flow, the Boundary zone, Cross openings', async ({ game }) => {
+test('school adapters: the Boundary zone widens with the spear, Cross openings follow the weapon', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async (H) => {
-    const { g, p, equip, target, click, warm } = eval(H);
+    const { g, p, equip, target } = eval(H);
     await g.arms.clips;
-    const rt = g.skillRt, P = p.paths;
-    // Gale: Flow from one hit with a sword, then with a greatsword (worth two).
-    const flowFor = async (id: string, dist: number) => {
-      await warm(id);
-      equip(id);
-      target(dist, 'blue');
-      await window.W(20);
-      rt.flow = 0;
-      await click();
-      for (let i = 0; i < 120 && rt.flow === 0; i++) await window.W(1);
-      await window.W(4);
-      return rt.flow;
-    };
-    const gale = { sword: await flowFor('longsword', 1.6), greatsword: await flowFor('ironGreatsword', 1.8), dagger: await flowFor('ironDagger', 1.1) };
+    const P = p.paths;
     // Boundary: the spear's zone is 40% wider, and an enemy who walks into it is intercepted.
     P.lv.boundary = Math.max(P.lv.boundary, 1);
     P.setActive('boundary');
@@ -175,12 +162,8 @@ test('each school adapter changes its number: Gale Flow, the Boundary zone, Cros
     };
     const cross = { sword: opening('longsword'), dagger: opening('ironDagger'), greatsword: opening('ironGreatsword') };
     P.setActive('gale');
-    return { gale, zone, cross };
+    return { zone, cross };
   }, HELPERS);
-  // A plain hit gives a quarter of a Flow point (Slipstream gives a whole one just after a dodge).
-  expect(res.gale.sword).toBeCloseTo(0.25, 5);
-  expect(res.gale.greatsword).toBeCloseTo(0.5, 5);
-  expect(res.gale.dagger).toBeCloseTo(0.35, 5);
   expect(res.zone.spear).toBeCloseTo(res.zone.sword * 1.4, 5);
   expect(res.zone.intercepts).toBeGreaterThan(0);
   expect(res.cross.sword).toBeCloseTo(1.3, 5);
@@ -276,7 +259,7 @@ test('arrows run out, and arrows that hit the ground can be picked up again', as
   expect(res.stuckAfter).toBe(0);
 });
 
-test('a staff speeds spells, and Gale momentum speeds them further', async ({ game }) => {
+test('a staff speeds spells', async ({ game }) => {
   const { page } = game;
   const res = await page.evaluate(async (H) => {
     const { g, p, equip } = eval(H);
@@ -284,21 +267,21 @@ test('a staff speeds spells, and Gale momentum speeds them further', async ({ ga
     g.pause(true);
     try {
       p.equip.equip(p.equip.add('healingLight').uid);
-      const rt = g.skillRt;
-      const castSpeed = (weapon: string, flow: number) => {
-        equip(weapon); p.mana = p.maxMana; rt.flow = flow; g.stepSim(3);
-        g.input.press('KeyY'); g.stepSim(); g.input.release('KeyY');
+      g.techniques.invalidate();
+      g.techniques.equip('spell:healingLight');
+      const castSpeed = (weapon: string) => {
+        equip(weapon); p.mana = p.maxMana; g.stepSim(3);
+        g.input.press('KeyT'); g.stepSim(); g.input.release('KeyT');
         const sp = p.act?.speed ?? 0;
         for (let i = 0; i < 300 && p.act; i++) g.stepSim();
         return sp;
       };
-      return { sword: castSpeed('longsword', 0), staff: castSpeed('ashStaff', 0), staffFlow: castSpeed('ashStaff', 5) };
+      return { sword: castSpeed('longsword'), staff: castSpeed('ashStaff') };
     } finally { g.input.releaseAll(); g.stepSim(); g.pause(false); }
   }, HELPERS);
   console.log('cast speeds',res);
   expect(res.sword).toBeGreaterThan(0);
   expect(res.staff / res.sword).toBeCloseTo(1.12, 2);
-  expect(res.staffFlow / res.staff).toBeCloseTo(1.4, 1);
 });
 
 test('a crossbow fires a bolt, then must be reloaded', async ({ game }) => {

@@ -53,7 +53,7 @@ export class CodexTooltip {
     return (
       el instanceof HTMLElement &&
       !this.el.contains(el) &&
-      !!el.closest('#ui, .sbx, .technique-library, .combat-input-guide, .technique-launcher, .sea-hud, .cold-meter, .lesson-panel')
+      !!el.closest('#ui, .sbx, .technique-library, .technique-launcher, .sea-hud, .cold-meter, .lesson-panel')
     );
   }
   private migrate(root: Element) {

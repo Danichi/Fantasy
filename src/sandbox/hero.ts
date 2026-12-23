@@ -48,10 +48,7 @@ export function sandboxBuild(p: Player, combat = 'gale', magic = '', keepBar = f
       if (shield) eq.equip(shield.uid, 'off');
     }
   }
-  if (!keepBar)
-    p.equip.moves = buildMoves(p)
-      .slice(0, 6)
-      .map((m) => m.ref);
+  if (!keepBar) p.equip.techniques.equipped = buildMoves(p)[0]?.ref ?? null;
   events.emit('pathsChanged', {});
   events.emit('equipmentChanged', {});
   refill(p);
@@ -67,7 +64,7 @@ export function refill(p: Player) {
   p.hp = p.maxHp;
   p.mana = p.maxMana;
   p.stamina = p.maxStamina;
-  p.restoreArmour();
+  p.poiseWorn = p.staggerCd = 0;
 }
 export function starterSandboxGear(p: Player) {
   const eq = p.equip;

@@ -42,7 +42,7 @@ export const GREATSWORD: FamilyDef = {
     }),
     airAttack: act('airAttack', {
       dur: 2.33, stamina: 18, clip: 'attack_plunge', air: true, startAt: 0.95,
-      hit: { from: 1.0, to: 1.32, dmg: 2.3, poise: 80, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
+      hit: { from: 1.0, to: 1.32, dmg: 2.3, poise: 105, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
     }),
     parryWeapon: act('parryWeapon', { dur: 0.75, stamina: 14, proc: (t) => crossGuard(parryCurve(t)), parry: [0.07, 0.28], cancel: 0.5, track: 0.1 }),
   },

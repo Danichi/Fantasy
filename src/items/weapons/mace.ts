@@ -5,8 +5,7 @@ import { crossGuard, parryCurve } from './spear';
 // overhead smash, the library's swordsman's backhand, a downward crush, and a
 // leaping slam for the heavy. Blows crack armour (the target takes more for a
 // few seconds); the combo's third blow drives into the ground and the shock
-// catches everyone close by. Guards give in two or three blows, not one
-// (it used to break most guards in a single swing: a finisher every time).
+// catches everyone close by. Guards give in two or three blows, not one.
 
 export const MACE: FamilyDef = {
   id: 'mace', name: 'Mace and hammer', hands: 1, reach: 1.6,
@@ -42,7 +41,7 @@ export const MACE: FamilyDef = {
     }),
     airAttack: act('airAttack', {
       dur: 2.33, stamina: 16, clip: 'attack_plunge', air: true, startAt: 0.95,
-      hit: { from: 1.0, to: 1.32, dmg: 1.9, poise: 58, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
+      hit: { from: 1.0, to: 1.32, dmg: 2, poise: 90, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
     }),
     parryWeapon: act('parryWeapon', { dur: 0.75, stamina: 13, proc: (t) => crossGuard(parryCurve(t), 0.05), parry: [0.07, 0.28], cancel: 0.5, track: 0.1 }),
   },

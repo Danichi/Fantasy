@@ -1,5 +1,7 @@
 # Fluid combat
 
+> Replaced by [combat.md](combat.md) in the combat rebuild. Kept as a record; most of what follows is no longer in the game.
+
 The aim: fights that flow and use all three dimensions, not "hit, block, run". Every action can lead into another, how you move shapes what your attack becomes, you can take a fight into the air, a crowd is something you move through, and the arena itself is a weapon.
 
 Code: `src/player/player.ts` (inputs, openers, cancels, the air string), `src/combat/actions.ts` (the new moves, built from each weapon family's own cuts so every weapon gets them), `src/combat/impacts.ts` (launches, juggles, knockbacks and what a knocked foe hits), `src/combat/props.ts` (barrels, braziers, fences, pools), `src/combat/flow.ts` (dash targets, vault targets, the warning flash), `src/ui/threatWarn.ts`, `src/items/catalog/specials.ts` (hook yank and zip).

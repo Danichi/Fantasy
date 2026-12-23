@@ -100,7 +100,7 @@ export class Greyjaw extends Creature implements BossBody {
 
   private setMode(m: Mode, len = 1) {
     len = m === 'snarl' ? Math.max(0.65, len) : m === 'gather' ? Math.max(0.95, len) : len;
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ snarl: ['normal', 0.08, 0], gather: ['unblockable', 0.25, 1.0] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;

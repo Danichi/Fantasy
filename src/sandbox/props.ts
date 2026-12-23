@@ -5,8 +5,8 @@ import { addProp, clearProps } from '../combat/props';
 import { resetImpacts } from '../combat/impacts';
 import type { Interior } from '../world/interior';
 
-// The Proving Grounds' breakables (docs/design/combat-flow.md, "The world as a
-// weapon"): barrels to kick, a fence to throw someone through, braziers to
+// The Proving Grounds' breakables (docs/design/combat.md, "The world as a
+// weapon"): barrels, a fence to drive someone through, braziers to
 // knock someone into, a pool to soak them in. A reset puts them all back.
 
 const mats = () => ({

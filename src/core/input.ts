@@ -6,8 +6,8 @@ export type Action =
   | 'forward' | 'back' | 'left' | 'right'
   | 'sprint' | 'walk' | 'dodge' | 'jump'
   | 'heavy' | 'technique' | 'techniqueLibrary'
-  | 'attack' | 'offhand' | 'parry' | 'lockOn' | 'cast' | 'kick'
-  | 'inventory' | 'skills' | 'help' | 'toggleBar' | 'interact' | 'map' | 'originAbility'
+  | 'attack' | 'offhand' | 'parry' | 'lockOn'
+  | 'inventory' | 'skills' | 'help' | 'interact' | 'map' | 'originAbility'
   | 'swimUp' | 'swimDown' | 'seaOrders' | 'seaAnchor' | 'seaReef' | 'seaLash' | 'seaMode' | 'seaTrimIn' | 'seaTrimOut' | 'seaCut' | 'seaSpyglass' | 'seaShot' | 'seaRow'
   | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'slot8';
 
@@ -25,17 +25,13 @@ export const DEFAULT_BINDINGS: Record<Action, string[]> = {
   attack: ['Mouse0'],
   offhand: ['Mouse2'],
   parry: ['KeyF'],
-  // a shove (a shield bash with a shield up): breaks guards and posture
-  kick: ['KeyG'],
   lockOn: ['Mouse1', 'KeyQ'],
-  toggleBar: ['Tab'],
   interact: ['KeyE'],
   map: ['KeyM'],
   originAbility: ['KeyV'],
   heavy: ['KeyR'],
   technique: ['KeyT'],
   techniqueLibrary: ['KeyU'],
-  cast: ['KeyY'],
   inventory: ['KeyI'],
   skills: ['KeyK'],
   help: ['KeyH'],

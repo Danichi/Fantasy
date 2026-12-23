@@ -60,7 +60,7 @@ test('native player climbs the practice wall, glides, grapples with E and cleans
     g.techniqueLibrary.update(0.2);
     g.traversalView.update(0.2, true);
     g.r.render(0.016);
-    return { started, midway, base, stamina: p.maxStamina, combatSuppressed, bowSuppressed, cameraUnlocked: !g.cam.lockTarget, combatGuideHidden: g.techniqueLibrary.guide.hidden };
+    return { started, midway, base, stamina: p.maxStamina, combatSuppressed, bowSuppressed, cameraUnlocked: !g.cam.lockTarget, launcherHidden: g.techniqueLibrary.launcher.hidden };
   });
   console.log('native climb start', climb);
   expect(climb.started).toBe('climb');
@@ -68,7 +68,7 @@ test('native player climbs the practice wall, glides, grapples with E and cleans
   expect(climb.combatSuppressed).toBe(true);
   expect(climb.bowSuppressed).toBe(true);
   expect(climb.cameraUnlocked).toBe(true);
-  expect(climb.combatGuideHidden).toBe(true);
+  expect(climb.launcherHidden).toBe(true);
   await page.screenshot({ path: info.outputPath('climbing.png') });
   const top = await page.evaluate(() => {
     const g = (window as any).__game,

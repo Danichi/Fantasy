@@ -280,7 +280,7 @@ export const NODE_TEXT: Record<string, string> = {
   'Mirror Guard': 'Your parry window is doubled. Getting hit costs 2 Flow.',
   'Eye of the Storm': 'At full Flow, every third hit releases a wind slash.',
   'Thousand Cuts': 'Time freezes while you carve one target with a flurry of cuts.',
-  'Perfect Calm': 'A perfect parry slows time for 1.5 seconds.',
+  'Perfect Calm': 'A parry steadies you: your next cut lands harder.',
   Tailwind: 'Dodging forward right after a hit costs no stamina.',
   'Squall|Updraft': 'Squall turns your combo finisher into a 3-hit flurry. Updraft makes the finisher launch small foes.',
   Fireball: 'A homing sphere of flame that bursts on impact.',

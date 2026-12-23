@@ -163,7 +163,6 @@ export class OrcWarlord implements Target {
   private volleySize = 1;
   private cooldown = 0;
   private lastMove = '';
-  private poiseAcc = 0;
   private deathT = 0;
   private flash = 0;
   private bodyMats: THREE.MeshStandardMaterial[] = [];
@@ -331,7 +330,6 @@ export class OrcWarlord implements Target {
     if (!this.alive) return;
     this.hp = this.maxHp;
     this.stunned = false;
-    this.poiseAcc = 0;
     this.flash = 0;
     this.move = null;
     this.moveName = '';
@@ -395,17 +393,11 @@ export class OrcWarlord implements Target {
     this.flash = 1;
     this.fx.add.spawn({ pos: h.at, spread: 3, count: 10, life: [0.2, 0.5], size: [0.06, 0.01], color: 0x9a1a10, color2: 0x3a0804, gravity: 9 });
     if (this.hp <= 0) return this.die();
-    // Big poise: only heavy punishment or a parry riposte staggers him.
-    this.poiseAcc += h.poise * (this.state === 'attack' ? 0.5 : 1);
-    if (this.stunned || this.poiseAcc > 220) {
-      this.poiseAcc = 0;
-      this.stunned = false;
-      this.stagger(1.2);
-    }
   }
 
-  /** own stagger meter, a boss's posture (combat/core.ts) */
-  readonly ownPoise = true;
+  readonly stance = 420;
+  readonly person = true;
+  /** Stance gone (combat/core.ts): down on a knee, open to a critical. */
   readonly boss = true;
   onBreak(sec: number) {
     this.stagger(sec);

@@ -93,7 +93,7 @@ export const FX_TEXT: Record<string, (v: number) => string> = {
   wheelRedirect: () => `The Sunwheel takes you where it likes.`,
   secretSense: () => `Dungeon secrets shimmer within ten paces.`,
   arrowWall: () => `Blocking stops arrows and bolts completely.`,
-  bashBleed: (v) => `Shield bashes open a wound (${v} damage a second).`,
+  bashBleed: (v) => `Guard counters open a wound (${v} damage a second).`,
   plant: () => `Hold the shield up and still for a moment to plant it: blocking costs half the stamina.`,
   blindOnHit: (v) => `Hits blind a foe for ${v} s: half its blows miss.`,
   critFlurry: (v) => `Critical hits throw off a flurry of three ${v}-damage cuts.`,

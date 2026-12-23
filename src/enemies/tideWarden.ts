@@ -61,7 +61,6 @@ export class TideWarden implements Target {
   yaw = 0;
   private vel = new THREE.Vector3();
   private cooldown = 1.5;
-  private poise = 0;
   private hitDone = false;
   private deathT = 0;
   private flash = 0;
@@ -150,11 +149,15 @@ export class TideWarden implements Target {
     return this.state;
   }
 
-  readonly ownPoise = true;
   readonly boss = true;
-  /** Posture broken (combat/core.ts). */
-  onBreak() {
-    if (this.alive && this.state !== 'dormant') this.setState('stagger');
+  readonly stance = 380;
+  /** seconds it stays down */
+  private reel = 1.8;
+  /** Stance gone (combat/core.ts): it sags, open to a critical. */
+  onBreak(sec: number) {
+    if (!this.alive || this.state === 'dormant') return;
+    this.reel = sec;
+    this.setState('stagger');
   }
 
   takeHit(h: HitInfo) {
@@ -168,12 +171,6 @@ export class TideWarden implements Target {
     this.fx.sparks(h.at, h.dir);
     events.emit('enemyHit', { at: h.at.clone(), amount: Math.round(dmg), crit: h.crit, enemyId: this.id });
     if (this.hp <= 0) return this.die();
-    this.poise += h.poise;
-    if (this.poise > 260 || this.stunned) {
-      this.poise = 0;
-      this.stunned = false;
-      this.setState('stagger');
-    }
   }
 
   private die() {
@@ -189,7 +186,7 @@ export class TideWarden implements Target {
   }
 
   private setState(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ slam: ['unblockable', 0.8, 1.0], sweep: ['heavy', 0.7, 1.0], wave: ['unblockable', 0.6, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;
@@ -364,7 +361,7 @@ export class TideWarden implements Target {
         if (this.st > 0.9 / sp) this.setState('chase');
         break;
       case 'stagger':
-        if (this.st > 1.8) {
+        if (this.st > this.reel) {
           this.stunned = false;
           this.setState('chase');
         }

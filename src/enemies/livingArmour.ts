@@ -60,7 +60,6 @@ export class LivingArmour implements Target {
   yaw = 0;
   private vel = new THREE.Vector3();
   private cooldown = 1;
-  private poiseAcc = 0;
   private hitDone = false;
   private guardHits = 0;
   private deathT = 0;
@@ -170,8 +169,8 @@ export class LivingArmour implements Target {
     return this.state === 'dying' && this.deathT > 5;
   }
 
-  readonly ownPoise = true;
-  /** Posture broken (combat/core.ts): the armour sags, open to a finisher. */
+  readonly stance = 90;
+  readonly person = true;
   onBreak() {
     if (this.alive) this.setState('stagger');
   }
@@ -202,9 +201,7 @@ export class LivingArmour implements Target {
       this.die(h.dir);
       return;
     }
-    this.poiseAcc += h.poise;
-    if (this.poiseAcc > 90 || this.stunned) {
-      this.poiseAcc = 0;
+    if (h.poise > 0 || this.stunned) {
       this.stunned = false;
       this.setState('stagger');
       this.vel.addScaledVector(h.dir, 3);
@@ -231,7 +228,7 @@ export class LivingArmour implements Target {
   }
 
   private setState(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ windup: ['normal', 0.6, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;

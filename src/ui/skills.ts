@@ -488,7 +488,7 @@ export class SkillsUI {
     panel.querySelector<HTMLElement>('[data-learn]')?.addEventListener('click', (e) => this.learn(Number((e.currentTarget as HTMLElement).dataset.learn)));
     panel.querySelector<HTMLElement>('[data-learn-b]')?.addEventListener('click', () => this.learn(1));
     panel.querySelector<HTMLElement>('[data-rank]')?.addEventListener('click', () => this.rankUp());
-    panel.querySelectorAll<HTMLElement>('[data-bar]').forEach((b) => b.addEventListener('click', () => this.toBar(Number(b.dataset.bar))));
+    panel.querySelector('[data-equip]')?.addEventListener('click', () => this.equipOnT());
     this.view?.redraw();
   }
 
@@ -550,9 +550,9 @@ export class SkillsUI {
       const skill = SkillRuntime.skill(d.id, n.name);
       if (skill) {
         const ref = `skill:${d.id}:${n.id}`;
-        const at = this.player.equip.moves.indexOf(ref);
+        const on = this.player.equip.techniques.equipped === ref;
         h += `<div class="sk-kv">${skill.mana !== undefined ? `<span>Mana</span><span>${this.runtime?.manaCost(skill) ?? skill.mana}</span>` : ''}${skill.stamina ? `<span>Stamina</span><span>${skill.stamina}</span>` : ''}${skill.flow ? `<span>Flow</span><span>${skill.flow}</span>` : ''}${skill.cd ? `<span>Cooldown</span><span>${skill.cd}s</span>` : ''}</div>`;
-        h += `<div class="sk-bar"><span>Optional favorites (Tab, keys 1–6). All learned techniques are in U:</span><div>${[0, 1, 2, 3, 4, 5].map((i) => `<button class="sk-slot${at === i ? ' on' : ''}" type="button" data-bar="${i}">${i + 1}</button>`).join('')}</div></div>`;
+        h += `<div class="sk-actions"><button class="sk-btn" type="button" data-equip ${on ? 'disabled' : ''}>${on ? 'Equipped on T' : 'Equip on T'}</button></div>`;
       }
     } else {
       const why = P.whyNot(d.id, n), ok = P.canLearn(d.id, n);
@@ -565,17 +565,13 @@ export class SkillsUI {
     return h + '</div>';
   }
 
-  /** Put the selected skill on the moves bar (moving it if it's already there). */
-  private toBar(slot: number) {
+  /** Make the selected technique the one T uses. */
+  private equipOnT() {
     const d = DISC[this.openId!], n = treeOf(d)?.map[this.selected];
     if (!n) return;
-    const ref = `skill:${d.id}:${n.id}`;
-    const eq = this.player.equip;
-    const was = eq.moves[slot] === ref;
-    eq.moves = eq.moves.map((m) => (m === ref ? null : m));
-    if (!was) eq.moves[slot] = ref;
+    this.player.equip.techniques.equipped = `skill:${d.id}:${n.id}`;
     events.emit('equipmentChanged', {});
-    this.toast(was ? `${n.name} removed from the bar` : `${n.name} is on key ${slot + 1} of the moves bar (Tab)`);
+    this.toast(`T now uses ${n.name}`);
     this.renderPanel();
   }
 

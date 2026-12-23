@@ -297,7 +297,7 @@ export class Interior {
 
   /** A plain combat laboratory: flat dark ground, a grid and low boundary walls. */
   /**
-   * The Sandbox's Proving Grounds (docs/design/combat-flow.md): a sand ring
+   * The Sandbox's Proving Grounds (docs/design/combat.md): a sand ring
    * walled in stone, with the pieces the fluid moves need. High ground with a
    * long slope off it (strike from above, slide down it), a free-standing slam
    * wall (wall kicks, slams), pillars round the edge, warm light. The

@@ -240,7 +240,7 @@ export class Renderer {
       if (now - this.raisedAt < 4000) this.noRaise = now + 20000; // (that last raise was too much)
     } else this.raisedAt = now;
     this.dynScale = next;
-    this.resize();
+    this.rescale = true;
     this.frameTimes.length = 0;
   }
   private cut: { from: number; took: number } | null = null;
@@ -253,7 +253,14 @@ export class Renderer {
     return this.dynScale;
   }
 
+  /** A new resolution waits for the next frame: resizing clears the canvas, and after a draw that is a black flash. */
+  private rescale = false;
+
   render(dt = 1 / 60, surface: number | null = null) {
+    if (this.rescale) {
+      this.rescale = false;
+      this.resize();
+    }
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;

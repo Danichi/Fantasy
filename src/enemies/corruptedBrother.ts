@@ -52,7 +52,6 @@ export class CorruptedBrother implements Target {
   private cool = 1.5;
   private combo = 0;
   private hitDone = false;
-  private poise = 0;
   private phase2 = false;
   private rings: Ring[] = [];
   private bolts: Bolt[] = [];
@@ -126,7 +125,7 @@ export class CorruptedBrother implements Target {
     this.clip = name;
   }
   private set(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ combo: ['normal', 0.5, 0], ring: ['unblockable', 0.8, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;
@@ -134,12 +133,15 @@ export class CorruptedBrother implements Target {
     this.hitDone = false;
   }
 
-  readonly ownPoise = true;
   readonly boss = true;
-  /** Posture broken (combat/core.ts): he reels. */
-  onBreak() {
+  readonly person = true;
+  readonly stance = 260;
+  /** seconds he reels for */
+  private reel = 1.1;
+  /** Stance gone (combat/core.ts): he drops, open to a critical. */
+  onBreak(sec: number) {
     if (!this.alive || this.state === 'waiting' || this.state === 'dying' || this.state === 'enrage') return;
-    this.poise = 0;
+    this.reel = sec;
     this.stunned = true;
     this.set('hurt');
     this.play('hit', true);
@@ -168,14 +170,6 @@ export class CorruptedBrother implements Target {
       this.onPhase2?.();
       return;
     }
-    // Enough poise damage staggers him briefly (never mid-enrage).
-    this.poise += h.poise;
-    if (this.poise > (this.phase2 ? 220 : 160) && this.state !== 'enrage') {
-      this.poise = 0;
-      this.stunned = true;
-      this.set('hurt');
-      this.play('hit', true);
-    }
   }
 
   private melee(player: Player, reach: number, damage: number, poise: number) {
@@ -185,6 +179,7 @@ export class CorruptedBrother implements Target {
     if (to.length() < reach && to.normalize().dot(fwd) > 0.2) {
       this.hitDone = true;
       player.receiveAttack({ damage, from: this.position.clone(), at: player.center.clone(), parryable: true, poise, onParried: () => {
+        this.reel = 2.2;
         this.stunned = true;
         this.set('hurt');
         this.play('hit', true);
@@ -338,7 +333,7 @@ export class CorruptedBrother implements Target {
         }
         break;
       case 'hurt':
-        if (this.st > 1.1) {
+        if (this.st > this.reel) {
           this.stunned = false;
           this.set('idle');
           this.cool = 0.5;
