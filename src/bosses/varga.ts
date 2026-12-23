@@ -27,9 +27,16 @@ import { raidCamp } from './lairs';
 //     she gave it to the Dark for strength. She has no blind side any more, and
 //     she is faster.
 
-const VARGA: BossSpec = { name: 'Varga One-Eye', model: '/assets/npc/orcWarrior.glb', height: 1.75, hp: 2000, scale: 1.4, kind: 'varga', bow: false, damage: 1.05, wake: 22 };
+const VARGA: BossSpec = { name: 'Varga One-Eye', body: 'orc', hp: 2000, scale: 1.4, kind: 'varga', stages: [0.6, 0.3], damage: 1.05, wake: 22 };
 
 const BAND = 5;
+/** the eyepatch's strap and her braid, laid along the orc's head (socket metres) */
+const STRAP: [number, number, number][] = [
+  [-0.016, 0.03, 0.182], [0.01, 0.013, 0.186], [0.036, -0.004, 0.182], [0.054, -0.01, 0.163], [0.068, -0.019, 0.146], [0.082, -0.022, 0.127], [0.088, -0.021, 0.095], [0.098, -0.019, 0.06],
+  [0.106, -0.014, 0.02], [0.1, -0.005, -0.012], [0.086, 0.01, -0.048], [0.052, 0.032, -0.068], [0.012, 0.06, -0.083], [-0.029, 0.082, -0.071], [-0.064, 0.09, -0.043], [-0.1, 0.092, -0.02], [-0.114, 0.092, 0.015],
+  [-0.107, 0.092, 0.052], [-0.09, 0.09, 0.085], [-0.081, 0.081, 0.11], [-0.067, 0.07, 0.13], [-0.056, 0.061, 0.151], [-0.038, 0.047, 0.17],
+];
+const BRAID: [number, number, number][] = [[0.045, 0.08, -0.072], [0.05, 0.043, -0.08], [0.054, 0.007, -0.086], [0.056, -0.03, -0.09], [0.058, -0.065, -0.098], [0.063, -0.101, -0.116], [0.07, -0.137, -0.148], [0.076, -0.173, -0.176], [0.08, -0.215, -0.2]];
 
 export class Varga implements BossBody {
   readonly label = 'Varga One-Eye';
@@ -71,45 +78,46 @@ export class Varga implements BossBody {
   private dress(o: OrcWarlord) {
     const k = 1 / VARGA.scale;
     const head = o.socket('Head', 'varga-head');
-    // The patch: a leather disc over the left eye, its strap round the head.
-    const leather = new THREE.MeshStandardMaterial({ color: 0x1e1610, roughness: 0.7 });
+    // The patch: a leather cup over the left eye, its strap slung round the head
+    // (every point measured on the head itself, in the socket's metres).
+    const leather = new THREE.MeshStandardMaterial({ color: 0x17110d, roughness: 0.62 });
     const patch = new THREE.Group();
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(0.03, 12), leather);
-    disc.position.set(0.04 * k * 1.4, 0.085 * k * 1.4, 0.118 * k * 1.4);
-    disc.scale.setScalar(k * 1.4);
-    disc.rotation.y = 0.35;
-    const strap = new THREE.Mesh(new THREE.TorusGeometry(0.105, 0.006, 4, 24), leather);
-    strap.position.set(0, 0.095 * k * 1.4, 0.0);
-    strap.rotation.set(Math.PI / 2 - 0.25, 0, 0.2);
-    strap.scale.setScalar(k * 1.4);
-    patch.add(disc, strap);
+    const eye = new THREE.Vector3(0.025, 0.004, 0.18);
+    const cup = new THREE.Mesh(new THREE.SphereGeometry(0.026, 20, 12), leather);
+    cup.position.copy(eye);
+    cup.scale.set(1, 1.05, 0.34);
+    cup.rotation.set(-0.15, 0.12, 0);
+    const strap = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(STRAP.map((p) => new THREE.Vector3(...p)), true), 96, 0.0042, 6, true), leather);
+    patch.add(cup, strap);
     head.add(patch);
     this.patch = patch;
     // Under it, later: the violet light where the eye was.
-    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.016, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.8, 3.6) }));
-    glow.position.copy(disc.position);
-    glow.scale.setScalar(k * 1.4);
+    const glow = new THREE.Mesh(new THREE.SphereGeometry(0.013, 10, 8), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 0.8, 3.6) }));
+    glow.position.copy(eye);
     glow.visible = false;
     head.add(glow);
     this.violet = glow;
     const light = new THREE.PointLight(0xa06aff, 0, 4, 2);
-    light.position.copy(disc.position).add(new THREE.Vector3(0, 0, 0.1 * k));
+    light.position.copy(eye).add(new THREE.Vector3(-0.02, 0, 0.09));
     head.add(light);
     this.violetLight = light;
-    // A long black braid down her back.
+    // A black braid down the back of her head.
     const hair = new THREE.MeshStandardMaterial({ color: 0x14100c, roughness: 0.8 });
     const braid = new THREE.Group();
-    for (let i = 0; i < 9; i++) {
-      const b = new THREE.Mesh(new THREE.SphereGeometry(0.028 - i * 0.0018, 8, 6), hair);
-      b.scale.set(1, 1.3, 1);
-      b.position.set(0, 0.12 - i * 0.05, -0.1 - i * 0.012);
+    const fall = new THREE.CatmullRomCurve3(BRAID.map((p) => new THREE.Vector3(...p)));
+    for (let i = 0; i < 26; i++) {
+      // two strands crossing over each other all the way down
+      const t = i / 25, side = i % 2 ? 1 : -1, r = 0.02 * (1 - t * 0.45);
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r, 10, 8), hair);
+      b.position.copy(fall.getPointAt(t)).add(new THREE.Vector3(side * r * 0.45, 0, 0));
+      b.scale.set(0.8, 1.25, 0.75);
+      b.rotation.z = side * 0.6;
       braid.add(b);
     }
-    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.016, 0.005, 4, 10), new THREE.MeshStandardMaterial({ color: 0x8a2a1e }));
-    tie.position.set(0, 0.12 - 9 * 0.05, -0.2);
+    const tie = new THREE.Mesh(new THREE.TorusGeometry(0.012, 0.005, 6, 12), new THREE.MeshStandardMaterial({ color: 0x8a2a1e }));
+    tie.position.copy(fall.getPointAt(0.93));
     tie.rotation.x = Math.PI / 2;
     braid.add(tie);
-    braid.scale.setScalar(k * 1.4);
     head.add(braid);
     // The banner on her back: a red rag with one great eye painted on it.
     const back = o.socket('Spine2', 'varga-banner');
@@ -144,7 +152,7 @@ export class Varga implements BossBody {
     for (let i = 0; i < fp.count; i++) fp.setZ(i, 0.01 + Math.sin(fp.getX(i) * 9 + fp.getY(i) * 4) * 0.025);
     flag.geometry.computeVertexNormals();
     banner.add(pole, cross, flag);
-    banner.position.set(0.06, -0.15, -0.16);
+    banner.position.set(0.1, -0.2, -0.17);
     banner.rotation.set(-0.12, Math.PI, 0.08);
     banner.scale.setScalar(k * 1.4);
     back.add(banner);

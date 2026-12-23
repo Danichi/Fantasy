@@ -1,3 +1,6 @@
 Character skeletons by Quaternius (quaternius.com):
 Modular Character Outfits - Fantasy.
 License: CC0 1.0 Universal (public domain). Credit appreciated, not required.
+
+orc.glb, grukk.glb: bodies supplied by the project's owner (their files name
+triverse.ai as the generator), rigged for this game by tools/rig-orcs.

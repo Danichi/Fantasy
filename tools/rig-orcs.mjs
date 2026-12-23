@@ -1,6 +1,6 @@
 // Skin the static orc models onto a copy of the player's Mixamo skeleton, so
 // they play every clip in /assets/character/ exactly like the hero does.
-//   node tools/prep-models.mjs orcWarrior && node tools/prep-models.mjs orcWarchief
+//   node tools/prep-models.mjs orcWarchief
 //   node tools/rig-orcs.mjs [name]
 //
 // For each orc:
@@ -42,17 +42,6 @@ const JOBS = {
   },
   // Already rigged to its own Mixamo skeleton: carried onto the hero's.
   gwZombie: { rebind: true, out: 'public/assets/gravewood' },
-  orcWarrior: {
-    grip: [-0.51, 0.86, 0.0],
-    joints: {
-      Hips: [0.01, 0.92, -0.41], Spine: [0.01, 1.02, -0.4], Spine1: [0.01, 1.13, -0.37], Spine2: [0.01, 1.24, -0.32],
-      Neck: [0.01, 1.38, -0.22], Head: [0.01, 1.48, -0.07], HeadTop_End: [0.01, 1.78, 0.02],
-      LeftShoulder: [0.1, 1.34, -0.28], LeftArm: [0.37, 1.3, -0.3], LeftForeArm: [0.52, 1.03, -0.55], LeftHand: [0.53, 0.7, -0.46], LeftHandTip: [0.5, 0.55, -0.43],
-      RightShoulder: [-0.08, 1.34, -0.28], RightArm: [-0.35, 1.3, -0.3], RightForeArm: [-0.48, 1.07, -0.32], RightHand: [-0.51, 0.9, -0.06], RightHandTip: [-0.51, 0.83, 0.04],
-      LeftUpLeg: [0.16, 0.88, -0.42], LeftLeg: [0.2, 0.52, -0.42], LeftFoot: [0.22, 0.17, -0.7], LeftToeBase: [0.26, 0.05, -0.54], LeftToe_End: [0.28, 0.03, -0.45],
-      RightUpLeg: [-0.14, 0.88, -0.4], RightLeg: [-0.2, 0.53, -0.28], RightFoot: [-0.2, 0.17, -0.38], RightToeBase: [-0.24, 0.05, -0.12], RightToe_End: [-0.25, 0.03, -0.03],
-    },
-  },
   orcWarchief: {
     grip: [-0.43, 0.74, -0.07],
     // The axe is fused to the fist: its haft (through the fist) and its head.

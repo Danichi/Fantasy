@@ -11,6 +11,7 @@ import { WildBeast, type WildCtx } from '../../enemies/wilds/wildBeast';
 import { WILD_SPECS, ELITES, type WildSpec } from '../../enemies/wilds/wildSpecs';
 import { wildsSfx } from '../../enemies/wilds/wildsSfx';
 import { OrcWarlord, type BossSpec } from '../../enemies/orc';
+import { ULGRA_MOVES } from '../../enemies/warMoves';
 import { OrcMob } from '../../enemies/orcMob';
 import { Boar } from '../../creatures/boar/boar';
 import { creatureReady, prepareCreature } from '../../creatures/geometryStore';
@@ -116,7 +117,7 @@ const THORNHORN: BeastBossDef = {
   moves: [{ gore: 3, kick: 2, charge: 2.5, pounce: 1 }, { gore: 2, kick: 2, charge: 2.5, spirits: 2.5, pounce: 1, summon: 1 }, { gore: 2, kick: 1.5, charge: 2, spirits: 2.5, nova: 2.5, summon: 1 }],
   charges: [0, 1, 2],
 };
-const ULGRA: BossSpec = { name: 'Ulgra Skullsplitter, the Exile', model: '/assets/npc/orcWarrior.glb', height: 1.75, hp: 1800, scale: 1.55, kind: 'ulgra', bow: true, damage: 1.1, wake: 18 };
+const ULGRA: BossSpec = { name: 'Ulgra Skullsplitter, the Exile', body: 'orc', hp: 1800, scale: 1.55, kind: 'ulgra', moves: ULGRA_MOVES, stages: [0.6, 0.25], damage: 1.1, wake: 18 };
 const BRIARLING: WildSpec = { ...WILD_SPECS.goblin, id: 'briarling', name: 'Briarling', tint: 0x6a8a3a, hp: 70, damage: 15, moves: ['bite', 'pounce'], drops: [['heartwoodSplinter', 0.25, 1]] };
 
 const beastHandle = (b: BeastBoss): BossHandle => ({

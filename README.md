@@ -111,7 +111,7 @@ and level 24–41 encounters. See the
 
 The crypt entrance is under the Scar, a limestone cliff about 450 m north of the village. Take the north road, then fork left at the signpost. Three orc camps hold ground nearby: the Coombe Warcamp (with a chief, Vrask Halftusk), Gap Watch above Greenwood Road, and a small camp behind the Scar. None of them bars the road. A beaten camp stays empty for about eight minutes. Inside:
 - **Upper Crypt:** a labyrinth with a locked portcullis. The key is in a chest somewhere on your side of the gate. Beyond the gate are the stairs down.
-- **Lower Crypt:** Grukk, the Orc Warlord, waits in his hall. He wields a giant odachi (cleave, spinning sweep, three-hit combo, leaping slam, kick) and a war bow, and he's faster below half health.
+- **Lower Crypt:** Grukk, the Orc Warlord, waits in his hall. The first true boss: a patient swordsman with a two-handed blade and a war bow (moves and answers: `docs/design/combat.md`).
 
 You map the dungeon yourself: the minimap only shows where you are and which way you face. Press **M** to draw. Enemies drop XP and gold. XP is a currency: press **K** to invest it in your classes and callings, open each one's skill tree, and spend attribute points. Switch your active combat class at the Registrar's ledger in any guild hall. Progress, gear and your maps save to the browser automatically.
 
@@ -121,7 +121,7 @@ South-west of Elder Glen, a dead, fog-bound wood: take the Logging Road west out
 
 - Walk through the gate and it slams shut. A wall of smoke rises around the graveyard, both maps fog over and you can't leave.
 - About 20 seconds later the dead start clawing out of their graves: zombies and skeleton warriors, in three waves. A cold light heals you a little between waves.
-- In the third wave the Stitched Abomination climbs out of the pit in the middle and roars. It fights like Grukk without the bow: cleaves, sweeps, combos, leaps and kicks.
+- In the third wave the Stitched Abomination climbs out of the pit in the middle and roars. It fights with the big fighters' common set: cleaves, sweeps, combos, leaps and kicks.
 - Die and you wake at the gate with everything reset; walk back in to try again.
 - Win and a beam of light breaks out of the pit the abomination climbed from: the fog clears, the gate opens, flowers grow out of its body (which stays where it fell) and spread across the graveyard, and a stone pedestal carved with the Sunwheel rises out of the pit (it does nothing yet). The graveyard stays cleared, body and flowers included.
 

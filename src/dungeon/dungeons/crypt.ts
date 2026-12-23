@@ -46,6 +46,14 @@ export const GRUKK_BOSS: BossDef = {
     c.solid(back.clone().setY(O.y + 0.6), V(2.1, 0.6, 1.0), f.home.yaw);
     for (const s of [-1, 1]) c.flame(r, back.clone().add(V(s * 3, 1.0, 0)), 'brazier', 1.3);
     const side = V(Math.cos(f.home.yaw), 0, -Math.sin(f.home.yaw));
+    // Four great braziers round the floor he fights on: his raises have to be
+    // seen coming, from bow range too.
+    const fwd = V(Math.sin(f.home.yaw), 0, Math.cos(f.home.yaw));
+    for (const s of [-1, 1]) for (const a of [0.5, 10.5]) {
+      const p = f.home.at.clone().addScaledVector(side, s * 5.6).addScaledVector(fwd, a).setY(O.y + 1.35);
+      c.flame(r, p, 'brazier', 3);
+      c.solid(p.clone().setY(O.y + 0.6), V(0.35, 0.6, 0.35), f.home.yaw);
+    }
     const niches: THREE.Vector3[] = [];
     for (const s of [-1, 1]) {
       const n = f.home.at.clone().addScaledVector(side, s * (r.rect.w * 2 - 1.6));

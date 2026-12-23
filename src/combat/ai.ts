@@ -414,9 +414,11 @@ export class HumanoidBrain {
       });
       // Lunge through the blow.
       const last = m.blows[m.blows.length - 1];
-      const lead = Math.min(m.lungeLead ?? 0.18, 0.24 * m.speed);
+      const lead = Math.min(m.lungeLead ?? 0.18, Math.max(0.24, m.commit ?? 0) * m.speed);
       const k = Math.exp(-18 * dt);
-      const sp = this.committed && m.lunge ? Math.max(...m.blows.map(([a, z]) => strikeSpeed(t, a - lead, z, m.lunge!))) : 0;
+      // (never so far that it runs through you)
+      const room = Math.hypot(player.pos.x - b.position.x, player.pos.z - b.position.z) > b.radius + 0.65 || (player.pos.x - b.position.x) * Math.sin(b.yaw) + (player.pos.z - b.position.z) * Math.cos(b.yaw) < 0;
+      const sp = room && this.committed && m.lunge ? Math.max(...m.blows.map(([a, z]) => strikeSpeed(t, a - lead, z, m.lunge!))) : 0;
       b.vel.x = b.vel.x * k + Math.sin(b.yaw) * sp * (1 - k);
       b.vel.z = b.vel.z * k + Math.cos(b.yaw) * sp * (1 - k);
       if (m.leap) this.hop = Math.max(0, Math.sin(Math.PI * Math.min(1, Math.max(0, (t - first * 0.4) / (first * 0.75))))) * m.leap;
@@ -639,11 +641,21 @@ export const MOVESETS = {
     lunge: { speed: 0.8, lunge: 4.5, reach: 3.8, minRange: 2.3 },
     grab: { weight: 0.8, cooldown: 5 },
   }),
-  /** an orc warrior: heavy chops, a leaping slam, a whirl, a kick */
-  orc: pickMoves(['cut', 'cut2', 'cut3', 'overhead', 'leapSlam', 'spin', 'kick', 'grab'], {
-    cut: { dmg: 1.1, poise: 34 },
-    overhead: { weight: 0.8 },
-  }),
+  /**
+   * An orc warrior: slower to start than a swordsman and harder to stop. A chop
+   * from the shoulder that may come back the other way, the same chop held too
+   * long, a run-up with a full turn behind it, a leap that can only be rolled, a
+   * kick for shields, and a chop out of a turning kick.
+   */
+  orc: [
+    { id: 'cut', label: 'Cleaver chop', strikeReach: 2.1, tell: 0.9, clip: 'attack_light_1', speed: 1, holdAt: 0.38, blows: [[0.52, 0.72]], end: 1.3, reach: 2.3, dmg: 1.1, poise: 36, lunge: 3.4, next: ['back', 'back', 'delayed'], nextChance: 0.4, weight: 1.3 },
+    { id: 'back', label: 'Backhand chop', strikeReach: 2.1, tell: 0.85, clip: 'attack_light_3', speed: 1, holdAt: 0.6, blows: [[0.7, 0.9]], end: 1.35, reach: 2.7, dmg: 1.05, poise: 34, lunge: 3.4, weight: 0 },
+    { id: 'delayed', label: 'Held chop', strikeReach: 2.15, tell: 1.55, clip: 'attack_light_1', speed: 1.1, blows: [[0.52, 0.72]], end: 1.35, reach: 2.3, dmg: 1.6, poise: 60, kind: 'heavy', hold: 0.7, holdAt: 0.38, lunge: 3.6, track: 4, weight: 0.7, cooldown: 5 },
+    { id: 'charge', label: 'Running cleave', strikeReach: 2.3, tell: 1, commit: 0.26, clip: 'attack_sprint', speed: 1, holdAt: 0.4, blows: [[0.48, 0.66]], end: 1.2, reach: 5.2, minRange: 2.9, dmg: 1.4, poise: 55, kind: 'heavy', arc: -0.1, lunge: 7.5, lungeLead: 0.3, weight: 1.1, cooldown: 5 },
+    { id: 'leapSlam', label: 'Leaping slam', strikeReach: 2.4, tell: 1.4, commit: 0.6, clip: 'attack_leap', speed: 1, holdAt: 0.26, blows: [[1.08, 1.28]], end: 2.1, reach: 6.5, minRange: 3, dmg: 1.9, poise: 90, kind: 'unblockable', armour: true, lunge: 6, lungeLead: 0.6, knock: 4, weight: 0.5, cooldown: 9, arc: -0.2 },
+    { id: 'spin', label: 'Kick and chop', strikeReach: 2.2, tell: 0.95, clip: 'skill_spin', speed: 1.05, holdAt: 0.42, blows: [[0.76, 0.92], [1.29, 1.44]], end: 2.1, reach: 2.3, dmg: 0.9, poise: 45, kind: 'heavy', lunge: 3, weight: 0.45, cooldown: 8 },
+    { id: 'kick', label: 'Guard breaker', strikeReach: 1.95, tell: 0.6, clip: 'kick', speed: 1, holdAt: 0.24, blows: [[0.36, 0.54]], end: 1, reach: 2, dmg: 0.5, poise: 60, knock: 5, lunge: 1.4, weight: 0.5, cooldown: 5 },
+  ] as MoveDef[],
 };
 
 /**

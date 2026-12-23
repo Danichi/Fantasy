@@ -97,7 +97,7 @@ Whole objects (windows, doors) use `--decal`: no tiling, the picture fills a box
 **Keep as they are**
 - The lighting model, haze, sky and grade (`src/render/stylize.ts`, `post.ts`, `sky.ts`).
 - The grass, the stylised trees, the creature kit's fur and skin shaders.
-- The orc models (`orcWarrior.glb`, `orcWarchief.glb`, `orcHouse.glb`) and their rigs.
+- The orc house (`orcHouse.glb`) and the rock trolls' body (`orcWarchief.glb`).
 
 **Done in this pass**
 - The painted kit above, in the world, the terrain and the dungeons.

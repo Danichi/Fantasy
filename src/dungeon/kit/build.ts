@@ -1149,8 +1149,11 @@ export class KitInstance {
     this.lantern.intensity = L.intensity * (perks.torchbearer ? 1.4 : 1) * night * (1 + this.flare * 0.6);
     const seen = new Set(this.progress.seen[String(this.floor)] ?? []);
     // Hand the pooled lights to the nearest, strongest flames.
+    // (in a boss fight: the ones round the two of you, so both can be seen)
+    const boss = this.boss?.started && this.bossTarget?.alive ? this.bossTarget.position : null;
+    const mid = boss && boss.distanceTo(pp) < 24 ? pp.clone().lerp(boss, 0.6) : pp;
     const near = this.flames
-      .map((f) => [f.pos.distanceToSquared(pp) / (0.4 + f.power), f] as const)
+      .map((f) => [f.pos.distanceToSquared(mid) / (0.4 + f.power), f] as const)
       .sort((a, b) => a[0] - b[0]);
     this.pool.forEach((l, k) => {
       const f = near[k]?.[1];

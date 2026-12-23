@@ -1,6 +1,8 @@
 import { enemyBodyPose } from '../combat/enemyMotion';
+import { OrcBody } from './orcBody';
+import { creatureView } from '../creatures/view';
 import { peekCombat } from '../combat/core';
-import { RigLayer } from '../player/rigLayer';
+import { RigLayer, type ProcPose } from '../player/rigLayer';
 import { reactOf } from '../combat/core';
 import * as THREE from 'three';
 import { ignoresPlayer } from '../origins/stealth';
@@ -17,54 +19,17 @@ import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import { HumanoidBrain, ARCHETYPES, MOVESETS } from '../combat/ai';
 
-// The Orc Warrior model is skinned to the hero's skeleton (tools/rig-orcs.mjs),
-// so the crypt's orcs walk, swing, flinch and fall with the hero's mocap.
-const MODEL_URL = '/assets/npc/orcWarrior.glb';
-const HEIGHT = 1.75;
+// The ordinary orc. The body (enemies/orcBody.ts) stands on the hero's own
+// skeleton, so orcs walk, swing, flinch and fall with the hero's mocap, bent
+// forward with the head low.
 const GRAV = 20;
 const CLIPS = ['idle', 'walk', 'run', 'walk_back', 'run_back', 'strafe_l', 'strafe_r', 'attack_light_1', 'attack_light_2', 'attack_light_3', 'attack_heavy', 'attack_leap', 'skill_spin', 'kick', 'guard_break', 'hit_react', 'death'];
 const HURT = 0.55; // seconds of flinch
 const PARRY_DAZE = 2.2; // seconds reeling after a parry
 const DEATH_CLIP = 2.2; // seconds of the death clip to play before sinking away
 
-function fallbackOrcMob() {
-  const g = new THREE.Group();
-  const skin = new THREE.MeshStandardMaterial({ color: 0x668b42, roughness: 0.85 });
-  const cloth = new THREE.MeshStandardMaterial({ color: 0x46352a, roughness: 0.9 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x77716a, metalness: 0.75, roughness: 0.35 });
-  const eye = new THREE.MeshBasicMaterial({ color: 0xffd36b });
-
-  const torso = new THREE.Mesh(new THREE.CapsuleGeometry(0.28, 0.58, 4, 8), cloth);
-  torso.position.y = 0.92;
-  g.add(torso);
-  const head = new THREE.Mesh(new THREE.SphereGeometry(0.3, 10, 8), skin);
-  head.scale.set(1.1, 0.9, 1);
-  head.position.set(0, 1.48, 0.02);
-  g.add(head);
-
-  for (const s of [-1, 1]) {
-    const ear = new THREE.Mesh(new THREE.ConeGeometry(0.1, 0.34, 6), skin);
-    ear.rotation.z = s * -0.9;
-    ear.position.set(s * 0.25, 1.56, 0);
-    g.add(ear);
-    const leg = new THREE.Mesh(new THREE.CapsuleGeometry(0.09, 0.45, 3, 6), cloth);
-    leg.position.set(s * 0.11, 0.47, 0);
-    g.add(leg);
-    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.4, 3, 6), skin);
-    arm.position.set(s * 0.34, 0.98, 0);
-    arm.rotation.z = s * -0.35;
-    g.add(arm);
-    const e = new THREE.Mesh(new THREE.SphereGeometry(0.035, 6, 6), eye);
-    e.position.set(s * 0.105, 1.51, 0.27);
-    g.add(e);
-  }
-  const blade = new THREE.Mesh(new THREE.BoxGeometry(0.045, 0.55, 0.11), metal);
-  blade.position.set(0.47, 0.92, 0.05);
-  blade.rotation.z = -0.5;
-  g.add(blade);
-  g.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.castShadow = m.receiveShadow = true; });
-  return g;
-}
+/** Orcs never stand up straight. */
+const hunched = (p: ProcPose | null): ProcPose => ({ ...p, spinePitch: (p?.spinePitch ?? 0) + 0.2, headPitch: -0.16, hipsDrop: (p?.hipsDrop ?? 0) + 0.05 });
 
 export class OrcMob implements Target {
   id = newTargetId();
@@ -100,6 +65,9 @@ export class OrcMob implements Target {
   private grounding?: HumanoidGrounding;
   private rig?: RigLayer;
   private groundingNear = false;
+  private body?: OrcBody;
+  private gone = false;
+  private arrived = false;
 
   constructor(at: THREE.Vector3, private scene: THREE.Scene, private fx: FX) {
     this.position.copy(at);
@@ -117,8 +85,6 @@ export class OrcMob implements Target {
         if (res === 'blocked' || res === 'guardBroken') this.fx.sparks(this.center.clone().add(new THREE.Vector3(Math.sin(this.yaw), 0.2, Math.cos(this.yaw)).multiplyScalar(0.8)));
       },
     });
-    const fallback = fallbackOrcMob();
-    this.group.add(fallback);
     scene.add(this.group);
 
     this.rb = physics.world.createRigidBody(
@@ -134,19 +100,20 @@ export class OrcMob implements Target {
     this.syncVisual();
 
     const c = new Character();
-    this.ready = c.load('/assets/character/', { model: MODEL_URL, height: HEIGHT, clips: CLIPS }).then(() => {
-      if (!this.alive && this.state !== 'dying') return;
+    this.ready = OrcBody.load('orc').then(async (body) => {
+      await c.load('/assets/character/', { kit: { key: 'orc', model: body.model }, clips: CLIPS });
+      if (this.gone) return;
+      this.body = body;
       c.root.updateMatrixWorld(true);
       this.anim = new Animator(c);
       this.anim.update(0, { local: { x: 0, z: 0 }, grounded: true });
       this.grounding = new HumanoidGrounding(c);
       this.rig = new RigLayer(c); this.rig.setup();
-      this.rig.setCurl('Right', 0.65);
+      this.rig.setCurl('Left', 0.35);
       this.char = c;
-      this.group.remove(fallback);
       this.group.add(c.root);
       this.animate(0);
-    }).catch((e) => console.warn('OrcMob model not found; using fallback:', e));
+    }).catch((e) => console.warn('the orc model failed to load', e)).finally(() => (this.arrived = true));
   }
 
   /** seconds left reeling from a parry (wide open to a riposte) */
@@ -211,7 +178,8 @@ export class OrcMob implements Target {
 
     const to = player.pos.clone().sub(this.position);
     const dist = Math.hypot(to.x, to.z);
-    const aware = !player.dead && !ignoresPlayer(this) && dist < 15;
+    // (nobody fights before their body is there to be seen)
+    const aware = this.arrived && !player.dead && !ignoresPlayer(this) && dist < 15;
 
     if (this.state === 'idle') {
       this.vel.x *= Math.exp(-10 * dt);
@@ -260,7 +228,8 @@ export class OrcMob implements Target {
     const c = Math.cos(-this.yaw), sn = Math.sin(-this.yaw);
     const local = s === 'chase' || s === 'idle' ? { x: this.vel.x * c + this.vel.z * sn, z: -this.vel.x * sn + this.vel.z * c } : { x: 0, z: 0 };
     anim.update(dt, { local, grounded: this.grounded });
-    this.rig?.apply(s === 'dying' ? null : enemyBodyPose(peekCombat(this)?.read));
+    this.body?.lod(creatureView.camera ? creatureView.camera.distanceTo(this.center) : 10);
+    this.rig?.apply(s === 'dying' ? null : hunched(enemyBodyPose(peekCombat(this)?.read)));
     if (this.groundingNear && this.grounded && s !== 'dying' && this.brain.hop < 0.01) {
       this.grounding?.plantFeet((x, z) => traversalSupport(x, z, this.position.y)?.height ?? null, 1, 0, this.brain.clip ? 0.6 : 0, dt);
     } else this.grounding?.releaseFeet();
@@ -274,6 +243,8 @@ export class OrcMob implements Target {
   }
 
   dispose() {
+    this.gone = true;
+    this.body?.dispose();
     targets.delete(this);
     this.scene.remove(this.group);
     physics.world.removeCollider(this.col, false);

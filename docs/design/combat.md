@@ -74,9 +74,46 @@ the blow, and a recovery you can punish. Some raises are held longer, to catch a
 roll made too early. Nothing flashes a colour: the raise is the warning. Only
 two enemies in a group swing at once.
 
-The swordsmen (`UAL_MOVES`) are the first to be built this way. Orcs and undead,
-then beasts, then each boss follow. They already use stance, criticals and the
-new player rules; what is left is the pace and shape of their own attacks.
+Built this way so far: the swordsmen (`UAL_MOVES`), the orcs (`MOVESETS.orc`) and
+Grukk. Undead, then beasts, then the other bosses follow. They already use
+stance, criticals and the new player rules; what is left is the pace and shape
+of their own attacks.
+
+### Orcs
+
+Slower to start than a swordsman and harder to stop. A chop from the shoulder
+that may come back the other way; the same chop held too long; a running cleave
+with a full turn behind it (from 3 to 5 m); a leap that can only be rolled; a
+kick for shields; a chop out of a turning kick.
+
+### Grukk (`src/enemies/orc.ts`, moves in `src/enemies/warMoves.ts`)
+
+The first true boss: a swordsman who is not in a hurry. Between attacks he
+circles at a walk, the sword on his shoulder when you are far and on guard when
+you are near. His blade hits where it is drawn.
+
+| Move | From | What it asks of you |
+|---|---|---|
+| Shoulder cut, rising backhand, three-cut string | start | Learn the raise. One cut may be answered by the next. |
+| Held cut | start | The same raise, held: roll late. |
+| Full-circle cut | start | His answer to someone behind him. Back off or roll through. |
+| Guard breaker (kick) | start | His answer to a raised shield. |
+| Leaping slam | start | The ground jumps where he lands. Cannot be blocked. |
+| **The Still Blade** | start | He lowers, sword back, and goes dead still for a time that varies. Then six metres in one cut. Step aside after he commits, or parry it. |
+| **War bow** | start | He plants the sword in the ground and takes the bow off his back: one arrow, two from 60%, three from 25%. |
+| **Uprooting cut** | start | Reach him while he shoots and he tears the planted sword out through you. |
+| Kick and split | 60% | Two beats: a turning kick, then a chop to the ground. |
+| Iron grip | 60% | His open left hand. A grab: a raised shield does not help. |
+| **Earthsplitter** | 60% | He buries the blade and the floor splits in a line, twelve metres a second. Step out of the line. His longest opening. |
+
+From 25% his big cuts run into each other (the Still Blade into a full circle or a
+backhand) and he rests less. The raises never get shorter. A parry throws him
+wide and takes a large bite out of his stance; when the stance is gone he goes
+down on one knee, open to a critical.
+
+Varga One-Eye, Ulgra, the rock trolls and the Stitched Abomination share his
+engine with the common set (`BRAWLER_MOVES`); Ulgra also splits the ground. Their
+own signature moves come when each of them is rebuilt.
 
 ## Class techniques
 

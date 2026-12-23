@@ -21,7 +21,6 @@ const OUT = 'public/assets/npc';
 const DL = process.env.DOWNLOADS ?? path.join(process.env.USERPROFILE ?? '', 'Downloads');
 const JOBS = {
   rustyArmour: ['old_rusty_gothic_worn_armor', 30000, 1024, false, 0.02, true],
-  orcWarrior: ['orc_warrior.glb', 0, 1024, false, 0.03, false, { out: 'assets-src/prepped', keepFlat: true }],
   orcWarchief: ['orc_warchief_with_iron_crown_and_cleaver.glb', 60000, 2048, false, 0.02, false, { out: 'assets-src/prepped', keepFlat: true }],
   orcHouse: ['orc_house.glb', 50000, 1024, false, 0.02, false, { out: 'public/assets/models', keepFlat: true }],
   // The Gravewood (graveyard dungeon in the south-western woods).
