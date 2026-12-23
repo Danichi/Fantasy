@@ -4,7 +4,7 @@ import type { Style } from '../../magic/circles';
 import type { Target } from '../../combat/targets';
 import type { Shape } from '../skillShapes';
 import { WINGED } from '../skillShapes';
-import { knock, launch, throwable } from '../../combat/impacts';
+import { knock, throwable } from '../../combat/impacts';
 import { physics } from '../../physics/physics';
 
 // The later archetypes of the skill forge (classes/forge.ts): each does what
@@ -15,6 +15,19 @@ import { physics } from '../../physics/physics';
 // `amt` is the technique's full damage. Kinds that land many times share it
 // out, so a flurry and a single great blow of the same strength are worth the
 // same.
+
+/**
+ * Tossed off its feet: up at `vy` m/s, down again, and slow to rise. (It is no
+ * opening for a critical hit: those come from play, docs/design/combat.md.)
+ */
+function toss(t: Target, vy: number) {
+  if (!t.alive || !throwable(t)) return;
+  const b = t as Target & { vel: THREE.Vector3; grounded: boolean };
+  b.vel.set(b.vel.x * 0.2, vy, b.vel.z * 0.2);
+  b.grounded = false;
+  t.stunned = true;
+  t.onBreak?.(Math.max(1.2, vy / 6));
+}
 
 export const NEW_KINDS = [
   'launch', 'throw', 'execute', 'backstab', 'skirmish', 'counter', // up close
@@ -88,7 +101,7 @@ export function fireNew(kind: NewKind, c: Cast): boolean | void {
     // ---- up close ------------------------------------------------------------------------------
     case 'launch': {
       const at = P.pos.clone().addScaledVector(P.forward, 1.5);
-      for (const t of c.area(at, c.r ?? 2.3, share)) launch(t, 7.2);
+      for (const t of c.area(at, c.r ?? 2.3, share)) toss(t, 7.2);
       V.slash(P.center.addScaledVector(P.forward, 0.8), P.yaw, 1.7 * big, s, 1, 1.5);
       V.spiral(at, s, 3.2, 0.5, 22);
       V.impact(off(at, 0, 1, 0), s, 0.9 * big);

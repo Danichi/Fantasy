@@ -185,7 +185,6 @@ export class Slime implements Target {
   private home: THREE.Vector3;
   private nextIdleHop = 1 + Math.random() * 2;
   private cooldown = 0;
-  private poiseAcc = 0;
   private hitDone = false;
   private deathT = 0;
 
@@ -281,8 +280,10 @@ export class Slime implements Target {
   }
 
   // ---- Target ----------------------------------------------------------------
-  readonly ownPoise = true;
-  /** Posture broken (combat/core.ts): it splats and quivers. */
+  get stance() {
+    return this.v.poise;
+  }
+  /** Stance gone (combat/core.ts): it splats and quivers. */
   onBreak() {
     if (this.alive && this.state !== 'dying') this.setState('hurt');
   }
@@ -299,10 +300,8 @@ export class Slime implements Target {
       this.die();
       return;
     }
-    this.poiseAcc += h.poise;
     const wasStunned = this.stunned;
-    if (this.poiseAcc >= this.v.poise || h.source === 'spell' || wasStunned) {
-      this.poiseAcc = 0;
+    if (h.poise > 0 || h.source === 'spell' || wasStunned) {
       this.stunned = false;
       this.setState('hurt');
       const kb = wasStunned ? 6 : 3.6;
@@ -329,7 +328,7 @@ export class Slime implements Target {
   }
 
   private setState(s: State) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ windup: ['normal', this.v.windup, 0] } as Partial<Record<State, [AttackKind, number, number]>>)[s];
     if (tell && this.alive) combat.windup(this, tell[1], tell[0], tell[2]);
     this.state = s;

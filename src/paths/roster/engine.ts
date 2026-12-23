@@ -1,3 +1,4 @@
+import { CLASS_METERS } from '../../combat/rules';
 import * as THREE from 'three';
 import { events } from '../../core/events';
 import type { CombatMods } from '../../combat/mods';
@@ -37,7 +38,7 @@ export class RosterEngine {
     FORGE_HOOKS.mark = (disc, t, n) => this.mark(disc, t, n);
     FORGE_HOOKS.res = (disc) => ROSTER_BY_ID[disc]?.mech.res;
     FORGE_HOOKS.markName = (disc) => ROSTER_BY_ID[disc]?.mech.mark?.name;
-    events.on('perfectDodge', () => this.trigger('dodge'));
+    events.on('attackDodged', () => this.trigger('dodge'));
     events.on('parrySuccess', () => this.trigger('parry'));
     events.on('blockImpact', ({ guardBroken }) => !guardBroken && this.trigger('block'));
     events.on('playerDamaged', ({ blocked }) => !blocked && this.trigger('hurt'));
@@ -87,7 +88,7 @@ export class RosterEngine {
   /** Add to a class's resource (passives speed it up; a second class gains at half). */
   add(id: string, n: number, raw = false) {
     const s = ROSTER_BY_ID[id], w = this.weight(id);
-    if (!s || !w || n <= 0) return;
+    if (!CLASS_METERS || !s || !w || n <= 0) return;
     const r = this.st(id);
     r.idle = 0;
     r.v = Math.min(this.max(id), r.v + (raw ? n : n * w * (1 + this.x(id, 'gain'))));

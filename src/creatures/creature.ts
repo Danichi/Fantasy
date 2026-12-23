@@ -134,9 +134,9 @@ export abstract class Creature implements Target {
   protected tell(sec: number, kind: AttackKind = 'normal', armour = 0) {
     combat.windup(this, sec, kind, armour);
   }
-  /** seconds left reeling from a posture break (combat/core.ts): it doesn't think */
+  /** seconds left down or reeling (combat/core.ts): it doesn't think */
   protected brokenT = 0;
-  /** Posture broken: reel, open to a finisher. Creatures show it with their own hurt. */
+  /** Held down for `sec`: on its knee, or struck a critical. Creatures show it with their own hurt. */
   onBreak(sec: number) {
     if (!this.alive) return;
     combat.cancel(this);
@@ -144,7 +144,7 @@ export abstract class Creature implements Target {
     this.wish.set(0, 0, 0);
     this.onBroken(sec);
   }
-  /** How it shows a posture break (default: its hurt reaction to a crushing blow). */
+  /** How it shows that (default: its hurt reaction to a crushing blow). */
   protected onBroken(_sec: number) {
     const dir = new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).negate();
     this.onHurt({ damage: 0, poise: 999, dir, at: this.center.clone(), crit: true, source: 'melee', react: 'knockdown' });
@@ -184,7 +184,7 @@ export abstract class Creature implements Target {
       this.deadT += dt;
       this.wish.set(0, 0, 0);
     } else if (this.brokenT > 0) {
-      // Reeling from a posture break: no thinking, no attacking.
+      // Down or reeling: no thinking, no attacking.
       this.brokenT -= dt;
       this.wish.set(0, 0, 0);
     } else {

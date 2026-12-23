@@ -19,10 +19,11 @@ import type { Input } from '../core/input';
 import { SandboxTarget, type DummyKind } from './target';
 import { ArenaProps } from './props';
 import { MOVE_LIST, MOVE_IDS } from './moveList';
+import { moveLabel } from '../combat/actions';
 import { sandboxBuild, buildMoves, COMBAT_STYLES, MAGIC_SCHOOLS, refill } from './hero';
 import { readSandboxSettings, saveSandboxSettings, type Scenario } from './settings';
 
-// The Sandbox: the Proving Grounds (docs/design/combat-flow.md). A walled sand
+// The Sandbox: the Proving Grounds (docs/design/combat.md). A walled sand
 // ring with high ground, a slope, a slam wall, barrels, a fence, braziers and a
 // pool; training dummies with bodies (launch them, slam them); living
 // opponents, a crowd and a five-wave gauntlet. Beside the fight: a combo
@@ -38,27 +39,27 @@ const SCENARIO_INFO: { id: Scenario; name: string; text: string }[] = [
   {
     id: 'dummy',
     name: 'Straw dummy',
-    text: 'Light enough to launch, juggle and throw.',
+    text: 'Flinches like a small foe. Practise your chain, and stab it in the back.',
   },
   {
     id: 'moving',
     name: 'Moving target',
-    text: 'Slides side to side: lunges and dash strikes.',
+    text: 'Slides side to side: running and jump attacks.',
   },
   {
     id: 'shield',
     name: 'Shield bearer',
-    text: 'Guards in front. Vault it, drive it, break it.',
+    text: 'Guards in front. Roll round it, or break its guard with a charged heavy.',
   },
   {
     id: 'iron',
     name: 'Iron dummy',
-    text: 'Too heavy to throw: posture and the hook zip.',
+    text: 'Stands like a big enemy: wear it down until it kneels, then finish it.',
   },
   {
     id: 'world',
     name: 'World as a weapon',
-    text: 'Dummies by the wall, fence, fire, pool, barrels and ledge.',
+    text: 'Dummies by the wall, fence, fire, pool and ledge.',
   },
   {
     id: 'melee',
@@ -180,11 +181,18 @@ export class SandboxArena {
     events.on('playerDamaged', ({ blocked }) => {
       if (!blocked) this.dropCombo();
     });
-    events.on('parrySuccess', (e) => {
-      if (e.perfect) this.metrics.parries++;
+    events.on('parrySuccess', () => {
+      this.metrics.parries++;
+      this.logMove('parried', 'Parry');
     });
-    events.on('perfectDodge', () => this.metrics.dodges++);
-    events.on('combatMove', ({ id, name }) => this.logMove(id, name));
+    events.on('attackDodged', () => {
+      this.metrics.dodges++;
+      this.logMove('rolledThrough', 'Rolled through');
+    });
+    events.on('blockImpact', ({ guardBroken }) => !guardBroken && player.blocking && this.logMove('blocked', 'Blocked'));
+    events.on('charged', () => this.logMove('charged', 'Charged heavy'));
+    events.on('critical', ({ kind }) => this.logMove('critical:' + kind, { critical: 'Critical hit', riposte: 'Riposte', backstab: 'Backstab' }[kind]));
+    events.on('combatMove', ({ id, name }) => id !== 'critical' && id !== 'stab' && this.logMove(id, name));
     events.on('worldImpact', ({ kind }) => {
       const m = MOVE_LIST.find((x) => x.id === 'impact:' + kind);
       if (m) this.logMove(m.id, m.name);
@@ -256,8 +264,8 @@ export class SandboxArena {
       this.renderMoveList(id);
       this.persist();
     }
-    // Plain cuts and rolls don't need announcing; anything with a name does.
-    if (!MOVE_IDS.has(id) && /^(Cut|Roll|Step|Off-hand Cut|Parry)$/.test(name)) return;
+    // Plain cuts and rolls don't need announcing once you know them; the rest do.
+    if (!fresh && /^(slash|offslash|heavy$|roll$|backstep$|parry|critical$|stab$|blocked$|stagger|drink)/.test(id)) return;
     const d = document.createElement('div');
     d.innerHTML = esc(name) + (fresh ? '<small>NEW</small>' : '');
     if (fresh) d.className = 'new';
@@ -373,8 +381,8 @@ export class SandboxArena {
     b.level = 50;
     b.maxHp = b.hp = this.settings.targetHp;
     b.hitDamage = this.settings.enemyDamage;
-    b.postureMax = 240;
-    b.poiseMax = 80;
+    b.stance = 46;
+    (b as Target).boss = false; // however much health it is given
     b.alerted = true;
     b.nonLethal = false;
     if (role !== 'crossbow') {
@@ -383,6 +391,8 @@ export class SandboxArena {
       b.brain.practiceSequence = this.settings.drill !== 'free';
     }
     this.actors.push(b);
+    // One step of its own, so it stands on the ground in its stance even with the AI switched off.
+    b.update(1 / 60, this.player);
     return b;
   }
   /** Lighter opponents for crowds and waves: more of them, each less deadly and quicker to drop. */
@@ -390,8 +400,7 @@ export class SandboxArena {
     const b = this.bandit(role, at, name);
     b.maxHp = b.hp = Math.max(120, Math.round(this.settings.targetHp * 0.06));
     b.hitDamage = Math.max(1, Math.round(this.settings.enemyDamage * 0.5));
-    b.postureMax = 90;
-    b.poiseMax = 30;
+    b.stance = 20;
     b.brain.setMoves(UAL_MOVES);
     b.brain.practiceSequence = false;
     return b;
@@ -412,7 +421,6 @@ export class SandboxArena {
       this.dummy('straw', 2, -13.6); // the fence (hit it north)
       this.dummy('straw', -6.7, 4); // a brazier (hit it west)
       this.dummy('straw', 12.4, 12.6); // the pool (hit it south-east)
-      this.dummy('straw', 6.6, -0.6); // the barrels (kick one at it from behind them)
       this.dummy('straw', -16, -16.2, 2); // the high ground (knock it off the front edge)
     } else if (s === 'melee' || s === 'ranged')
       this.bandit(s === 'ranged' ? 'crossbow' : 'sword', this.it.at(0, -2), s === 'ranged' ? 'Sandbox crossbow' : 'Sandbox sparring partner');
@@ -638,7 +646,7 @@ export class SandboxArena {
     const read = focus ? peekCombat(focus)?.read : null;
     const distance = focus ? Math.max(0, focus.position.distanceTo(p.pos) - focus.radius).toFixed(1) + ' m to target' : 'No target';
     const playerPhase = p.combatPhase;
-    const phase = read ? `${read.name}: ${PHASE_LABEL[read.phase]}` : playerPhase ? `Your ${p.act!.def.id}: ${PHASE_LABEL[playerPhase]}` : 'Space: dodge · C: jump · G: kick';
+    const phase = read ? `${read.name}: ${PHASE_LABEL[read.phase]}` : playerPhase ? `Your ${moveLabel(p.act!.def.id).toLowerCase()}: ${PHASE_LABEL[playerPhase]}` : 'Space: roll · C: jump · R: heavy';
     const m = this.metrics,
       seconds = Math.max(1, this.clock - this.firstHit);
     const dps = this.firstHit < 0 ? 0 : Math.round(m.damage / seconds);
@@ -654,7 +662,7 @@ export class SandboxArena {
     const naval = this.bossSession?.naval;
     const context = naval
       ? `NAVAL TRIAL · F2 swivel · F3 harpoon · F4 broadside · Hull ${Math.round(naval.ship.hullFrac * 100)}%`
-      : (this.bossSession?.interact?.()?.label ?? 'LMB strike · RMB guard · F parry · Space dodge · Q lock on');
+      : (this.bossSession?.interact?.()?.label ?? 'LMB strike · RMB guard · F parry · Space roll · Q lock on');
     this.badge.querySelector('.sbx-context')!.textContent = context;
     const bar = this.badge.querySelector<HTMLDivElement>('.sbx-boss-health');
     if (health && !bar) {
@@ -669,7 +677,7 @@ export class SandboxArena {
       el.innerHTML = `<span>${Math.ceil(health.hp).toLocaleString()} / ${Math.ceil(health.maxHp).toLocaleString()} HP${!health.alive ? ' · DEFEATED' : ''}</span><i style="width:${pct}%"></i>`;
     }
     const text = `${phase}\n${Math.round(this.settings.speed * 100)}% speed · ${distance} · ${p.combatReach.toFixed(1)} m reach · ${Math.round(p.inputLatency * 1000)} ms queued${gauntlet}`;
-    const stats = `<div><b>${dps}</b><span>DPS</span></div><div><b>${m.hits}</b><span>HITS</span></div><div><b>${Math.round(m.peak)}</b><span>PEAK</span></div><div><b>${m.bestCombo}</b><span>BEST COMBO</span></div><div><b>${m.parries}</b><span>PERFECT PARRIES</span></div><div><b>${m.dodges}</b><span>PERFECT DODGES</span></div>`;
+    const stats = `<div><b>${dps}</b><span>DPS</span></div><div><b>${m.hits}</b><span>HITS</span></div><div><b>${Math.round(m.peak)}</b><span>PEAK</span></div><div><b>${m.bestCombo}</b><span>BEST COMBO</span></div><div><b>${m.parries}</b><span>PARRIES</span></div><div><b>${m.dodges}</b><span>ROLLED THROUGH</span></div>`;
     if (text + stats !== this.badgeText) {
       this.badgeText = text + stats;
       this.badge.querySelector('output')!.textContent = text;
@@ -683,7 +691,7 @@ export class SandboxArena {
       scenario: 'melee',
       drill: live ? 'sequence' : 'cut',
       speed: 1,
-      footprints: true,
+      footprints: !live,
       immortal: !live,
       unlimited: !live,
       instantCooldowns: false,
@@ -757,9 +765,10 @@ export class SandboxArena {
     const s = this.settings,
       options = (rows: { id: string; name: string }[], selected: string) =>
         rows.map((d) => `<option value="${esc(d.id)}"${d.id === selected ? ' selected' : ''}>${esc(d.name)}</option>`).join('');
-    const moves = buildMoves(this.player),
-      moveOptions = (selected: unknown) =>
-        '<option value="">Empty slot</option>' + moves.map((m) => `<option value="${esc(m.ref)}"${m.ref === selected ? ' selected' : ''}>${esc(m.name)}</option>`).join('');
+    const onT = this.player.equip.techniques.equipped,
+      techniqueOptions = buildMoves(this.player)
+        .map((m) => `<option value="${esc(m.ref)}"${m.ref === onT ? ' selected' : ''}>${esc(m.name)}</option>`)
+        .join('');
     const learned = new Set(s.learned);
     const cards = SCENARIO_INFO.map(
       (c) =>
@@ -798,10 +807,10 @@ export class SandboxArena {
         ''
       )}<div class="grow"></div><div class="sbx-safe">SEPARATE SAVE<span>Your adventure stays where you left it.</span></div><button data-action="leave">Return to adventure ↗</button></nav><div class="sbx-main"><header class="sbx-top"><div><span>THE PROVING GROUNDS</span><b>${({ fight: 'Find your flow', bosses: 'Choose your next challenge', build: 'Make it your own', gear: 'Bring the right tools', moves: 'Learn something new', rules: 'Set your conditions' } as Record<string, string>)[this.tab]}</b></div><button class="sandbox-close" data-action="resume">Resume · F6 / Esc</button></header><div class="body">${this.bossPanel()}
 
-<section id="sbx-fight"><h3>Fight</h3><p>Pick what to fight. Dummies have bodies now: launch them, throw them into the wall, the fence, the fire or the pool.</p><div class="sbx-cards">${cards}</div><div class="sandbox-grid"><label>Encounter<select data-setting="scenario">${options(SCENARIO_INFO, s.scenario)}</select></label><label>Target health<input data-setting="targetHp" type="number" min="100" max="10000000" value="${s.targetHp}"></label><label>Enemy damage<input data-setting="enemyDamage" type="number" min="1" max="10000" value="${s.enemyDamage}"></label><label>Practice speed<select data-setting="speed">${[1, 0.5, 0.25].map((v) => `<option value="${v}"${s.speed === v ? ' selected' : ''}>${v * 100}%</option>`).join('')}</select></label><label>Opponent drill<select data-setting="drill"><option value="free"${s.drill === 'free' ? ' selected' : ''}>Normal AI</option><option value="sequence"${s.drill === 'sequence' ? ' selected' : ''}>Repeat: cut, held strike, lunge</option>${UAL_MOVES.map((m) => `<option value="${m.id}"${s.drill === m.id ? ' selected' : ''}>Repeat: ${esc(moveName(m))}</option>`).join('')}</select></label></div><div class="sandbox-actions"><button data-action="reset">Reset fight · F7</button><button data-action="clear">Clear opponents</button><button data-action="duel">Reference duel · real costs</button><button data-action="lesson">Read the tell · unlimited practice</button></div><p>Best combo ${s.best.combo}${s.best.gauntlet ? ` · best gauntlet ${fmtTime(s.best.gauntlet)}` : ''}</p></section>
-<section id="sbx-moves"><h3>Move list · ${MOVE_LIST.filter((m) => learned.has(m.id)).length} of ${MOVE_LIST.length}</h3><p>Every fluid move and how to do it. Each one is ticked the first time you pull it off here.</p><div class="sbx-list">${list}</div><div class="sandbox-actions"><button data-action="forget">Clear the ticks</button></div></section>
-<section id="sbx-build"><h3>Build</h3><p>Every combat class is level 50. Pick a style and a magic school to unlock their complete movesets at maximum rank. Switching builds resets the fight.</p><div class="sandbox-grid"><label>Combat style<select data-setting="combat">${options(COMBAT_STYLES, s.combat)}</select></label><label>Magic school<select data-setting="magic"><option value="">None</option>${options(MAGIC_SCHOOLS, s.magic)}</select></label></div><h3 style="margin-top:14px">Moves bar · Tab shows it</h3><div class="sandbox-grid">${Array.from({ length: 6 }, (_, i) => `<label>Slot ${i + 1}<select data-move="${i}">${moveOptions(this.player.equip.moves[i])}</select></label>`).join('')}</div></section>
-<section id="sbx-gear"><h3>Equipment</h3><p>I opens equipment; K opens the skill trees. The grappling hook is on key 4.</p><div class="sandbox-grid"><input type="search" placeholder="Find a weapon, spell or armour…" aria-label="Find Sandbox equipment" data-gear-search><select aria-label="Sandbox equipment" data-gear></select></div><div class="sandbox-actions"><button data-action="grant">Add selected item to inventory</button><button data-action="refill">Refill health, mana, stamina and armour</button></div><p class="sandbox-note" role="status"></p></section>
+<section id="sbx-fight"><h3>Fight</h3><p>Pick what to fight. Start with the sparring partner to learn its swings, or the iron dummy to see an enemy drop to its knee.</p><div class="sbx-cards">${cards}</div><div class="sandbox-grid"><label>Encounter<select data-setting="scenario">${options(SCENARIO_INFO, s.scenario)}</select></label><label>Target health<input data-setting="targetHp" type="number" min="100" max="10000000" value="${s.targetHp}"></label><label>Enemy damage<input data-setting="enemyDamage" type="number" min="1" max="10000" value="${s.enemyDamage}"></label><label>Practice speed<select data-setting="speed">${[1, 0.5, 0.25].map((v) => `<option value="${v}"${s.speed === v ? ' selected' : ''}>${v * 100}%</option>`).join('')}</select></label><label>Opponent drill<select data-setting="drill"><option value="free"${s.drill === 'free' ? ' selected' : ''}>Normal AI</option><option value="sequence"${s.drill === 'sequence' ? ' selected' : ''}>Repeat: cut, held strike, lunge</option>${UAL_MOVES.map((m) => `<option value="${m.id}"${s.drill === m.id ? ' selected' : ''}>Repeat: ${esc(moveName(m))}</option>`).join('')}</select></label></div><div class="sandbox-actions"><button data-action="reset">Reset fight · F7</button><button data-action="clear">Clear opponents</button><button data-action="duel">Reference duel · real costs</button><button data-action="lesson">Read the tell · unlimited practice</button></div><p>Best combo ${s.best.combo}${s.best.gauntlet ? ` · best gauntlet ${fmtTime(s.best.gauntlet)}` : ''}</p></section>
+<section id="sbx-moves"><h3>Move list · ${MOVE_LIST.filter((m) => learned.has(m.id)).length} of ${MOVE_LIST.length}</h3><p>Every move and how to do it. Each one is ticked the first time you pull it off here.</p><div class="sbx-list">${list}</div><div class="sandbox-actions"><button data-action="forget">Clear the ticks</button></div></section>
+<section id="sbx-build"><h3>Build</h3><p>Every combat class is level 50. Pick a style and a magic school to unlock their complete movesets at maximum rank. Switching builds resets the fight.</p><div class="sandbox-grid"><label>Combat style<select data-setting="combat">${options(COMBAT_STYLES, s.combat)}</select></label><label>Magic school<select data-setting="magic"><option value="">None</option>${options(MAGIC_SCHOOLS, s.magic)}</select></label></div><h3 style="margin-top:14px">Technique on T</h3><div class="sandbox-grid"><label>Equipped<select data-technique>${techniqueOptions}</select></label></div></section>
+<section id="sbx-gear"><h3>Equipment</h3><p>I opens equipment; K opens the skill trees. The grappling hook is on key 4.</p><div class="sandbox-grid"><input type="search" placeholder="Find a weapon, spell or armour…" aria-label="Find Sandbox equipment" data-gear-search><select aria-label="Sandbox equipment" data-gear></select></div><div class="sandbox-actions"><button data-action="grant">Add selected item to inventory</button><button data-action="refill">Refill health, mana and stamina</button></div><p class="sandbox-note" role="status"></p></section>
 <section id="sbx-rules"><h3>Rules</h3><div class="sandbox-grid">${rules}</div><div class="sandbox-actions"><button data-action="debug">Toggle combat hitboxes · F9</button></div></section></div><footer class="sbx-footer"><span><i></i> ${esc(this.settings.scenario === 'boss' ? this.bossStatus : (SCENARIO_INFO.find((c) => c.id === s.scenario)?.name ?? 'Arena ready'))} · ${Math.round(s.speed * 100)}% speed</span><div><button data-action="reset">↻ Reset fight · F7</button><button data-action="start" class="primary">Enter arena →</button></div></footer></div></article>`;
     this.panel.querySelectorAll<HTMLElement>('.body > section').forEach((section) => (section.hidden = section.id !== 'sbx-' + this.tab));
     this.panel.querySelectorAll<HTMLAnchorElement>('[data-tab]').forEach(
@@ -871,14 +880,10 @@ export class SandboxArena {
           this.persist();
         })
     );
-    this.panel.querySelectorAll<HTMLSelectElement>('[data-move]').forEach(
-      (el) =>
-        (el.onchange = () => {
-          this.player.equip.moves[Number(el.dataset.move)] = el.value || null;
-          events.emit('equipmentChanged', {});
-          this.persist();
-        })
-    );
+    this.panel.querySelector<HTMLSelectElement>('[data-technique]')!.onchange = (e) => {
+      this.player.equip.techniques.equipped = (e.target as HTMLSelectElement).value || null;
+      this.persist();
+    };
     const gear = this.panel.querySelector<HTMLSelectElement>('[data-gear]')!,
       search = this.panel.querySelector<HTMLInputElement>('[data-gear-search]')!;
     const filter = () => {

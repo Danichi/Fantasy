@@ -1,133 +1,9 @@
 import { test, expect, boot, SLOW } from './fixtures';
 
-test('combat feel: fixed-step hits, weapon spacing, commitment, steps and repeatable Sandbox practice', async ({ page }, testInfo) => {
+test('enemies in the Sandbox: commitment, cover, crossbows and repeatable practice', async ({ page }, testInfo) => {
   test.setTimeout(480_000 * SLOW);
   const errors = await boot(page, '?test&sandbox&save');
   await page.evaluate(() => (window as any).__game.pause(true));
-
-  await test.step('real melee produces the same single hit at different render rates, including no rendering', async () => {
-    const results = await page.evaluate(() => {
-      const g = (window as any).__game,
-        s = g.sandbox,
-        p = g.player;
-      s.settings.enemyAI = false;
-      s.settings.drill = 'free';
-      s.settings.scenario = 'dummy';
-      s.settings.unlimited = false;
-      const random = Math.random;
-      Math.random = () => 0.5;
-      try {
-        return [0, 30, 60, 120].map((fps) => {
-          g.input.releaseAll();
-          s.resetFight();
-          const t = s.actors[0];
-          p.teleport(t.position.clone().add(new g.THREE.Vector3(0, 0.1, 1.6)));
-          p.yaw = g.cam.yaw = Math.PI;
-          g.stepSim(20);
-          p.lock = t;
-          g.input.press('Mouse0');
-          for (let i = 0; i < 100; i++) {
-            if (i === 4) g.input.release('Mouse0');
-            g.stepSim();
-            if (fps === 30 && i % 2 === 0) p.present(0.5, 1 / fps);
-            if (fps === 60) p.present(0.5, 1 / fps);
-            if (fps === 120) {
-              p.present(0.25, 1 / fps);
-              p.present(0.75, 1 / fps);
-            }
-          }
-          return { fps, hits: s.metrics.hits, damage: s.metrics.damage, lost: t.maxHp - t.hp };
-        });
-      } finally {
-        Math.random = random;
-      }
-    });
-    console.log('frame-rate checks', results);
-    for (const r of results) {
-      expect(r.hits).toBe(1);
-      expect(r.damage).toBeGreaterThan(0);
-      expect(r.damage).toBe(results[0].damage);
-      expect(r.lost).toBe(results[0].lost);
-    }
-  });
-
-  await test.step('dagger, sword and spear have measurably different real hit ranges', async () => {
-    const reach = await page.evaluate(() => {
-      const g = (window as any).__game,
-        s = g.sandbox,
-        p = g.player;
-      const results: Record<string, number> = {};
-      for (const family of ['dagger', 'sword', 'spear']) {
-        const weapon = p.equip.items.find((i: any) => i.def.kind === family);
-        p.equip.equip(weapon.uid, 'main');
-        results[family] = 0;
-        for (const distance of [1.2, 1.6, 2, 2.4, 2.8, 3.2, 3.6, 4]) {
-          g.input.releaseAll();
-          s.resetFight();
-          const t = s.actors[0];
-          p.teleport(t.position.clone().add(new g.THREE.Vector3(0, 0.1, distance)));
-          p.yaw = g.cam.yaw = Math.PI;
-          p.lock = null;
-          g.stepSim(15);
-          g.input.press('Mouse0');
-          g.stepSim(4);
-          g.input.release('Mouse0');
-          g.stepSim(100);
-          if (s.metrics.hits > 0) results[family] = distance;
-        }
-      }
-      p.equip.equip(p.equip.items.find((i: any) => i.def.kind === 'sword').uid, 'main');
-      return results;
-    });
-    console.log('measured neutral-attack ranges', reach);
-    expect(reach.dagger).toBeGreaterThan(0);
-    expect(reach.sword).toBeGreaterThan(reach.dagger);
-    expect(reach.spear).toBeGreaterThanOrEqual(reach.sword + 0.4);
-  });
-
-  await test.step('light attacks allow lateral movement and lock-on has a quickstep plus a full roll', async () => {
-    const controls = await page.evaluate(() => {
-      const g = (window as any).__game,
-        s = g.sandbox,
-        p = g.player;
-      g.input.releaseAll();
-      s.resetFight();
-      const t = s.actors[0];
-      p.teleport(t.position.clone().add(new g.THREE.Vector3(0, 0.1, 3)));
-      p.lock = t;
-      p.yaw = g.cam.yaw = Math.PI;
-      g.stepSim(15);
-      const x = p.pos.x;
-      g.input.press('KeyD');
-      g.input.press('Mouse0');
-      g.stepSim(4);
-      g.input.release('Mouse0');
-      g.stepSim(12);
-      const lateral = Math.abs(p.pos.x - x);
-      g.input.releaseAll();
-      g.stepSim(100);
-      p.stamina = p.maxStamina;
-      p.lock = t;
-      g.input.press('Space');
-      g.stepSim();
-      const step = p.act?.def.id;
-      g.input.releaseAll();
-      g.stepSim(40);
-      p.stamina = p.maxStamina;
-      p.lock = t;
-      g.input.press('ShiftLeft');
-      g.input.press('Space');
-      g.stepSim();
-      const roll = p.act?.def.id;
-      g.input.releaseAll();
-      g.stepSim(100);
-      return { lateral, step, roll };
-    });
-    console.log('movement controls', controls);
-    expect(controls.lateral).toBeGreaterThan(0.12);
-    expect(controls.step).toBe('quickstep');
-    expect(controls.roll).toBe('roll');
-  });
 
   await test.step('a swordsman visibly commits, can be sidestepped, and cancels its tell when interrupted', async () => {
     const duel = await page.evaluate(async () => {
@@ -345,8 +221,10 @@ test('combat feel: fixed-step hits, weapon spacing, commitment, steps and repeat
       p.lock = null;
       p.aimDir.set(0, 0, -1);
       p.equip.activeSpell = p.equip.add('fireball').uid;
+      g.techniques.invalidate();
+      g.techniques.equip('spell:fireball');
       p.mana = p.maxMana;
-      g.input.press('KeyY');
+      g.input.press('KeyT');
       g.stepSim();
       const cast = p.act?.def.id;
       g.input.releaseAll();
@@ -394,7 +272,7 @@ test('combat feel: fixed-step hits, weapon spacing, commitment, steps and repeat
   await test.step('a reset discards queued combat input', async () => {
     const clean = await page.evaluate(() => {
       const g = (window as any).__game;
-      g.player.buffer = { a: 'attack', t: g.player.gameTime, actT: 0, actId: null };
+      g.player.buffer = { a: 'attack', t: g.player.gameTime };
       g.input.releaseAll();
       g.sandbox.resetFight();
       g.stepSim(2);

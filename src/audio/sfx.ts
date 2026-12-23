@@ -627,38 +627,7 @@ export const sfx = {
     if (kind === 'break') this.impact('stone', true, volume * 0.7);
   },
 
-  /** An enemy's tell: a white glint ticks, gold thrums, red blares low, yellow rises. */
-  sting(kind: 'normal' | 'heavy' | 'unblockable' | 'grab', volume = 0.3) {
-    if (!this.enabled || volume < 0.01) return;
-    const { c, out } = audio();
-    const t = c.currentTime + 0.005;
-    if (kind === 'normal') {
-      const o = c.createOscillator();
-      o.type = 'sine';
-      o.frequency.value = 2900;
-      const g = c.createGain();
-      env(g, t, volume * 0.25, 0.002, 0.01, 0.12);
-      o.connect(g).connect(out);
-      o.start(t);
-      o.stop(t + 0.2);
-      return;
-    }
-    const o = c.createOscillator();
-    o.type = kind === 'unblockable' ? 'sawtooth' : 'square';
-    const f0 = kind === 'unblockable' ? 110 : kind === 'grab' ? 330 : 220;
-    o.frequency.setValueAtTime(f0, t);
-    o.frequency.exponentialRampToValueAtTime(kind === 'grab' ? f0 * 1.8 : f0 * 0.92, t + 0.35);
-    const lp = c.createBiquadFilter();
-    lp.type = 'lowpass';
-    lp.frequency.value = kind === 'unblockable' ? 900 : 1500;
-    const g = c.createGain();
-    env(g, t, volume * (kind === 'unblockable' ? 0.5 : 0.3), 0.01, 0.12, 0.25);
-    o.connect(lp).connect(g).connect(out);
-    o.start(t);
-    o.stop(t + 0.5);
-  },
-
-  /** A posture breaking: a crack and a heavy, falling groan of metal. */
+  /** A big enemy dropping to its knee: a crack and a heavy, falling groan of metal. */
   breakCrash(volume = 0.6) {
     if (!this.enabled || volume < 0.01) return;
     this.clang('break', volume);
@@ -693,7 +662,7 @@ export const sfx = {
     o.stop(t + 0.6);
   },
 
-  /** A perfect dodge: time catching its breath. */
+  /** A blow going past you as you roll. */
   slip(volume = 0.35) {
     if (!this.enabled || volume < 0.01) return;
     const { c, out } = audio();

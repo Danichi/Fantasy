@@ -1,12 +1,11 @@
 import './art/hudkit.css';
 import { DISCIPLINES } from '../paths/data';
 import * as THREE from 'three';
-import { peekCombat } from '../combat/core';
+import { criticalOpen } from '../combat/core';
 import type { Player } from '../player/player';
 import { targets } from '../combat/targets';
 import { events } from '../core/events';
 import { iconFor, wideIconFor } from './icons';
-import { ArmourBar } from './armourBar';
 
 /** What the Dawn says over the death screen. */
 const DEATH_LINES = [
@@ -19,8 +18,8 @@ const DEATH_LINES = [
 ];
 
 // Heads-up display: vitals (top right); bottom left, the two big hand frames
-// (main / off hand) beside a bar that Tab flips between quick items (keys 1-4)
-// and the moveset (keys 1-6); lock-on reticle, enemy health bars, floating
+// (main / off hand) beside the quick items (keys 1-4); lock-on reticle (it
+// brightens on an enemy open to a critical), enemy health bars, floating
 // damage numbers, toasts and the death screen.
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = '', parent?: HTMLElement, html = '') {
@@ -44,14 +43,11 @@ interface BarEls {
 export class HUD {
   readonly root: HTMLElement;
   private bars: Record<'hp' | 'st' | 'mp', BarEls>;
-  private armourBar: ArmourBar;
   private slots: HTMLDivElement[] = [];
   private hands: Record<'main' | 'off', HTMLDivElement>;
-  private barTitle: HTMLDivElement;
   /** which set the number keys use */
-  mode: 'items' | 'moves' = 'items';
   private reticle: HTMLDivElement;
-  private ehp = new Map<number, { e: HTMLDivElement; i: HTMLElement; b: HTMLElement; p: HTMLElement; shown: number; trail: number }>();
+  private ehp = new Map<number, { e: HTMLDivElement; i: HTMLElement; b: HTMLElement; shown: number; trail: number }>();
   private lastStrike = new Map<number, { at: number; typeMult: number; reason?: string; shown: boolean }>();
   /** floating damage numbers (a setting: the pause screen toggles it) */
   damageNumbers = readDamageNumbers();
@@ -82,9 +78,8 @@ export class HUD {
   private xpShown = '';
   /** the Adventurer's Guild rank, shown as a badge by your level (set by main) */
   guildRank = '';
-  onSlotDrop?: (mode: 'items' | 'moves', slot: number, ref: number | string) => void;
+  onSlotDrop?: (slot: number, uid: number) => void;
   /** class skills on the moves bar: how to draw one, and its live cooldown (0..1) */
-  skillSlot?: (ref: string) => { svg: string; name: string; cost: string; cd: number; ready: boolean } | null;
   /** class resources (Flow pips, Resolve, Heat and Radiance bars) */
   resource?: () => { name: string; value: number; max: number; kind: 'pips' | 'bar'; color: string; hot?: boolean }[];
   private resEl!: HTMLElement;
@@ -103,8 +98,6 @@ export class HUD {
       return { root, fill, trail, num, trailV: 1, trailHold: 0, last: 1 };
     };
     this.bars = { hp: mk('hp', 'HEALTH'), st: mk('st', 'STAMINA'), mp: mk('mp', 'MANA') };
-    // Armour: a grey plate over the red (ui/armourBar.ts).
-    this.armourBar = new ArmourBar(this.bars.hp.root, player);
     const xpRow = el('div', 'xprow', vit);
     xpRow.innerHTML = '<span class="lv">LV 1</span><div class="xpbar" title="Unspent XP towards your active class\'s next level"><i></i></div><span class="xpv">0</span><span class="gold">0</span>';
     this.xpFill = xpRow.querySelector('.xpbar i')!;
@@ -123,7 +116,7 @@ export class HUD {
     };
     this.hands = { main: mkHand('main', 'MAIN HAND', 'LMB'), off: mkHand('off', 'OFF HAND', 'RMB') };
     const side = el('div', 'quickside', wrap);
-    this.barTitle = el('div', 'bar-title', side);
+    el('div', 'bar-title', side, '<span class="on">ITEMS</span>');
     const hb = el('div', 'hotbar', side);
     for (let i = 0; i < 6; i++) {
       const s = el('div', 'slot interactive', hb);
@@ -136,12 +129,8 @@ export class HUD {
       s.addEventListener('drop', (e) => {
         e.preventDefault();
         s.classList.remove('dragover');
-        const move = e.dataTransfer?.getData('text/move');
-        if (move) this.onSlotDrop?.(this.mode, i, move);
-        else {
-          const uid = Number(e.dataTransfer?.getData('text/uid'));
-          if (uid) this.onSlotDrop?.(this.mode, i, uid);
-        }
+        const uid = Number(e.dataTransfer?.getData('text/uid'));
+        if (uid) this.onSlotDrop?.(i, uid);
       });
       this.slots.push(s);
     }
@@ -153,7 +142,7 @@ export class HUD {
     this.promptEl = el('div', 'prompt', this.root);
     // The boss bar sits at the top centre, under the compass: a brass-framed
     // bar under a parchment name plate, with notches where its phases turn.
-    this.bossEl = el('div', 'bossbar', this.root, '<div class="bb-plate"><i class="bb-orn"></i><span class="nm"></span><i class="bb-orn r"></i></div><div class="bb"><b></b><i></i><span class="bb-notches"></span></div><div class="bb-post"><i></i></div>');
+    this.bossEl = el('div', 'bossbar', this.root, '<div class="bb-plate"><i class="bb-orn"></i><span class="nm"></span><i class="bb-orn r"></i></div><div class="bb"><b></b><i></i><span class="bb-notches"></span></div>');
     this.fadeEl = el('div', 'fade', this.root);
     this.levelEl = el('div', 'levelup', this.root);
     events.on('levelUp', ({ level }) => {
@@ -178,7 +167,6 @@ export class HUD {
       if (this.lastStrike.size > 64) this.lastStrike.clear();
       this.lastStrike.set(target.id, { at: performance.now(), typeMult, reason, shown: false });
     });
-    events.on('parrySuccess', ({ perfect }) => this.showBanner(perfect === false ? 'DEFLECTED' : 'PERFECT PARRY'));
     events.on('blockImpact', ({ guardBroken }) => guardBroken && this.showBanner('GUARD BROKEN'));
     events.on('playerDamaged', () => {
       this.vignette.classList.add('hurt');
@@ -325,7 +313,7 @@ export class HUD {
     this.lastNumber = { id: enemyId, amount, at: now };
     const p = this.project(at.clone().add(new THREE.Vector3(0, 0.4, 0)));
     if (!p.on) return;
-    // What the blow was: a backstab, a counter, the wrong weapon for this armour...
+    // What the blow was: a critical, a backstab, the wrong weapon for this armour...
     const ls = this.lastStrike.get(enemyId);
     const fresh = ls && now - ls.at < 120 && !ls.shown;
     if (ls && fresh) ls.shown = true;
@@ -335,11 +323,6 @@ export class HUD {
     d.style.left = `${p.x + (Math.random() - 0.5) * 30}px`;
     d.style.top = `${p.y}px`;
     setTimeout(() => d.remove(), 950);
-  }
-
-  setMode(m: 'items' | 'moves') {
-    this.mode = m;
-    this.hotbarDirty = true;
   }
 
   private renderHotbar() {
@@ -354,30 +337,18 @@ export class HUD {
       h.querySelector('.keyhint')!.textContent = k === 'main' ? 'LMB' : it?.def.kind === 'shield' ? 'RMB block · F parry' : it ? 'RMB' : '';
     }
     // Quick items or moveset.
-    const moves = this.mode === 'moves';
-    this.barTitle.innerHTML = `<span class="${moves ? '' : 'on'}">ITEMS</span><span class="${moves ? 'on' : ''}">FAVORITES</span><kbd>Tab</kbd>`;
-    const list = moves ? eq.moves : eq.quick;
+    const list = eq.quick;
     this.slots.forEach((s, i) => {
       const ref = list[i];
-      s.className = 'slot interactive' + (moves ? ' move' : '') + (i >= list.length ? ' hidden' : '');
+      s.className = 'slot interactive' + (i >= list.length ? ' hidden' : '');
       s.innerHTML = `<span class="key">${i + 1}</span><i class="cd"></i>`;
       s.title = '';
       if (ref == null) return;
-      if (typeof ref === 'string') {
-        const sk = this.skillSlot?.(ref);
-        if (!sk) return;
-        s.classList.add('skill');
-        s.innerHTML += `${sk.svg}<span class="cost">${sk.cost}</span>`;
-        s.title = sk.name;
-        return;
-      }
       const it = eq.get(ref);
       if (!it) return;
       s.innerHTML += `<img src="${iconFor(it.def.id)}" alt="">`;
       if (it.def.stack) s.innerHTML += `<span class="qty">${it.qty}</span>`;
-      if (it.def.stats.manaCost) s.innerHTML += `<span class="cost">${it.def.stats.manaCost}</span>`;
       s.title = it.def.name;
-      if (moves && ref === eq.activeSpell) s.classList.add('spell');
     });
   }
 
@@ -404,28 +375,11 @@ export class HUD {
     const p = this.player;
     // Bar length grows with the stat's maximum, Souls-style.
     this.updateBar(this.bars.hp, p.hp, p.maxHp, dt, 120 + p.maxHp * 1.6);
-    this.armourBar.update(dt);
     this.updateBar(this.bars.st, p.stamina, p.maxStamina, dt, 110 + p.maxStamina * 1.5);
     this.updateBar(this.bars.mp, p.mana, p.maxMana, dt, 100 + p.maxMana * 1.5);
     if (this.hotbarDirty) {
       this.hotbarDirty = false;
       this.renderHotbar();
-    }
-    // Skill cooldowns sweep round their slots.
-    if (this.mode === 'moves') {
-      p.equip.moves.forEach((ref, i) => {
-        if (typeof ref !== 'string') return;
-        const sk = this.skillSlot?.(ref);
-        const s = this.slots[i];
-        const cd = s?.querySelector<HTMLElement>('.cd');
-        if (!sk || !cd) return;
-        const bg = sk.cd > 0 ? `conic-gradient(rgba(0,0,0,0.72) ${Math.round(sk.cd * 360)}deg, transparent 0)` : '';
-        if (cd.dataset.bg !== bg) {
-          cd.dataset.bg = bg;
-          cd.style.background = bg;
-        }
-        s.classList.toggle('dim', !sk.ready);
-      });
     }
     const list = this.resource?.() ?? [];
     this.resEl.style.display = list.length ? '' : 'none';
@@ -472,13 +426,6 @@ export class HUD {
       // Notches the bar has dropped past darken.
       this.bossEl.querySelectorAll<HTMLElement>('.bb-notches u').forEach((u) => u.classList.toggle('past', parseFloat(u.style.left) / 100 >= f));
       this.bossOverlap(dt);
-      // The boss's posture.
-      const bst = peekCombat(this.boss);
-      const bpf = bst ? (bst.broken ? 1 : bst.frac) : 0;
-      const post = this.bossEl.querySelector('.bb-post') as HTMLElement;
-      post.classList.toggle('on', bpf > 0.02);
-      post.classList.toggle('broken', !!bst?.broken);
-      (post.querySelector('i') as HTMLElement).style.transform = `scaleX(${bpf})`;
       if (!this.boss.alive) this.bossBar(null);
     }
 
@@ -487,6 +434,7 @@ export class HUD {
     if (lock?.alive) {
       const s = this.project(lock.center);
       this.reticle.style.display = s.on ? 'block' : 'none';
+      this.reticle.classList.toggle('open', criticalOpen(lock)); // on its knee, or reeling: hit it now
       this.reticle.style.left = `${s.x}px`;
       this.reticle.style.top = `${s.y}px`;
     } else this.reticle.style.display = 'none';
@@ -510,9 +458,7 @@ export class HUD {
           const n = el('span', 'ehp-name', e);
           n.textContent = t.level ? `${t.label} · Lv ${t.level}` : t.label;
         }
-        const pz = el('div', 'ehp-post', e);
-        const p = el('i', '', pz);
-        h = { e, i, b, p, shown: 0, trail: 1 };
+        h = { e, i, b, shown: 0, trail: 1 };
         this.ehp.set(t.id, h);
       }
       const frac = Math.max(0, t.hp / t.maxHp);
@@ -528,13 +474,6 @@ export class HUD {
         h.e.style.top = `${s.y}px`;
         h.i.style.width = `${frac * 100}%`;
         h.b.style.width = `${h.trail * 100}%`;
-        // Posture under the health: fills toward a break, glows when broken.
-        const st = peekCombat(t);
-        const pf = st ? (st.broken ? 1 : st.frac) : 0;
-        h.e.classList.toggle('post-on', pf > 0.02);
-        h.e.classList.toggle('broken', !!st?.broken);
-        h.p.style.width = `${pf * 100}%`;
-        h.p.style.background = pf > 0.75 ? '#ff7a2a' : pf > 0.45 ? '#ffb340' : '#ffd98a';
       }
     }
     for (const [id, h] of this.ehp) {

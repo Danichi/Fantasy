@@ -16,7 +16,7 @@ import { blink, familiar, fireNew, FORGED_PROCS, NEW_KINDS, PROC_TEXT, procRun, 
 // real techniques instead of "not in the game yet". A spec names an archetype
 // (bolt, nova, meteor, chain lightning...), a school colour, base damage,
 // cooldown and cost; the forge picks the animation, aims, deals the damage
-// through the skill runtime (so crits, posture, mods and passives all apply)
+// through the skill runtime (so crits, stagger, mods and passives all apply)
 // and draws it with the skill effects (paths/skillFx.ts).
 //   combat classes: damage is a share of your weapon (d 20 = 100% weapon), costs stamina
 //   magic and callings: damage is spell damage (d = base), costs mana

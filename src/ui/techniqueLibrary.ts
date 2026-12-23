@@ -1,7 +1,5 @@
 import './techniqueLibrary.css';
-import { Techniques, keyName, type TechniqueEntry } from '../combat/techniques';
-import { TECHNIQUE_SLOTS, type TechniqueSlot } from '../combat/techniqueLoadout';
-import { SANDBOX_MODE } from '../sandbox/mode';
+import type { Techniques, TechniqueEntry } from '../combat/techniques';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 const POS = [
@@ -14,10 +12,9 @@ const POS = [
   [3, 1],
   [2, 1],
 ];
-/** Paged technique wheel: no slot limit; the four held gestures and six favorites are optional bindings. */
+/** Everything you have learned, on a paged wheel (U). One of them goes on T; any of them can be used from here. */
 export class TechniqueLibrary {
   readonly root = document.createElement('section');
-  readonly guide = document.createElement('aside');
   readonly launcher = document.createElement('button');
   open = false;
   get timeScale() {
@@ -26,17 +23,14 @@ export class TechniqueLibrary {
   private selected = '';
   private page = 0;
   private timer = 0;
-  private capturing = false;
   private search: HTMLInputElement;
   private school: HTMLSelectElement;
   private restoreFocus: HTMLElement | null = null;
-  private showGuide = SANDBOX_MODE;
   constructor(
     readonly model: Techniques,
     private allowed: () => boolean,
     private onToggle: (open: boolean) => void,
-    private save: () => void,
-    private pin: (index: number, ref: string) => void
+    private save: () => void
   ) {
     this.root.className = 'technique-library';
     this.root.hidden = true;
@@ -44,25 +38,21 @@ export class TechniqueLibrary {
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-labelledby', 'technique-title');
     this.root.innerHTML = `<div class="tl-panel"><header><div><small>COMBAT TECHNIQUES</small><h2 id="technique-title">Everything you have learned</h2></div><button data-close aria-label="Close technique library">Close · Esc</button></header>
-      <p class="tl-intro">Choose a technique, then press Enter or Use. The world slows while you browse. Favorites are optional.</p>
+      <p class="tl-intro">Choose the one you want ready and equip it: T uses it in a fight. The world slows while you browse.</p>
       <div class="tl-filters"><input type="search" aria-label="Search learned techniques" placeholder="Search moves or disciplines…"><select aria-label="Filter discipline"></select></div>
       <div class="tl-layout"><div><div class="tl-wheel"></div><nav><button data-prev>← Previous</button><span class="tl-count"></span><button data-next>Next →</button></nav></div>
-      <aside class="tl-detail"><h3></h3><p class="tl-description"></p><p class="tl-cost"></p><p class="tl-reason" role="status" aria-live="polite"></p><button class="tl-use" data-use>Use · Enter</button>
-      <h4>Held technique layer</h4><label>Discipline <select class="tl-active" aria-label="Held technique discipline"></select></label><p>Hold T with one of these inputs. Assign any learned technique.</p><div class="tl-assign"></div>
-      <h4>Optional shortcuts</h4><div class="tl-shortcuts"></div><button data-bind>Bind a direct key…</button><p class="tl-binding" role="status"></p><label>Favorite <select class="tl-pin" aria-label="Favorite slot"><option value="">Choose slot…</option>${[1, 2, 3, 4, 5, 6].map((i) => `<option value="${i - 1}">${i}</option>`).join('')}</select></label>
-      <label class="tl-guide-toggle"><input type="checkbox" ${this.showGuide ? 'checked' : ''}>Show live combat guide</label></aside></div><footer>Light: LMB · Heavy: R (hold to charge) · Technique: hold T · Library: U · Attuned spell: Y</footer></div>`;
+      <aside class="tl-detail"><h3></h3><p class="tl-description"></p><p class="tl-cost"></p><p class="tl-reason" role="status" aria-live="polite"></p><button class="tl-use" data-equip>Equip on T · Enter</button><button class="tl-now" data-use>Use it now</button></aside></div><footer>T · use the equipped technique &nbsp; U · open or close this library</footer></div>`;
     this.search = this.root.querySelector('input[type=search]')!;
     this.school = this.root.querySelector('.tl-filters select')!;
-    this.guide.className = 'combat-input-guide';
-    this.guide.setAttribute('aria-label', 'Combat input guide');
     this.launcher.className = 'technique-launcher';
     this.launcher.textContent = 'U · Techniques';
     this.launcher.onclick = () => this.toggle(true);
-    document.body.append(this.root, this.guide, this.launcher);
+    document.body.append(this.root, this.launcher);
     this.root.addEventListener('click', (e) => {
       const b = (e.target as HTMLElement).closest<HTMLElement>('button');
       if (!b) return;
       if (b.hasAttribute('data-close')) this.toggle(false);
+      else if (b.hasAttribute('data-equip')) this.equip();
       else if (b.hasAttribute('data-use')) this.use();
       else if (b.dataset.ref) {
         this.selected = b.dataset.ref;
@@ -70,17 +60,6 @@ export class TechniqueLibrary {
       } else if (b.hasAttribute('data-prev') || b.hasAttribute('data-next')) {
         this.page += b.hasAttribute('data-prev') ? -1 : 1;
         this.selected = this.filtered()[Math.max(0, this.page) * 8]?.ref ?? '';
-        this.render();
-      } else if (b.dataset.assign) {
-        this.model.assign(b.dataset.assign as TechniqueSlot, this.selected);
-        this.save();
-        this.render();
-      } else if (b.hasAttribute('data-bind')) {
-        this.capturing = true;
-        this.bindingMessage('Press an unused key. Escape cancels.');
-      } else if (b.dataset.unbind) {
-        delete this.model.player.equip.techniques.shortcuts[b.dataset.unbind];
-        this.save();
         this.render();
       }
     });
@@ -92,23 +71,7 @@ export class TechniqueLibrary {
       this.page = 0;
       this.render();
     });
-    this.root.querySelector('.tl-active')!.addEventListener('change', (e) => {
-      this.model.selectSchool((e.target as HTMLSelectElement).value);
-      this.save();
-      this.render();
-    });
-    this.root.querySelector('.tl-pin')!.addEventListener('change', (e) => {
-      const el = e.target as HTMLSelectElement;
-      if (el.value !== '' && this.selected) this.pin(Number(el.value), this.selected);
-      el.value = '';
-    });
-    this.root.querySelector('.tl-guide-toggle input')!.addEventListener('change', (e) => {
-      this.showGuide = (e.target as HTMLInputElement).checked;
-    });
     window.addEventListener('keydown', (e) => this.keydown(e), true);
-  }
-  private bindingMessage(s: string) {
-    this.root.querySelector('.tl-binding')!.textContent = s;
   }
   private keydown(e: KeyboardEvent) {
     const typing = (e.target as HTMLElement | null)?.matches?.('input,textarea,select');
@@ -121,21 +84,6 @@ export class TechniqueLibrary {
       return;
     }
     e.stopPropagation();
-    if (this.capturing) {
-      e.preventDefault();
-      this.capturing = false;
-      if (e.code === 'Escape') {
-        this.bindingMessage('Binding cancelled');
-        return;
-      }
-      const ok = !e.ctrlKey && !e.metaKey && !e.altKey && this.model.bindKey(e.code, this.selected);
-      this.bindingMessage(ok ? `Bound ${keyName(e.code)}` : 'That key is reserved. Choose an unused key, such as 9, 0 or punctuation.');
-      if (ok) {
-        this.save();
-        this.render();
-      }
-      return;
-    }
     if (e.code === 'Escape' || (!typing && this.model.input.bindings.techniqueLibrary.includes(e.code))) {
       e.preventDefault();
       this.toggle(false);
@@ -150,7 +98,7 @@ export class TechniqueLibrary {
     }
     if (e.code === 'Enter') {
       e.preventDefault();
-      this.use();
+      this.equip();
       return;
     }
     if (typing) return;
@@ -174,7 +122,6 @@ export class TechniqueLibrary {
     if (on === this.open || (on && !this.allowed())) return;
     this.open = on;
     this.root.hidden = !on;
-    this.capturing = false;
     this.model.input.releaseAll();
     this.model.player.clearCombatInput();
     this.model.reset();
@@ -183,10 +130,9 @@ export class TechniqueLibrary {
       this.model.invalidate();
       this.search.value = '';
       this.page = 0;
-      this.selected = this.model.player.equip.techniques.last ?? '';
+      this.selected = this.model.equipped?.ref ?? '';
       this.school.innerHTML = '<option value="">All disciplines</option>' + this.model.schools.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
-      this.school.value = this.model.entry(this.selected)?.discipline ?? this.model.discipline;
-      this.root.querySelector<HTMLSelectElement>('.tl-active')!.innerHTML = this.model.heldSchools.map(([id, name]) => `<option value="${esc(id)}">${esc(name)}</option>`).join('');
+      this.school.value = this.model.entry(this.selected)?.discipline ?? '';
       this.render();
     }
     this.onToggle(on);
@@ -199,6 +145,11 @@ export class TechniqueLibrary {
   private filtered() {
     const q = this.search.value.toLocaleLowerCase().trim();
     return this.model.entries.filter((e) => (!this.school.value || e.discipline === this.school.value) && (!q || `${e.name} ${e.school}`.toLocaleLowerCase().includes(q)));
+  }
+  private equip() {
+    if (!this.model.equip(this.selected)) return;
+    this.save();
+    this.render();
   }
   private use() {
     const e = this.model.entry(this.selected);
@@ -224,11 +175,11 @@ export class TechniqueLibrary {
     if (!all.some((e) => e.ref === this.selected)) this.selected = all[this.page * 8]?.ref ?? '';
     const entries = all.slice(this.page * 8, this.page * 8 + 8);
     this.root.querySelector('.tl-wheel')!.innerHTML =
-      `<div class="tl-center"><b>${all.length}</b><span>learned techniques</span><small>Arrows to select<br>Enter to use</small></div>` +
+      `<div class="tl-center"><b>${all.length}</b><span>learned techniques</span><small>Arrows to select<br>Enter to equip</small></div>` +
       entries
         .map(
           (e, i) =>
-            `<button data-ref="${esc(e.ref)}" aria-pressed="${e.ref === this.selected}" style="grid-row:${POS[i][0]};grid-column:${POS[i][1]}"><small>${esc(e.school)}</small><b>${esc(e.name)}</b><span>${esc(e.cost)}</span><em class="tl-status"></em></button>`
+            `<button data-ref="${esc(e.ref)}" aria-pressed="${e.ref === this.selected}" data-equipped="${e.ref === this.model.equipped?.ref}" style="grid-row:${POS[i][0]};grid-column:${POS[i][1]}"><small>${esc(e.school)}</small><b>${esc(e.name)}</b><span>${esc(e.cost)}</span><em class="tl-status"></em></button>`
         )
         .join('') +
       (!all.length ? '<p class="tl-empty">No matching learned techniques. Learn a class or carry a spell to add it here.</p>' : '');
@@ -239,17 +190,10 @@ export class TechniqueLibrary {
     this.root.querySelector('h3')!.textContent = selected?.name ?? 'Your technique library';
     this.root.querySelector('.tl-description')!.textContent = selected?.description ?? 'Every implemented technique you learn appears here automatically.';
     this.root.querySelector('.tl-cost')!.textContent = selected?.cost ?? '';
-    this.root.querySelector<HTMLSelectElement>('.tl-active')!.value = this.model.discipline;
-    const bindings = this.model.bindings();
-    this.root.querySelector('.tl-assign')!.innerHTML = TECHNIQUE_SLOTS.map(
-      (slot) =>
-        `<button data-assign="${slot}" ${selected ? '' : 'disabled'}><b>T + ${this.model.gesture(slot)}</b><span>${esc(bindings[slot]?.name ?? 'Unassigned')}</span><small>Assign selected</small></button>`
-    ).join('');
-    this.root.querySelector('.tl-shortcuts')!.innerHTML = Object.entries(this.model.player.equip.techniques.shortcuts)
-      .filter(([, ref]) => ref === this.selected)
-      .map(([key]) => `<button data-unbind="${esc(key)}">${esc(keyName(key))} · Remove</button>`)
-      .join('');
-    this.root.querySelector<HTMLButtonElement>('[data-bind]')!.disabled = !selected;
+    const on = !!selected && selected.ref === this.model.equipped?.ref;
+    const equip = this.root.querySelector<HTMLButtonElement>('[data-equip]')!;
+    equip.disabled = !selected || on;
+    equip.textContent = on ? 'Equipped on T' : 'Equip on T · Enter';
     this.refreshStatus();
   }
   private refreshStatus() {
@@ -271,27 +215,10 @@ export class TechniqueLibrary {
     this.timer -= dt;
     if (this.timer > 0) return;
     this.timer = 0.1;
-    this.launcher.textContent = `U · Techniques · ${this.model.entries.length} learned`;
+    const e = this.model.equipped;
+    const cd = e ? this.model.cooldown(e) : 0;
+    this.launcher.innerHTML = e ? `<kbd>T</kbd><b>${esc(e.name)}</b>${cd > 0 ? `<i>${cd.toFixed(0)}s</i>` : ''}<span>U · change</span>` : '<span>U · Techniques</span>';
+    this.launcher.classList.toggle('waiting', cd > 0);
     if (this.open) this.refreshStatus();
-    const m = this.model,
-      p = m.player;
-    this.guide.hidden = (!p.techniqueMode && !this.showGuide) || this.open || p.dead || p.adventure.busy || p.adventure.gliding || !!p.vehicle || p.swimming;
-    document.body.classList.toggle('has-combat-input-guide', !this.guide.hidden);
-    if (this.guide.hidden) return;
-    if (p.techniqueMode) {
-      const bindings = m.bindings();
-      this.guide.innerHTML = `<small>HELD TECHNIQUES · ${esc(m.schools.find(([id]) => id === m.discipline)?.[1] ?? 'Choose a discipline')}</small><div class="cig-techniques">${TECHNIQUE_SLOTS.map(
-        (slot) => {
-          const e = bindings[slot];
-          return `<div><kbd>${this.model.gesture(slot)}</kbd><b>${esc(e?.name ?? 'Unassigned')}</b><span>${esc(e ? `${e.cost} · ${this.status(e)}` : 'Open U to assign')}</span></div>`;
-        }
-      ).join('')}</div><footer>U · Full library and bindings</footer>`;
-    } else {
-      const g = p.combatGuide;
-      const current = p.act?.def.id.startsWith('sk_') ? (m.entry(p.equip.techniques.last ?? '')?.name ?? 'Technique') : g.current;
-      const phase = { idle: 'Ready', windup: 'Preparing', commit: 'Committed', active: 'Strike', recovery: 'Recovering' }[g.phase];
-      this.guide.innerHTML = `<small>COMBAT GUIDE · ${esc(p.equip.mainWeapon?.def.name ?? 'Unarmed')}</small><b>${esc(current)} · ${g.charging ? `Charging · tier ${g.tier}` : esc(phase ?? 'Ready')}</b><div class="cig-branches" data-ready="${g.ready}"><span><kbd>LMB</kbd> ${esc(g.light)}</span><span><kbd>R</kbd> ${esc(g.heavy)}</span><em>${g.ready ? 'Follow-up ready' : 'Waiting for follow-up window'}</em></div><div class="cig-history">${m.recent.map((r) => `<kbd>${esc(r.label)}</kbd>`).join('')}</div><footer>Hold T · Class techniques &nbsp; U · Full library<br>C + LMB · Air strike &nbsp; C + R · Plunge</footer>`;
-    }
-    document.body.style.setProperty('--combat-guide-height', `${this.guide.offsetHeight}px`);
   }
 }

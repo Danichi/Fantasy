@@ -59,7 +59,7 @@ export const STAFF: FamilyDef = {
     }),
     airAttack: act('airAttack', {
       dur: 1.3, stamina: 16, air: true, startAt: 0.55, proc: trackPose(OVERHEAD, [[0, 0], [1, 0]], [[0, 0], [0.7, 0.45], [1, 0.3]]),
-      hit: { from: 0.8, to: 1.0, dmg: 1.6, poise: 60, hand: 'main' }, cancel: 1.1, track: 1.0, weaponSpeed: true,
+      hit: { from: 0.8, to: 1.0, dmg: 1.6, poise: 82, hand: 'main' }, cancel: 1.1, track: 1.0, weaponSpeed: true,
     }),
     parryWeapon: act('parryWeapon', { dur: 0.7, stamina: 11, proc: (t) => crossGuard(parryCurve(t)), parry: [0.06, 0.3], cancel: 0.44, track: 0.1 }),
   },

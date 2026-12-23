@@ -55,7 +55,7 @@ times shares it out.
 
 | Kind | What it does |
 | --- | --- |
-| `launch` | knocks foes into the air, open to an air string |
+| `launch` | tosses small foes into the air; they land hard and rise slowly |
 | `throw` | seizes a foe and hurls it into the others |
 | `execute` | much heavier on a foe below a third of its health |
 | `backstab` | appears behind a foe, then stabs |

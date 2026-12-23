@@ -87,7 +87,7 @@ test('a counter waits, turns the next blow aside and answers it; a leap reaches 
     // A stand-in that never strikes by itself, and flies and falls when thrown.
     const { targets } = await import('/src/combat/targets.ts');
     const foe: any = {
-      id: 987654, kind: 'bandit', alive: true, lockable: true, stunned: false, hp: 1e5, maxHp: 1e5, poiseMax: 38, radius: 0.4, halfHeight: 0.5, yaw: 0, grounded: true,
+      id: 987654, kind: 'bandit', alive: true, lockable: true, stunned: false, hp: 1e5, maxHp: 1e5, big: false, boss: false, stance: 20, radius: 0.4, halfHeight: 0.5, yaw: 0, grounded: true,
       position: home.clone().addScaledVector(f, 1.8), vel: new g.THREE.Vector3(),
       get center() { return this.position.clone().setY(this.position.y + 1); },
       takeHit(h: any) { this.hp -= h.damage; },

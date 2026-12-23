@@ -128,7 +128,6 @@ import { DISC, DISCIPLINES } from './paths/data';
 import { ROSTER_HOOKS } from './paths/roster/engine';
 import { FORGE_HOOKS } from './paths/classes/forge';
 import { SkillRuntime } from './paths/skills';
-import { skillIcon } from './ui/skillTree';
 import { CharPreview } from './ui/charPreview';
 import { events } from './core/events';
 import { buildWorld } from './world/props';
@@ -155,13 +154,11 @@ import { tickUndeadHair } from './creatures/undeadHumanoid/visual';
 import { registerSpecies } from './creatures/species';
 import { creatureView } from './creatures/view';
 import { GuardArc } from './ui/guardArc';
-import { ThreatWarn } from './ui/threatWarn';
 import { setupMountains } from './world/mountains/wiring';
 import { Archipelagos } from './world/islands/archipelagos';
 import { ElvenForest } from './world/elves/elvenForest';
 import { ColdMeter } from './ui/coldMeter';
 import { stepImpacts } from './combat/impacts';
-import { scanThreats } from './combat/flow';
 import { Raids } from './raid/raids';
 import { FieldBosses } from './bosses/fieldBosses';
 import { GRASS_MASKS } from './world/groundWindow';
@@ -338,8 +335,8 @@ async function boot() {
     give: (id, n) => giveItem(id, n),
     gold: (n) => player.prog.addGold(n),
     xp: (n) => player.prog.addXp(n),
-    rest: () => { player.hp = player.maxHp; player.restoreArmour(); player.stamina = player.maxStamina; player.mana = player.maxMana; save(); hud.toast('You rest by the fire a while. Your wounds feel better, and your progress is saved.'); },
-    sleep: () => { time.skipTo(7); player.hp = player.maxHp; player.restoreArmour(); player.stamina = player.maxStamina; player.mana = player.maxMana; save(); hud.toast('You sleep by the fire until morning.'); },
+    rest: () => { player.hp = player.maxHp; player.stamina = player.maxStamina; player.mana = player.maxMana; save(); hud.toast('You rest by the fire a while. Your wounds feel better, and your progress is saved.'); },
+    sleep: () => { time.skipTo(7); player.hp = player.maxHp; player.stamina = player.maxStamina; player.mana = player.maxMana; save(); hud.toast('You sleep by the fire until morning.'); },
     save: () => save(),
     reveal: (x, z, rr) => discovery.revealAround(x, z, rr),
     bless: (b) => { arms.runtime.buffs.set(b.id, { id: b.id, label: b.label, left: b.sec, m: b.m }); hud.toast(`${b.label} for ${Math.round(b.sec / 60)} min`); },
@@ -435,7 +432,7 @@ async function boot() {
   events.on('bossSlam', ({ at }) => cam.shake(Math.max(0.15, 0.6 - at.distanceTo(player.pos) * 0.04)));
   events.on('levelUp', () => {
     player.hp = player.maxHp;
-    player.restoreArmour();
+   
     player.mana = player.maxMana;
     player.stamina = player.maxStamina;
     fx.add.spawn({ pos: player.center, spread: 3, count: 60, life: [0.6, 1.3], size: [0.1, 0.01], color: 0xcfe8ff, color2: 0x5a9cff, upBias: 1.5, drag: 1.5, jitter: 0.6 });
@@ -454,31 +451,16 @@ async function boot() {
 
   // ---- UI ------------------------------------------------------------------
   const hud = new HUD(player, r.camera);
-  // Combat rework: tells, impacts, parries, breaks and finishers seen and heard (combat/feedback.ts).
-  combatFeedback(fx, player, (t) => hud.showBanner(t));
+  // Blows, parries, breaks and criticals seen and heard (combat/feedback.ts).
+  combatFeedback(fx, player);
   const telegraphs = new CombatTelegraphs(r.scene, player);
   const combatDebug = new CombatDebug(r.scene, player); // F9
   const trail = new WeaponTrail(r.scene, player);
   // Where a raised shield covers, and a crosshair to aim it.
   const guardArc = new GuardArc(r.scene, player);
-  const threatWarn = new ThreatWarn(() => cam.forward(), () => player.pos);
   hud.resource = () => skillRt.resources();
   skillRt.notify = (m) => hud.toast(m);
   const techniques = new Techniques(player, skillRt, input, message => hud.toast(message));
-  hud.skillSlot = (ref) => {
-    const sk = SkillRuntime.parse(ref);
-    if (!sk?.def) return null;
-    const def = sk.def;
-    const cost = def.mana ? `${skillRt.manaCost(def)}` : def.flow ? `${def.flow}F` : def.stamina ? `${def.stamina}` : '';
-    const why = skillRt.blocked(ref);
-    return {
-      svg: skillIcon(sk.d.id, sk.d.color, sk.n.name, skillRt.rankOf(sk.d.id, sk.n.id)),
-      name: `${sk.n.name} (${sk.d.name})`,
-      cost,
-      cd: def.cd > 0 ? skillRt.cooldown(sk.key) / def.cd : 0,
-      ready: !why || why === 'busy',
-    };
-  };
   events.on('pathsChanged', () => hud.markHotbarDirty());
   const preview = new CharPreview(r.renderer, r.scene, player, [r.sun, r.hemi]);
   const inv = new InventoryUI(player, preview);
@@ -1262,7 +1244,7 @@ async function boot() {
     bossBar: (target, name) => hud.bossBar(target, name),
     rest: hour => {
       time.skipTo(hour); player.hp = player.maxHp; player.mana = player.maxMana;
-      player.stamina = player.maxStamina; player.restoreArmour(); save();
+      player.stamina = player.maxStamina; save();
       hud.toast(hour === 20 ? 'You wait beside the lantern until moonrise.' : 'You rest beneath the boughs until morning.');
     },
   });
@@ -1283,7 +1265,7 @@ async function boot() {
     craft: (kind, name) => arms.craft.show(kind, name, 0),
     rest: () => {
       time.skipTo(7); player.hp = player.maxHp; player.mana = player.maxMana;
-      player.stamina = player.maxStamina; player.restoreArmour();
+      player.stamina = player.maxStamina;
       save(); hud.toast('You rest at the island shelter until morning.');
     },
   });
@@ -1728,7 +1710,7 @@ async function boot() {
     if (open) input.exitLock();
     else input.requestLock();
   };
-  inv.onQuickDrop = (slot, uid) => hud.onSlotDrop?.('items', slot, uid);
+  inv.onQuickDrop = (slot, uid) => hud.onSlotDrop?.(slot, uid);
   let started = TEST_MODE || SANDBOX_MODE;
   let rewardsFrom = Infinity; // reward moments start a little after the game does (nothing from the starting kit or a loaded save)
   // Paused only when the player releases the mouse with Esc; the pause
@@ -1797,22 +1779,13 @@ async function boot() {
   // ---- Origins (feat/origins): a new game opens the character creator ----
   const creator = new CharacterCreator(origins);
   overlays.creator = (begin) => creator.show(begin);
-  hud.onSlotDrop = (mode, slot, ref) => {
-    const eq = player.equip;
-    const uid = typeof ref === 'number' ? ref : 0;
-    const it = typeof ref === 'number' ? eq.get(ref) : undefined;
-    if (typeof ref === 'number' && !it) return;
-    // Quick items take consumables; the moveset takes spells and learned martial moves.
-    if (mode === 'items' && typeof ref === 'number' && it?.def.kind === 'consumable' && slot < eq.quick.length) {
+  hud.onSlotDrop = (slot, uid) => {
+    const eq = player.equip, it = eq.get(uid);
+    if (!it) return;
+    if (it.def.kind === 'consumable' && slot < eq.quick.length) {
       eq.quick = eq.quick.map((u) => (u === uid ? null : u));
       eq.quick[slot] = uid;
-    } else if (mode === 'moves' && typeof ref === 'number' && it?.def.kind === 'spell') {
-      eq.moves = eq.moves.map((u) => (u === ref ? null : u));
-      eq.moves[slot] = ref;
-    } else if (mode === 'moves' && typeof ref === 'string' && ref.startsWith('skill:')) {
-      eq.moves = eq.moves.map((u) => (u === ref ? null : u));
-      eq.moves[slot] = ref;
-    } else hud.toast(mode === 'items' ? 'Quick slots take potions and other usables' : 'The moveset takes spells and learned martial moves');
+    } else hud.toast('Quick slots take potions and other usables');
     hud.markHotbarDirty();
   };
   inv.onToggle = (open) => {
@@ -1943,25 +1916,11 @@ async function boot() {
   const useHotbar = (i: number) => {
     const eq = player.equip;
     if (player.dead || input.uiMode) return;
-    if (hud.mode === 'items') {
-      const it = eq.get(eq.quick[i]);
-      if (!it) return;
-      hud.pulseSlot(i);
-      if (it.def.kind === 'consumable') player.useConsumable(it.uid);
-      hud.markHotbarDirty();
-    } else {
-      const ref = eq.moves[i];
-      if (typeof ref === 'string') {
-        if (techniques.request(ref)) hud.pulseSlot(i);
-        return;
-      }
-      if (ref == null) return;
-      const it = eq.get(ref);
-      if (!it) return;
-      hud.pulseSlot(i);
-      player.useMove(ref);
-      hud.markHotbarDirty();
-    }
+    const it = eq.get(eq.quick[i]);
+    if (!it) return;
+    hud.pulseSlot(i);
+    if (it.def.kind === 'consumable') player.drink(it.uid);
+    hud.markHotbarDirty();
   };
 
   const techniqueLibrary = new TechniqueLibrary(techniques,
@@ -1970,14 +1929,7 @@ async function boot() {
       input.uiMode = open || dialogue.open || inv.open || skills.open || mapUI.open || worldMap.open || shopUI.open || questUI.open || herbalism.isOpen;
       if (open) input.exitLock();
       else if (!input.uiMode) input.requestLock();
-    }, save, (index, ref) => {
-      if (ref.startsWith('spell:')) {
-        const it = player.equip.items.find(i => i.def.id === ref.slice(6));
-        if (it) hud.onSlotDrop?.('moves', index, it.uid);
-      } else hud.onSlotDrop?.('moves', index, ref);
-      hud.toast(`Pinned to favorite ${index + 1} · Tab switches the bar`);
-      save();
-    });
+    }, save);
 
   // The reward moment: a new weapon, good armour, a key item or a new discipline gets its own little scene.
   const rewardUI = new RewardUI();
@@ -2046,14 +1998,6 @@ async function boot() {
   let paused = false;
   let simSteps = 0;
   player.onHitStop = (s) => (hitStop = Math.max(hitStop, s));
-  // Combat rework: time slows for a moment on a perfect parry, a perfect dodge or a finisher.
-  let slowT = 0, slowScale = 1;
-  events.on('slowMo', ({ scale, sec }) => {
-    if (TEST_MODE) return; // tests measure the world in real seconds
-    slowScale = slowT > 0 ? Math.min(slowScale, scale) : scale;
-    slowT = Math.max(slowT, sec);
-  });
-
   // ---- Creative mode (F8): fly in first person, set the time and the weather (ui/creative.ts) ----
   let creativeWasInvulnerable = false;
   const creative = new CreativeMode({
@@ -2117,7 +2061,6 @@ async function boot() {
       else book.show('bestiary');
     }
     if (input.wasPressed('help')) overlays.toggleHelp();
-    if (input.wasPressed('toggleBar') && !sailing.atHelm && !player.swimming) hud.setMode(hud.mode === 'items' ? 'moves' : 'items');
     if (input.wasPressed('map')) {
       if (realm.mode === 'dark') darkJourney?.view.toggleMap();
       else if (realm.mode === 'dungeon') mapUI.toggle();
@@ -2131,15 +2074,14 @@ async function boot() {
     darkJourney?.update(STEP);
     // The Dark keeps the Lost Lanterns that were hung in it (relit, they hold the tether).
     if (realm.mode === 'dark') lanterns.update(STEP, player.pos, player.center, !player.dead);
-    combat.tick(STEP); // posture, poise and wind-ups of everything that fights (combat/core.ts)
+    combat.tick(STEP); // stance, openings and wind-ups of everything that fights (combat/core.ts)
     mtn.update(STEP, realm.mode === 'overworld' && !realm.interior); // the White Mountains, and the Iron Kettle's passage
     landscape.update(STEP, streamPos(), realm.mode === 'overworld' && !realm.interior);
     terrainDressing.update(STEP, streamPos(), realm.mode === 'overworld' && !realm.interior);
     archipelagos.update(STEP, realm.mode === 'overworld' && !realm.interior);
     elves.update(STEP, realm.mode === 'overworld' && !realm.interior);
     fieldLife?.update(STEP, realm.mode === 'overworld' && !realm.interior);
-    stepImpacts(STEP); // knocked foes meeting walls, fences, braziers, water; rolling barrels (combat/impacts.ts)
-    if (!player.dead) scanThreats(STEP, player.pos, cam.forward()); // the warning flash for blows from behind
+    stepImpacts(STEP); // knocked foes meeting walls, fences, braziers, water (combat/impacts.ts)
     director.tick(STEP, player); // attack turns (combat/ai.ts)
     skillRt.update(STEP);
     gearRt.update(STEP); // the item catalog's gear effects (items/catalog)
@@ -2236,7 +2178,6 @@ async function boot() {
         } else input.requestLock();
       },
     });
-    hud.setMode('moves');
     if (!TEST_MODE) sandbox.openControls();
   }
   if (RETURNING_FROM_SANDBOX && saveData) overlays.start.click();
@@ -2273,9 +2214,8 @@ async function boot() {
     // Hit-stop is a brief slow-motion rather than a hard freeze.
     techniqueLibrary.update(dt);
     traversalView.update(dt, realm.mode === 'overworld' || realm.mode === 'dark' || realm.interior?.kind === 'sandbox');
-    const timeScale = (hitStop > 0 ? 0.1 : slowT > 0 ? slowScale : 1) * (sandbox?.settings.speed ?? 1) * techniqueLibrary.timeScale;
+    const timeScale = (hitStop > 0 ? 0.1 : 1) * (sandbox?.settings.speed ?? 1) * techniqueLibrary.timeScale;
     hitStop = Math.max(0, hitStop - dt);
-    slowT = Math.max(0, slowT - dt);
     const simDt = dt * timeScale;
     acc += simDt;
     let steps = 0;
@@ -2314,7 +2254,6 @@ async function boot() {
     tickDelverFur(dt);
     tickUndeadHair(dt);
     guardArc.update(dt);
-    threatWarn.update(dt);
     combatDebug.update();
     telegraphs.enabled = sandbox?.settings.footprints ?? false;
     telegraphs.update();

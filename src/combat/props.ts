@@ -2,11 +2,10 @@ import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { physics } from '../physics/physics';
 
-// Things in the world a fight can use (docs/design/combat-flow.md, "The world
-// as a weapon"): barrels you kick at a foe, braziers that set a foe alight
-// when knocked into them, fences a foe breaks through, and pools that soak.
-// Anything that builds a scene (the Sandbox, later the world) registers them
-// here; combat/impacts.ts and the player's kicks read them.
+// Things in the world a fight can use (docs/design/combat.md):
+// barrels, braziers that set a foe alight when it is driven into them, fences it
+// breaks through, and pools that soak it. Anything that builds a scene (the
+// Sandbox, later the world) registers them here; combat/impacts.ts reads them.
 
 export type PropKind = 'barrel' | 'brazier' | 'fence' | 'pool';
 

@@ -203,7 +203,7 @@ export class InventoryUI {
     const block = eq.hasShield ? `${eq.offItem!.def.stats.block ?? 0}%` : '—';
     this.summary.innerHTML = `
       <span><b>${eq.mainWeapon?.def.stats.damage ?? 0}${eq.dualWield ? ' + ' + (eq.offItem?.def.stats.damage ?? 0) : ''}</b>Attack</span>
-      <span title="Your armour pool sits over your health. While it holds it turns aside ${Math.round(armourCut(eq.armorValue) * 100)}% of each blow (less as it wears); once broken, blows land in full. It mends after a few seconds out of the fight."><b>${Math.ceil(p.armour)}/${p.maxArmour}</b>Armour</span>
+      <span title="Your armour turns aside ${Math.round(armourCut(eq.armorValue) * 100)}% of every blow (less from arrows and fire)."><b>${eq.armorValue}</b>Armour</span>
       <span><b>${eq.poise}</b>Poise</span>
       <span><b>${block}</b>Block</span>
       <span><b>${Math.ceil(p.hp)}/${p.maxHp}</b>Health</span>
@@ -282,7 +282,7 @@ export class InventoryUI {
     }
     for (const it of items) {
       const slot = eq.slotOf(it.uid);
-      const onBar = eq.moves.includes(it.uid) || eq.quick.includes(it.uid) || eq.activeSpell === it.uid;
+      const onBar = eq.quick.includes(it.uid) || eq.activeSpell === it.uid;
       const tag = slot ? (slot === 'main' ? 'MAIN' : slot === 'off' ? 'OFF HAND' : 'WORN') : onBar ? 'ON BAR' : '';
       const d = document.createElement('div');
       d.className = `item r-${it.def.rarity}${this.selected === it.uid ? ' sel' : ''}${slot ? ' worn' : ''}`;
@@ -307,7 +307,10 @@ export class InventoryUI {
     const eq = this.player.equip;
     const slot = eq.slotOf(it.uid);
     if (it.def.kind === 'consumable') this.player.useConsumable(it.uid);
-    else if (it.def.kind === 'spell') eq.equip(it.uid);
+    else if (it.def.kind === 'spell') {
+      eq.techniques.equipped = `spell:${it.def.id}`;
+      eq.equip(it.uid);
+    }
     else if (slot) eq.unequip(slot);
     else if (it.def.kind !== 'material' && it.def.kind !== 'key' && it.def.kind !== 'tool') eq.equip(it.uid, (it.def.kind === 'sword' || eq.canEquip(it, 'off')) && it.def.kind !== 'shield' && alt ? 'off' : undefined);
     events.emit('equipmentChanged', {});
@@ -351,7 +354,7 @@ export class InventoryUI {
     if (d.kind === 'consumable') {
       actions.push('<button data-act="use">Use</button>');
       for (let i = 0; i < eq.quick.length; i++) actions.push(`<button data-act="quick" data-slot="${i}" class="small">Quick ${i + 1}</button>`);
-    } else if (d.kind === 'spell') actions.push(`<button data-act="use">${eq.activeSpell === it.uid ? 'Attuned (Y to cast)' : 'Attune (Y to cast)'}</button>`);
+    } else if (d.kind === 'spell') actions.push(`<button data-act="use">${eq.techniques.equipped === `spell:${it.def.id}` ? 'Equipped on T' : 'Equip on T'}</button>`);
     else if (d.kind === 'material' || d.kind === 'key' || d.kind === 'tool') actions.push(`<span class="dim">${d.kind === 'key' ? 'Kept for a quest.' : d.kind === 'tool' ? 'A gathering tool: keep it in your pack.' : 'Used in crafting, cooking and trade.'}</span>`);
     else if (slot) actions.push('<button data-act="use">Take off</button>');
     else {
@@ -390,8 +393,8 @@ export class InventoryUI {
       ['Mana', `${Math.ceil(p.mana)} / ${p.maxMana}`],
       ['Attack', `${eq.mainWeapon?.def.stats.damage ?? 0}`],
       ['Armour', `${eq.armorValue}`],
-      ['Armour pool', `${Math.ceil(p.armour)} / ${p.maxArmour}`],
-      ['Blow turned aside', `${Math.round(p.armourCutNow * 100)}% now (${Math.round(armourCut(eq.armorValue) * 100)}% whole)`],
+      ['Blow turned aside', `${Math.round(armourCut(eq.armorValue) * 100)}%`],
+      ['Roll', p.loadClass === 'light' ? 'Light (far and quick)' : p.loadClass === 'medium' ? 'Medium' : 'Heavy (short and slow)'],
       ['Poise', `${eq.poise}`],
       ['Stamina regen', `+${Math.round(eq.bonus('staminaRegen') * 100)}%`],
       ['Mana regen', `+${Math.round(eq.bonus('manaRegen') * 100)}%`],
@@ -407,16 +410,16 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
   const controls = `
     <div class="controls">
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span>
-      <span><kbd>Shift</kbd> Sprint · attack while sprinting to lunge</span><span><kbd>Z</kbd> Walk / run</span><span><kbd>Space</kbd> Quickstep when locked on · <kbd>Shift</kbd>+<kbd>Space</kbd> roll</span>
-      <span><kbd>LMB</kbd> Light attack · <kbd>R</kbd> heavy (hold to charge)</span><span><kbd>RMB</kbd> Block / off-hand attack · LMB while blocking: counter</span>
-      <span><kbd>LMB</kbd> → <kbd>R</kbd> heavy combo branch · movement shapes your opener</span>
-      <span><kbd>F</kbd> Parry (the last instant is a perfect parry)</span><span><kbd>G</kbd> Kick / shield bash: breaks guards</span>
-      <span><kbd>MMB</kbd> / <kbd>Q</kbd> Lock on · wheel switches target</span><span>A broken or downed enemy: attack for a finisher</span>
-      <span><kbd>C</kbd> Jump · LMB air cuts · R plunge</span><span><kbd>Y</kbd> Cast attuned spell · aim with the camera or lock on</span><span><kbd>V</kbd> Origin ability</span>
+      <span><kbd>LMB</kbd> Light attack: press again for the chain</span><span><kbd>R</kbd> Heavy attack: hold to charge it</span>
+      <span><kbd>Space</kbd> Roll the way you move · standing still, step back</span><span><kbd>Shift</kbd> Sprint · <kbd>LMB</kbd> while sprinting: running attack</span>
+      <span><kbd>RMB</kbd> Hold to block (off-hand attack with two weapons)</span><span><kbd>R</kbd> right after a block: guard counter</span>
+      <span><kbd>F</kbd> Parry, just before the blow lands</span><span><kbd>LMB</kbd> at a kneeling or parried enemy, or at its back: critical hit</span>
+      <span><kbd>C</kbd> Jump · <kbd>LMB</kbd> or <kbd>R</kbd> in the air: jump attack</span><span><kbd>MMB</kbd> / <kbd>Q</kbd> Lock on · wheel switches target</span>
+      <span><kbd>T</kbd> Use your technique or spell · <kbd>U</kbd> choose which</span><span><kbd>V</kbd> Origin ability</span><span><kbd>Z</kbd> Walk / run</span>
       <span>Falling: hold <kbd>C</kbd> to glide · A/D steer · S brake · release C to fold</span>
       <span>Rock: <kbd>E</kbd> grip · W/S climb · A/D traverse · C push off · Space drop</span>
       <span>Ledge: W/C pull up · A/D shimmy · S/Space drop</span><span>Brass anchor: aim and <kbd>E</kbd> grapple with a carried hook · Space releases</span>
-      <span><kbd>1</kbd>–<kbd>4</kbd> Quick items · <kbd>Tab</kbd> switches to favorites 1–6</span><span><kbd>I</kbd> Inventory · <kbd>K</kbd> Skills</span><span><kbd>T</kbd> Hold for class techniques · <kbd>U</kbd> full technique library, bindings and live combat guide</span>
+      <span><kbd>1</kbd>–<kbd>4</kbd> Quick items</span><span><kbd>I</kbd> Inventory · <kbd>K</kbd> Skills</span>
       <span><kbd>E</kbd> Interact (doors, chests, gates)</span><span><kbd>M</kbd> World map · draw the map in dungeons</span>
       <span><kbd>N</kbd> Seamanship · <kbd>B</kbd> hold for the spyglass</span><span>At a ship's helm: <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> sail · <kbd>L</kbd> lash the wheel</span>
     </div>`;
@@ -429,7 +432,7 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
   const selectedOrigin = initialOrigin;
   const help = document.createElement('div');
   help.className = 'overlay hidden';
-  help.innerHTML = `<div class="title-card"><h1>CONTROLS</h1><p class="sub">Read the tells: white, parry it · gold, a heavy blow · red, dodge it · yellow, a grab. Wear their posture down to break them, then finish them. Kaela Voss at the drill yard teaches it all.</p>${controls}<p class="sub" style="margin-top:22px">Press H or click to close</p></div>`;
+  help.innerHTML = `<div class="title-card"><h1>CONTROLS</h1><p class="sub">Watch how they move and roll through the blow, not away from it. You can't take a swing back, so strike when they have finished theirs. Heavy, charged and jump attacks wear big enemies down until they drop to a knee. Kaela Voss at the drill yard teaches it all.</p>${controls}<p class="sub" style="margin-top:22px">Press H or click to close</p></div>`;
   root.appendChild(help);
   // The origin is chosen once, when a new game begins: never on the pause
   // screen, and not when continuing a saved character.

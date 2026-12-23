@@ -100,21 +100,21 @@ export class WeaponTrail {
         const last = this.pts[this.pts.length - 1];
         if (!last || last.tip.distanceToSquared(tip) > 1e-4) this.pts.push({ base, tip, age: 0 });
         this.tint = FAMILY_TINT[p.equip?.inSlot(h.hand)?.def.kind ?? ''] ?? STEEL;
-        this.life = 0.12 + (a.tier ?? 0) * 0.04 + (h.dmg > 1.5 ? 0.06 : 0);
+        this.life = 0.12 + (a.charged ? 0.1 : 0) + (h.dmg > 1.5 ? 0.06 : 0);
       }
     }
     this.pts = this.pts.filter((q) => q.age < this.life).slice(-MAX);
     const n = this.pts.length;
     this.mesh.visible = n >= 2;
     if (n < 2) return;
-    const charged = (a?.tier ?? 0) >= 3 || a?.perfect;
+    const charged = !!a?.charged || !!a?.critical;
     const map = stillTex('trail');
     const painted = !!map;
     if (painted && this.mat.uniforms.uMap.value !== map) {
       this.mat.uniforms.uMap.value = map;
       this.mat.uniforms.uPainted.value = 1;
     }
-    // The weapon family's colour; a charged or perfect blow burns toward white-hot and lingers.
+    // The weapon family's colour; a charged or critical blow burns toward white-hot and lingers.
     const t = painted ? this.tint : ([0.85, 0.9, 1] as [number, number, number]);
     const hot = charged ? 0.45 : 0;
     const [r, g, b] = [t[0] + (1 - t[0]) * hot, t[1] + (1 - t[1]) * hot, t[2] + (1 - t[2]) * hot];

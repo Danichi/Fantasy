@@ -213,7 +213,7 @@ export class Mastery {
 }
 
 /**
- * Hook mastery to what the player does: blows, parries, dodges and finishers
+ * Hook mastery to what the player does: blows, parries, rolls and criticals
  * with the active style; spells by school. (Callings earn it through their own
  * practice: crafting/practice.ts, herbalism.ts, dungeon/kit/delving.ts.)
  */
@@ -235,9 +235,9 @@ export function wireMastery(mastery: Mastery, paths: Paths) {
     if (target.kind === 'dummy' && paths.masteryRank(s) >= 2) return;
     mastery.gain(s, crit ? 2 : 1);
   });
-  events.on('perfectParry', () => style() && mastery.gain(style(), 6));
-  events.on('perfectDodge', () => style() && mastery.gain(style(), 5));
-  events.on('finisher', () => style() && mastery.gain(style(), 12));
+  events.on('parrySuccess', () => style() && mastery.gain(style(), 6));
+  events.on('attackDodged', () => style() && mastery.gain(style(), 3));
+  events.on('critical', () => style() && mastery.gain(style(), 12));
   events.on('spellCast', ({ spell }) => {
     const s = school(spell);
     if (s) mastery.gain(s, 4);

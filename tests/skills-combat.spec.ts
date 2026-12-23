@@ -2,7 +2,7 @@ import { test, expect, boot, SLOW } from './fixtures';
 import type { Page } from '@playwright/test';
 
 // Tree nodes in combat: passives change the player's modifiers (only while
-// their class is active), and skills on the moves bar cost resources, play
+// their class is active), and techniques cost resources, play
 // their action and hurt enemies. Waits are counted in simulation steps, not
 // wall-clock time, so a slow machine can't cut an animation short.
 
@@ -58,7 +58,7 @@ test('passives change combat stats, and only while their class is active', async
   expect(errors).toEqual([]);
 });
 
-test('skills on the moves bar cost resources, animate and hurt enemies', async ({ game }) => {
+test('techniques on T cost resources, animate and hurt enemies', async ({ game }) => {
   const { page } = game;
   const errors = game.errors;
   await setup(page);
@@ -68,9 +68,8 @@ test('skills on the moves bar cost resources, animate and hurt enemies', async (
     pl.paths.teach('gale');
     const step = learn('gale', 'Gale Step', 2);
     const fire = learn('pyromancer', 'Fireball');
-    pl.equip.moves[0] = step;
-    pl.equip.moves[1] = fire;
-    g.hud.setMode('moves');
+    g.techniques.invalidate();
+    g.techniques.equip(step);
     const spawn = (d = 3) => {
       const sl = g.slimes.spawn('blue', pl.pos.x + Math.sin(pl.yaw) * d, pl.pos.z + Math.cos(pl.yaw) * d);
       sl.cooldown = 1e9; // a punching bag: it never attacks back
@@ -83,7 +82,6 @@ test('skills on the moves bar cost resources, animate and hurt enemies', async (
     await W(5);
     pl.lock = s;
     await ready();
-    rt.flow = 3; // Gale Step costs 1 Flow
     const st0 = pl.stamina, hp0 = s.hp;
     const why0 = rt.blocked(step);
     // Read the action and stamina the moment the skill fires (waits can overshoot).
@@ -93,13 +91,13 @@ test('skills on the moves bar cost resources, animate and hurt enemies', async (
       cd = rt.cooldown('gale:Gale Step') > 0;
       spent = st0 - pl.stamina;
     });
-    g.input.press('Digit1');
+    g.input.press('KeyT');
     await W(3);
-    g.input.release('Digit1');
+    g.input.release('KeyT');
     await W(4);
     off();
     await W(120);
-    const step1 = { stamina: spent > 10, dmg: hp0 - Math.max(0, s.hp), action, cd, why0, active: pl.paths.active, moves: pl.equip.moves.slice(0, 2) };
+    const step1 = { stamina: spent > 10, dmg: hp0 - Math.max(0, s.hp), action, cd, why0, active: pl.paths.active };
     // Fireball: mana, and the burst sets the slime burning.
     if (s.alive) s.takeHit({ damage: 999, poise: 0, dir: new g.THREE.Vector3(0, 0, 1), at: s.center.clone(), crit: false, source: 'melee' });
     await W(60);
@@ -111,17 +109,18 @@ test('skills on the moves bar cost resources, animate and hurt enemies', async (
     const why2 = rt.blocked(fire);
     let manaSpent = 0;
     const off2 = g.events.on('spellCast', () => (manaSpent = m0 - pl.mana));
-    g.input.press('Digit2');
+    g.techniques.equip(fire);
+    g.input.press('KeyT');
     await W(3);
-    g.input.release('Digit2');
+    g.input.release('KeyT');
     await W(150);
     off2();
     const fire1 = { mana: manaSpent, dmg: hp1 - Math.max(0, s.hp), why2 };
-    // Not enough Flow: Flash Cut refuses and says why.
+    // Class meters are off for now: a technique that would cost Flow is ready without any.
+    await ready();
     const arc = learn('gale', 'Flash Cut');
     rt.flow = 0;
-    const refused = rt.use(arc);
-    return { step1, fire1, refused, flowAfterHits: rt.flow };
+    return { step1, fire1, flash: rt.blocked(arc) };
   }, LEARN);
   expect(res.step1.why0, JSON.stringify(res.step1)).toBeNull();
   expect(res.step1.action).toBe('sk_galeStep');
@@ -131,7 +130,7 @@ test('skills on the moves bar cost resources, animate and hurt enemies', async (
   expect(res.step1.cd).toBe(true);
   expect(res.fire1.mana, JSON.stringify(res.fire1)).toBeGreaterThanOrEqual(15);
   expect(res.fire1.dmg).toBeGreaterThan(0);
-  expect(res.refused).toBe('Needs 2 Flow');
+  expect(res.flash).toBeNull();
   expect(errors).toEqual([]);
 });
 

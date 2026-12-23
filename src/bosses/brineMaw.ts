@@ -80,7 +80,7 @@ export class BrineMaw extends Creature implements BossBody {
   }
 
   private setMode(m: Mode, len = 1) {
-    // Its tell (combat/core.ts): the colour says how to answer it; a blow now is a counter-hit.
+    // Its wind-up, as the core reads it (super armour, how it can be answered: combat/core.ts).
     const tell = ({ snap: ['normal', 0.1, 0], sweep: ['heavy', 0.15, 0], rear: ['unblockable', 0.2, 1.2] } as Partial<Record<Mode, [AttackKind, number, number]>>)[m];
     if (tell) combat.windup(this, len + tell[1], tell[0], tell[2] ? len + tell[2] : 0);
     this.mode = m;
@@ -107,7 +107,7 @@ export class BrineMaw extends Creature implements BossBody {
     if (this.mode === 'flipped') dmg *= 2.5;
     else if (this.mode === 'rear') {
       dmg *= 2;
-      this.tip += h.poise + (h.crit ? 30 : 0);
+      this.tip += (h.wear ?? h.poise) + (h.crit ? 30 : 0);
       if (this.tip >= 60) this.flipOver();
     } else if (fromFront && this.mode !== 'reel') {
       dmg *= this.phase === 3 ? 0.35 : 0.15;

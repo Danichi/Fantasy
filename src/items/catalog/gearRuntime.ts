@@ -174,8 +174,8 @@ export class GearRuntime {
       rt.flow = Math.min(rt.flowMax, rt.flow + 1);
       rt.cc.focus = Math.min(rt.cc.focusMax, rt.cc.focus + 10);
     };
-    events.on('perfectParry', surge);
-    events.on('perfectDodge', surge);
+    events.on('parrySuccess', surge);
+    events.on('attackDodged', surge);
     events.on('enemyHit', ({ crit }) => {
       this.combatT = 0;
       if (crit && this.fx.critGold && this.critCd <= 0) {
@@ -202,7 +202,7 @@ export class GearRuntime {
     });
     events.on('meleeHit', ({ target, crit, action }) => {
       const f = this.fx;
-      if (f.bashBleed && action === 'shieldBash' && target.alive) rt.bleed(target, f.bashBleed);
+      if (f.bashBleed && action === 'guardCounter' && target.alive) rt.bleed(target, f.bashBleed);
       if (f.blindOnHit && target.alive) {
         this.blind.set(target, f.blindOnHit);
         rt.vfx.burst(target.center.clone(), 'shadow', 0.6, 2);

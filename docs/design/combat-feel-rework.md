@@ -1,5 +1,7 @@
 # Combat feel rework
 
+> Replaced by [combat.md](combat.md) in the combat rebuild. Kept as a record; most of what follows is no longer in the game.
+
 Status: first playable implementation. The accepted direction is fluid action RPG
 combat with readable tells, responsive movement and weighty hits. This extends
 `combat-rework.md` and uses the separate Sandbox for review.

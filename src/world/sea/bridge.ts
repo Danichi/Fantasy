@@ -61,7 +61,7 @@ export function showBridge(h: BridgeHost) {
               const reserved = [
                 'KeyN',
                 'Escape',
-                ...(['inventory', 'skills', 'map', 'help', 'toggleBar'] as Action[]).flatMap((a) => h.input.bindings[a]),
+                ...(['inventory', 'skills', 'map', 'help'] as Action[]).flatMap((a) => h.input.bindings[a]),
               ];
               if (reserved.includes(e.code)) {
                 h.show('That key opens a game menu. Choose another key.', [{ label: 'Back to controls', run: () => bind(page) }]);

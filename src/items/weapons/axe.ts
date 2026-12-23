@@ -39,7 +39,7 @@ export const AXE: FamilyDef = {
     }),
     airAttack: act('airAttack', {
       dur: 2.33, stamina: 16, clip: 'attack_plunge', air: true, startAt: 0.95,
-      hit: { from: 1.0, to: 1.32, dmg: 1.8, poise: 58, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
+      hit: { from: 1.0, to: 1.32, dmg: 1.9, poise: 86, hand: 'main' }, cancel: 1.75, track: 1.1, weaponSpeed: true,
     }),
     parryWeapon: act('parryWeapon', { dur: 0.7, stamina: 12, proc: (t) => crossGuard(parryCurve(t), 0.05), parry: [0.06, 0.27], cancel: 0.46, track: 0.1 }),
   },

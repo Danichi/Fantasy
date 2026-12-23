@@ -94,6 +94,8 @@ test('fireball spends mana and hits', async ({ game }) => {
     const p = g.player;
     // Magic is learned from Magus Orren now; hand the fireball over directly.
     p.equip.equip(p.equip.add('fireball').uid);
+    g.techniques.invalidate();
+    g.techniques.equip('spell:fireball'); // T casts it
     const s = g.slimes.spawn('green', p.pos.x, p.pos.z - 7);
     // Hold the wolf still; its hurt capsule is normally placed by update.
     s.update = () => {};
@@ -107,9 +109,9 @@ test('fireball spends mana and hits', async ({ game }) => {
     g.input.release('Mouse1');
     await (window as any).W(6);
     const m0 = p.mana, hp0 = s.hp;
-    g.input.press('KeyY');
+    g.input.press('KeyT');
     await (window as any).W(2);
-    g.input.release('KeyY');
+    g.input.release('KeyT');
     await (window as any).W(108);
     return { dMana: m0 - p.mana, hit: s.hp < hp0 || !s.alive };
   });
@@ -182,8 +184,8 @@ test('camera-aimed spell works without a lock-on and spends mana', async ({ game
   const res = await page.evaluate(() => {
     const g = (window as any).__game, p = g.player;
     g.pause(true);g.sleep(true);g.input.uiMode=false;g.input.releaseAll();
-    p.equip.equip(p.equip.add('fireball').uid);p.act=null;p.clearCombatInput();p.lock=null;p.mana=p.maxMana;
-    const m0=p.mana;g.input.press('KeyY');g.stepSim();
+    p.equip.equip(p.equip.add('fireball').uid);g.techniques.invalidate();g.techniques.equip('spell:fireball');p.act=null;p.clearCombatInput();p.lock=null;p.mana=p.maxMana;
+    const m0=p.mana;g.input.press('KeyT');g.stepSim();
     const result={spent:m0-p.mana,action:p.act?.def.id,lock:p.lock};
     g.input.releaseAll();g.stepSim(100);g.pause(false);g.sleep(false);
     return result;

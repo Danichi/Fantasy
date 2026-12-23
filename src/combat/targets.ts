@@ -13,7 +13,9 @@ export interface HitInfo {
   react?: Reaction;
   type?: DmgType;
   reason?: CritReason;
-  /** this blow broke its posture */
+  /** how hard it wore the target's stance, whether or not that moved it */
+  wear?: number;
+  /** this blow put it on its knee */
   broke?: boolean;
   /** batters a raised guard aside (shoves, shield bashes) */
   guardBreak?: boolean;
@@ -30,7 +32,7 @@ export interface Target {
   halfHeight?: number;
   /** feet position, used for pushing apart */
   position: THREE.Vector3;
-  /** riposte window: hits deal critical damage */
+  /** reeling (a parry, a crash): open to a critical hit */
   stunned: boolean;
   lockable: boolean;
   hp: number;
@@ -44,13 +46,15 @@ export interface Target {
   yaw?: number;
   /** what it's made of (default from its kind) */
   armour?: Armour;
-  /** a boss: bigger posture, shorter breaks don't apply */
+  /** a boss: far more stance, and no backstabs */
   boss?: boolean;
-  postureMax?: number;
-  poiseMax?: number;
-  /** reads raw poise itself (its own stagger meter): gets every blow's poise unfiltered */
-  ownPoise?: boolean;
-  /** posture broke: reel for `sec` seconds */
+  /** kneels when its stance goes (default: bosses do, everything else flinches) */
+  big?: boolean;
+  /** how much stance it has (default from its size: combat/core.ts stanceOf) */
+  stance?: number;
+  /** walks on two legs with its back open: it can be backstabbed */
+  person?: boolean;
+  /** down for `sec` seconds: on its knee, or held through a critical */
   onBreak?(sec: number): void;
   /** a blow landing at this point hits a weak spot */
   weakPoint?(at: THREE.Vector3): boolean;
@@ -78,7 +82,7 @@ export interface IncomingAttack {
   web?: number;
   /** combat core: how it can be answered (default normal: block, parry or dodge) */
   kind?: AttackKind;
-  /** who swung it (parries build its posture) */
+  /** who swung it (a parry leaves it open) */
   attacker?: Target;
 }
 

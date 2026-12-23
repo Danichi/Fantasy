@@ -3,27 +3,28 @@ import * as THREE from 'three';
 import { events } from '../core/events';
 import { targets, type HitInfo, type Target } from './targets';
 
-// The combat core (combat rework, phase 1): what every blow the player lands
-// goes through, and the shared state every enemy carries.
+// The combat core: what every blow the player lands goes through, and the
+// state every enemy carries (docs/design/combat.md).
 //
-//  - Posture: blows (and parried attacks) fill an enemy's posture; full, it
-//    BREAKS and reels, open to a finisher. Posture drains back when left alone,
-//    slower the more the enemy is hurt (deliberate, Sekiro-paced fights).
-//  - Poise: a small pool per enemy. Hits wear it down; empty, the enemy is
-//    staggered (or knocked down by a big blow) and briefly can't be staggered
-//    again, so a light combo can't stunlock anything.
-//  - Super armour: big enemy swings shrug off reactions (they still take damage
-//    and posture).
-//  - Crits come from play, never dice: ripostes, broken posture, counter-hits
-//    (striking an enemy mid wind-up), backstabs and weak points.
+//  - Stance: one hidden value per enemy. Every blow wears it down; heavy,
+//    charged and jumping blows wear it fastest, and it comes back after a few
+//    seconds without a hit. Empty, a small enemy flinches (or is knocked down)
+//    and a big one drops to a knee, open to a critical hit.
+//  - Super armour: a big swing already coming can't be flinched out of.
+//  - Criticals come from an opening, never dice: a big enemy on its knee, one
+//    that was just parried, or an unaware back.
 //  - Damage types against armour: slash, pierce and blunt (plus the elements)
 //    each do more or less against flesh, bone, plate, stone, chitin...
 
 export type DmgType = 'slash' | 'pierce' | 'blunt' | 'fire' | 'frost' | 'holy' | 'arcane';
 export type Armour = 'flesh' | 'hide' | 'leather' | 'bone' | 'plate' | 'chitin' | 'shell' | 'slime' | 'stone' | 'spirit' | 'wood';
 export type Reaction = 'none' | 'stagger' | 'knockdown';
-export type CritReason = 'riposte' | 'broken' | 'backstab' | 'counter' | 'weakpoint' | 'skill' | 'finisher';
-/** How an enemy attack can be answered (and the colour of its tell). */
+export type CritReason = 'critical' | 'riposte' | 'backstab' | 'weakpoint' | 'skill';
+/**
+ * How an enemy attack can be answered. normal: block, parry or roll. heavy: the
+ * same, but dear to block. unblockable: a crushing blow, too big to parry and
+ * ruinous to block. grab: a guard does nothing, roll or step away.
+ */
 export type AttackKind = 'normal' | 'heavy' | 'unblockable' | 'grab';
 
 /** Damage multiplier per type against each armour (1 = normal). */
@@ -68,31 +69,54 @@ export function armourOf(t: Target): Armour {
 
 /** A boss (or a boss-sized brute) by its own word or its health. */
 export const isBoss = (t: Target) => t.boss ?? t.maxHp >= 700;
+/** Kneels (open to a critical) when its stance goes; anything smaller only flinches. */
+export const isBig = (t: Target) => t.big ?? isBoss(t);
 
 // ---------------------------------------------------------------------------
 // Per-enemy combat state
 // ---------------------------------------------------------------------------
 
+/** seconds without a blow before stance starts to come back, and how long a full recovery takes */
+const STANCE_REST = 5;
+const STANCE_REFILL = 3;
+/** seconds a small enemy can't be flinched again (a big one: after it gets up) */
+const FLINCH_GRACE = 0.3;
+/** ...but the third flinch in a row is the last for a while: it swings back through your blows instead of being held there */
+const FLINCH_RUN = 3;
+const FLINCH_RUN_TIME = 3.5;
+const FED_UP = 2;
+const RISE_GRACE = 1.2;
+
+export function stanceOf(t: Target) {
+  if (t.stance) return t.stance;
+  if (isBoss(t)) return 420;
+  if (isBig(t)) return 260;
+  return t.maxHp < 70 ? 12 : t.maxHp < 170 ? 20 : t.maxHp < 400 ? 40 : 75;
+}
+
 export class CombatState {
-  posture = 0;
-  readonly postureMax: number;
-  /** seconds since posture was last raised */
-  postureIdle = 99;
-  /** seconds of break left (0: standing) */
+  stance: number;
+  stanceMax: number;
+  /** seconds since a blow last wore it */
+  stanceIdle = 99;
+  /** seconds left on its knee (0: standing) */
   brokenT = 0;
-  poise: number;
-  readonly poiseMax: number;
-  poiseIdle = 99;
-  /** can't be staggered again for this long */
+  /** reeling from a parry: open to a critical */
+  reelT = 0;
+  /** it has just been struck a critical: not again for this long */
+  spentT = 0;
+  /** flinches in a row, and since the last one */
+  flinches = 0;
+  flinchAgo = 99;
+  /** can't be moved again for this long */
   immuneT = 0;
-  /** in the wind-up of an attack (a blow now is a counter-hit) */
+  /** in the wind-up of an attack */
   read: AttackRead | null = null;
   windupT = 0;
-  windupKind: AttackKind = 'normal';
-  /** the kind of the attack its last tell announced, until the blow has had time to land */
+  /** the kind of the attack it last started, until the blow has had time to land */
   armedKind: AttackKind = 'normal';
   armedT = 0;
-  /** shrugs off reactions */
+  /** shrugs off flinches */
   superArmourT = 0;
   /** last reaction this enemy took, and how long ago */
   lastReact: Reaction = 'none';
@@ -101,17 +125,17 @@ export class CombatState {
   hurtAgo = 99;
 
   constructor(readonly t: Target) {
-    const boss = isBoss(t);
-    this.postureMax = t.postureMax ?? Math.round(boss ? Math.max(240, t.maxHp * 0.42) : Math.min(420, Math.max(36, t.maxHp * 0.62)));
-    this.poiseMax = t.poiseMax ?? (boss ? 150 : t.maxHp < 70 ? 14 : t.maxHp < 160 ? 38 : t.maxHp < 400 ? 70 : 110);
-    this.poise = this.poiseMax;
+    this.stanceMax = stanceOf(t);
+    this.stance = this.stanceMax;
   }
 
+  /** on its knee */
   get broken() {
     return this.brokenT > 0;
   }
-  get frac() {
-    return this.posture / this.postureMax;
+  /** flinched too often in a row: it is about to swing back */
+  get fedUp() {
+    return this.flinches >= FLINCH_RUN;
   }
   get superArmour() {
     return this.superArmourT > 0;
@@ -127,25 +151,23 @@ export class CombatState {
     this.armedT = Math.max(0, this.armedT - dt);
     this.superArmourT = Math.max(0, this.superArmourT - dt);
     this.immuneT = Math.max(0, this.immuneT - dt);
+    this.reelT = Math.max(0, this.reelT - dt);
+    this.spentT = Math.max(0, this.spentT - dt);
     this.reactAgo += dt;
+    this.flinchAgo += dt;
     this.hurtAgo += dt;
-    this.postureIdle += dt;
-    this.poiseIdle += dt;
+    this.stanceIdle += dt;
     if (this.brokenT > 0) {
       this.brokenT -= dt;
       if (this.brokenT <= 0) {
         this.brokenT = 0;
-        this.posture = this.postureMax * 0.25;
-        events.emit('postureRecover', { target: this.t });
+        this.stance = this.stanceMax;
+        this.immuneT = RISE_GRACE;
+        events.emit('stanceRecover', { target: this.t });
       }
       return;
     }
-    // Posture drains back after a moment; a badly hurt enemy recovers slower.
-    if (this.postureIdle > 1.6 && this.posture > 0) {
-      const hpFrac = this.t.maxHp > 0 ? Math.max(0, this.t.hp / this.t.maxHp) : 1;
-      this.posture = Math.max(0, this.posture - this.postureMax * (0.05 + 0.15 * hpFrac) * dt);
-    }
-    if (this.poiseIdle > 2.2) this.poise = this.poiseMax;
+    if (this.stanceIdle > STANCE_REST) this.stance = Math.min(this.stanceMax, this.stance + (this.stanceMax / STANCE_REFILL) * dt);
   }
 }
 
@@ -160,8 +182,8 @@ export function combatOf(t: Target): CombatState {
   return s;
 }
 
-/** Seconds a posture break lasts. */
-const breakTime = (t: Target) => (isBoss(t) ? 3.6 : 2.8);
+/** Seconds a big enemy stays on its knee. */
+const KNEEL = 3.6;
 
 export const combat = {
   /** Every simulation step. */
@@ -169,9 +191,8 @@ export const combat = {
     for (const t of targets) states.get(t)?.update(dt);
   },
   /**
-   * An enemy starts the wind-up of an attack: shows its tell (white parryable,
-   * gold heavy, red unblockable, yellow grab) and opens the counter-hit window.
-   * `armour` gives it super armour through the swing.
+   * An enemy starts the wind-up of an attack. Nothing flashes: the swing itself
+   * is the warning. `armour` gives it super armour through the swing.
    */
   windup(t: Target, sec: number, kind: AttackKind = 'normal', armour = 0, details: Partial<AttackRead> = {}) {
     const s = combatOf(t);
@@ -191,13 +212,12 @@ export const combat = {
       ...details,
     };
     s.windupT = sec;
-    s.windupKind = kind;
     s.armedKind = kind;
     s.armedT = sec + 1.4;
     if (armour > 0) s.superArmourT = Math.max(s.superArmourT, armour);
     events.emit('telegraph', { target: t, kind, sec });
   },
-  /** The swing is out: no longer a counter-hit window. */
+  /** The swing is out. */
   release(t: Target) {
     const s = combatOf(t);
     s.windupT = 0;
@@ -226,33 +246,57 @@ export const combat = {
   broken(t: Target) {
     return states.get(t)?.broken ?? false;
   },
-  /** Free to attack: not broken (enemy brains check this before a swing). */
+  /** Free to attack: not on its knee (enemy brains check this before a swing). */
   canAct(t: Target) {
     return !(states.get(t)?.broken ?? false);
   },
-  /** Raise posture; returns true when it breaks. */
-  addPosture(t: Target, amount: number, at?: THREE.Vector3): boolean {
+  /**
+   * Wear an enemy's stance down. Returns true when it goes: a big one drops to
+   * its knee here; how a small one flinches is up to whoever struck it.
+   */
+  wear(t: Target, amount: number, at?: THREE.Vector3): boolean {
     if (!t.alive || amount <= 0) return false;
     const s = combatOf(t);
-    if (s.broken) return false;
-    s.posture += amount;
-    s.postureIdle = 0;
-    if (s.posture < s.postureMax) return false;
-    s.posture = s.postureMax;
-    s.brokenT = breakTime(t);
-    s.read = null;
-    s.windupT = 0;
-    s.superArmourT = 0;
-    t.onBreak?.(s.brokenT);
-    events.emit('postureBreak', { target: t, at: (at ?? t.center).clone() });
+    if (s.broken || s.immuneT > 0) return false;
+    s.stance -= amount;
+    s.stanceIdle = 0;
+    if (s.stance > 0) return false;
+    s.stance = s.stanceMax;
+    if (isBig(t)) combat.kneel(t, KNEEL, at);
     return true;
   },
-  /** The player parried (or deflected) this attacker's blow. */
-  parried(attacker: Target | undefined, perfect: boolean) {
+  /** Down on a knee, open to a critical hit. */
+  kneel(t: Target, sec: number, at?: THREE.Vector3) {
+    const s = combatOf(t);
+    s.brokenT = sec;
+    s.read = null;
+    s.windupT = s.superArmourT = 0;
+    t.onBreak?.(sec);
+    events.emit('stanceBreak', { target: t, at: (at ?? t.center).clone() });
+  },
+  /** Hold an enemy still for `sec` seconds (it is being struck a critical hit). */
+  hold(t: Target, sec: number) {
+    const s = combatOf(t);
+    s.read = null;
+    s.windupT = s.superArmourT = 0;
+    s.brokenT = Math.max(s.brokenT, sec);
+    t.onBreak?.(sec);
+  },
+  /** The critical has landed: the opening is spent. */
+  spend(t: Target, down = 1.1) {
+    const s = combatOf(t);
+    s.brokenT = s.reelT = 0;
+    s.spentT = 4;
+    s.stance = s.stanceMax;
+    s.immuneT = down + RISE_GRACE;
+    t.stunned = false;
+    if (t.alive) t.onBreak?.(down);
+  },
+  /** The player parried this attacker's blow: it reels, open to a critical, and a big one loses a good part of its stance. */
+  parried(attacker: Target | undefined) {
     if (!attacker?.alive) return;
-    const s = combatOf(attacker);
-    const boss = isBoss(attacker);
-    combat.addPosture(attacker, s.postureMax * (perfect ? (boss ? 0.2 : 0.42) : boss ? 0.08 : 0.18));
+    combatOf(attacker).reelT = 2;
+    if (isBig(attacker)) combat.wear(attacker, combatOf(attacker).stanceMax * 0.4);
   },
 };
 
@@ -264,10 +308,8 @@ export interface StrikeSpec {
   /** damage before type, crit and the roll */
   base: number;
   type: DmgType;
-  /** stagger power */
+  /** how hard it wears the target's stance */
   poise: number;
-  /** posture damage (default from poise and damage) */
-  posture?: number;
   /** where the attacker stands */
   from: THREE.Vector3;
   /** impact point (default the target's middle) */
@@ -282,13 +324,11 @@ export interface StrikeSpec {
   noCrit?: boolean;
   /** fraction of an armour's resistance ignored */
   pierce?: number;
-  /** a finisher on a broken or downed enemy */
-  finisher?: boolean;
+  /** a critical hit: what opening it came from (its damage is already in `base`) */
+  critical?: 'critical' | 'riposte' | 'backstab';
   /** at least this reaction */
   react?: Reaction;
-  /** extra crit chances the weapon allows (a dagger's backstab multiplier) */
-  backstabMult?: number;
-  /** no damage roll (tests and finishers) */
+  /** no damage roll (tests and criticals) */
   steady?: boolean;
   /** batters a raised guard aside */
   guardBreak?: boolean;
@@ -306,9 +346,7 @@ export interface StrikeResult {
   typeMult: number;
 }
 
-const CRIT_MULT: Record<CritReason, number> = {
-  finisher: 1, riposte: 2.4, broken: 2.0, counter: 1.5, backstab: 1.8, weakpoint: 1.6, skill: 2.0,
-};
+const CRIT_MULT: Record<CritReason, number> = { critical: 1, riposte: 1, backstab: 1, weakpoint: 1.5, skill: 1.8 };
 const REACT_RANK: Record<Reaction, number> = { none: 0, stagger: 1, knockdown: 2 };
 const maxReact = (a: Reaction, b: Reaction) => (REACT_RANK[a] >= REACT_RANK[b] ? a : b);
 
@@ -329,7 +367,7 @@ export function behind(t: Target, from: THREE.Vector3) {
 /** Outside bonuses to every blow, shot and spell (the bestiary's hunting lore). */
 export const strikeHooks: { mult?: (t: Target) => number } = {};
 
-/** Land a blow on a target: crits, damage type, posture, reaction, then the target's own takeHit. */
+/** Land a blow on a target: damage type, stance, reaction, then the target's own takeHit. */
 export function strike(t: Target, s: StrikeSpec): StrikeResult {
   const st = combatOf(t);
   const armour = armourOf(t);
@@ -338,64 +376,50 @@ export function strike(t: Target, s: StrikeSpec): StrikeResult {
   dir.normalize();
   const at = s.at ?? t.center.clone().addScaledVector(dir, -t.radius * 0.8);
 
-  // Crits: from play, never dice.
-  let reason: CritReason | undefined;
-  if (s.finisher) reason = 'finisher';
-  else if (!s.noCrit) {
-    if (st.broken) reason = 'broken';
-    else if (t.stunned) reason = 'riposte';
-    else if (st.windupT > 0 && s.source === 'melee') reason = 'counter';
-    else if (s.source === 'melee' && behind(t, s.from)) reason = 'backstab';
-    else if (t.weakPoint?.(at)) reason = 'weakpoint';
+  let reason: CritReason | undefined = s.critical;
+  if (!reason && !s.noCrit) {
+    if (t.weakPoint?.(at)) reason = 'weakpoint';
     else if (s.forceCrit) reason = 'skill';
   }
   let critMult = reason ? CRIT_MULT[reason] : 1;
-  if (reason === 'backstab' && s.backstabMult) critMult *= s.backstabMult;
-  if (reason && reason !== 'finisher') critMult *= 1 + (s.keen ?? 0) * 1.5;
+  if (reason) critMult *= 1 + (s.keen ?? 0) * 1.5;
 
   // Damage type against what it's made of.
   let typeMult = RESIST[armour][s.type] ?? 1;
   if (typeMult < 1 && s.pierce) typeMult += (1 - typeMult) * Math.min(1, s.pierce);
-  const roll = s.steady ? 1 : 0.94 + Math.random() * 0.12;
+  const roll = s.steady || s.critical ? 1 : 0.96 + Math.random() * 0.08;
   const damage = Math.max(1, Math.round(s.base * typeMult * critMult * roll * (strikeHooks.mult?.(t) ?? 1)));
 
-  // Posture: blunt and counter-hits pile it on.
-  let posture = s.posture ?? s.poise * 0.7 + s.base * 0.18;
-  if (s.type === 'blunt') posture *= 1.35;
-  if (reason === 'counter') posture *= 1.7;
-  if (reason === 'backstab') posture *= 1.3;
-  if (s.heavy) posture *= 1.2;
+  // Stance: small enemies flinch when it goes, big ones kneel.
   st.hurtAgo = 0;
-  const broke = s.finisher ? false : combat.addPosture(t, posture, at);
-
-  // Reaction: the poise pool, super armour, a stagger cooldown.
   let react: Reaction = 'none';
-  if (broke) react = 'knockdown';
-  else if (!st.superArmour || s.finisher) {
-    st.poiseIdle = 0;
-    if (st.immuneT <= 0) {
-      st.poise -= s.poise * (s.type === 'blunt' ? 1.25 : 1);
-      if (st.poise <= 0) {
-        react = s.poise >= 80 || (s.heavy && st.poiseMax < 60) ? 'knockdown' : 'stagger';
-        st.poise = st.poiseMax;
-      }
-    }
-    if (reason === 'counter') react = maxReact(react, 'stagger');
-    if (s.react) react = maxReact(react, s.react);
+  let broke = false;
+  if (s.critical) react = 'knockdown';
+  else {
+    const big = isBig(t);
+    const went = (big || !st.superArmour) && combat.wear(t, s.poise * (s.type === 'blunt' ? 1.2 : 1), at);
+    if (went && big) {
+      broke = true;
+      react = 'knockdown';
+    } else if (went) react = s.poise >= 80 ? 'knockdown' : 'stagger';
+    if (s.react && !big && !st.superArmour) react = maxReact(react, s.react);
   }
   if (react !== 'none') {
     st.read = null;
-    st.immuneT = react === 'knockdown' ? 1.6 : 1.1;
+    st.windupT = 0;
     st.lastReact = react;
     st.reactAgo = 0;
-    st.windupT = 0;
+    if (!broke && !s.critical) {
+      st.flinches = st.flinchAgo < FLINCH_RUN_TIME && !st.fedUp ? st.flinches + 1 : 1;
+      st.flinchAgo = 0;
+      st.immuneT = Math.max(st.immuneT, st.fedUp ? FED_UP : react === 'knockdown' ? 1.1 : FLINCH_GRACE);
+    }
   }
 
-  // The target's own response. Older enemies read poise thresholds: a blow that
-  // didn't get through the pool reaches them as no stagger at all.
-  const own = !!t.ownPoise;
-  const poise = own ? s.poise * (reason === 'counter' ? 1.6 : 1) : react === 'none' ? 0 : Math.max(s.poise, 60) * (react === 'knockdown' ? 2 : 1);
-  const hit: HitInfo = { damage, poise, dir, at, crit: !!reason, source: s.source, react, type: s.type, reason, broke, guardBreak: s.guardBreak };
+  // Enemies read a reaction from the poise that reaches them: none if it held its ground.
+  const poise = react === 'none' ? 0 : Math.max(s.poise, 60) * (react === 'knockdown' ? 2 : 1);
+  const hit: HitInfo = {
+    wear: s.poise, damage, poise, dir, at, crit: !!reason, source: s.source, react, type: s.type, reason, broke, guardBreak: s.guardBreak };
   t.takeHit(hit);
   const killed = !t.alive;
   events.emit('strike', { target: t, at, damage, crit: !!reason, reason, react, broke, armour, type: s.type, heavy: !!s.heavy, typeMult, killed });
@@ -410,7 +434,9 @@ export function reactOf(h: { react?: Reaction; poise: number }, threshold = 30):
   return h.react ?? (h.poise >= threshold * 2.5 ? 'knockdown' : h.poise >= threshold ? 'stagger' : 'none');
 }
 
-/** A broken (or downed, riposte-open) enemy in front of the player: a finisher is on. */
-export function finisherOpen(t: Target) {
-  return t.alive && (combat.broken(t) || t.stunned);
+/** On its knee, or reeling from a parry: a critical hit is there to be taken. */
+export function criticalOpen(t: Target) {
+  const s = peekCombat(t);
+  if (!t.alive || (s?.spentT ?? 0) > 0) return false;
+  return !!s && (s.broken || s.reelT > 0) ? true : t.stunned && isBig(t);
 }

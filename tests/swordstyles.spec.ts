@@ -1,9 +1,8 @@
 import { test, expect } from './fixtures';
 import type { Page } from '@playwright/test';
 
-// The reworked sword styles: Gale's Flow from dodging through attacks, Cross
-// Style's Tempo from alternating blades, Boundary's ring and Focus,
-// and sane cooldowns. Waits are simulation steps.
+// The sword styles: sane cooldowns, and their meters (Flow, Tempo, Focus) switched
+// off while combat is rebuilt (CLASS_METERS in src/combat/rules.ts).
 
 const LEARN = `(disc, name, rank = 1) => {
   const g = window.__game, P = g.player.paths;
@@ -43,99 +42,33 @@ test('every sword-style technique has a cooldown of at least 5 seconds, and no w
   expect(errors).toEqual([]);
 });
 
-test('Gale: dodging through an attack builds Flow and sharpens the next cut', async ({ game }) => {
+test('class meters are switched off: nothing builds, nothing costs one, and holding parry raises no ring', async ({ game }) => {
   const { page, errors } = game;
   await setup(page);
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, pl = g.player, rt = g.skillRt, W = (window as any).waitSteps;
+    const { SKILLS } = await import('/src/paths/skills.ts');
     pl.paths.teach('gale');
     await W(2);
-    const flow0 = rt.flow;
     pl.startAction('roll');
-    pl.act.t = (pl.act.def.iframes[0] + pl.act.def.iframes[1]) / 2; // inside the roll's i-frames
-    const r = pl.receiveAttack({ damage: 30, from: pl.pos.clone().addScaledVector(pl.forward, 2), parryable: true, poise: 30 });
-    const after = { r, flow: rt.flow, slip: rt.buff('slip'), hp: pl.hp === pl.maxHp };
+    pl.act.t = (pl.act.def.iframes[0] + pl.act.def.iframes[1]) / 2;
+    const rolled = pl.receiveAttack({ damage: 30, from: pl.pos.clone().addScaledVector(pl.forward, 2), parryable: true, poise: 30 });
     pl.act = null;
-    // Getting hit costs Flow.
-    pl.receiveAttack({ damage: 5, from: pl.pos.clone().addScaledVector(pl.forward, 2), parryable: false, poise: 0 });
-    return { flow0, after, hurtFlow: rt.flow };
-  });
-  expect(res.after.r).toBe('dodged');
-  expect(res.after.flow).toBeGreaterThanOrEqual(res.flow0 + 2);
-  expect(res.after.slip).toBe(true);
-  expect(res.after.hp).toBe(true);
-  expect(res.hurtFlow).toBeLessThan(res.after.flow);
-  expect(errors).toEqual([]);
-});
-
-test('Cross: alternating blades builds Tempo and speed; the same hand twice costs it', async ({ game }) => {
-  const { page, errors } = game;
-  await setup(page);
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, pl = g.player, rt = g.skillRt, W = (window as any).waitSteps;
-    // Two swords.
-    const off = pl.equip.add('shortsword');
-    pl.equip.equip(off.uid, 'off');
-    pl.paths.teach('cross');
-    pl.paths.setActive('cross');
-    await W(2);
     const s = g.slimes.spawn('blue', pl.pos.x + 2, pl.pos.z);
     s.cooldown = 1e9;
-    s.hp = 5000;
-    const hit = (action: string) => g.events.emit('meleeHit', { target: s, amount: 1, crit: false, action });
-    const seq: number[] = [];
-    for (const a of ['slash1', 'offslash1', 'slash2', 'offslash2', 'slash3', 'offslash1']) {
-      hit(a);
-      seq.push(rt.cc.tempo);
-    }
-    rt['applyMods'](); // read the speed now (a wait could let the beat lapse)
-    const speed = pl.mods.attackSpeed;
-    hit('offslash2'); // same hand again
-    const dropped = rt.cc.tempo;
-    return { dual: pl.equip.dualWield, seq, speed, dropped };
-  });
-  expect(res.dual).toBe(true);
-  expect(res.seq).toEqual([0, 1, 2, 3, 4, 5]);
-  expect(res.speed).toBeGreaterThan(1.15);
-  expect(res.dropped).toBe(4);
-  expect(errors).toEqual([]);
-});
-
-test('Boundary: hold F still to raise a small ring that turns attacks aside and spends Focus', async ({ game }) => {
-  const { page, errors } = game;
-  await setup(page);
-  const res = await page.evaluate(async () => {
-    const g = (window as any).__game, pl = g.player, rt = g.skillRt, W = (window as any).waitSteps;
+    for (const action of ['slash1', 'slash2', 'slash3']) g.events.emit('meleeHit', { target: s, amount: 1, crit: false, action });
+    await W(3);
+    const gale = { flow: rt.flow, shown: rt.resources().length };
     pl.paths.teach('boundary');
     pl.paths.setActive('boundary');
     await W(5);
     g.input.press('KeyF');
-    for (let i = 0; i < 400 && !rt.cc.domainOn; i++) await W(1);
-    const up = rt.cc.domainOn;
-    await W(60);
-    const r = rt.cc.domainR;
-    const f0 = rt.cc.focus;
-    const near = pl.receiveAttack({ damage: 25, from: pl.pos.clone().addScaledVector(pl.forward, 1.5), parryable: true, poise: 30 });
-    const arrow = pl.receiveAttack({ damage: 15, from: pl.pos.clone().addScaledVector(pl.forward, 9), at: pl.pos.clone().addScaledVector(pl.forward, 0.8).setY(pl.pos.y + 1), parryable: false, poise: 10, projectile: true });
-    const spent = f0 - rt.cc.focus;
-    const stillUp = rt.cc.domainOn;
-    // A blow it can't turn breaks it.
-    pl.receiveAttack({ damage: 5, from: pl.pos.clone().addScaledVector(pl.forward, 1), parryable: false, poise: 5 });
-    const broken = !rt.cc.domainOn;
-    const far = pl.receiveAttack({ damage: 5, from: pl.pos.clone().addScaledVector(pl.forward, 6), parryable: true, poise: 5 });
+    await W(120);
+    const ring = rt.cc.domainOn;
     g.input.release('KeyF');
-    await W(150);
-    return { up, r, near, arrow, far, spent, stillUp, broken, refilled: rt.cc.focus > f0 - spent };
+    const need = Object.keys(SKILLS).filter((k) => /^(gale|boundary|cross):/.test(k)).map((k) => rt.blocked('skill:' + k)).filter((w) => /Flow|Focus|Tempo/.test(String(w)));
+    return { rolled, gale, ring, need };
   });
-  expect(res.up).toBe(true);
-  expect(res.r).toBeGreaterThan(1.5);
-  expect(res.r).toBeLessThan(3.5); // small
-  expect(res.near).toBe('parried');
-  expect(res.arrow).toBe('blocked');
-  expect(res.far).not.toBe('parried');
-  expect(res.spent).toBeGreaterThan(5);
-  expect(res.stillUp).toBe(true);
-  expect(res.broken).toBe(true);
-  expect(res.refilled).toBe(true);
+  expect(res).toEqual({ rolled: 'dodged', gale: { flow: 0, shown: 0 }, ring: false, need: [] });
   expect(errors).toEqual([]);
 });

@@ -1,12 +1,11 @@
 import { combat } from '../../combat/core';
+import { CLASS_METERS } from '../../combat/rules';
 import * as THREE from 'three';
 import { events } from '../../core/events';
 import type { IncomingAttack, DefenceResult, Target } from '../../combat/targets';
 import type { CombatMods } from '../../combat/mods';
 import type { SkillRuntime } from '../skills';
 
-/** The light string's branches and the locked-on openers (combat/actions.ts BRANCHES). */
-const BRANCH_FLOW = new Set(['link1', 'link2', 'link3', 'delay2', 'thrust', 'retreatCut', 'sideSweep', 'guardCounter']);
 import { heightAt } from '../../world/terrainHeight';
 
 // The three sword styles each reshape one basic action, and build their
@@ -127,6 +126,12 @@ export class CombatClasses {
     return (this.opened.get(t.id) ?? 0) > 0;
   }
 
+  /** Class meters switched off (combat/rules.ts): nothing builds; Focus just stays full. */
+  still() {
+    this.rt.flow = this.tempo = this.rage = 0;
+    this.focus = this.focusMax;
+  }
+
   reset() {
     this.rt.flow = 0;
     this.calm = 0;
@@ -145,9 +150,8 @@ export class CombatClasses {
     const rt = this.rt;
     if (this.active === 'gale') {
       this.lastHitFlow = this.now - this.lastDodge < 2 ? 1 : 0.25;
-      // Combat rework: a string's branches and openers ride the wind harder; a finisher fills it.
-      if (action === 'finisher') this.lastHitFlow += 2;
-      else if (BRANCH_FLOW.has(action)) this.lastHitFlow += 0.5;
+      if (action === 'critical' || action === 'stab') this.lastHitFlow += 2;
+      else if (action === 'guardCounter') this.lastHitFlow += 0.5;
       this.addFlow(this.lastHitFlow);
       if (action === 'slash3' && rt.has('updraft')) rt.hit(t, 1, { poise: 160, source: 'melee', noVerdict: true });
     }
@@ -239,6 +243,7 @@ export class CombatClasses {
 
   /** An attack passed through a dodge (i-frames). */
   onDodged(att: IncomingAttack) {
+    if (!CLASS_METERS) return;
     const rt = this.rt, p = this.p;
     if (this.now - this.lastDodgeProc < 0.4) return;
     this.lastDodgeProc = this.now;
@@ -367,9 +372,9 @@ export class CombatClasses {
       return 'blocked';
     }
     att.onParried?.();
-    // The ring turns a blow as cleanly as a perfect parry: it wears the attacker's posture down.
-    combat.parried(att.attacker ?? foe ?? undefined, true);
-    events.emit('parrySuccess', { at: p.center.clone().lerp(at, 0.5), perfect: true });
+    // The ring turns a blow as cleanly as a parry: the attacker reels.
+    combat.parried(att.attacker ?? foe ?? undefined);
+    events.emit('parrySuccess', { at: p.center.clone().lerp(at, 0.5) });
     rt.vfx.burst(p.center.clone().lerp(at, 0.6), 'frost', 0.6, 4);
     p.onHitStop?.(0.08);
     if (rt.has('stillWater')) p.stamina = Math.min(p.maxStamina, p.stamina + 6);
@@ -391,7 +396,7 @@ export class CombatClasses {
     this.lockout = Math.max(0, this.lockout - dt);
     if (this.focus > this.focusMax) this.focus = this.focusMax;
     p.domainMoves = this.active === 'boundary' && rt.buff('holdFast');
-    const want = this.active === 'boundary' && !p.dead && p.parryHeldT > 0.22 && p.stillForDomain && !p.act && this.focus > 2 && this.lockout <= 0;
+    const want = CLASS_METERS && this.active === 'boundary' && !p.dead && p.parryHeldT > 0.22 && p.stillForDomain && !p.act && this.focus > 2 && this.lockout <= 0;
     if (want) {
       if (!this.domainOn) {
         this.domainT = 0;
@@ -489,7 +494,7 @@ export class CombatClasses {
       m.moveSpeed += 0.03 * flow;
       m.attackSpeed += 0.03 * flow;
       if (rt.has('stormUnbound')) {
-        m.canBlock = false;
+        m.canBlock = !CLASS_METERS;
         m.dmgTaken += 0.2;
         if (flow >= 3) m.dodgeCost = 0;
       }
@@ -511,7 +516,7 @@ export class CombatClasses {
       if (rt.buff('defiant')) m.dmgTaken -= 0.25;
       if (rt.has('ironBack') && r >= 50) m.dmgTaken -= 0.1;
       if (rt.has('bulwarkBody') && r >= 25) m.dmgTaken -= 0.08;
-      if (rt.has('redMist') && r >= 90) (m.melee += 0.2), (m.attackSpeed += 0.15), (m.canBlock = false);
+      if (rt.has('redMist') && r >= 90) (m.melee += 0.2), (m.attackSpeed += 0.15), (m.canBlock = !CLASS_METERS);
       if (rt.has('warpath')) m.moveSpeed += 0.05 * Math.floor(r / 25);
       if (rt.has('oldWounds')) m.melee += 0.5 * Math.max(0, 1 - this.p.hp / Math.max(1, this.p.maxHp));
     }

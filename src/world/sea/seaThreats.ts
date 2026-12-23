@@ -212,7 +212,7 @@ export class PirateShip {
     b.level = Math.round(10 + this.danger * 3 + (captain ? 3 : 0));
     b.hp = b.maxHp = captain ? 1400 + this.danger * 300 + (this.tag ? 400 : 0) : 650 + this.danger * 220;
     b.hitDamage = 32 + this.danger * 10 + (captain ? 12 : 0);
-    b.postureMax = captain ? 425 : 250; b.poiseMax = captain ? 105 : 80;
+    b.stance = captain ? 160 : 60; b.big = captain;
     b.label = b.name; (b as import('../../combat/targets').Target).boss = false;
     b.alerted = true;
     return b;

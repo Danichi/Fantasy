@@ -34,15 +34,13 @@ URL options:
 | WASD | Move |
 | Mouse | Look (wheel zooms) |
 | Shift | Sprint (uses stamina) |
-| Space | Quickstep while locked on; roll when unlocked. Push a direction to choose your escape. |
-| Shift + Space | Full dodge roll, including while locked on. |
+| Space | Roll the way you are pushing, locked on or not. Standing still: a backstep. You can't be hit for the first part of a roll. |
 | Left mouse | Light attack, which chains into a 3-hit combo. |
 | Right mouse | Block with a shield. With two swords, it's an off-hand attack instead. |
-| F | Parry. Time it to a slime's leap to stun it, then hit it for a critical. |
-| R | Heavy attack; hold to charge, or use during a light string for its heavy branch. |
-| T + LMB / R / Space / RMB | Held discipline’s light / heavy / dodge / guard technique. |
-| U | Full learned-technique library, assignments and optional direct bindings. |
-| Y | Cast the attuned spell. Fireball follows your camera aim or lock-on target. |
+| F | Parry. Catch a blow as it lands, then left click for a critical hit. |
+| R | Heavy attack; hold to charge. Straight after a block it is a guard counter. |
+| T | Use the equipped technique or spell. |
+| U | Library of everything you have learned; equip one on T. |
 | C | Jump; hold while falling to open the glider. A/D steer, S brakes; release C to fold. |
 | E near rock | Grip a climbable face. W/S climb, A/D traverse; C pushes off, Space drops. At a ledge, W/C pulls up. |
 | E at a brass ring | Grapple to a marked anchor when carrying a grappling hook. Space releases the rope. |
@@ -219,10 +217,10 @@ normal resource costs and damage enabled. **Read the tell** offers uninterrupted
 practice. Choose one enemy attack or a repeated cut/held-strike/lunge sequence,
 turn attack footprints on or off, and use **F8** to cycle 100%, 50% and 25% speed.
 Moving targets help compare weapon spacing. Practice damage counts each resolved
-combat strike once. See [combat feel rework](docs/design/combat-feel-rework.md).
+combat strike once. See [combat](docs/design/combat.md).
 
 Terrain now has denser grass tufts, woodland pockets, mountain pines, and streamed boulder clusters and rock fins. Steep faces slow uphill travel and slide above the walking limit; use trails and genuine ledges to gain height.
 
 Terrain authoring, traversal controls, regional changes and streaming details: [World terrain overhaul](docs/design/terrain-overhaul.md).
 
-Weapon inputs, held class techniques, the full library and saved bindings: [Combat input guide](docs/design/combat-inputs.md). What techniques do and how they move: [the skills rework](docs/design/skill-rework.md).
+How combat works, and where its numbers are: [Combat](docs/design/combat.md). What techniques do and how they move: [the skills rework](docs/design/skill-rework.md).

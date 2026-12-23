@@ -20,7 +20,7 @@ export type Trigger =
   | 'spell' // one of the class's own techniques landing
   | 'cast' // using one of the class's techniques
   | 'kill' // an enemy dies
-  | 'dodge' // a perfect dodge
+  | 'dodge' // a blow rolled through
   | 'parry' // a parry
   | 'hurt' // being hit
   | 'block'; // a blow blocked

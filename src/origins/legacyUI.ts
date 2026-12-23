@@ -1,6 +1,5 @@
 import './legacy.css';
 import type { Player } from '../player/player';
-import { events } from '../core/events';
 import { ORIGINS, RENOWN_LEVELS, type TreeTier } from './data';
 import { legacyLevel } from './legacy';
 
@@ -32,7 +31,6 @@ export function renderLegacy(body: HTMLElement, player: Player, toast: (m: strin
   const look = player.prog.look;
   const lo = L > 0 ? RENOWN_LEVELS[L - 1] : 0, hi = RENOWN_LEVELS[Math.min(L, RENOWN_LEVELS.length - 1)];
   const pct = L >= RENOWN_LEVELS.length ? 100 : Math.round(((s.renown - lo) / (hi - lo)) * 100);
-  const moves = player.equip.moves;
   const onV = (() => {
     const pick = s.slot;
     const idx = def.tree.findIndex((t) => t.id === pick);
@@ -40,11 +38,8 @@ export function renderLegacy(body: HTMLElement, player: Player, toast: (m: strin
     for (let i = L - 1; i >= 0; i--) if (def.tree[i].kind === 'active') return def.tree[i].id;
     return def.innate.id;
   })();
-  const actions = (t: TreeTier) => {
-    const ref = `origin:${t.id}`, at = moves.indexOf(ref);
-    return `<div class="lg-act"><button class="sk-btn${onV === t.id ? ' on' : ''}" type="button" data-v="${t.id}">${onV === t.id ? 'On V' : 'Put on V'}</button>
-      <span>Moves bar:</span>${[0, 1, 2, 3, 4, 5].map((i) => `<button class="sk-slot${at === i ? ' on' : ''}" type="button" data-bar="${t.id}" data-i="${i}">${i + 1}</button>`).join('')}</div>`;
-  };
+  const actions = (t: TreeTier) =>
+    `<div class="lg-act"><button class="sk-btn${onV === t.id ? ' on' : ''}" type="button" data-v="${t.id}">${onV === t.id ? 'On V' : 'Put on V'}</button></div>`;
   const tierCard = (t: TreeTier, i: number) => {
     const open = i < L;
     return `<div class="lg-tier${open ? ' open' : ''}">
@@ -71,14 +66,6 @@ export function renderLegacy(body: HTMLElement, player: Player, toast: (m: strin
   view.querySelectorAll<HTMLElement>('[data-v]').forEach((b) => b.addEventListener('click', () => {
     s.slot = b.dataset.v!;
     toast(`V now uses ${[def.innate, ...def.tree].find((t) => t.id === s.slot)?.name}`);
-    renderLegacy(body, player, toast);
-  }));
-  view.querySelectorAll<HTMLElement>('[data-bar]').forEach((b) => b.addEventListener('click', () => {
-    const ref = `origin:${b.dataset.bar}`, i = Number(b.dataset.i), was = player.equip.moves[i] === ref;
-    player.equip.moves = player.equip.moves.map((m) => (m === ref ? null : m));
-    if (!was) player.equip.moves[i] = ref;
-    events.emit('equipmentChanged', {});
-    toast(was ? 'Removed from the moves bar' : `On key ${i + 1} of the moves bar (Tab)`);
     renderLegacy(body, player, toast);
   }));
 }

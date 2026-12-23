@@ -34,7 +34,8 @@ test('Cryomancer chills, freezes and shatters', async ({ game }) => {
   expect(errors).toEqual([]);
 });
 
-test('Shadowcaller curses, harvests souls and spends them', async ({ game }) => {
+// Class meters are off for now (combat/rules.ts): nothing gathers, and what spends it is lent some.
+test('Shadowcaller curses; souls do not gather, and Soul Storm still has its fuel', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, rt = g.skillRt, P = g.player.paths, pl = g.player, W = (window as any).waitSteps;
@@ -55,17 +56,17 @@ test('Shadowcaller curses, harvests souls and spends them', async ({ game }) => 
     rt.hit(t, 99999, { school: 'fire', poise: 0 });
     await W(5);
     const souls2 = rt.kits.souls;
-    rt.kits.onUse('shadowcaller:Soul Storm');
+    rt.lent('shadowcaller:Soul Storm', () => rt.kits.onUse('shadowcaller:Soul Storm'));
     await W(2);
     return { cursed, souls, souls2, more: spell1 > spell0, spent: rt.kits.souls, fuel: rt.buff('soulFuel'), bar: rt.resources().some((r: any) => r.name === 'SOULS') };
   });
   expect(res.cursed).toBe(true);
-  expect(res.souls).toBe(1);
-  expect(res.souls2).toBe(1);
-  expect(res.more).toBe(true);
+  expect(res.souls).toBe(0);
+  expect(res.souls2).toBe(0);
+  expect(res.more).toBe(false);
   expect(res.spent).toBe(0);
   expect(res.fuel).toBe(true);
-  expect(res.bar).toBe(true);
+  expect(res.bar).toBe(false);
   expect(errors).toEqual([]);
 });
 
@@ -93,7 +94,7 @@ test('Voidwalker Entropy builds and collapses', async ({ game }) => {
   expect(errors).toEqual([]);
 });
 
-test('Dawnblade blade hits build Radiance and release Sunfire', async ({ game }) => {
+test('Dawnblade blade hits land, and Radiance stays off', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
     const g = (window as any).__game, rt = g.skillRt, P = g.player.paths, pl = g.player, W = (window as any).waitSteps;
@@ -105,17 +106,14 @@ test('Dawnblade blade hits build Radiance and release Sunfire', async ({ game })
     await W(3);
     rt.radiance = 0;
     g.events.emit('meleeHit', { target: s, amount: 20, crit: false, action: 'slash1' });
-    const r1 = rt.radiance;
     rt.radiance = 100;
     await W(2);
     const lit = rt.kits.sunfireLit;
     g.events.emit('meleeHit', { target: s, amount: 20, crit: false, action: 'slash1' });
-    return { r1, lit, after: rt.radiance, branded: rt.branded(s) };
+    await W(2);
+    return { lit, after: rt.radiance, bars: rt.resources().length };
   });
-  expect(res.r1).toBeGreaterThanOrEqual(5);
-  expect(res.lit).toBe(true);
-  expect(res.after).toBeLessThan(20);
-  expect(res.branded).toBe(true);
+  expect(res).toEqual({ lit: false, after: 0, bars: 0 });
   expect(errors).toEqual([]);
 });
 
