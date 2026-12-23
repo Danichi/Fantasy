@@ -38,6 +38,27 @@ function file(kind: OrcKind) {
 }
 
 const casts = Object.assign(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), { name: 'orc-shadow' });
+const halves = new Map<THREE.Texture, THREE.Texture>();
+/** A texture at half its size (2K for 4K): a quarter of the graphics memory, for the lighter settings. */
+function halved(src: THREE.Texture | null) {
+  if (!src) return null;
+  let t = halves.get(src);
+  if (!t) {
+    const img = src.image as ImageBitmap;
+    const c = document.createElement('canvas');
+    c.width = img.width >> 1;
+    c.height = img.height >> 1;
+    const g = c.getContext('2d')!;
+    g.imageSmoothingQuality = 'high';
+    g.drawImage(img, 0, 0, c.width, c.height);
+    t = src.clone();
+    t.source = new THREE.TextureSource(c);
+    t.needsUpdate = true;
+    halves.set(src, t);
+  }
+  return t;
+}
+
 const skins = new Map<string, THREE.MeshStandardMaterial>();
 /** One material per body and colour, shared by every orc that wears it. The plain one shows the artist's own colours. */
 function skin(kind: OrcKind, src: THREE.MeshStandardMaterial, tint?: number) {
@@ -48,6 +69,11 @@ function skin(kind: OrcKind, src: THREE.MeshStandardMaterial, tint?: number) {
     m.name = 'orc-' + key;
     m.userData = { styleSoftness: 0, styleRim: 0.2 };
     if (tint !== undefined) m.color.set(tint);
+    if (G.creatures === 'light') {
+      m.map = halved(m.map);
+      m.roughnessMap = halved(m.roughnessMap);
+      m.metalnessMap = halved(m.metalnessMap);
+    }
     skins.set(key, m);
   }
   return m;
