@@ -91,7 +91,7 @@ function forms(detail: number) {
 }
 /** A boulder of radius r centred at y. Its foot is dark and weedy where the sea (y -1.2) wets it. */
 export function boulder(m: Mason, x: number, y: number, z: number, r: number, n: number, o: { sx?: number; sy?: number; sz?: number; solid?: boolean; tint?: Colour } = {}) {
-  const g = forms(r > 3 ? 5 : r > 1.7 ? 3 : 2)[Math.abs(n) % 6].clone(), sx = o.sx ?? 1, sy = o.sy ?? 0.85, sz = o.sz ?? 1, base = o.tint ?? mix(0xf6efe0, 0xd9cdb4, (Math.abs(n * 37) % 10) / 10);
+  const g = forms(r > 3 ? 5 : r > 1.7 ? 3 : 2)[Math.abs(n) % 6].clone(), sx = o.sx ?? 1, sy = o.sy ?? 0.85, sz = o.sz ?? 1, base = o.tint ?? mix(0xf4f1ea, 0xcfc9ba, (Math.abs(n * 37) % 10) / 10);
   // wet and weed-brown at the tide line, ochre lichen just above it, bare pale stone on top
   const tint = (h: number) => (h < -0.8 ? 0x625e50 : h < 0.1 ? mix(0x77705c, 0xc9bda2, (h + 0.8) / 0.9) : h < 1.1 ? mix(0xc9bda2, base, h - 0.1) : base);
   // texture at a constant scale whatever the boulder's size

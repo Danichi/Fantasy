@@ -135,8 +135,8 @@ export class Renderer {
     const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
     const clean = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
     if (this.sky) this.sky.air.seaAir.value = clean;
-    this.sun.color.copy(s.sunColor);
-    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) * (1 + 0.42 * clean * (1 - s.night)) + flash * 2.5;
+    this.sun.color.copy(s.sunColor).lerp(new THREE.Color('#ffd79c'), 0.42 * clean * (1 - s.night)); // honeyed off the limestone
+    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) * (1 + 0.62 * clean * (1 - s.night)) + flash * 2.5;
     this.hemi.color.copy(s.hemiSky).lerp(new THREE.Color(0.62, 0.66, 0.72), w.cloud * 0.45 * (1 - s.night));
     // Sunlit cream paving throws warm light back up into the shade.
     this.hemi.groundColor.copy(s.hemiGround).lerp(new THREE.Color('#c79a62'), 0.75 * clean * (1 - s.night));
@@ -168,7 +168,7 @@ export class Renderer {
       // whole harbour, the castle and the white cliffs beyond stay sharp.
       u.uClear.value = 0.85 * clean;
       u.uHaze.value *= 1 - 0.82 * u.uClear.value;
-      u.uExposure.value = s.exposure * (1 + 0.05 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
+      u.uExposure.value = s.exposure * (1 + 0.08 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
       u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night) * (1 - 0.6 * u.uClear.value);
     } else if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(s.haze);

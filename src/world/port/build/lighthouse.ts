@@ -15,13 +15,14 @@ const R0 = 6.3, R1 = 5.05, SHAFT = 23.5, TERRACE = 1.7;
 export function buildLighthouse(y: PortYard) {
   const { m } = y, [lu, lv] = LIGHTHOUSE_LOCAL, base = LEVEL.light, r = seeded(455);
   rocks(y);
+  surf(y);
   m.at(lu, lv, base, 0, () => {
     terrace(y);
     m.at(0, 0, TERRACE, 0, () => {
       // Shaft: a battered plinth, then even courses, each a little differently weathered.
       m.lathe('ashlar', [[R0 + 0.7, -TERRACE], [R0 + 0.62, 0.9], [R0 + 0.3, 1.2], [R0 + 0.1, 1.35]], 0, 0, 0, 36, { tint: [TINT.shade, TINT.aged, TINT.cream, TINT.cream] });
       const n = 26, rad = (h: number) => R0 + (R1 - R0) * Math.pow(h / SHAFT, 0.86), prof: P2[] = [], tints: number[] = [];
-      for (let i = 0; i <= n; i++) { const h = 1.35 + ((SHAFT - 1.35) * i) / n; prof.push([rad(h) + (i % 2 ? 0.015 : 0), h]); tints.push(tone(mix(TINT.honey, TINT.pale, 0.25 + r() * 0.6), 0.94 + r() * 0.06)); }
+      for (let i = 0; i <= n; i++) { const h = 1.35 + ((SHAFT - 1.35) * i) / n; prof.push([rad(h) + (i % 2 ? 0.015 : 0), h]); tints.push(tone(mix(TINT.honey, TINT.pale, 0.5 + r() * 0.16), 0.975 + r() * 0.025)); }
       m.lathe('ashlar', prof, 0, 0, 0, 36, { tint: tints });
       // Slits winding up with the stair inside, and the sun over harbour and sea.
       for (const [a, h] of [[-0.55, 3.6], [0.1, 6.9], [0.8, 9.6], [1.85, 12.6], [2.3, 4.6], [3, 8], [3.6, 11.4], [4.2, 14], [4.9, 6], [5.5, 9.4]] as const) m.at(0, 0, h, a, () => { const f = rad(h) + 0.02; m.decal('dark', 0.55, 1.1, 0, 0, f + 0.02); m.box('ashlar', 0.95, 0.2, 0.3, 0, 1.1, f - 0.05, { tint: TINT.pale }); m.box('ashlar', 0.95, 0.16, 0.34, 0, -0.16, f - 0.03, { tint: TINT.pale }); for (const s of [-1, 1]) m.box('ashlar', 0.18, 1.1, 0.24, s * 0.37, 0, f - 0.04, { tint: TINT.pale }); });
@@ -116,6 +117,30 @@ function keepers(y: PortYard) {
   });
 }
 /** The rock itself: great split boulders heaped from the sea to the terrace, turf in the joints. */
+/** Swell breaking white round the rock: a sheet on the water, foam where it meets the stone. */
+function surf(y: PortYard) {
+  const geo = y.own(new THREE.RingGeometry(32, 78, 96, 8)).rotateX(-Math.PI / 2);
+  const mat = y.own(new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uT: { value: 0 }, uDay: { value: 1 } },
+    vertexShader: /* glsl */ `varying vec2 vP; uniform float uT; void main(){ vP = position.xz; vec3 p = position; float r = length(p.xz); p.y += .28 * sin(r * .5 + uT * 1.1 + p.x * .06) * smoothstep(28., 40., r); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: /* glsl */ `varying vec2 vP; uniform float uT, uDay;
+      float h2(vec2 p){ vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+      float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1,0)), f.x), mix(h2(i + vec2(0,1)), h2(i + vec2(1,1)), f.x), f.y); }
+      void main(){
+        float r = length(vP) + 4. * (n2(vP * .11) - .5), a = atan(vP.y, vP.x);
+        float lace = n2(vP * .55 + uT * .16) * .55 + n2(vP * 1.4 - uT * .24) * .3 + n2(vP * 3.3) * .15;
+        float set = .5 + .5 * sin(r * .42 + uT * .8 + 3. * n2(vec2(a * 3., uT * .07)));
+        float near = 1. - smoothstep(43., 53. + 6. * set, r), out_ = (1. - smoothstep(50., 75., r)) * set;
+        float foam = smoothstep(.6 - .36 * near, .78 - .3 * near, lace) * near + smoothstep(.5, .68, lace) * out_ * .7;
+        if (foam < .01) discard;
+        gl_FragColor = vec4(vec3(.93, .96, .97) * (.1 + .9 * uDay), clamp(foam, 0., 1.) * .92);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  const sheet = new THREE.Mesh(geo, mat); sheet.renderOrder = 3;
+  y.place(sheet, LIGHTHOUSE_LOCAL[0], -0.6, LIGHTHOUSE_LOCAL[1]);
+  y.moving.push((t, night) => { mat.uniforms.uT.value = t; mat.uniforms.uDay.value = 1 - night; });
+}
 function rocks(y: PortYard) {
   const { m } = y, [lu, lv] = LIGHTHOUSE_LOCAL, r = seeded(9), lane = (a: number) => Math.cos(a) < -0.955; // keep the breakwater's landing open
   const ring = (n: number, R: number, y0: number, size: number, jit: number, squash = 0.85) => {
