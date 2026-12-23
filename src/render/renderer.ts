@@ -131,8 +131,12 @@ export class Renderer {
     const flash = this.flash > 0.02 ? this.flash * (0.6 + 0.4 * Math.sin(this.flash * 40)) : 0;
     SUN_DIR.copy(s.lightDir);
     const cloudDim = 1 - w.cloud * 0.62 - w.fog * 0.15;
+    // Port Aurelle stands in clean sea air: in fair weather the sky deepens and the sun comes through stronger.
+    const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
+    const clean = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
+    if (this.sky) this.sky.air.seaAir.value = clean;
     this.sun.color.copy(s.sunColor);
-    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) + flash * 2.5;
+    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) * (1 + 0.42 * clean * (1 - s.night)) + flash * 2.5;
     this.hemi.color.copy(s.hemiSky).lerp(new THREE.Color(0.62, 0.66, 0.72), w.cloud * 0.45 * (1 - s.night));
     this.hemi.groundColor.copy(s.hemiGround);
     this.hemi.intensity = s.hemiIntensity * (1 + w.cloud * 0.12) + flash * 1.2;
@@ -144,8 +148,6 @@ export class Renderer {
     const low = 1 - THREE.MathUtils.clamp(s.lightDir.y, 0, 1);
     this.sun.shadow.normalBias = 0.05 + low * low * 0.16;
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
-    const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
-    if (this.sky) this.sky.air.seaAir.value = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
     this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase,w.wind,w.fog,w.wet);
     if (this.post) {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
@@ -162,10 +164,10 @@ export class Renderer {
       u.uHaze.value = 0.00061 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
       // Off Port Aurelle the wind comes clean off the sea: in fair weather the
       // whole harbour, the castle and the white cliffs beyond stay sharp.
-      u.uClear.value = 0.85 * port * (1 - Math.min(1, w.fog + w.rain + w.snow));
+      u.uClear.value = 0.85 * clean;
       u.uHaze.value *= 1 - 0.82 * u.uClear.value;
       u.uExposure.value = s.exposure * (1 + 0.05 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
-      u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night);
+      u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night) * (1 - 0.6 * u.uClear.value);
     } else if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(s.haze);
       this.scene.fog.near = 140 * (1 - w.fog * 0.85);

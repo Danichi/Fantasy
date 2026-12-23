@@ -105,10 +105,10 @@ vec3 firmament(vec3 d){
  vec3 horizon=mix(vec3(.78,.825,.87),vec3(1.,.38,.145),dawn*(.43+.57*max(mu,0.)));
  vec3 skyDay=mix(horizon,zenith,exp(-.33*(mass-1.))*smoothstep(-.08,.52,altitude));
  skyDay+=solar*(1.-extinction)*(.38*rayleigh+.31*mie);
- float lift=pow(smoothstep(-.01,.62,altitude),.62);
- vec3 marine=mix(vec3(.5,.69,.9),vec3(.045,.19,.52),lift);
+ float lift=pow(clamp(altitude/.6,0.,1.),.55);
+ vec3 marine=mix(vec3(.36,.59,.86),vec3(.02,.125,.43),lift);
  marine=mix(marine,vec3(1.,.72,.42),dawn*.55*(1.-lift)*(.35+.65*max(mu,0.)))+solar*mie*.05;
- skyDay=mix(skyDay,marine,seaAir*.9);
+ skyDay=mix(skyDay,marine,seaAir*.95);
  skyDay=mix(skyDay,vec3(.285,.35,.431)*(.87+.24*mass/6.),overcast*.88);
  vec3 col=mix(vec3(.003,.009,.029)+.024*exp(-altitude*6.),skyDay,day);
  col+=solar*day*(1.-smoothstep(.005,.008,length(d-sun)))*6.;
@@ -132,7 +132,7 @@ vec3 cloudSky(vec3 d,vec3 back){
  vec3 eye=cameraPosition;
  float slope=abs(d.y)<.0001?.0001:d.y;
  float a=(baseHeight-eye.y)/slope,b=(baseHeight+thickness-eye.y)/slope;
- float start=max(0.,min(a,b)),end=min(5300.,max(a,b));
+ float start=max(0.,min(a,b)),end=min(mix(5300.,9500.,seaAir),max(a,b));
  if(end<=start)return back;
  float stepLen=(end-start)/float(cloudSteps);
  // Filter detail smaller than a marching interval. A fixed subpixel
@@ -161,6 +161,6 @@ vec3 cloudSky(vec3 d,vec3 back){
    }
    t+=stepLen;
  }
- return mix(radiance+trans*back,back,smoothstep(1050.,5300.,start));
+ return mix(radiance+trans*back,back,smoothstep(mix(1050.,5200.,seaAir),mix(5300.,9500.,seaAir),start));
 }
 `;

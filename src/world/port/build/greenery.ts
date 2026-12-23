@@ -11,6 +11,7 @@ export function buildGreenery(y: PortYard) {
   const { m } = y, r = seeded(4141), taken: [number, number, number][] = [];
   const free = (u: number, v: number, pad: number) => shoreAt(u, v).land > 5 && streetAt(u, v).edge > 1.2 && !builtOver(u, v, pad) && !taken.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2);
   const plant = (kind: 'cypress' | 'broad' | 'olive', u: number, v: number, h: number, solid = true) => {
+    if (v > 112 && v < 240 && Math.abs(u - (5.6 - 0.417 * (246.4 - v))) < 8) return; // the brow's view of the gate stays open
     const g = localGround(u, v);
     if (kind === 'cypress') cypress(m, u, g, v, h, r); else tree(m, u, g, v, h, kind, r);
     taken.push([u, v, kind === 'cypress' ? 1 : h * 0.3]);

@@ -207,6 +207,7 @@ function market(y: PortYard) {
   row([[16.5, -1, N, 'navy'], [20.9, -1, N, 'navy'], [25.3, -1, N, 'gold'], [29.7, -1, N, 'gold'], [34.1, -1, N, 'gold']], 2);
   row([[18.7, 2.2, 0, 'navy'], [23.1, 2.2, 0, 'gold'], [27.5, 2.2, 0, 'canvas'], [31.9, 2.2, 0, 'gold']], 4);
   // before the south houses, a clear step from their doors
+  row([[-37.4, 16.6, N + 0.12, 'navy'], [-32.8, 17.2, N + 0.12, 'gold'], [-28.2, 17.8, N + 0.12, 'navy']], 5);
   row([[-19.6, 23.2, N, 'canvas'], [-15.2, 23.2, N, 'navy'], [-8.6, 23.2, N, 'gold'], [-4.2, 23.2, N, 'navy'], [2.4, 23.2, N, 'canvas'], [13.6, 23.2, N, 'navy']], 1);
   // by the west wing
   row([[-46, -18.2, 0, 'gold'], [-41.4, -18.2, 0, 'gold']], 3);

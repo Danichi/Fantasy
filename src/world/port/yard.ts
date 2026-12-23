@@ -18,12 +18,12 @@ import { PORT_ORIGIN } from '../portCity';
 import { buildPortAurelle, type PortQuarter } from '../portAurelle';
 
 /** Eye u, v, y and target u, v, y, in city metres (y absolute): the five paintings, then working views. */
-export const PORT_VIEWS: Record<string, [number, number, number, number, number, number]> = {
-  1: [7, 245, 73, 7, 145, 48.5],
-  2: [522, -325, 8, 422, -293, 8.5],
-  3: [-128, -78, 63, 40, -130, 38],
-  4: [-48, 8, 7.7, 40, -4, 9.5],
-  5: [84, 146, 4.2, 66, 60, 8],
+export const PORT_VIEWS: Record<string, [number, number, number, number, number, number, number?]> = {
+  1: [5.6, 246.4, 72.7, 5.6, 146, 48.2],
+  2: [557, -415, 8.5, 461, -387, 10.6],
+  3: [-285.2, 98.8, 82.6, -194.6, 56.5, 62],
+  4: [-55, 9, 7.8, -17.4, -4.7, 8.9, 50],
+  5: [58, 141, 4.8, 58, 101.1, 1.2, 58],
 };
 async function yard() {
   const q = new URLSearchParams(location.search), tag = document.getElementById('tag')!;
@@ -50,7 +50,7 @@ async function yard() {
     yaw = Math.atan2(u - tu, v - tv); pitch = Math.atan2(ty - y, Math.hypot(u - tu, v - tv));
     terrain.warm(eye);
   };
-  const view = (n: string) => { look(...(PORT_VIEWS[n] ?? PORT_VIEWS[1])); tag.textContent = `Port Aurelle · view ${n}`; };
+  const view = (n: string) => { const [a, b, c, d, e, f, wide] = PORT_VIEWS[n] ?? PORT_VIEWS[1]; camera.fov = Number(q.get('fov') ?? wide ?? 45); camera.updateProjectionMatrix(); look(a, b, c, d, e, f); tag.textContent = `Port Aurelle · view ${n}`; };
   const frame = (dt: number) => {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     weather.update(dt, 'cresha', time.hour);
