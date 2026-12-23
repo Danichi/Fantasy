@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { motionAs } from '../../combat/skillMotions';
 import { R, type SkillDef, type SkillRuntime } from '../skills';
 
 // Cross Style: a sword in each hand, kept in rhythm. Tempo (classes/combat.ts)
@@ -54,7 +55,7 @@ export const CROSS_SKILLS: Record<string, SkillDef> = {
     },
   },
   'cross:Twin Fangs': {
-    action: 'sk_crossCut', cd: 12, stamina: 18, tempo: 3, needDual: true, needTarget: 3.5,
+    action: motionAs('xcut', 'cast'), cd: 12, stamina: 18, tempo: 3, needDual: true, needTarget: 3.5,
     text: (r) => `Spend 3 Tempo to drive both blades into one enemy for ${n(220 * R(r))}% weapon damage, doubled if it's bleeding.`,
     on: (rt, p) => {
       const t = p.target?.alive ? p.target : pl(rt).aimTarget(3.5);

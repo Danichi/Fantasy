@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { motionAs } from '../combat/skillMotions';
 import '../combat/skillActions';
 import { events } from '../core/events';
 import { baseMods, type CombatMods } from '../combat/mods';
@@ -77,6 +78,8 @@ export interface SkillDef {
   kind?: string;
   /** may be used in mid-air */
   air?: boolean;
+  /** goes where you lock on, so it needs a lock (unless freeAim) */
+  lock?: boolean;
   /** leaps: the motion carries you to the target, up to this far */
   reach?: number;
   /** instant skills */
@@ -526,7 +529,7 @@ export class SkillRuntime {
     if (def.needDual && !p.equip.dualWield) return `${s.n.name} needs a weapon in each hand`;
     if (def.needTarget && !this.aim(def.needTarget).target) return 'No target in range';
     // Attack spells go where you lock on (middle mouse or Q), like Fireball.
-    if ((def.action === 'sk_cast' || def.action === 'sk_castBig') && !def.freeAim) {
+    if (def.lock && !def.freeAim) {
       const lock = p.lock;
       if (!lock?.alive) return 'Lock on to a target to cast this (middle mouse)';
       if (lock.center.distanceTo(p.center) > (def.range ?? def.needTarget ?? 22)) return 'Your target is out of range';
@@ -1148,7 +1151,7 @@ const cone = (rt: SkillRuntime, cos: number) => ({ dir: rt['player'].forward, co
 export const SKILLS: Record<string, SkillDef> = {
   // ---- Windcaller ---------------------------------------------------------------------------------
   'windcaller:Gust': {
-    action: 'sk_cast', cd: 3, mana: 14,
+    action: motionAs('push', 'cast'), lock: true, cd: 3, mana: 14,
     text: (r, rt) => `A blast of wind throws everything in a ${(6 * (1 + (rt?.x('gustRange') ?? 0))).toFixed(0)} m cone in front of you away, for ${Math.round(15 * R(r))} damage.`,
     on: (rt, p) => {
       const pl = rt['player'];
@@ -1158,7 +1161,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Updraft': {
-    action: 'sk_cast', cd: 6, mana: 18, needTarget: 16,
+    action: motionAs('raise', 'cast'), lock: true, cd: 6, mana: 18, needTarget: 16,
     text: (r, rt) => `A spiral of wind lifts your target for ${Math.round(26 * R(r))} damage and a huge stagger.${rt?.has('downburst') ? ' Then slams it down for 60% more.' : ''}${rt?.has('lift') ? ' Lifts everything near it.' : ''}`,
     on: (rt, p) => {
       const t = p.target;
@@ -1175,7 +1178,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Cyclone Bolt': {
-    action: 'sk_cast', cd: 8, mana: 24,
+    action: motionAs('hurlspell', 'cast'), lock: true, cd: 8, mana: 24,
     text: (r, rt) => `Loose a small tornado that wanders forward for ${(3 * (1 + (rt?.x('boltTime') ?? 0))).toFixed(1)} seconds, cutting everything it touches for ${Math.round(9 * R(r) * (1 + (rt?.x('boltDmg') ?? 0)))} damage several times a second.`,
     on: (rt, p) => {
       const pl = rt['player'];
@@ -1187,7 +1190,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Haste': {
-    action: 'sk_castSelf', cd: 20, mana: 16,
+    action: motionAs('empower', 'cast'), kind: 'buff', cd: 20, mana: 16,
     text: (r, rt) => `For ${(8 * R(r) * (1 + (rt?.x('hasteTime') ?? 0))).toFixed(0)} seconds move 30% faster and attack 15% faster.`,
     on: (rt, p) => {
       rt.addBuff('haste', 8 * R(p.rank) * (1 + rt.x('hasteTime')));
@@ -1225,7 +1228,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Wind Wall': {
-    action: 'sk_cast', cd: 14, mana: 22,
+    action: motionAs('tear', 'cast'), lock: true, cd: 14, mana: 22,
     text: (r) => `Raise a 5 m wall of wind in front of you for ${(6 * R(r)).toFixed(0)} seconds. Anything that tries to cross it is thrown back and cut for ${Math.round(4 * R(r))} damage.`,
     on: (rt, p) => {
       const pl = rt['player'];
@@ -1249,7 +1252,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Vacuum': {
-    action: 'sk_cast', cd: 10, mana: 26, range: 14,
+    action: motionAs('gather', 'cast'), lock: true, cd: 10, mana: 26, range: 14,
     text: (r, rt) => `Tear the air out of a spot: everything within 5 m is dragged into the middle for ${Math.round(20 * R(r) * (rt?.has('suffocate') ? 1.6 : 1))} damage.${rt?.has('crush') ? ' They are left open to a critical hit.' : ''}`,
     on: (rt, p) => {
       const at = p.target?.alive ? p.target.position.clone() : p.point.clone();
@@ -1265,7 +1268,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Pressure Dome': {
-    action: 'sk_castBig', cd: 20, mana: 30,
+    action: motionAs('float', 'cast'), lock: true, cd: 20, mana: 30,
     text: (r, rt) => `A dome of pressure surrounds you for ${(6 * R(r) + (rt?.x('domeTime') ?? 0)).toFixed(0)} seconds: you take 30% less damage and enemies inside are shoved out.${rt?.x('domeHeal') ? ' Heals you 3 health a second.' : ''}`,
     on: (rt, p) => {
       const pl = rt['player'];
@@ -1282,7 +1285,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Tempest Crown': {
-    action: 'sk_castBig', cd: 60, mana: 40,
+    action: motionAs('orbit', 'cast'), lock: true, cd: 60, mana: 40,
     text: (r) => `For ${(10 * R(r)).toFixed(0)} seconds every spell you cast also calls lightning down on the nearest enemy.`,
     on: (rt, p) => {
       rt.addBuff('crown', 10 * R(p.rank));
@@ -1290,7 +1293,7 @@ export const SKILLS: Record<string, SkillDef> = {
     },
   },
   'windcaller:Eye of Heaven': {
-    action: 'sk_castBig', cd: 45, mana: 50,
+    action: motionAs('callsky', 'cast'), lock: true, cd: 45, mana: 50,
     text: (r) => `Open the sky: a hurricane nova throws everything within 8 m away for ${Math.round(60 * R(r))} damage.`,
     on: (rt, p) => {
       const pl = rt['player'];

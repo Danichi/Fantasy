@@ -1,4 +1,5 @@
 import { R, type SkillDef, type SkillRuntime } from '../skills';
+import { motionAs } from '../../combat/skillMotions';
 
 // Lightbinder: you bind light, you don't throw it. Light is placed in the
 // world (motes, wells) and tied to things (brands, tethers, chains, halos).
@@ -12,7 +13,7 @@ const EMP = ' Empowered by Radiance.';
 export const LIGHT_SKILLS: Record<string, SkillDef> = {
   // ---- core -----------------------------------------------------------------------------
   'lightbinder:Mote of Light': {
-    action: 'sk_castSelf', cd: 5, mana: 10,
+    action: motionAs('flick', 'cast'), kind: 'buff', cd: 5, mana: 10,
     text: (_r, rt) =>
       `Set a small floating light beside you for 30 seconds. It lights the dark and heals you ${(1.5 * (1 + (rt?.x('softLight') ?? 0))).toFixed(1)} health a second while you stay within 3.5 m. Casting again moves it.` +
       (rt?.has('lanternCage') ? ' The first enemy to come close is held for 2 seconds.' : ''),
@@ -39,7 +40,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
     },
   },
   'lightbinder:Lightwell': {
-    action: 'sk_castSelf', cd: 25, mana: 22, kindle: true,
+    action: motionAs('plantdown', 'cast'), kind: 'buff', cd: 25, mana: 22, kindle: true,
     text: (r, rt) =>
       `Set a well of light on the ground for 20 seconds. It holds 2 bursts: step into it while hurt to heal ${n(22 * R(r))}.` +
       (rt?.has('spring') ? ' Standing in it also heals 2 a second.' : '') +
@@ -83,7 +84,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
 
   // ---- Judgment -------------------------------------------------------------------------
   'lightbinder:Brand': {
-    action: 'sk_cast', cd: 6, mana: 10, needTarget: 18,
+    action: motionAs('sigil', 'cast'), lock: true, cd: 6, mana: 10, needTarget: 18,
     text: (_r, rt) =>
       `Brand your target for ${rt?.has('unblinking') ? 'the rest of its life' : `${8 + (rt?.x('brandTime') ?? 0)} seconds`}. Every hit you land on it lays a Verdict stack (up to ${rt?.has('swiftJustice') ? 3 : 5}) for Sentence to cash in, and gives Radiance.`,
     on: (rt, p) => {
@@ -95,7 +96,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
     },
   },
   'lightbinder:Sentence': {
-    action: 'sk_cast', cd: 8, mana: 16, needTarget: 18, kindle: true,
+    action: motionAs('callsky', 'cast'), lock: true, cd: 8, mana: 16, needTarget: 18, kindle: true,
     text: (r, rt) =>
       `A column of light falls on your target and uses up its Verdict: ${n(15 * R(r))} holy damage plus ${n(12 * R(r))} per stack.` +
       (rt?.has('swiftJustice') ? ' Recharges 40% faster.' : ' At 5 stacks it also stuns.') +
@@ -115,7 +116,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
     },
   },
   'lightbinder:Radiant Lance': {
-    action: 'sk_cast', cd: 10, mana: 18, freeAim: true, kindle: true,
+    action: motionAs('hurlspell', 'cast'), cd: 10, mana: 18, freeAim: true, kindle: true,
     text: (r) => `Throw a spear of light for ${n(14 * R(r))} holy damage. A branded enemy it hits is pinned: a long stagger and an extra Verdict stack.${EMP}`,
     on: (rt, p) => {
       const from = rt.hand();
@@ -136,7 +137,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
 
   // ---- Binding --------------------------------------------------------------------------
   'lightbinder:Light Tether': {
-    action: 'sk_cast', cd: 12, mana: 14, needTarget: 16, kindle: true,
+    action: motionAs('haul', 'cast'), lock: true, cd: 12, mana: 14, needTarget: 16, kindle: true,
     text: (_r, rt) => `Tie your target to the spot where it stands for ${((6 + (rt?.x('tetherTime') ?? 0)) * (rt?.has('bindersOath') ? 2 : 1)).toFixed(0)} seconds. If it strays more than 6 m it is yanked back and staggered.${EMP} (Lasts 50% longer.)`,
     on: (rt, p) => {
       const t = p.target;
@@ -152,7 +153,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
     },
   },
   'lightbinder:Halo Ward': {
-    action: 'sk_castSelf', cd: 16, mana: 16,
+    action: motionAs('forearms', 'cast'), kind: 'buff', cd: 16, mana: 16,
     text: (_r, rt) =>
       `A ring of light circles you for 20 seconds and stops the next ${rt?.has('wideHalo') ? 4 : 2} arrows or thrown things, from any side. Each one stopped gives 10 Radiance.` +
       (rt?.has('mirrorHalo') ? ' Stopped shots fly back at the shooter.' : '') +
@@ -170,7 +171,7 @@ export const LIGHT_SKILLS: Record<string, SkillDef> = {
     },
   },
   'lightbinder:Chains of Dawn': {
-    action: 'sk_cast', cd: 18, mana: 22, needTarget: 16, kindle: true,
+    action: motionAs('tear', 'cast'), lock: true, cd: 18, mana: 22, needTarget: 16, kindle: true,
     text: (_r, rt) => `Chain your target to up to two enemies near it for ${(8 * (rt?.has('bindersOath') ? 2 : 1)).toFixed(0)} seconds: 30% of the damage any of them takes is dealt to the others too.${EMP} (Lasts 50% longer.)`,
     on: (rt, p) => {
       const t = p.target;

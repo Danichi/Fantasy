@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { motionAs } from '../../combat/skillMotions';
 import { R, type SkillDef, type SkillRuntime } from '../skills';
 
 // Warbreaker: Cross Style's heavy road. Ilse teaches it once your Cross Style
@@ -69,7 +70,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
 
   // ---- Ruin: huge blows ----------------------------------------------------------------
   'warbreaker:Skullsplitter': {
-    action: 'sk_quake', cd: 7, stamina: 20, needDual: true, needTarget: 3.5,
+    action: motionAs('chop', 'quake'), cd: 7, stamina: 20, needDual: true, needTarget: 3.5,
     text: (r) => `Leap and bring both weapons down on one enemy: ${n(180 * R(r))}% weapon damage, plus 2% for each point of Rage it spends (up to 30). It breaks their guard and opens bleeding wounds.`,
     on: (rt, p, ev) => {
       if (ev !== 'quake') return;
@@ -91,7 +92,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
     },
   },
   'warbreaker:Earthbreaker': {
-    action: 'sk_quake', cd: 12, stamina: 26, needDual: true,
+    action: motionAs('hammer', 'quake'), cd: 12, stamina: 26, needDual: true,
     text: (r, rt) => `Drive both weapons into the ground and split it open in a line 9 m long. Everything along it takes ${n(110 * R(r))}% weapon damage and is knocked off its feet.${rt?.has('faultLine') ? ' The crack bursts again a moment later for 60%.' : ''}${rt?.has('aftershock') ? ' Everything within 4 m of you is thrown down too.' : ''}`,
     on: (rt, p, ev) => {
       if (ev !== 'quake') return;
@@ -115,7 +116,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
     },
   },
   'warbreaker:Ruinous Blow': {
-    action: 'sk_quake', cd: 16, stamina: 30, needDual: true,
+    action: motionAs('execute', 'quake'), cd: 16, stamina: 30, needDual: true,
     text: (r) => `Spend all your Rage (at least 40) on one blow with everything behind it: ${n(150 * R(r))}% weapon damage, plus 3% per point of Rage, to everything within 3.5 m. Nothing keeps its footing.`,
     on: (rt, p, ev) => {
       if (ev !== 'quake') return;
@@ -132,7 +133,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
     },
   },
   'warbreaker:The Last Swing': {
-    action: 'sk_quake', cd: 60, stamina: 30, needDual: true,
+    action: motionAs('leapchop', 'quake'), cd: 60, stamina: 30, needDual: true,
     text: (r) => `Spend all your Rage and leap, and bring both weapons down hard enough to crater the ground: ${n(400 * R(r))}% weapon damage to everything within 6 m, doubled at full Rage.`,
     on: (rt, p, ev) => {
       if (ev !== 'quake') return;
@@ -151,7 +152,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
 
   // ---- Fury: Rage and the beat ------------------------------------------------------------
   'warbreaker:Blood Howl': {
-    action: 'sk_warcry', cd: 20, stamina: 12, needDual: true,
+    action: motionAs('roar', 'warcry'), cd: 20, stamina: 12, needDual: true,
     text: (_r, rt) => `Howl: gain 30 Rage, and for 10 seconds deal 25% more damage and 20% more poise damage.${rt?.has('snarl') ? ' Enemies within 6 m flinch.' : ''}`,
     on: (rt, _p, ev) => {
       if (ev !== 'warcry') return;
@@ -210,7 +211,7 @@ export const WAR_SKILLS: Record<string, SkillDef> = {
     },
   },
   'warbreaker:Iron Roar': {
-    action: 'sk_warcry', cd: 14, stamina: 14, needDual: true,
+    action: motionAs('burst', 'warcry'), cd: 14, stamina: 14, needDual: true,
     text: (_r, rt) => `Roar: everything within ${rt?.has('taunting') ? 10 : 6} m is stunned and gives you 10 Rage (up to 50).${rt?.has('defiant') ? ' For 6 seconds after, you take 25% less damage.' : ''}`,
     on: (rt, _p, ev) => {
       if (ev !== 'warcry') return;

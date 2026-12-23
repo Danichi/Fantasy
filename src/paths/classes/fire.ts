@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { motionAs } from '../../combat/skillMotions';
 import { R, type SkillDef, type SkillRuntime } from '../skills';
 import type { Target } from '../../combat/targets';
 
@@ -24,7 +25,7 @@ function bolt(rt: SkillRuntime, from: THREE.Vector3, dir: THREE.Vector3, target:
 export const FIRE_SKILLS: Record<string, SkillDef> = {
   // ---- core -----------------------------------------------------------------------------
   'pyromancer:Kindle': {
-    action: 'sk_cast', cd: 0.8, mana: 6, heat: 12, freeAim: true,
+    action: motionAs('flick', 'cast'), cd: 0.8, mana: 6, heat: 12, freeAim: true,
     text: (r) => `A quick, cheap firebolt for ${dmg(10, r)} fire damage. Builds 12 Heat. Doesn't need a lock-on.`,
     on: (rt, p) => {
       const from = rt.hand();
@@ -34,7 +35,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
 
   // ---- Flame ----------------------------------------------------------------------------
   'pyromancer:Fireball': {
-    action: 'sk_cast', cd: 3, mana: 16, heat: 18,
+    action: motionAs('hurlspell', 'cast'), lock: true, cd: 3, mana: 16, heat: 18,
     text: (r, rt) =>
       `Hurl a fireball for ${dmg(22 * (1 + (rt?.x('fireballDmg') ?? 0)), r)} fire damage (more the hotter you are) that sets enemies burning. Above 60 Heat it leaves burning ground. Builds 18 Heat.` +
       (rt?.has('flashpoint') ? ' Hitting a burning enemy builds 10 less.' : ''),
@@ -66,7 +67,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
     },
   },
   'pyromancer:Falling Star': {
-    action: 'sk_castBig', cd: 25, mana: 20, needHeat: 50, range: 20,
+    action: motionAs('callsky', 'cast'), lock: true, cd: 25, mana: 20, needHeat: 50, range: 20,
     text: (r, rt) =>
       `Spend all your Heat (needs 50) to pull a star down on your target: ${dmg(30, r)} fire damage plus about 1 per Heat spent, across 3.5 m, and everything hit burns.` +
       (rt?.has('starfire') ? ' A third of the Heat comes back.' : ''),
@@ -90,7 +91,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
 
   // ---- Ember ----------------------------------------------------------------------------
   'pyromancer:Ignite': {
-    action: 'sk_cast', cd: 4, mana: 12, heat: 10, needTarget: 18,
+    action: motionAs('clap', 'cast'), lock: true, cd: 4, mana: 12, heat: 10, needTarget: 18,
     text: (r) => `Set your target alight: ${dmg(4, r)} fire damage and 2 burn stacks (each burns for about 5 a second). Builds 10 Heat.`,
     on: (rt, p) => {
       const t = p.target;
@@ -102,7 +103,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
     },
   },
   'pyromancer:Wildfire': {
-    action: 'sk_castSelf', cd: 20, mana: 22, heat: 10,
+    action: motionAs('burst', 'cast'), kind: 'buff', cd: 20, mana: 22, heat: 10,
     text: (r, rt) =>
       rt?.has('controlledBurn')
         ? `For ${(8 * R(r)).toFixed(0)} seconds your burns deal 40% more damage. Builds 10 Heat.`
@@ -114,7 +115,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
     },
   },
   'pyromancer:Funeral Pyre': {
-    action: 'sk_castSelf', cd: 30, mana: 24, heat: 10,
+    action: motionAs('groundpalm', 'cast'), kind: 'buff', cd: 30, mana: 24, heat: 10,
     text: (r) => `For ${(15 * R(r)).toFixed(0)} seconds every enemy that dies burning leaves a pyre that burns whatever comes near for 5 seconds, and gives you 10 Heat.`,
     on: (rt, p) => {
       rt.addBuff('pyre', 15 * R(p.rank));
@@ -124,7 +125,7 @@ export const FIRE_SKILLS: Record<string, SkillDef> = {
 
   // ---- Hearth ---------------------------------------------------------------------------
   'pyromancer:Firebrand': {
-    action: 'sk_castSelf', cd: 20, mana: 14,
+    action: motionAs('anoint', 'cast'), kind: 'buff', cd: 20, mana: 14,
     text: (r) => `Your blade catches fire for 20 seconds. Each hit spends 5 Heat for ${dmg(8, r)} extra fire damage and a burn stack. Works with any combat class.`,
     on: (rt, p) => {
       rt.addBuff('firebrand', 20, R(p.rank));

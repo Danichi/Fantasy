@@ -176,4 +176,4 @@ export interface TeacherSpec {
 }
 
 /** A technique in one line: archetype, school, cooldown, the line it says, then numbers. */
-export const k = (kind: Kind, s: Style, cd: number, say: string, o: Partial<Spec> = {}): Spec => ({ k: kind, s, cd, say, ...o });
+export const k = (kind: Kind, s: Style, cd: number, say: string, o: Partial<Spec> & Pick<Spec, 'mo'>): Spec => ({ k: kind, s, cd, say, ...o });

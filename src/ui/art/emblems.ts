@@ -337,6 +337,10 @@ const KIND_MOTIF: Record<string, string> = {
   bolt: 'fireball', drain: 'drop', lance: 'spear', volley: 'slashes', chain: 'chain', nova: 'burst', cone: 'gust', smite: 'arrowDown',
   meteor: 'meteor', zone: 'ripple', dash: 'dash', blink: 'figure', strike: 'sword', whirl: 'tornado', buff: 'halo', ward: 'shield',
   heal: 'fountain', spirit: 'wolf', trap: 'target', leap: 'arrowUp', grab: 'hand',
+  launch: 'arrowUp', throw: 'figure', execute: 'slash', backstab: 'arrowCurve', skirmish: 'crossSlash', counter: 'shield',
+  wave: 'gust', fissure: 'arrowDown', breath: 'horn', beam: 'spear', rings: 'dome', barrage: 'slashes', seeker: 'arrowCurve', boomerang: 'arrowCurve',
+  lob: 'fireball', rain: 'arrowDown', cage: 'wall', mines: 'target', vortex: 'vortex', storm: 'tornado', wall: 'wall', totem: 'banner',
+  orbit: 'halo', aura: 'halo', shell: 'dome', mend: 'hand', spring: 'fountain', summon: 'wolf',
 };
 const STYLE_MOTIF: Record<string, string> = {
   fire: 'flame', frost: 'flake', light: 'sun', shadow: 'moon', void: 'eye', blood: 'drop', nature: 'leaf', steel: 'dagger',

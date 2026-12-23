@@ -506,7 +506,7 @@ export function fireNew(kind: NewKind, c: Cast): boolean | void {
       // Broken or spent, it goes off.
       V.run(life + 0.2, (t) => {
         if (t < 0.3 || (rt.buff('shield') && t < life)) return;
-        c.area(P.pos, 4, c.melee ? rt.weapon() * 0.9 : rt.spell(24, s === 'fire' ? 'fire' : undefined));
+        c.area(P.pos, 4, c.melee ? rt.weapon() * 0.9 : little(rt, false, 0.4));
         V.nova(P.pos, s, 4);
         V.impact(P.center, s, 1.1);
         return false;
@@ -595,7 +595,7 @@ export const PROC_TEXT: Record<Proc, string> = {
   regen: 'your wounds slowly close',
 };
 const active = (rt: SkillRuntime, pr: Proc) => Object.entries(FORGED_PROCS).filter(([k, v]) => v.pr === pr && rt.buff(k)).map(([, v]) => v);
-const little = (rt: SkillRuntime, melee: boolean, k: number) => (melee ? rt.weapon() * k : rt.spell(k * 60));
+const little = (rt: SkillRuntime, melee: boolean, k: number) => (melee ? rt.weapon() * k : k * 60 * rt.paths.spellPower * rt['player'].mods.spell);
 
 /** A weapon blow landed. */
 export function procHit(rt: SkillRuntime, t: Target) {

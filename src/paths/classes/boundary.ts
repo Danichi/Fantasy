@@ -1,4 +1,5 @@
 import { R, type SkillDef, type SkillRuntime } from '../skills';
+import { motionAs } from '../../combat/skillMotions';
 
 // Boundary Style: hold F while standing still and a small blue ring rises
 // around you; whatever reaches into it is turned aside (classes/combat.ts).
@@ -30,7 +31,7 @@ export const BOUNDARY_SKILLS: Record<string, SkillDef> = {
     },
   },
   'boundary:Sanctum': {
-    action: 'sk_vow', cd: 45,
+    action: motionAs('kneel', 'vow'), cd: 45,
     text: (r) => `For ${(8 * R(r)).toFixed(0)} seconds your Boundary is 30% wider and costs no Focus to hold.`,
     on: (rt, p) => {
       rt.addBuff('sanctum', 8 * R(p.rank));
@@ -62,7 +63,7 @@ export const BOUNDARY_SKILLS: Record<string, SkillDef> = {
     },
   },
   'boundary:Collapse': {
-    action: 'sk_quake', cd: 30, stamina: 20, focus: 40,
+    action: motionAs('plunge', 'quake'), cd: 30, stamina: 20, focus: 40,
     text: (r, rt) => `Spend all your Focus (at least 40) to snap the ring shut: everything within 4.5 m is dragged to you and takes ${n(60 * R(r))}% weapon damage, plus 1.4% for each Focus spent.${rt?.has('closingRing') ? ' They are left dazed.' : ''}`,
     on: (rt, p) => {
       const P = pl(rt);
@@ -78,7 +79,7 @@ export const BOUNDARY_SKILLS: Record<string, SkillDef> = {
 
   // ---- Warden ------------------------------------------------------------------------------
   'boundary:Challenge': {
-    action: 'sk_warcry', cd: 20, stamina: 10,
+    action: motionAs('roar', 'warcry'), cd: 20, stamina: 10,
     text: (r) => `Roar a challenge. Every enemy within 10 m flinches, you gain 10 Focus for each (up to 40), and you take 20% less damage for ${(6 * R(r)).toFixed(0)} seconds.`,
     on: (rt, p) => {
       const P = pl(rt);
@@ -91,12 +92,12 @@ export const BOUNDARY_SKILLS: Record<string, SkillDef> = {
     },
   },
   'boundary:Oath Ward': {
-    action: 'sk_vow', cd: 25, stamina: 12,
+    action: motionAs('swear', 'vow'), cd: 25, stamina: 12,
     text: (r, rt) => `Swear an oath: a ward absorbs the next ${n((30 + 10 * r) * (1 + (rt?.x('wardAbsorb') ?? 0)))} damage for 10 seconds.`,
     on: (rt, p) => rt.shield((30 + 10 * p.rank) * (1 + rt.x('wardAbsorb')), 10, 'ward', 'frost'),
   },
   'boundary:Rallying Cry': {
-    action: 'sk_vow', cd: 50, stamina: 10,
+    action: motionAs('beatchest', 'vow'), cd: 50, stamina: 10,
     text: (r, rt) => `Heal ${n(15 + 3 * r)}% of your health, recover 40 stamina and put out any burns.${rt?.has('undyingVow') ? ' Refills your Focus.' : ''}`,
     on: (rt, p) => {
       const P = pl(rt);
