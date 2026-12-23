@@ -4,7 +4,7 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { heightAt } from '../terrainHeight';
 import { windGL } from './air.js';
-import { roadZ } from './country';
+import { roadZ, ROAD_END } from './country';
 import { countrySoil, fieldIndex, fieldTime, grainAt } from './fields';
 import { habitatAt } from './habitat';
 
@@ -116,7 +116,7 @@ export function foxgloves() {
     let count = 0;
     for (let j = 0; j < 4; j++) {
       const x = (section + random()) * 16;
-      if (x < 207 || x > 2490 || (x > 770 && x < 871) || (x > 1534 && x < 1576)) continue;
+      if (x < 207 || x > ROAD_END - 8 || (x > 770 && x < 871) || (x > 1534 && x < 1576)) continue;
       const side = random() < 0.5 ? -1 : 1;
       const m = (roadZ(x + 1) - roadZ(x - 1)) * 0.5;
       const z = roadZ(x) + side * (5.76 + 3.18 * random()) * Math.hypot(1, m);

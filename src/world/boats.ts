@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from './terrainHeight';
 import { SEA_LEVEL } from './worldMap';
+import { inHarbour } from './portCity';
 import { waterSurfaceAt } from './waterLevel';
 import { dampAngle } from '../core/math';
 import type { Player } from '../player/player';
@@ -8,7 +9,7 @@ import type { Interactable } from '../dungeon/instance';
 import type { FishingSpot } from './fishing';
 
 // Boat hire (World Expansion phase 5): Dockmaster Mira rents out a rowing
-// boat at Fisherman's Wharf. Row it around the harbour and along the coast
+// boat at Netters' Basin in Port Aurelle. Row it around the harbour and along the coast
 // (WASD, Shift to pull harder), fish from it anywhere the water is deep, and
 // step ashore wherever land is close. Real sailing ships come with the ocean.
 
@@ -98,7 +99,7 @@ export class Boats {
           self.spot.water.set(s.pos.x + Math.sin(s.yaw + 1.2) * 6, SEA_LEVEL, s.pos.z + Math.cos(s.yaw + 1.2) * 6);
           const surf = waterSurfaceAt(s.pos.x, s.pos.z);
           self.spot.water.y = surf ?? SEA_LEVEL;
-          self.spot.kind = surf !== null && surf > SEA_LEVEL + 0.1 ? 'river' : Math.hypot(s.pos.x - 2926, s.pos.z - 300) < 120 ? 'harbour' : 'sea';
+          self.spot.kind = surf !== null && surf > SEA_LEVEL + 0.1 ? 'river' : inHarbour(s.pos.x, s.pos.z) ? 'harbour' : 'sea';
           self.onFish?.(self.spot);
         },
       },

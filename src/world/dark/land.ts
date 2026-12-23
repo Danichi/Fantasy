@@ -28,8 +28,8 @@ export const SCARS = [
   {
     id: 'harbour-before',
     name: 'The Unbuilt Harbour',
-    x: 2660,
-    z: 110,
+    x: 3560,
+    z: -1180,
     r: 180,
     depth: 28,
     text: 'The sea pulled back from here for a hundred years. The things that crawled up out of the dry bed were starving.',
@@ -77,7 +77,7 @@ export const SCARS = [
 export const PASSAGES = [
   { id: 'dawn-glen', name: 'Elder Glen • Root Wheel', x: -125, z: 0, warning: 'Beyond the western palisade' },
   { id: 'dawn-river', name: 'Riverbank • Broken Spoke', x: 240, z: 60, warning: 'Across the river without the bridge' },
-  { id: 'dawn-aurelle', name: 'Aurelle • Forgotten Sea Gate', x: 2715, z: 220, warning: 'Within the port approaches; wartime patrols remain active' },
+  { id: 'dawn-aurelle', name: 'Aurelle • Forgotten Sea Gate', x: 3700, z: -1060, warning: 'Within the port approaches; wartime patrols remain active' },
   { id: 'dawn-forest', name: 'Elven March • Rootbound Wheel', x: -730, z: -2900, warning: 'Beyond the forest approaches near Eastwatch; local patrols remain active' },
   { id: 'dawn-north', name: 'White Mountains • Split Ridge', x: 250, z: -4300, warning: 'Below the ancient mountain cleft' },
   { id: 'dawn-west', name: 'Western March • Ash Wheel', x: -4200, z: 430, warning: 'A frontier of the independent kingdoms' },

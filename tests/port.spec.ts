@@ -3,7 +3,7 @@ import type { Page } from '@playwright/test';
 
 // World Expansion phase 5: Port Aurelle, fishing, swimming and duels.
 
-test('Port Aurelle stands on its peninsula, within the draw-call budget', async ({ game }) => {
+test('Port Aurelle climbs from its harbour, within the draw-call budget', async ({ game }) => {
   test.setTimeout(240_000 * SLOW);
   const { page } = game;
   const errors = game.errors;
@@ -11,11 +11,13 @@ test('Port Aurelle stands on its peninsula, within the draw-call budget', async 
     const g = (window as any).__game;
     const T = g.THREE;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    g.player.teleport(new T.Vector3(2792, heightAt(2792, 150) + 0.5, 150));
+    const { AURELLE, at } = await import('/src/world/portCity.ts' as string);
+    const [mx, mz] = at(-4, -10); // the middle of the Exchange
+    g.player.teleport(new T.Vector3(mx, heightAt(mx, mz) + 0.5, mz));
     await new Promise((r) => setTimeout(r, 9000));
     const info = g.r.renderer.info.render;
     return {
-      ground: heightAt(2792, 172), quay: heightAt(2930, 176), terrace: heightAt(2806, 70),
+      ground: heightAt(mx, mz), quay: heightAt(...(AURELLE.memorial as [number, number])), terrace: heightAt(...(AURELLE.cadetCourt as [number, number])),
       grounded: g.player.grounded, calls: info.calls,
     };
   });
@@ -85,7 +87,8 @@ test('a duel is real, non-lethal and can be won', async ({ game }) => {
     const g = (window as any).__game;
     const T = g.THREE;
     const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
-    g.player.teleport(new T.Vector3(2822, heightAt(2822, 84) + 0.3, 84));
+    const [rx, rz] = (await import('/src/world/portCity.ts' as string)).AURELLE.academyRing;
+    g.player.teleport(new T.Vector3(rx, heightAt(rx, rz) + 0.3, rz));
     await new Promise((r) => setTimeout(r, 2500));
     await (window as any).W(30);
     const duel = g.duel;
@@ -120,17 +123,22 @@ test('swimming: deep water floats you and drains stamina', async ({ game }) => {
   const res = await page.evaluate(async () => {
     const g = (window as any).__game;
     const T = g.THREE;
-    // Off the end of the longest pier, in the open harbour.
-    g.player.teleport(new T.Vector3(3000, 0, 150));
+    // Off the end of the pier, in the open harbour.
+    const [hx, hz] = (await import('/src/world/portCity.ts' as string)).HARBOUR_ROADS;
+    const { dangerAt } = await import('/src/world/sea/seaState.ts' as string);
+    const danger = [dangerAt(hx, hz), dangerAt(hx + 1500, hz)];
+    g.player.teleport(new T.Vector3(hx, 0, hz));
     await (window as any).W(90);
     const s0 = g.player.stamina;
     g.input.press('KeyW');
     await (window as any).W(90);
     g.input.release('KeyW');
-    return { swimming: g.player.swimming, y: g.player.pos.y, stamina: g.player.stamina, s0 };
+    return { swimming: g.player.swimming, y: g.player.pos.y, stamina: g.player.stamina, s0, danger };
   });
   expect(res.swimming).toBe(true);
   expect(res.y).toBeGreaterThan(-3);
+  expect(res.danger[0]).toBe(0); // sheltered behind the breakwater...
+  expect(res.danger[1]).toBeGreaterThan(1); // ...and the open sea beyond
   expect(res.stamina).toBeLessThan(res.s0);
   expect(errors).toEqual([]);
 });

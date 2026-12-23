@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { heightAt, roadDist, TOWN_R, PORT_AURELLE } from './terrainHeight';
+import { heightAt, roadDist, TOWN_R } from './terrainHeight';
+import { cityGround } from './port/limits';
 import { reliefAt, RELIEF, SEA_LEVEL, regionAt } from './worldMap';
 import { QUARRY } from './glenLandmarks';
 import { mulberry32 } from '../core/math';
@@ -237,7 +238,7 @@ export class GatheringNodes {
     const h = heightAt(x, z);
     if (h < SEA_LEVEL + 1) return null;
     if (Math.hypot(x, z) < TOWN_R + 30 || roadDist(x, z) < 6) return null;
-    if (Math.hypot(x - PORT_AURELLE.x, z - PORT_AURELLE.y) < 220) return null;
+    if (cityGround(x, z, 12)) return null;
     const far = Math.min(1, Math.hypot(x, z) / 2500);
     const rel = reliefAt(x, z);
     // The higher tiers' ore and timber, in their own country (items/catalog/tiers.ts).

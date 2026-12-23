@@ -52,7 +52,6 @@ const reserves = [
   [820, 113, 45],
   [754, 100, 20],
   [246, -378, 29],
-  [2548, 168, 12],
   [1376, 89, 44],
   [637, 78, 97],
 ];
@@ -289,8 +288,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
         outcrop(x + r() * 4, z + r() * 3, w, w * 0.74, w * 0.71, r() * 6.28);
       }
   }
-  for (let i = 0; i < 14; i++) {
-    const x = 2301 + i * 16.3,
+  for (let i = 0; i < 7; i++) {
+    const x = 2301 + i * 14.6,
       z = roadZ(x) + (i % 2 ? 1 : -1) * (10 + sin(i * 0.88) * 2);
     plant(x, z, 9 + r() * 5, 2);
   }
@@ -398,7 +397,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     cell.solids.push({ pos: new V(x, y + h * 0.31, z), half: new V(w * 0.39, h * 0.46, d * 0.4), angle: yaw });
     shade(x, z, w, 0.81);
   }
-  for (const x of [2058, 2090, 2159, 2206, 2281, 2372, 2446]) {
+  for (const x of [2058, 2090, 2159, 2206, 2281, 2372]) {
     for (let j = 0; j < 4; j++) plant(x + r() * 19, roadZ(x) - 19 - r() * 27, 8 + r() * 7, 7);
   }
   const talus = mulberry32(4732);

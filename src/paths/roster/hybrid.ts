@@ -207,7 +207,7 @@ export const HYBRID: ClassSpec[] = [
   {
     id: 'hexblade', fam: 'combat', tier: 'hybrid', name: 'Hexblade', color: '--c-shadow', requires: ['rogue', 15], also: ['shadowcaller', 15],
     icon: 'M14 3l7 7-9 9-3-1-1-3zM5 15a3 3 0 1 0 4 4',
-    mentor: 'Delphine "Dice" Coveley, the Lower City of Port Aurelle', mentorNpc: 'dice',
+    mentor: 'Delphine "Dice" Coveley, Lantern Ward in Port Aurelle', mentorNpc: 'dice',
     flavour: 'A curse is just a knife with patience.', how: 'Fight with a dagger and curses: blows lay Hexed, and Hex breaks as a Hexburst that curses everything near.',
     core: 'Cursed Steel', lead: 'Hexblade delivers curses by dagger: every cut is a hex, and enough of them is a doom.',
     mech: {

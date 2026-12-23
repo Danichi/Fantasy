@@ -130,7 +130,7 @@ export const FOUNDATION: ClassSpec[] = [
   {
     id: 'rogue', fam: 'combat', tier: 'foundation', name: 'Rogue', color: '--c-shadow',
     icon: 'M14 3l7 7-9 9-3-1-1-3zM8 15l-5 5M10 13l2 2',
-    mentor: 'Delphine "Dice" Coveley, the Lower City of Port Aurelle', mentorNpc: 'dice',
+    mentor: 'Delphine "Dice" Coveley, Lantern Ward in Port Aurelle', mentorNpc: 'dice',
     flavour: 'A fair fight is one you lost the planning for.', how: 'Fight with a dagger: blows from behind build Edge for a Coup de Grace.',
     core: 'Opening', lead: 'Rogue is the knife in the dark: strike from behind, poison what you can\'t kill outright, and finish it when it falters.',
     mech: {
@@ -141,7 +141,7 @@ export const FOUNDATION: ClassSpec[] = [
       mark: { name: 'Poison', on: 'hit', at: 5, per: 0.02, burst: 'bleed', style: 'nature', time: 6 },
     },
     field: { name: 'Light Fingers', kind: 'locks', text: 'Lockpicking is far easier: the sweet spot is wider and picks snap less.' },
-    trial: { count: 5, on: 'back', text: 'Land 5 blows from behind with a dagger', offer: 'Everyone in the Lower City owes someone. You can owe me a lesson. Get a knife and put it in five backs. Living ones, love, that move. Then we talk.', accept: 'Five backs.', reply: 'Five, from behind. Nobody saw a thing.', say: 'I saw. That is the point: only I did. Welcome to the trade.', region: 'portAurelle' },
+    trial: { count: 5, on: 'back', text: 'Land 5 blows from behind with a dagger', offer: 'Everyone in Lantern Ward owes someone. You can owe me a lesson. Get a knife and put it in five backs. Living ones, love, that move. Then we talk.', accept: 'Five backs.', reply: 'Five, from behind. Nobody saw a thing.', say: 'I saw. That is the point: only I did. Welcome to the trade.', region: 'portAurelle' },
     tree: [
       ['Knife', 'Backstabs and the kill', [['Quick Blade', 'Cold Eyes'], ['*Backstab', 'Twist the Knife', 'Soft Step'], ['*Fan of Knives', '?Serrated|Balanced', 'Vitals'], ['*Eviscerate', '!Cutthroat Code', 'Opportunist'], ['Throat Cutter', 'Last Look']], 'Death by a Thousand Cuts'],
       ['Venom', 'Poisons', [['Toxin Lore', 'Coated Blade'], ['*Poisoned Blade', 'Virulent', 'Antidote'], ['*Gas Flask', '?Nightshade|Wolfsbane', 'Lingering'], ['*Venom Burst', '!Plague Hands', 'Deep Rot'], ['Black Bile', 'Slow Death']], 'The Green Death'],

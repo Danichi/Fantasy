@@ -4,6 +4,7 @@ import { closeView, openView } from './view';
 import * as THREE from 'three';
 import { AUTO_FLOOR, G, onGraphics, Q } from '../core/settings';
 import { Post } from './post';
+import { PORT_CIRCLE } from '../world/portCity';
 import { Sky, SKY } from './sky';
 
 // Direction toward the light that casts shadows. Mutable: the world clock moves
@@ -84,7 +85,7 @@ export class Renderer {
   private configureShadow() {
     const { shadow } = this.sun, s = shadow.camera;
     this.sun.castShadow = Q.shadows;
-    const h = (this.shadowReach = G.shadows === 'low' ? 30 : 42);
+    const h = (this.shadowReach = this.shadowNear = G.shadows === 'low' ? 30 : 42);
     s.left = s.bottom = -h;
     s.right = s.top = h;
     s.updateProjectionMatrix();
@@ -130,10 +131,16 @@ export class Renderer {
     const flash = this.flash > 0.02 ? this.flash * (0.6 + 0.4 * Math.sin(this.flash * 40)) : 0;
     SUN_DIR.copy(s.lightDir);
     const cloudDim = 1 - w.cloud * 0.62 - w.fog * 0.15;
+    // Port Aurelle stands in clean sea air: in fair weather the sky deepens and the sun comes through stronger.
+    const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
+    const clean = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
+    if (this.sky) this.sky.air.seaAir.value = clean;
     this.sun.color.copy(s.sunColor);
-    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) + flash * 2.5;
+    this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) * (1 + 0.42 * clean * (1 - s.night)) + flash * 2.5;
     this.hemi.color.copy(s.hemiSky).lerp(new THREE.Color(0.62, 0.66, 0.72), w.cloud * 0.45 * (1 - s.night));
-    this.hemi.groundColor.copy(s.hemiGround);
+    // Sunlit cream paving throws warm light back up into the shade.
+    this.hemi.groundColor.copy(s.hemiGround).lerp(new THREE.Color('#c79a62'), 0.75 * clean * (1 - s.night));
+    this.hemi.color.lerp(new THREE.Color('#d8d2c8'), 0.5 * clean * (1 - s.night));
     this.hemi.intensity = s.hemiIntensity * (1 + w.cloud * 0.12) + flash * 1.2;
     this.scene.environmentIntensity = s.envIntensity * (1 - w.cloud * 0.3);
     // Overcast skies soften shadows.
@@ -157,14 +164,19 @@ export class Renderer {
       haze.lerp(new THREE.Color(0.6, 0.64, 0.7).lerp(new THREE.Color(0.3, 0.34, 0.42), stormy).multiplyScalar(1 - s.night * 0.8), Math.min(1, w.cloud * 0.55 + w.fog * 0.6));
       (u.uSunColor.value as THREE.Color).copy(s.sunColor);
       u.uHaze.value = 0.00061 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
-      u.uExposure.value = s.exposure * (1 - stormy * 0.26) * (1 + flash * 0.8);
-      u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night);
+      // Off Port Aurelle the wind comes clean off the sea: in fair weather the
+      // whole harbour, the castle and the white cliffs beyond stay sharp.
+      u.uClear.value = 0.85 * clean;
+      u.uHaze.value *= 1 - 0.82 * u.uClear.value;
+      u.uExposure.value = s.exposure * (1 + 0.05 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
+      u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night) * (1 - 0.6 * u.uClear.value);
     } else if (this.scene.fog instanceof THREE.Fog) {
       this.scene.fog.color.copy(s.haze);
       this.scene.fog.near = 140 * (1 - w.fog * 0.85);
       const distance = Math.max(Math.abs(this.camera.position.z), Math.abs(this.camera.position.x - 900) - 900);
       const valley = 1 - THREE.MathUtils.smoothstep(distance, 520, 960);
-      this.scene.fog.far = (850 + 620 * valley) * (1 - w.fog * 0.7);
+      this.scene.fog.near += 260 * port * (1 - w.fog);
+      this.scene.fog.far = (850 + 620 * valley + 2600 * port) * (1 - w.fog * 0.7);
     }
     this.renderer.toneMappingExposure = 1.06 * s.exposure;
     // Refresh the image-based ambient light now and then as the sky changes.
@@ -191,12 +203,36 @@ export class Renderer {
 
   /** Keep the shadow frustum centred on the player so it stays sharp. */
   followShadow(focus: THREE.Vector3) {
+    focus = this.reachShadow(focus);
     const texel = (this.shadowReach * 2) / Q.shadowMapSize;
     // Snap to shadow texels to stop shimmering as the player moves.
     const fx = Math.round(focus.x / texel) * texel;
     const fz = Math.round(focus.z / texel) * texel;
     this.sun.target.position.set(fx, focus.y, fz);
-    this.sun.position.set(fx, focus.y, fz).addScaledVector(SUN_DIR, 110);
+    this.sun.position.set(fx, focus.y, fz).addScaledVector(SUN_DIR, this.shadowReach > 100 ? this.shadowReach * 1.6 : 110);
+  }
+  private shadowNear = 42;
+  private readonly shadowFocus = new THREE.Vector3();
+  /**
+   * From the heights over Port Aurelle the whole town is the view, and a town
+   * without shadows looks like a model: up there the sun's shadows are spread
+   * over the streets below instead of the few metres round your feet.
+   */
+  private reachShadow(focus: THREE.Vector3) {
+    const p = this.camera.position, near = Math.hypot(p.x - PORT_CIRCLE.x, p.z - PORT_CIRCLE.z) < PORT_CIRCLE.r;
+    const want = !near || p.y < 16 ? this.shadowNear : p.y < 32 ? 120 : 250;
+    if (want !== this.shadowReach) {
+      this.shadowReach = want;
+      const s = this.sun.shadow.camera;
+      s.left = s.bottom = -want;
+      s.right = s.top = want;
+      s.near = 1;
+      s.far = want > 100 ? want * 3.4 : 220;
+      s.updateProjectionMatrix();
+    }
+    if (want <= 100) return focus;
+    // Look where the camera looks.
+    return this.camera.getWorldDirection(this.shadowFocus).setY(0).normalize().multiplyScalar(want * 0.8).add(p).setY(8);
   }
 
   /**

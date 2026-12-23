@@ -16,7 +16,7 @@ import { heightAt } from '../terrainHeight';
 import { addDropGlow, bestRarity } from '../dropGlow';
 import { SEA_LEVEL } from '../worldMap';
 import { waterSurfaceAt } from '../waterLevel';
-import { QUAY_X, PORT_BERTHS, PORT_LANDING, quayAt, portOwnedBerth } from '../portCity';
+import { AURELLE, HARBOUR_ROADS, LADDERS, PORT_BERTHS, PORT_LANDING, portOwnedBerth } from '../portCity';
 import { buildCharacter, type BuiltCharacter } from '../../npc/charBuilder';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
 import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
@@ -155,7 +155,7 @@ export interface SailingHooks {
 
 interface Port { id: string; name: string; zone: THREE.Vector3; r: number; berths: [number, number, number][]; landing: THREE.Vector3; crown?: boolean }
 const PORTS: Port[] = [
-  { id: 'portAurelle', name: 'Port Aurelle', crown: true, zone: new THREE.Vector3(QUAY_X + 50, 0, 200), r: 150, berths: PORT_BERTHS, landing: new THREE.Vector3(PORT_LANDING[0], 0, PORT_LANDING[1]) },
+  { id: 'portAurelle', name: 'Port Aurelle', crown: true, zone: new THREE.Vector3(HARBOUR_ROADS[0] - 60, 0, HARBOUR_ROADS[1] - 90), r: 250, berths: PORT_BERTHS, landing: new THREE.Vector3(PORT_LANDING[0], 0, PORT_LANDING[1]) },
   { id: 'crownQuay', name: 'The Crown Quay', crown: true, zone: new THREE.Vector3(-3990, 0, -1010), r: 90, berths: [[-3990, -1000, Math.PI], [-3985, -985, Math.PI]], landing: new THREE.Vector3(-3916, 0, -1010) },
 ];
 /** What the shipwright calls the monster materials an upgrade needs. */
@@ -293,7 +293,7 @@ export class Sailing {
   constructor(private scene: THREE.Scene, private fx: FX, private player: Player, private input: Input, private cam: ThirdPersonCamera, private hooks: SailingHooks) {
     this.route = new RouteGuide(scene);
     this.landings=new HarbourLandings(scene,player,top=>{if(this.current)this.leaveShip(top);else this.player.teleport(top.clone());this.cam.seafaring=false;this.hooks.toast('You climb onto the quay.');this.hooks.save();});
-    for(const z of [172,228,336])this.interactables.push(this.landings.add(new THREE.Vector3(quayAt(z)-2,0,z),new THREE.Vector3(quayAt(z)+3,0,z)));
+    for(const [dry,wet] of LADDERS)this.interactables.push(this.landings.add(new THREE.Vector3(dry[0],0,dry[1]),new THREE.Vector3(wet[0],0,wet[1])));
 
     this.voyages = new SeaVoyages(scene, id=>hooks.signal?.(id), hooks.toast, (gold,xp)=>{hooks.addGold(gold);this.addXp(xp);hooks.save();});
     this.gunnery = new Gunnery(scene, fx);
@@ -2539,9 +2539,9 @@ export class Sailing {
     s.owner = 'npc';
     s.sailSet = 0;
     s.yaw = Math.PI / 2 - 0.05;
-    s.pos.set(QUAY_X - 16, 0, 48);
+    s.pos.set(AURELLE.drydock[0], 0, AURELLE.drydock[1]);
     s.place();
-    s.group.position.y = heightAt(QUAY_X - 16, 48) + 1.2;
+    s.group.position.y = 3 + 1.2;
     this.slipModel = s;
   }
 

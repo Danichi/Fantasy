@@ -21,13 +21,14 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
         }
       return { id: f.id, region: f.region, delta };
     });
+    const { AURELLE, CITY_STREETS, at } = await import('/src/world/portCity.ts' as string);
     const protectedPoints = [
       [0, 0],
       [-112, -424],
       [-180, -262],
       [-340, 330],
-      [2760, 150],
-      [2940, 150],
+      AURELLE.marketBoard,
+      AURELLE.kettle,
       [-3440, -1060],
       [4335, -4462],
       [4362, -4752],
@@ -100,8 +101,19 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
       return { id: c.id, maxGrade, worst };
     });
     let foundationError = 0;
-    for (let x = 2696; x <= 2968; x += 20)
-      for (let z = 18; z <= 340; z += 20) foundationError = Math.max(foundationError, Math.abs(T.worldHeightFn(x, z) - T.baseWorldHeightFn(x, z)));
+    // Port Aurelle: every street, door and landmark keeps the ground the city plan gave it.
+    const cityPoints: number[][] = Object.values(AURELLE);
+    for (const street of CITY_STREETS.slice(1) as number[][][])
+      for (let i = 1; i < street.length; i++)
+        for (let t = 0; t <= 1; t += 0.1) cityPoints.push([0, 1].map((k) => street[i - 1][k] + (street[i][k] - street[i - 1][k]) * t));
+    // (The headland path is graded into Castle Climb where the two meet: a small step there, and nowhere else.)
+    const [jx, jz] = at(-122, -356);
+    let junction = 0;
+    for (const [x, z] of cityPoints) {
+      const error = Math.abs(T.worldHeightFn(x, z) - T.baseWorldHeightFn(x, z));
+      if (Math.hypot(x - jx, z - jz) < 14) junction = Math.max(junction, error);
+      else foundationError = Math.max(foundationError, error);
+    }
     for (let x = -3660; x <= -3220; x += 20)
       for (let z = -1240; z <= -880; z += 20)
         if (Math.hypot((x + 3440) / 250, (z + 1060) / 215) < 1) foundationError = Math.max(foundationError, Math.abs(T.worldHeightFn(x, z) - T.baseWorldHeightFn(x, z)));
@@ -120,7 +132,7 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
       }
       return { id: e.id, grade, dry: water.waterSurfaceAt(...e.end) === null };
     });
-    return { relief, anchors, grades, wet, bridges, islandAnchors, roadCrossings, foundationError, roadside, exits, seaAnchors, ms };
+    return { relief, anchors, grades, wet, bridges, islandAnchors, roadCrossings, foundationError, junction, roadside, exits, seaAnchors, ms };
   });
   await test.info().attach('landscape-audit', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
   console.log('landscape audit', {
@@ -133,6 +145,7 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
   expect(Math.max(...result.seaAnchors)).toBeLessThan(0.001);
   expect(result.roadside.every((s: any) => s.error < 1e-5 && s.depth < 0.1)).toBe(true);
   expect(result.foundationError).toBeLessThan(1e-5);
+  expect(result.junction).toBeLessThan(1);
   expect(result.anchors.every((a: any) => a.error < 1e-5)).toBe(true);
   expect(result.islandAnchors.every((a: any) => a.delta < 1e-5)).toBe(true);
   // (Elder Glen's own hills are part of the base ground now: hinterland.spec.ts covers those.)

@@ -5,7 +5,7 @@
   "metresPerPx": 14.8,
   "regions": [
     { "id": "elderGlen", "circle": [620, 445, 60] },
-    { "id": "portAurelle", "circle": [792, 455, 40] },
+    { "id": "portAurelle", "circle": [895.7, 363.9, 40] },
     { "id": "royalCapital", "circle": [398, 372, 38] },
     { "id": "demonContinent", "poly": [[1268, 300], [1536, 290], [1536, 780], [1296, 772], [1276, 600], [1262, 450]] },
     { "id": "azureIsles", "poly": [[1070, 95], [1265, 95], [1265, 290], [1070, 290]] },
@@ -25,7 +25,7 @@
   ],
   "places": [
     { "id": "elderGlen", "kind": "town", "px": [620, 445] },
-    { "id": "portAurelle", "kind": "city", "px": [792, 455] },
+    { "id": "portAurelle", "kind": "city", "px": [895.7, 363.9] },
     { "id": "royalCapital", "kind": "capital", "px": [398, 372] },
     { "id": "elvenSanctum", "kind": "town", "px": [428, 246] },
     { "id": "moonlightGlade", "kind": "landmark", "px": [840, 252] },

@@ -108,7 +108,7 @@ only made.
 
 | Station | Calling | Where |
 |---|---|---|
-| Forge and anvil | Smithing | Fröst's forge (Elder Glen), the Dwarven Quarter forge (Port Aurelle), the capital's armourers, the Deep Forge (update 5) |
+| Forge and anvil | Smithing | Fröst's forge (Elder Glen), the Forgewater forge (Port Aurelle), the capital's armourers, the Deep Forge (update 5) |
 | Alchemy table | Herbalism (Alchemy branch) | the apothecaries in Elder Glen and Port Aurelle, the Collegium |
 | Cooking fire and kitchen | Cooking | the inns, any campfire, a ship's galley |
 | Workbench | Smithing (bows, staves, shields) and Runecraft (frames) | the carpenter in Elder Glen, the shipyard |

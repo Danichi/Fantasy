@@ -19,6 +19,7 @@ Models were simplified and their textures resized for real-time use.
 
 ## Textures, sky and props
 - Poly Haven (CC0) — textures, rocks, barrels, crates, lanterns.
+- Port Aurelle’s stone, slate, plaster, timber and paving (`public/assets/port`): the CC0 surface scans in `public/assets/textures/scan` (dungeon_wall, stone, rock, roof_slate, plaster, timber, planks, cobbles), regraded to the city’s colours.
 
 
 ## Visual overhaul assets

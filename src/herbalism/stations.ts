@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../world/terrainHeight';
 import { MARKET as CAP_MARKET } from '../world/capitalCity';
+import { at } from '../world/portCity';
 import type { Interior } from '../world/interior';
 import type { Interactable } from '../dungeon/instance';
 
@@ -19,9 +20,10 @@ export interface StationSite {
   yaw: number;
 }
 
+const QUILL = at(-34, 20); // the west side of the Exchange, by Gate Street
 /** Open-air tables next to the alchemists who keep a market stall. */
 export const OUTDOOR_STATIONS: StationSite[] = [
-  { id: 'quill', name: "Quill Mereweather's alchemy table", x: 2776 + 2.4, z: 158 + 1.2, yaw: -Math.PI / 2 },
+  { id: 'quill', name: "Quill Mereweather's alchemy table", x: QUILL[0], z: QUILL[1], yaw: Math.PI / 2 },
   { id: 'capAlchemist', name: "Fenwick Ashgrove's alchemy table", x: CAP_MARKET[0] - 6 + 2.4, z: CAP_MARKET[1] + 15 + 1.2, yaw: -Math.PI / 2 },
 ];
 /** Shop keepers whose rooms hold a table. */

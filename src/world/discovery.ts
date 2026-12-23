@@ -22,6 +22,8 @@ import { events } from '../core/events';
 const REVEAL_R = 260; // metres sketched around the player
 const DISCOVER_R = 230; // metres to count as having seen a place
 const VISIT_R = 90;
+/** A great city is visited from its gates in. */
+const CITY_VISIT_R = 125;
 /** a town's gate signpost inks the town and its fields */
 const TOWN_INK_R = 380;
 const TOWN_KINDS = new Set(['town', 'city', 'capital', 'port', 'castle']);
@@ -252,7 +254,7 @@ export class Discovery {
     for (const l of this.landmarks) {
       const d = Math.hypot(pos.x - l.x, pos.z - l.z);
       const had = this.places.get(l.id);
-      if (d < VISIT_R && had !== 'visited') {
+      if (d < (l.kind === 'city' ? CITY_VISIT_R : VISIT_R) && had !== 'visited') {
         this.places.set(l.id, 'visited');
         // The signpost at a town's gate: the town and its fields go on your map.
         if (TOWN_KINDS.has(l.kind)) {
