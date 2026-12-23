@@ -7,6 +7,8 @@ import { ISLANDS, islandAt } from '../islands/layout';
 import { PADS, DWARF_ROAD, LIFT, COLD_VEIN, CHASM } from '../mountains/mountainLayout';
 import { SCAV_CAMPS, SCRAP_TOWNS, SUNKEN_GATE, SUNSPIRE, SUNSPIRE_HALF } from '../desert/desertLayout';
 import { ISLAND_PORTS, padCentre } from '../sea/islandPortsData';
+import { at as portAt, portWeight } from '../portCity';
+import { chalkWeight } from '../port/coast';
 import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMap';
 
 export type Point = readonly [number, number];
@@ -44,8 +46,8 @@ export const LANDFORMS: Landform[] = [
   form('kings-ridge', "King's Road", 'ridge', 72, 180, [660, -260], [970, -330], [1240, -200]),
   form('lantern-valley', "King's Road", 'gully', -12, 110, [900, -300], [850, -70], [820, 180]),
   form('millbrook-hills', "King's Road", 'ridge', 48, 160, [1450, -200], [1730, -260], [1890, -130]),
-  form('coastal-bluffs', 'Port Aurelle', 'mesa', 83, 180, [2280, -170], [2500, -320], [2770, -280]),
-  form('port-south-terraces', 'Port Aurelle', 'mesa', 36, 160, [2380, 430], [2580, 540], [2770, 490]),
+  form('coastal-bluffs', 'The Coast Road', 'mesa', 74, 118, [2150, -110], [2230, -260], [2270, -420]),
+  form('port-south-terraces', 'The Coast Road', 'mesa', 36, 160, [2380, 430], [2580, 540], [2770, 490]),
   form('crown-spurs', 'Crown Road', 'ridge', 105, 220, [-1160, -370], [-1560, -600], [-1870, -830]),
   form('crown-ravine', 'Crown Road', 'gully', -30, 160, [-2410, -1070], [-2490, -790], [-2380, -400]),
   form('crown-west-ridge', 'Crown Road', 'ridge', 94, 190, [-2780, -1300], [-2870, -1080], [-2850, -790]),
@@ -381,16 +383,15 @@ export const TRAILS: Trail[] = [
     id: 'port-cliff',
     name: 'Aurelle Headland Walk',
     points: [
-      [2230, 152],
-      [2280, -50],
-      [2450, -190],
-      [2660, -260],
-      [2830, -150],
-      [2640, -25],
-      [2640, 150],
-      [2690, 150],
+      portAt(-352, 206),
+      portAt(-372, 90),
+      portAt(-368, -60),
+      portAt(-356, -210),
+      portAt(-300, -320),
+      portAt(-210, -384),
+      portAt(-122, -356),
     ],
-    hint: 'Climb the headland for a view of the harbour; the eastern switchback returns to the city approach.',
+    hint: 'The headland path passes behind Academy Heights and joins Castle Climb, with the harbour below.',
   },
   {
     id: 'capital-bluff',
@@ -536,15 +537,14 @@ for (const a of anchors) protectedSites.add(a, ...bounds([[a[0], a[1]]], a[2] + 
 /** 0 on existing foundations/road centres, smooth apron out to the new terrain. */
 export function landscapeWeight(x: number, z: number) {
   let w = 1;
-  if (x > 2660 && x < 3000 && z > -45 && z < 375) w *= smooth(0, 30, Math.max(2660 - x, x - 3000, -45 - z, z - 375) + 30); // entire inner city reserved below
-  if (x >= 2690 && x <= 2975 && z >= 0 && z <= 350) return 0;
+  // Port Aurelle's whole country is authored in portCity.ts, and the chalk bay beside it in port/coast.ts.
+  const port = portWeight(x, z);
+  if (port > 0.3) return 0;
+  w *= smooth(0.3, 0, port) * (1 - chalkWeight(x, z));
   const capital = Math.hypot((x + 3440) / 290, (z + 1060) / 255);
   w *= smooth(1, 1.22, capital);
   const desert = Math.max(Math.abs(x - SUNSPIRE.x) - SUNSPIRE_HALF.x, Math.abs(z - SUNSPIRE.z) - SUNSPIRE_HALF.z);
   w *= smooth(5, 65, desert);
-  // The native causeway, canal mouth and lighthouse retain their geometry.
-  if (x > 2540 && x < 2720) w *= smooth(8, 30, Math.abs(z - 150));
-  if (Math.hypot(x - 2960, z + 18) < 45) return 0;
   // Existing river, mill and Elder bridge retain their original channel.
   if (Math.abs(z) < 455) w *= smooth(20, 42, Math.abs(x - (158 + Math.sin(z / 95) * 24 + Math.sin(z / 37 + 1.3) * 7)));
   for (const a of protectedSites.at(x, z)) w = Math.min(w, smooth(a[2], a[2] + 30, Math.hypot(x - a[0], z - a[1])));

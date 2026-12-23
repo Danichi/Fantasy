@@ -9,6 +9,7 @@
 //   trail  footpaths and spur trails (narrow, rough)
 
 import { DWARF_ROAD } from './mountains/mountainLayout';
+import { COAST_ROAD_LINE } from './port/coast';
 
 export type RoadKind = 'kings' | 'lane' | 'trail';
 export type P2 = [number, number];
@@ -32,8 +33,7 @@ const stages: [number,number,number][]=[
  [744,112.9,0],[884,112.9,0],[967,177,1.04],[1047,222,0],[1168,167,-.95],
  [1270,94,0],[1350,114,.11],[1414,114,0],[1525,124,0],[1587,124,0],
  [1685,54,-1.12],[1776,-7,0],[1875,76,1.19],[1960,174,.8],[2054,233,0],
- [2165,177,-.82],[2265,104,-.52],[2325,86,0],[2420,154,.83],
- [2485,184,0],[2582,150,0],[2690,150,0]
+ [2165,177,-.82],[2265,104,-.52],[2325,86,0],[2404,118,.1]
 ];
 function freightRoute(){
  const line:P2[]=[[36,10],[49,12],BRIDGE,[79,12],[97,12],[117,21]];
@@ -44,7 +44,7 @@ function freightRoute(){
     line.push([x+t*length,z+(Z-z)*t*t*(3-2*t)+length*t*u*(m*u-M*t)]);
    }
  }
- line.push([2690,150]);
+ line.push([2404,118]);
  return line;
 }
 export const ROAD_SPECS: RoadSpec[] = [
@@ -61,6 +61,11 @@ export const ROAD_SPECS: RoadSpec[] = [
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',
     pts: freightRoute(),
+  },
+  {
+    // The King's Road turns north above the sea at the old coast, round the bay and over the hill to Port Aurelle.
+    id: 'coast', name: 'The Aurelle Coast Road', kind: 'kings',
+    pts: COAST_ROAD_LINE,
   },
   {
     id: 'west', name: 'The Logging Road', kind: 'lane',
@@ -181,7 +186,7 @@ export const ROAD_HALF: Record<RoadKind, number> = { kings: 3.2, lane: 2.2, trai
 export const COBBLE_ZONES: [number, number, number][] = [
   [140, 12, 60], // Elder Glen's east gate and the stone bridge
   [1380, 130, 70], // the Wayfarer's Rest
-  [2690, 150, 150], // Port Aurelle's West Gate
+  [3790, -970, 170], // the hill above Port Aurelle
   [-3440, -1060, 330], // the Royal Capital and its gates
   [-4000, -1066, 70], // the Kingsbridge
 ];

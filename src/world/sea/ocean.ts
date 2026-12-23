@@ -1,5 +1,7 @@
 import { waterMaterial } from '../../render/waterOptics';
 import * as THREE from 'three';
+import { SEA_SHEET } from '../port/coast';
+import { worldHeightFn } from '../terrainHeight';
 import { macroTexture, SEA_LEVEL, WORLD_X0, WORLD_Z0, GW, GH } from '../worldMap';
 import { SKY } from '../../render/sky';
 import { BASE_WAVES, STORM_WAVES, SEA, waveHeight, type Wave } from './seaState';
@@ -64,6 +66,27 @@ function trainsGlsl(waves: Wave[], scale: string, tag: string) {
   }).join('\n');
 }
 
+/**
+ * Port Aurelle's harbour, basin and chalk bay, charted at a few metres where the
+ * macro map has 60 m cells: R = seabed height, -14..+6 m.
+ */
+const BED0 = -14, BEDS = 20;
+let harbourChart: THREE.DataTexture | null = null;
+function harbourSheet() {
+  if (harbourChart) return harbourChart;
+  const { x, z, w, h, step } = SEA_SHEET, nx = Math.round(w / step), nz = Math.round(h / step);
+  const data = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const y = worldHeightFn(x + (i + 0.5) * step, z + (j + 0.5) * step);
+    data[j * nx + i] = Math.max(0, Math.min(255, Math.round(((y - BED0) / BEDS) * 255)));
+  }
+  harbourChart = new THREE.DataTexture(data, nx, nz, THREE.RedFormat);
+  harbourChart.magFilter = harbourChart.minFilter = THREE.LinearFilter;
+  harbourChart.unpackAlignment = 1;
+  harbourChart.needsUpdate = true;
+  return harbourChart;
+}
+
 export class Ocean {
   readonly mesh: THREE.Mesh;
   private uniforms = {
@@ -71,6 +94,8 @@ export class Ocean {
     uCenter: { value: new THREE.Vector2() },
     tMacro: { value: null as THREE.Texture | null },
     uWorld: { value: new THREE.Vector4(WORLD_X0, WORLD_Z0, GW, GH) },
+    tHarbour: { value: null as THREE.Texture | null },
+    uHarbour: { value: new THREE.Vector4(SEA_SHEET.x, SEA_SHEET.z, SEA_SHEET.w, SEA_SHEET.h) },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSky: { value: SKY.zenith.clone() },
     uHorizon: { value: SKY.horizon.clone() },
@@ -84,6 +109,7 @@ export class Ocean {
 
   constructor(scene: THREE.Scene, sunDir: THREE.Vector3) {
     this.uniforms.tMacro.value = macroTexture();
+    this.uniforms.tHarbour.value = harbourSheet();
     this.uniforms.uSunDir.value = sunDir; // follows the world clock
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -110,7 +136,7 @@ export class Ocean {
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tMacro; uniform vec4 uWorld; uniform vec3 uSunDir, uSky, uHorizon, uWind;
+        uniform sampler2D tMacro, tHarbour; uniform vec4 uWorld, uHarbour; uniform vec3 uSunDir, uSky, uHorizon, uWind;
         uniform float uTime, uDim, uAmp, uStorm, uHeight, uNight;
         varying vec3 vW; varying vec3 vN; varying float vCalm; varying float vCrest;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -130,8 +156,17 @@ export class Ocean {
           float e00 = texture2D(tMacro, (i0 + 0.5) / uWorld.zw).b, e10 = texture2D(tMacro, (i0 + vec2(1.5, 0.5)) / uWorld.zw).b;
           float e01 = texture2D(tMacro, (i0 + vec2(0.5, 1.5)) / uWorld.zw).b, e11 = texture2D(tMacro, (i0 + 1.5) / uWorld.zw).b;
           float elev = -80.0 + mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y) * 800.0;
+          // Port Aurelle's waters have a finer chart (its quays hide whatever runs under the land).
+          vec2 huv = (vW.xz - uHarbour.xy) / uHarbour.zw;
+          vec2 hin = min(huv, 1.0 - huv) * uHarbour.zw;
+          float charted = smoothstep(0.0, 60.0, min(hin.x, hin.y));
+          if (charted > 0.0) {
+            float bed = ${BED0.toFixed(1)} + texture2D(tHarbour, huv).r * ${BEDS.toFixed(1)};
+            if (bed < -13.5) bed = min(bed, elev);
+            elev = mix(elev, bed, charted);
+          }
           // Only where the map has sea: inland hollows and river beds stay dry.
-          if (elev > ${(SEA_LEVEL + 1.4).toFixed(2)}) discard;
+          if (elev > mix(${(SEA_LEVEL + 1.4).toFixed(2)}, 5.5, charted)) discard;
           float depth = max(0.0, ${SEA_LEVEL.toFixed(2)} - elev);
           float viewDist = length(cameraPosition - vW);
           vec2 wind = normalize(uWind.xz);

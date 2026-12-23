@@ -22,12 +22,13 @@ import { FLOWER_GLSL } from './flowerNoise';
 //   river     winds north-south east of town
 //   forest    covers the west; broad farm country fills the south
 //   beyond     the continent from the painted world map (worldMap.ts), with
-//             Port Aurelle on the coast 2.5 km east
+//             Port Aurelle on the coast over 4 km to the north-east
 // ---------------------------------------------------------------------------
 export * from './terrainHeight';
 import { buildRoadTexture, buildRoadTextureWest, ROAD_RECT, ROAD_RECT_W } from './roadNetwork';
 import { CAP_CENTER, CAP_RX, CAP_RZ } from './capitalCity';
-import { CITY_BOUNDS } from './portCity';
+import { PORT_CIRCLE } from './portCity';
+import { CHALK_CLIFFS } from './port/coast';
 import { normalAt, splatAt, WORLD_SIZE, TILE, TILE_SEG, TILE_N, tileData, tileKey, hasTile, putTile, worldHeightFn } from './terrainHeight';
 import { macroTexture, paintedMapTexture, macroCells, WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H, GW, GH, SEA_LEVEL } from './worldMap';
 // ---- rendering ----------------------------------------------------------------
@@ -106,7 +107,7 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
     tRoadsW: { value: roadTextureW() },
     uRoadRectW: { value: new THREE.Vector4(ROAD_RECT_W.x0, ROAD_RECT_W.z0, ROAD_RECT_W.w, ROAD_RECT_W.h) },
     uCap: { value: new THREE.Vector4(CAP_CENTER[0], CAP_CENTER[1], CAP_RX, CAP_RZ) },
-    uCityRect: { value: new THREE.Vector4(CITY_BOUNDS.x0 - 16, CITY_BOUNDS.z0 - 40, CITY_BOUNDS.x1 + 6, CITY_BOUNDS.z1 + 12) },
+    uPort: { value: new THREE.Vector4(PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r, CHALK_CLIFFS[0][1]) },
   };
   mat.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
@@ -139,7 +140,7 @@ vFlooded=flooded; vWN = normal;`);
         uniform float uTurfMean, uCliffMean, uLitterMean;
         // Painted leaf litter for the forest floor (1 = none), set before the biomes are coloured.
         vec3 forestLitter = vec3(1.0);
-        uniform vec4 uRoadRect, uRoadRectW, uCityRect, uCap;
+        uniform vec4 uRoadRect, uRoadRectW, uPort, uCap;
         uniform float uSize;
         uniform vec4 uWorld;
         uniform vec2 uGrid;
@@ -255,10 +256,18 @@ vFlooded=flooded; vWN = normal;`);
         float capArt = 1.0 - smoothstep(2.6, 3.8, capD);
         biome = mix(biome, tinted, mix(0.25, 0.55, smoothstep(80.0, 900.0, dist)) * (1.0 - beachW) * (1.0 - paleMap) * (1.0 - capArt));
 
-        // Port Aurelle's levelled ground (and its causeway) is town grass, whatever the map says.
-        float inCity = step(uCityRect.x, vWPos.x) * step(vWPos.x, uCityRect.z) * step(uCityRect.y, vWPos.z) * step(vWPos.z, uCityRect.w);
-        inCity = max(inCity, step(2540.0, vWPos.x) * step(vWPos.x, 2700.0) * step(abs(vWPos.z - 150.0), 12.0));
-        biome = mix(biome, mix(gNear, gFar, smoothstep(10.0, 70.0, dist)), inCity * step(-0.6, vWPos.y));
+        // Port Aurelle's country: green downs above the sea, turning to dry gold on the
+        // southern slopes, whatever the painted map says there.
+        float portD = length(vWPos.xz - uPort.xy);
+        float inPort = 1.0 - smoothstep(uPort.z, uPort.z + 260.0, portD);
+        float chalkCoast = smoothstep(3900.0, 4000.0, vWPos.x) * smoothstep(5960.0, 5800.0, vWPos.x) * smoothstep(uPort.w - 700.0, uPort.w - 560.0, vWPos.z) * smoothstep(uPort.w + 40.0, uPort.w, vWPos.z);
+        if (max(inPort, chalkCoast) > 0.0) {
+          vec3 down = mix(gNear, gFar, smoothstep(10.0, 70.0, dist));
+          vec3 straw = mix(vec3(0.42, 0.36, 0.13), vec3(0.56, 0.47, 0.2), fineN.r);
+          float dry = smoothstep(0.42, 0.72, patchN.r * 0.6 + patchN.b * 0.3 + fineN.g * 0.25) * 0.55;
+          down = mix(down, straw, dry * (1.0 - 0.5 * chalkCoast));
+          biome = mix(biome, down, max(inPort, chalkCoast) * step(-0.6, vWPos.y));
+        }
         // The Royal Capital's lawns and gardens inside its walls.
         biome = mix(biome, mix(gNear, gFar, smoothstep(10.0, 70.0, dist)), smoothstep(1.2, 1.0, capD));
 
@@ -294,7 +303,10 @@ vFlooded=flooded; vWN = normal;`);
           // Two wheel ruts along the middle of the dirt.
           dirtC *= mix(1.0, 0.86, smoothstep(0.8, 0.95, rd.r) * (0.5 + 0.5 * sin(fineN.b * 6.0)));
           col = mix(col, dirtC, wD);
-          col = mix(col, pavingAt(vWPos.xz * uCobbleS), wC);
+          vec3 setts = pavingAt(vWPos.xz * uCobbleS);
+          // Port Aurelle is paved in its own pale limestone, worn smooth and sun-bleached.
+          setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(0.98, 0.9, 0.76), inPort);
+          col = mix(col, setts, wC);
         }
 
         // Wildflowers on meadows: dots in the middle distance, a wash far away.
@@ -347,6 +359,11 @@ vFlooded=flooded; vWN = normal;`);
             cR=mix(cR,vec3(.84,.89,.93),snowW*smoothstep(.55,.81,wn.y));
             cR=mix(cR,cR*vec3(.36,.57,.32),smoothstep(.49,.78,veins+.28*wn.y));
           }
+          // Limestone under the port, bright chalk across its bay.
+          vec3 lime = mix(vec3(0.44, 0.40, 0.32), vec3(0.66, 0.61, 0.5), fineN.r) * mix(0.8, 1.1, patchN.g);
+          vec3 white = mix(vec3(0.74, 0.74, 0.7), vec3(0.93, 0.92, 0.87), fineN.r) * mix(0.86, 1.04, smoothstep(0.3, 0.7, sin(vWPos.y * 0.9 + patchN.r * 5.0) * 0.5 + 0.5));
+          cR = mix(cR, lime, inPort * 0.8 * (1.0 - moss * 0.6));
+          cR = mix(cR, white, chalkCoast);
           col = mix(col, cR, tRock);
         }
         // Loose stone collects below exposed faces. Sample the aggregate
@@ -363,7 +380,7 @@ vFlooded=flooded; vWN = normal;`);
           float skirt=debris*bare*smoothstep(.26,.72,.55*patchN.r+.26*fabric.z+.42*chips.a);
           col=mix(col,rubble,.78*skirt);
           gritNormal+=skirt*(chips.rg-.5)*1.45;
-          float exposed=tRock*(1.-snowW);
+          float exposed=tRock*(1.-snowW)*(1.-.85*max(inPort,chalkCoast));
           col=mix(col,mineralColour(col,fabric,soak,wn.y),exposed);
           if(exposed>.01 && dist<140.){
             vec2 vertical=vec2(vWPos.x*.73+vWPos.z*.63,vWPos.y+.095*vWPos.x-.057*vWPos.z);

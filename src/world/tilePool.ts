@@ -1,7 +1,7 @@
 import { TILE, WORLD_SIZE, hasTile, putTile } from './terrainHeight';
 import { macroCells } from './worldMap';
 import { ROAD_POLYS, roadPoint, ROAD_SPECS } from './roadData';
-import { CITY_BOUNDS, CAUSEWAY } from './portCity';
+import { CITY_BOUNDS } from './portCity';
 import { CAP_CENTER, CAP_RX, CAP_RZ } from './capitalCity';
 
 // Boot-time tile prefetch: placing props along the roads and across Port
@@ -26,13 +26,12 @@ export function buildTiles(): [number, number][] {
       for (let s = 0; s <= len; s += 24) {
         const x = ax + ((bx - ax) * s) / len, z = az + ((bz - az) * s) / len;
         // Only what the builders dress: around Elder Glen (hedges, gates) and the King's Road corridor.
-        if (Math.hypot(x, z) > 1300 && !(x > 0 && z > -80 && z < 280)) continue;
+        if (Math.hypot(x, z) > 1300 && !(x > 0 && z > -80 && z < 280) && !(x > 2300 && z > -1200)) continue;
         for (const o of [-22, 0, 22]) for (const p of [-22, 0, 22]) add(x + o, z + p);
       }
     }
   }
-  for (let x = CITY_BOUNDS.x0 - 40; x <= CITY_BOUNDS.x1 + 80; x += 32) for (let z = CITY_BOUNDS.z0 - 60; z <= CITY_BOUNDS.z1 + 30; z += 32) add(x, z);
-  for (let x = CAUSEWAY.x0 - 30; x <= CAUSEWAY.x1; x += 32) add(x, CAUSEWAY.z);
+  for (let x = CITY_BOUNDS.x0 - 40; x <= CITY_BOUNDS.x1 + 80; x += 64) for (let z = CITY_BOUNDS.z0 - 60; z <= CITY_BOUNDS.z1 + 60; z += 64) add(x, z);
   // The Crown Road and what stands beside it (its hamlet, inn, camps and barrow are built at boot).
   {
     const cr = ROAD_SPECS.find((r) => r.id === 'capital')!;
