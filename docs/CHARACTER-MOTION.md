@@ -24,6 +24,10 @@ Run the Vite dev server and visit `/tools/motion-review.html`. The workshop load
 
 The villager previews town locomotion and talking rather than borrowing a fighter's stance. The workshop is a development entry point and is not part of the production game's navigation.
 
+## Technique motions
+
+Class techniques move by `src/combat/skillMotions.ts`: hand stations, torso and hip tracks layered over the legs. `/tools/skill-motions.html` draws them as film strips with any weapon in hand. See [design/skill-rework.md](design/skill-rework.md).
+
 ## Bringing in revised meshes
 
 Keep the delivery skeleton and semantic joints compatible. In Blender, keep animator controls/IK separate from deformation bones and bake constraints into exported clips. Use a ground-level root, metres, an upright bind pose, stable knee/elbow bend planes and consistent forward direction. Bind garments to the same skeleton; normalise weights and keep at most four influences per vertex.

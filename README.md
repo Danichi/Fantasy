@@ -225,4 +225,4 @@ Terrain now has denser grass tufts, woodland pockets, mountain pines, and stream
 
 Terrain authoring, traversal controls, regional changes and streaming details: [World terrain overhaul](docs/design/terrain-overhaul.md).
 
-Weapon inputs, held class techniques, the full library and saved bindings: [Combat input guide](docs/design/combat-inputs.md).
+Weapon inputs, held class techniques, the full library and saved bindings: [Combat input guide](docs/design/combat-inputs.md). What techniques do and how they move: [the skills rework](docs/design/skill-rework.md).

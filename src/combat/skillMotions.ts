@@ -273,6 +273,7 @@ const M: Record<string, MotionSpec> = {
   forearms: { sec: 0.8, r: 'guard crossed@.24 crossed@.66 guard', l: 'mirror', bend: '0 .26@.26 .22@.66 0', drop: '0 .26@.26 .24@.66 0', at: [0.26], free: 0.6 },
   stance: { sec: 0.7, weapon: true, r: 'guard rest@.3 back@.5 back@.75 guard', l: 'fistIn palmOut@.34 palmOut@.75 fistIn', yaw: '0 -.6@.36 -.6@.75 0', bend: '0 .12@.36 .12@.75 0', drop: '0 .26@.36 .26@.75 0', at: [0.2], free: 0.6, open: true },
   swear: { sec: 0.95, weapon: true, r: 'guard salute@.24 salute@.7 guard', l: 'fistIn chest@.26 chest@.7 fistIn', bend: '0 .1@.26 0', head: '0 .25@.3 0@.6 0', at: [0.36], free: 0.66 },
+  salute: { sec: 1.1, weapon: true, r: 'guard salute@.22 salute@.5 lowF@.66 lowF@.82 guard', l: 'fistIn back@.24 back@.82 fistIn', bend: '0 -.04@.24 .3@.42 .02@.62 0', head: '0 .35@.42 0@.62 0', at: [0.44], free: 0.72 },
   shroud: { sec: 0.8, open: true, r: 'guard back@.25 back@.6 guard', l: 'fistIn spread@.18 face@.38 face@.6 spreadLo@.78 fistIn', yaw: '0 .25@.2 -.6@.4 -.5@.6 0', bend: '0 .3@.4 .35@.6 0', drop: '0 .06@.2 .32@.42 .34@.6 0', head: '0 .3@.4 0', at: [0.38], free: 0.62 },
   lotus: { sec: 1.6, open: true, r: 'guard pray@.2 pray@.34 palmUp@.5 palmUp@.8 guard', l: 'mirror', bend: '0 .1@.3 -.05@.6 0', head: '0 .35@.4 .1@.7 0', at: [0.44], free: 0.82, flair: [['hop', 0.14, 0.94, 0.7]] },
   drink: { sec: 1.05, r: 'guard rest@.2 rest@.8 guard', l: 'fistHip mouth@.26 mouth@.56 fistHip@.76 fistHip', yaw: '0 -.12@.3 0', bend: '0 -.2@.32 -.26@.56 .1@.8 0', head: '0 -.35@.32 -.4@.56 .1@.8 0', at: [0.4], free: 0.7 },

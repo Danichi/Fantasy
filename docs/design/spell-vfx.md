@@ -30,6 +30,9 @@ loaded, so nothing breaks while art streams in.
 
 ## Attack patterns
 
+Things that are thrown, called up or raised have their own models
+(`src/paths/skillShapes.ts`), listed in [skill-rework.md](skill-rework.md).
+
 Patterns are how the blocks combine over time. They live in `SkillFx`, so
 every forged technique (bolt, nova, smite, meteor, whirl...) picks them up.
 

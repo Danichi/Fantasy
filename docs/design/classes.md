@@ -117,7 +117,9 @@ What a mechanic can be made of:
 
 Techniques are built by the skill forge, which gained traps, leaps and
 grabs; marks, roots, chill, curses and venom; and techniques that feed or
-spend the class resource.
+spend the class resource. Each technique names its mechanic, its own body motion
+and, where something is thrown or called up, its shape: see
+[the skills rework](skill-rework.md).
 
 ### Foundation classes (taught in towns, after a trial)
 
@@ -210,5 +212,6 @@ Fist (break locks without a heavy weapon).
 
 ## Still to come
 
-The callings plan (37 callings) is not built yet. Techniques are still made
-by the skill forge from archetypes rather than each animated by hand.
+The callings plan (37 callings) is not built yet. Technique motions move the
+hands and body; their legs still borrow existing clips until the hero's legs are
+rigged for them ([skill-rework.md](skill-rework.md)).

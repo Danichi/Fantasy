@@ -111,9 +111,12 @@ export async function probe(keys?: string[], sec = 3.2): Promise<ProbeResult[]> 
         hi = Math.max(hi, pl.hp - hp0);
         res.moved = Math.max(res.moved, pl.pos.distanceTo(home));
         for (const k of rt.buffs.keys()) if (!res.buffs.includes(k)) res.buffs.push(k);
+        // It has shown what it does: on to the next.
+        res.allies = g.specials?.allies?.list.length ?? 0;
+        if (!pl.act && (foes.some((d) => d.hits) || hi > 0 || res.buffs.length || res.allies)) break;
+        if (res.why) break;
       }
       res.healed = +hi.toFixed(1);
-      res.allies = g.specials?.allies?.list.length ?? 0;
     } catch (e) {
       res.error = String((e as Error).stack ?? e).slice(0, 400);
     }

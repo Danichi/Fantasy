@@ -41,6 +41,8 @@ export interface Pending {
   target: Target | null;
   point: THREE.Vector3;
   n: number; // event counter
+  /** when each foe last set off what answers a hit (HitOpts.once) */
+  once?: Map<number, number>;
   /** 1.5 when Radiance empowered this cast */
   k: number;
 }
@@ -116,6 +118,8 @@ export interface HitOpts {
   crit?: boolean;
   source?: 'melee' | 'spell';
   stun?: boolean;
+  /** one use of a technique that lands many times: what answers a hit (marks, chill, curses, Verdict) answers it once a second for each foe */
+  once?: Map<number, number>;
   /** doesn't add Verdict (ticks, echoes) */
   noVerdict?: boolean;
   /** already shared through Chains of Dawn */
@@ -145,6 +149,8 @@ export class SkillRuntime {
   buffs = new Map<string, Buff>();
   private status = new Map<number, Status>();
   private pending: Pending | null = null;
+  /** seconds of play, for spacing things out */
+  private clock = 0;
   private timers: { t: number; fn: () => void }[] = [];
   private passive: { m: Partial<Record<NumMod, number>>; x: Record<string, number> } = { m: {}, x: {} };
   private lastHitT = 99;
@@ -342,6 +348,10 @@ export class SkillRuntime {
 
   hit(t: Target, amount: number, o: HitOpts = {}) {
     if (!t.alive || amount <= 0) return 0;
+    if (o.once) {
+      if (this.clock - (o.once.get(t.id) ?? -9) < 1) o = { ...o, kit: true, noVerdict: true };
+      else o.once.set(t.id, this.clock);
+    }
     const dir = o.dir ?? t.position.clone().sub(this.player.pos).setY(0).normalize();
     if (dir.lengthSq() < 1e-4) dir.copy(this.player.forward);
     // Through the combat core (combat/core.ts): damage type, play-made crits, posture and stagger.
@@ -881,11 +891,15 @@ export class SkillRuntime {
       b.left -= dt;
       if (b.left <= 0) this.buffs.delete(k);
     }
-    this.timers = this.timers.filter((t) => {
+    this.clock += dt;
+    // (A timer may set another as it goes off: a star falls, then lands.)
+    const due = this.timers;
+    this.timers = [];
+    for (const t of due) {
       t.t -= dt;
       if (t.t <= 0) t.fn();
-      return t.t > 0;
-    });
+      else this.timers.push(t);
+    }
     if (this.pending && !p.act) this.pending = null;
 
     // Resources.

@@ -383,7 +383,7 @@ export function fireNew(kind: NewKind, c: Cast): boolean | void {
           onTick: (z) => {
             if (!V.near(q, 1.3).length) return;
             gone = z.done = true;
-            c.area(q, r, amt * 0.6);
+            c.area(q, r, amt * Math.min(0.6, 2.4 / n));
             V.nova(q, s, r);
             V.impact(off(q, 0, 0.4, 0), s, 1);
             P.onShake?.(0.2);

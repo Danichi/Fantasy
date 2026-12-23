@@ -153,14 +153,16 @@ function rider(rt: SkillRuntime, sp: Spec, t: Target, dealt: number, disc = '') 
   else if (sp.fx === 'brand') rt.brand(t);
   else if (sp.fx === 'leech') pl(rt).heal(dealt * 0.25);
 }
-function hitOne(rt: SkillRuntime, disc: string, sp: Spec, t: Target, amount: number, dir?: THREE.Vector3) {
-  const dealt = rt.hit(t, amount, opts(disc, sp, dir ? { dir } : {}));
-  rider(rt, sp, t, dealt, disc);
+/** Is this the hit that counts, of a technique that lands many (HitOpts.once)? */
+const first = (rt: SkillRuntime, t: Target, o: Partial<HitOpts>) => !o.once || o.once.get(t.id) === rt['clock'];
+function hitOne(rt: SkillRuntime, disc: string, sp: Spec, t: Target, amount: number, dir?: THREE.Vector3, extra: Partial<HitOpts> = {}) {
+  const dealt = rt.hit(t, amount, opts(disc, sp, dir ? { ...extra, dir } : extra));
+  if (sp.fx === 'leech' || first(rt, t, extra)) rider(rt, sp, t, dealt, disc);
   return dealt;
 }
 function hitArea(rt: SkillRuntime, disc: string, sp: Spec, at: THREE.Vector3, r: number, amount: number, extra: Parameters<SkillRuntime['area']>[3] = {}) {
   const list = rt.area(at, r, amount, { ...opts(disc, sp), pull: sp.fx === 'pull', ...extra });
-  for (const t of list) rider(rt, sp, t, amount, disc);
+  for (const t of list) if (sp.fx === 'leech' || first(rt, t, extra)) rider(rt, sp, t, amount, disc);
   return list;
 }
 /** Where a targeted spell lands: the locked foe, or the ground ahead. */
@@ -198,10 +200,13 @@ function fire(rt: SkillRuntime, disc: string, key: string, sp: Spec, p: Pending 
   const beat = p.n, beats = beatsOf(sp), share = shareOf(sp, beat);
   // Of many quick blows, only the last carries the technique's sting.
   const blow: Spec = SHARED.has(sp.k) && beat < beats - 1 ? { ...sp, fx: undefined } : sp;
-  const soft = share < 1 ? { poise: (opts(disc, sp).poise ?? 70) * Math.min(1, share * 1.4) } : {};
+  const soft: Partial<HitOpts> = share < 1 ? { poise: (opts(disc, sp).poise ?? 70) * Math.min(1, share * 1.4) } : {};
+  // Many small hits are one technique: see HitOpts.once.
+  const once = NEW.has(sp.k) || SHARED.has(sp.k) ? { once: (p.once ??= new Map()) } : {};
+  Object.assign(soft, once);
   const cast: Cast = {
     rt, p, s, amt, big, r: sp.r, n: sp.n, t: sp.t, d: sp.d, sh: sp.sh, ally: sp.ally, key, melee: melee(disc), beat, beats, share,
-    one: (t, amount, dir) => hitOne(rt, disc, blow, t, amount, dir),
+    one: (t, amount, dir) => hitOne(rt, disc, blow, t, amount, dir, once),
     area: (at, r, amount, extra = {}) => hitArea(rt, disc, blow, at, r, amount, { ...soft, ...extra }),
     at: () => landing(p),
     from: () => (melee(disc) && !BODILY.has(sp.mo) ? rt.hand() : rt.castFrom()),
@@ -491,7 +496,7 @@ function text(disc: string, sp: Spec): SkillDef['text'] {
       case 'lob': what = `Breaks over ${sp.r ?? 3} m for ${part(sp.t ? 0.5 : (sp.n ?? 1) > 1 ? 0.6 : 1)}${sp.t ? `, then lingers for ${t(sp.t)}, ${part(0.22)} twice a second` : (sp.n ?? 1) > 1 ? `, scattering ${sp.n! - 1} more for ${part(0.35)} each` : ''}.`; break;
       case 'rain': what = sp.n && !sp.t ? `${sp.n} fall across ${sp.r ?? 4} m, each for ${part(Math.min(1, 3 / sp.n))}.` : `Falls across ${sp.r ?? 4} m for ${t(sp.t ?? 2)}, four times a second, each for ${part(0.24)}.`; break;
       case 'cage': what = `Closes round everything within ${Math.min(3.4, sp.r ?? 2.2)} m and holds it ${Math.min(5, sp.t ?? 3)} s: ${part(0.5)} as it shuts and again as it breaks.`; break;
-      case 'mines': what = `Scatters ${sp.n ?? 5} ahead of you that wait ${t(sp.t ?? 20)}; each goes off under the first to come near, for ${part(0.6)}.`; break;
+      case 'mines': what = `Scatters ${sp.n ?? 5} ahead of you that wait ${t(sp.t ?? 20)}; each goes off under the first to come near, for ${part(Math.min(0.6, 2.4 / (sp.n ?? 5)))}.`; break;
       case 'vortex': what = `Drags everything within ${sp.r ?? 4.5} m together for ${t(sp.t ?? 2)}, then collapses for ${part(0.6)}.`; break;
       case 'storm': what = `Follows you for ${t(sp.t ?? 6)}, striking enemies within ${sp.r ?? 7} m three times a second for ${part(0.18)}.`; break;
       case 'wall': what = `Stands in front of you for ${t(sp.t ?? 6)}, throwing back whoever touches it for ${part(0.3)}.`; break;
