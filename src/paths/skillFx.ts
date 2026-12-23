@@ -621,10 +621,10 @@ export class SkillFx {
   }
 
   /** A taut beam between two moving points (tethers, chains) until `alive()` says otherwise. */
-  beam(a: () => THREE.Vector3, b: () => THREE.Vector3, style: Style, alive: () => boolean, width = 0.05) {
+  beam(a: () => THREE.Vector3, b: () => THREE.Vector3, style: Style, alive: () => boolean, width = 0.05, tint?: THREE.Color) {
     const g = new THREE.Group();
     const core = new THREE.Mesh(this.geo.pillar, solid(PALETTE[style].hot, 0.85));
-    const aura = new THREE.Mesh(this.geo.pillar, glow(PALETTE[style].body.clone().multiplyScalar(0.6), 0.5));
+    const aura = new THREE.Mesh(this.geo.pillar, glow(tint ?? PALETTE[style].body.clone().multiplyScalar(0.6), 0.5));
     core.scale.set(width, 1, width);
     aura.scale.set(width * 3, 1, width * 3);
     g.add(core, aura);
@@ -638,6 +638,38 @@ export class SkillFx {
       o.scale.set(1, len, 1);
       if (Math.random() < 0.4) this.fx.add.spawn({ pos: pa.clone().lerp(pb, Math.random()), spread: 0.3, count: 1, life: [0.2, 0.4], size: [0.08, 0.01], color: PALETTE[style].hot, color2: PALETTE[style].cool });
       if (!alive()) (this.timed.find((t) => t.obj === o)!).t = 1e9;
+    });
+  }
+
+  /** A poured-out beam: a thin quivering core in a wide coloured sheath, sparks drawn along it, a flare at each end. */
+  ray(a: () => THREE.Vector3, b: () => THREE.Vector3, style: Style, alive: () => boolean, width = 0.1, tint?: THREE.Color) {
+    const c = PALETTE[style], body = tint ?? c.body, cool = tint ? tint.clone().multiplyScalar(0.3).getHex() : c.cool;
+    const g = new THREE.Group();
+    const layer = (m: THREE.Material, w: number) => {
+      const o = new THREE.Mesh(this.geo.pillar, m);
+      o.scale.set(w, 1, w);
+      g.add(o);
+      return o;
+    };
+    const core = layer(solid(tint ? tint.clone().multiplyScalar(0.3).lerp(new THREE.Color(1, 1, 1), 0.3).getHex() : c.hot, 0.95), width * 0.4), mid = layer(glow(body.clone().multiplyScalar(0.55), 0.55), width), sheath = layer(glow(body.clone().multiplyScalar(0.22), 0.35), width * 2.4);
+    const up = new THREE.Vector3(0, 1, 0);
+    let t = 0;
+    this.addTimed(g, 9999, (o) => {
+      t += 1 / 60;
+      const pa = a(), pb = b(), d = pb.clone().sub(pa), len = Math.max(0.01, d.length());
+      o.position.copy(pa);
+      o.quaternion.setFromUnitVectors(up, d.divideScalar(len));
+      o.scale.set(1, len, 1);
+      const q = Math.min(1, t * 10) * (1 + Math.sin(t * 55) * 0.18);
+      core.scale.x = core.scale.z = width * 0.4 * q;
+      mid.scale.x = mid.scale.z = width * (1 + Math.sin(t * 31) * 0.2) * q;
+      sheath.scale.x = sheath.scale.z = width * (2.4 + Math.sin(t * 23) * 0.5) * q;
+      for (let i = 0; i < 3; i++) {
+        const k = Math.random();
+        this.fx.add.spawn({ pos: pa.clone().lerp(pb, k), vel: d.clone().multiplyScalar(9), spread: 1.1, count: 1, life: [0.15, 0.4], size: [0.13, 0.01], color: c.hot, color2: cool, jitter: width * 1.6 });
+      }
+      this.fx.add.spawn({ pos: pb, spread: 3, count: 2, life: [0.15, 0.35], size: [0.2, 0.02], color: c.hot, color2: cool });
+      if (!alive()) (this.timed.find((x) => x.obj === o)!).t = 1e9;
     });
   }
 

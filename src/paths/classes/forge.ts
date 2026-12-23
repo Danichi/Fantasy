@@ -488,7 +488,7 @@ function text(disc: string, sp: Spec): SkillDef['text'] {
       case 'wave': what = `Rolls out ${sp.big ? 13 : 11} m in front of you, hitting everything in its way for ${d}.`; break;
       case 'fissure': what = `Runs along the ground ahead of you, breaking up under everything in line for ${d}.`; break;
       case 'breath': what = `Pours out over ${sp.r ?? 6} m in front of you, turning as you turn, ${part(1.15)} in all.`; break;
-      case 'beam': what = `A steady beam you can sweep, ${part(1.15)} in all to everything it touches.`; break;
+      case 'beam': what = `${sp.n ? `A fan of ${sp.n} beams` : 'A steady beam'} you can sweep, ${part(1.15)} in all to everything ${sp.n ? 'they touch' : 'it touches'}.`; break;
       case 'rings': what = `Three rings go out one after another, to ${sp.r ?? 5} m, each for ${part(0.42)}.`; break;
       case 'barrage': what = `${sp.n ?? 5} in quick succession, each for ${part(Math.min(1, 2.4 / (sp.n ?? 5)))}.`; break;
       case 'seeker': what = `${(sp.n ?? 3) === 1 ? 'It turns to follow its target' : `${sp.n ?? 3} of them hunt down whoever is near`}, ${(sp.n ?? 3) === 1 ? 'for' : 'each for'} ${part(Math.min(1, 2.4 / (sp.n ?? 3)))}.`; break;

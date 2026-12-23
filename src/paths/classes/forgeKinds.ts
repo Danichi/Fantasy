@@ -227,19 +227,23 @@ export function fireNew(kind: NewKind, c: Cast): boolean | void {
       return;
     }
     case 'beam': {
-      const len = c.r && c.r > 8 ? c.r : 18;
-      const aim = () => rt.aimDir(p, c.from());
-      const from = c.from(), dir = aim(), wall = physics.castRay(from, dir, len), reach = wall ?? len;
-      const until = c.beat === c.beats - 1 ? 0.12 : 0.24;
-      let t = 0;
-      V.beam(() => c.from(), () => c.from().addScaledVector(aim(), reach), s, () => (t += 1 / 60) < until, 0.07 * big);
-      for (const e of V.near(from.clone().addScaledVector(dir, reach / 2), reach / 2 + 1)) {
-        const k = THREE.MathUtils.clamp(e.center.clone().sub(from).dot(dir), 0, reach);
-        if (from.clone().addScaledVector(dir, k).distanceTo(e.center) > e.radius + 0.7) continue;
-        c.one(e, share * 1.15, dir);
-        V.flash(e.center, s, 0.8);
+      const len = c.r && c.r > 8 ? c.r : 18, n = c.n ?? 1;
+      // (`n` splits it into a fan, each ray its own colour.)
+      const aim = (i: number) => rt.aimDir(p, c.from()).applyAxisAngle(UP, (i - (n - 1) / 2) * 0.13);
+      const until = c.beat === c.beats - 1 ? 0.12 : 0.24, from = c.from(), struck = new Set<number>();
+      for (let i = 0; i < n; i++) {
+        const dir = aim(i), reach = physics.castRay(from, dir, len) ?? len;
+        let t = 0;
+        V.ray(() => c.from(), () => c.from().addScaledVector(aim(i), reach), s, () => (t += 1 / 60) < until, (n > 1 ? 0.07 : 0.12) * big, n > 1 ? new THREE.Color().setHSL((i / n) * 0.85, 1, 0.5).multiplyScalar(3.6) : undefined);
+        for (const e of V.near(from.clone().addScaledVector(dir, reach / 2), reach / 2 + 1)) {
+          const k = THREE.MathUtils.clamp(e.center.clone().sub(from).dot(dir), 0, reach);
+          if (struck.has(e.id) || from.clone().addScaledVector(dir, k).distanceTo(e.center) > e.radius + 0.7) continue;
+          struck.add(e.id);
+          c.one(e, share * 1.15, dir);
+          V.flash(e.center, s, 0.8);
+        }
+        if (n === 1) V.impact(from.clone().addScaledVector(dir, reach), s, 0.35);
       }
-      V.impact(from.clone().addScaledVector(dir, reach), s, 0.35);
       return;
     }
     case 'rings': {
