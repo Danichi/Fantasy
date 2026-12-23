@@ -13,15 +13,16 @@ import { WorldTime } from '../worldTime';
 import { Weather } from '../weather';
 import { Q } from '../../core/settings';
 import { Ocean } from '../sea/ocean';
+import { SEA, dangerAt, dangerWaves } from '../sea/seaState';
 import { prefetchTiles } from '../tilePool';
 import { PORT_ORIGIN } from '../portCity';
 import { buildPortAurelle, type PortQuarter } from '../portAurelle';
 
 /** Eye u, v, y and target u, v, y, in city metres (y absolute): the five paintings, then working views. */
-export const PORT_VIEWS: Record<string, [number, number, number, number, number, number, number?]> = {
+export const PORT_VIEWS: Record<string, [number, number, number, number, number, number, number?, number?]> = {
   1: [5.6, 246.4, 72.7, 5.6, 146, 48.2],
-  2: [600, -454, 9, 460, -400, 16, 25],
-  3: [-285.2, 98.8, 82.6, -194.6, 56.5, 62],
+  2: [600, -454, 9, 460, -400, 16, 25, 9.4],
+  3: [-289.5, 106, 82.4, -205, 40, 66, 62],
   4: [-55, 9, 7.8, -17.4, -4.7, 8.9, 50],
   5: [58, 141, 4.8, 58, 101.1, 1.2, 58],
 };
@@ -50,7 +51,7 @@ async function yard() {
     yaw = Math.atan2(u - tu, v - tv); pitch = Math.atan2(ty - y, Math.hypot(u - tu, v - tv));
     terrain.warm(eye);
   };
-  const view = (n: string) => { const [a, b, c, d, e, f, wide] = PORT_VIEWS[n] ?? PORT_VIEWS[1]; camera.fov = Number(q.get('fov') ?? wide ?? 45); camera.updateProjectionMatrix(); look(a, b, c, d, e, f); tag.textContent = `Port Aurelle · view ${n}`; };
+  const view = (n: string) => { const [a, b, c, d, e, f, wide, hour] = PORT_VIEWS[n] ?? PORT_VIEWS[1]; time.skipTo(Number(q.get('hour') ?? hour ?? 16.2)); camera.fov = Number(q.get('fov') ?? wide ?? 45); camera.updateProjectionMatrix(); look(a, b, c, d, e, f); tag.textContent = `Port Aurelle · view ${n}`; };
   const frame = (dt: number) => {
     camera.rotation.set(pitch, yaw, 0, 'YXZ');
     weather.update(dt, 'cresha', time.hour);
@@ -58,6 +59,7 @@ async function yard() {
     terrain.update(eye, eye);
     r.applyTime(dt, time.state, weather.p);
     r.followShadow(eye);
+    SEA.amp = dangerWaves(dangerAt(eye.x, eye.z));
     ocean.update(dt, eye);
     port.update(dt, time.state.night);
     r.render(dt, null);

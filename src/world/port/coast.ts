@@ -51,9 +51,9 @@ function near(line: readonly P3[], x: number, z: number, reach: number): Hit | n
 // ---- the white cliffs ---------------------------------------------------------------------
 /** The foot of the chalk, west to east; the third number is the height of the brow above it. */
 export const CHALK_CLIFFS: P3[] = [
-  [4205, -1938, 16], [4120, -1985, 24], [4046, -2056, 30], [4004, -2140, 38], [4034, -2214, 48], [4130, -2246, 62], [4240, -2240, 78],
-  [4346, -2236, 98], [4450, -2196, 116], [4560, -2134, 128], [4650, -2084, 118], [4704, -2096, 92], [4752, -2170, 74], [4830, -2310, 60],
-  [4980, -2430, 48], [5190, -2490, 42], [5430, -2460, 38], [5690, -2390, 34], [5960, -2320, 28],
+  [4205, -1938, 14], [4120, -1985, 20], [4046, -2056, 24], [4004, -2140, 30], [4034, -2214, 36], [4130, -2246, 32], [4240, -2240, 42],
+  [4346, -2236, 38], [4450, -2196, 52], [4560, -2134, 74], [4650, -2084, 66], [4704, -2096, 48], [4752, -2170, 34], [4830, -2310, 30],
+  [4980, -2430, 38], [5190, -2490, 30], [5430, -2460, 34], [5690, -2390, 24], [5960, -2320, 18],
 ];
 /** Everything on the landward side of the chalk's foot, as a closed shape. */
 const CHALK_LAND: P2[] = [...CHALK_CLIFFS.map(([x, z]) => [x, z] as P2), [6100, -3600], [3000, -3600], [3000, -1700], [4205, -1700]];
@@ -88,7 +88,8 @@ function chalk(x: number, z: number, h: number) {
   if (s > 0) {
     // Down rolling back inland from the brow.
     const back = ease(20, CHALK_DEPTH - 60, s);
-    const down = browAt(x, z) * (1 - back) + Math.max(h, 7) * back + wave(x * 0.6, z * 0.6) * 4 * ease(20, 120, s);
+    const swell = 30 + 26 * wave(x * 0.17, z * 0.17 + 2);
+    const down = browAt(x, z) * (1 - back) + Math.max(h, 7) * back + swell * ease(24, 210, s) * ease(CHALK_DEPTH, 250, s) + wave(x * 0.6, z * 0.6) * 4 * ease(20, 120, s);
     y = -4 + (down + 4) * ease(0, 13, s);
   } else y = Math.min(-2.4, -4 - 7 * ease(0, 130, -s));
   return h + (y - h) * w;
