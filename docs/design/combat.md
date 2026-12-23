@@ -86,6 +86,16 @@ that may come back the other way; the same chop held too long; a running cleave
 with a full turn behind it (from 3 to 5 m); a leap that can only be rolled; a
 kick for shields; a chop out of a turning kick.
 
+Every orc in the game is an `OrcMob` on this body: the crypt, the camps and raids
+round the Scar, Gorrak's warcamp, road ambushes, Ulgra's blood-sworn, and the
+war-bands of the wilds (`MARAUDER` in `wildSpecs.ts`, built in `roamers.ts`). A lone
+scout stands above the Glen (`beastSpawner.ts`).
+
+Every wolf likewise wears one body, the wolf model and its gait. Pack wolves
+(`creatures/wolf`) have it built in; the wolves of the roads (`beast.ts`) and of
+the wilds (`wildBeast.ts`, spec field `wolf`) put it on through
+`enemies/wolfBody.ts`, which gives champions and blighted wolves coats of their own.
+
 ### Grukk (`src/enemies/orc.ts`, moves in `src/enemies/warMoves.ts`)
 
 The first true boss: a swordsman who is not in a hurry. Between attacks he

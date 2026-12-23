@@ -39,7 +39,9 @@ export interface WildSpec {
   /** kind for XP_FOR_KIND and kill objectives */
   id: string;
   name: string;
-  file: string;
+  file?: string;
+  /** wears the wolf's own body instead of a file (enemies/wolfBody.ts) */
+  wolf?: 'grey' | 'leader';
   /** the model's yaw offset (the creature pack faces -Z, the farm-animal pack +Z) */
   facing: number;
   height: number;
@@ -75,15 +77,15 @@ const CREATURES = '/assets/vendor/creatures/';
 
 export const WILD_SPECS = {
   wolf: {
-    id: 'wildWolf', name: 'Grey Wolf', file: CREATURES + 'wolf.glb', facing: Math.PI,
+    id: 'wildWolf', name: 'Grey Wolf', wolf: 'grey', facing: Math.PI,
     height: 1.05, hp: 62, damage: 13, speed: 3.5, aggro: 17, reach: 1.7, cooldown: 1.3, radius: 0.36, poise: 22,
-    moves: ['bite', 'pounce'], glowMats: ['Eyes_Black'], pack: [2, 3], pitch: 1,
+    moves: ['bite', 'pounce'], pack: [2, 3], pitch: 1,
     drops: [['wolfPelt', 0.45, 1], ['healthPotion', 0.06, 1]],
   },
   direWolf: {
-    id: 'wildDireWolf', name: 'Dire Wolf', file: CREATURES + 'wolf.glb', facing: Math.PI,
+    id: 'wildDireWolf', name: 'Dire Wolf', wolf: 'leader', facing: Math.PI,
     height: 1.7, hp: 260, damage: 26, speed: 3.9, aggro: 22, reach: 2.3, cooldown: 1.4, radius: 0.55, poise: 70,
-    moves: ['bite', 'pounce', 'howl'], colors: { Main: 0x1c1a1a, Main_Light: 0x3a3634 }, glowMats: ['Eyes_Black'], pack: [1, 1], pitch: 0.72,
+    moves: ['bite', 'pounce', 'howl'], pack: [1, 1], pitch: 0.72,
     drops: [['direFang', 0.6, 1], ['wolfPelt', 0.7, 2]],
   },
   fox: {
@@ -122,12 +124,6 @@ export const WILD_SPECS = {
     moves: ['bite', 'sling'], tint: 0xc8b89a, biped: true, pack: [1, 2], pitch: 1.9,
     drops: [['goblinFetish', 0.3, 1]],
   },
-  orc: {
-    id: 'wildOrc', name: 'Orc Marauder', file: CREATURES + 'orc.glb', facing: Math.PI,
-    height: 1.95, hp: 190, damage: 25, speed: 2.9, aggro: 18, reach: 2.0, cooldown: 1.6, radius: 0.45, poise: 70,
-    moves: ['bite', 'smash'], clips: { attack: 'Weapon', gore: 'Punch' }, biped: true, pack: [2, 3], pitch: 0.7,
-    drops: [['orcTusk', 0.5, 1], ['greaterHealthPotion', 0.05, 1]],
-  },
   wispHound: {
     id: 'wildWisp', name: 'Wisp Hound', file: CREATURES + 'wispHound.glb', facing: 0,
     height: 0.95, hp: 120, damage: 19, speed: 4.2, aggro: 20, reach: 1.8, cooldown: 1.1, radius: 0.4, poise: 30,
@@ -137,6 +133,12 @@ export const WILD_SPECS = {
 } satisfies Record<string, WildSpec>;
 
 export type WildSpecId = keyof typeof WILD_SPECS;
+
+/** The war-bands of the wilds. They are the same orcs as everywhere (enemies/orcMob.ts), hardened by where they live. */
+export const MARAUDER = {
+  id: 'wildOrc', name: 'Orc Marauder', hp: 190, damage: 23, sight: 26, pack: [2, 3] as [number, number],
+  drops: [['orcTusk', 0.5, 1], ['greaterHealthPotion', 0.05, 1]] as WildSpec['drops'],
+};
 
 export interface EliteAffix {
   id: string;

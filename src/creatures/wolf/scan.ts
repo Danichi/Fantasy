@@ -77,13 +77,21 @@ export class ScanBody {
   private gone = false;
   private dist = 10;
 
-  constructor(private bones: Record<string, THREE.Bone>, private look: ScanLook, private size: number) {
+  /** a champion's own coat and lit eyes (everyone else shares theirs) */
+  own: { skin: THREE.MeshStandardMaterial; eyes: THREE.MeshStandardMaterial | null } | null = null;
+
+  constructor(private bones: Record<string, THREE.Bone>, private look: ScanLook, private size: number, private coat?: { tint?: THREE.Color; eyes?: boolean }) {
     if (scan) this.build();
     else void loadWolfScan().then(() => !this.gone && this.build());
   }
 
   private build() {
-    const s = scan!, list = s.joints.map((n) => this.bones[n]), skin = skinFor(this.look);
+    const s = scan!, list = s.joints.map((n) => this.bones[n]), shared = skinFor(this.look);
+    if (this.coat) {
+      this.own = { skin: Object.assign(shared.clone(), { userData: shared.userData }), eyes: this.coat.eyes ? new THREE.MeshStandardMaterial({ color: 0x0c0612, roughness: 0.3 }) : null };
+      if (this.coat.tint) this.own.skin.color.multiply(this.coat.tint);
+    }
+    const skin = this.own?.skin ?? shared;
     casts ??= Object.assign(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), { name: 'wolf-shadow' });
     const mesh = {} as Record<Part, THREE.SkinnedMesh>;
     for (const part of Object.keys(s.parts) as Part[]) {
@@ -99,11 +107,11 @@ export class ScanBody {
       this.group.add(m);
     }
     this.mesh = mesh;
-    if (this.look === 'gloam') {
+    if (this.look === 'gloam' || this.own?.eyes) {
       lit ??= new THREE.MeshStandardMaterial({ color: 0x0c0612, emissive: 0xb070ff, emissiveIntensity: 2.4, roughness: 0.3 });
       const ball = new THREE.SphereGeometry(0.0125, 12, 8), head = this.bones.head, at = SCAN_RIG.bones[SCAN_RIG.bone('head')].at;
       for (const e of SCAN_EYES) {
-        const o = new THREE.Mesh(ball, lit);
+        const o = new THREE.Mesh(ball, this.own?.eyes ?? lit);
         o.position.set(e[0] - at[0], e[1] - at[1], e[2] - at[2]);
         o.scale.set(1, 0.7, 0.8);
         head.add(o);
@@ -147,5 +155,7 @@ export class ScanBody {
     for (const e of this.eyes) e.removeFromParent();
     this.eyes[0]?.geometry.dispose();
     for (const s of this.skeletons) s.dispose();
+    this.own?.skin.dispose();
+    this.own?.eyes?.dispose();
   }
 }

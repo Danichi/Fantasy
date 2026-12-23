@@ -236,7 +236,7 @@ test('the enemy workshop runs the real attack families with visible preparation 
   const result = await page.evaluate(async () => {
     const api = (window as any).__enemyReview; api.setPaused(true);
     const rows: { kind: string; early: number; contacts: number; finite: boolean; bones: number }[] = [];
-    for (const kind of ['wolf', 'alpha', 'boar', 'spider', 'bat', 'beast', 'magma']) {
+    for (const kind of ['wolf', 'alpha', 'boar', 'spider', 'bat', 'beast', 'dire']) {
       (document.getElementById('enemy') as HTMLSelectElement).value = kind;
       await api.reset();
       let early = 0;

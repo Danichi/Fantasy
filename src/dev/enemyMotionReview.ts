@@ -94,7 +94,7 @@ async function start() {
       const o = new Bat(at, 4, scene, fx); o.groundAt = () => 0; o.yaw = 0;
       Object.assign(o, { angry: true, diveAim: target.center.clone() }); (o as unknown as { setMode(m: string, t: number): void }).setMode('brace', 0.65); enemy = o;
     } else {
-      const o = new Beast(kind === 'magma' ? 'magma' : 'green', at, scene, fx); await o.ready; o.yaw = 0;
+      const o = new Beast(kind === 'dire' ? 'dire' : 'green', at, scene, fx); await o.ready; o.yaw = 0;
       (o as unknown as { setState(m: string): void }).setState('attack'); enemy = o;
     }
     const visual = enemy as unknown as { look?: { root: THREE.Object3D; gait?: { reset(root: THREE.Object3D, ground: (x: number, z: number) => number): void } }; char?: { root: THREE.Object3D }; group?: THREE.Object3D };

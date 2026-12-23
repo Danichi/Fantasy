@@ -119,15 +119,20 @@ export class WolfVisual {
   private side = Math.random() < 0.5 ? 1 : -1;
   private fell: { q: Map<THREE.Bone, THREE.Quaternion>; p: THREE.Vector3 } | null = null;
 
-  constructor(opts: { scale?: number; look?: WolfLook; geometry?: Sculpt } = {}) {
+  constructor(opts: { scale?: number; look?: WolfLook; geometry?: Sculpt; coat?: { tint?: THREE.Color; eyes?: boolean } } = {}) {
     const size = opts.scale ?? 1;
     this.look = opts.look ?? 'grey';
     const rig = (opts.geometry ? WOLF_RIG : SCAN_RIG).make();
     this.bones = rig.bones;
-    this.worn = opts.geometry ? new SculptBody(opts.geometry, rig.skeleton) : new ScanBody(rig.bones, this.look as ScanLook, size);
+    this.worn = opts.geometry ? new SculptBody(opts.geometry, rig.skeleton) : new ScanBody(rig.bones, this.look as ScanLook, size, opts.coat);
     this.root.add(rig.root, this.worn.group);
     this.root.scale.setScalar(size);
     this.gait = new WolfMotion(rig.bones, size);
+  }
+
+  /** Materials of its own (opts.coat), once it has its body. */
+  get coat() {
+    return this.worn instanceof ScanBody ? this.worn.own : null;
   }
 
   setPose(p: WolfPose) {

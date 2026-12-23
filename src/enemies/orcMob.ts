@@ -46,6 +46,8 @@ export interface OrcDuty {
   /** a beat to walk instead of standing at the post; `march` walks it once */
   round?: THREE.Vector3[];
   march?: boolean;
+  /** walking pace on a round or a march (m/s) */
+  pace?: number;
   /** stands on something: shoots from there and never steps off */
   perch?: boolean;
   /** how far he sees by day (m) */
@@ -55,6 +57,8 @@ export interface OrcDuty {
   leash: number;
   /** the way round a palisade: the next point to walk to, or null to go straight */
   route?(from: THREE.Vector3, to: THREE.Vector3): THREE.Vector3 | null;
+  /** a colour washed over him (champions) */
+  tint?: number;
   /** he has seen you */
   onSpot?(by: OrcMob): void;
   /** he has blown his horn right through */
@@ -91,6 +95,7 @@ function mark(sign: '?' | '!') {
 export class OrcMob implements Target {
   id = newTargetId();
   kind = 'orc';
+  name?: string;
   alive = true;
   lockable = true;
   stunned = false;
@@ -159,7 +164,7 @@ export class OrcMob implements Target {
     this.syncVisual();
 
     const c = new Character();
-    this.ready = OrcBody.load('orc').then(async (body) => {
+    this.ready = OrcBody.load('orc', duty?.tint).then(async (body) => {
       await c.load('/assets/character/', { kit: { key: 'orc', model: body.model }, clips: CLIPS });
       if (this.gone) return;
       this.body = body;
@@ -338,7 +343,7 @@ export class OrcMob implements Target {
         this.stand(dt);
         return;
       }
-      const left = this.walkTo(d.round[this.leg], d.march ? 2.5 : 1.35, dt);
+      const left = this.walkTo(d.round[this.leg], d.pace ?? (d.march ? 2.5 : 1.35), dt);
       // Getting no nearer: something stands on the spot, and the next one will do.
       if (left < this.near - 0.3) (this.near = left), (this.nearT = 0);
       else this.nearT += dt;

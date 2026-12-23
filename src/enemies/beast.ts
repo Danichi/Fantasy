@@ -1,4 +1,4 @@
-import { turnBeforeStrike, describeEnemyAttack, stageEnemyClip, type EnemyAttackTiming } from '../combat/enemyMotion';
+import { turnBeforeStrike, describeEnemyAttack, stageEnemyClip, type EnemyAttackFrame, type EnemyAttackTiming } from '../combat/enemyMotion';
 import { roadTier } from '../combat/tiers';
 import { combat } from '../combat/core';
 import * as THREE from 'three';
@@ -7,6 +7,7 @@ import RAPIER from '@dimforge/rapier3d-compat';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { compressedGltf } from '../core/gltf';
+import { WolfBody, bitePose } from './wolfBody';
 import { physics, groups, G_ENEMY, STATIC_ONLY } from '../physics/physics';
 import { damp, dampAngle, clamp } from '../core/math';
 import { events } from '../core/events';
@@ -14,10 +15,12 @@ import { newTargetId, targets, type HitInfo, type Target } from '../combat/targe
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 
-export type BeastKind = 'green' | 'blue' | 'magma' | 'cave' | 'dire';
+export type BeastKind = 'green' | 'blue' | 'cave' | 'dire';
 
 interface BeastVariant {
-  file: string;
+  /** a model from the creature pack, or the wolf's own body (enemies/wolfBody.ts) */
+  file?: string;
+  wolf?: 'grey' | 'leader';
   height: number;
   hp: number;
   damage: number;
@@ -29,12 +32,11 @@ interface BeastVariant {
 }
 
 export const BEAST_VARIANTS: Record<BeastKind, BeastVariant> = {
-  green: { file: 'wolf.glb', height: 1.05, hp: 60, damage: 14, radius: 0.34, speed: 3.3, aggro: 15, attackRange: 1.65, attackCooldown: 1.25 },
+  green: { wolf: 'grey', height: 1.05, hp: 60, damage: 14, radius: 0.34, speed: 3.3, aggro: 15, attackRange: 1.65, attackCooldown: 1.25 },
   blue: { file: 'stag.glb', height: 1.5, hp: 120, damage: 22, radius: 0.42, speed: 2.8, aggro: 17, attackRange: 2.0, attackCooldown: 1.7 },
-  magma: { file: 'orc.glb', height: 1.85, hp: 145, damage: 28, radius: 0.43, speed: 2.45, aggro: 16, attackRange: 1.9, attackCooldown: 1.55 },
   cave: { file: 'goblin.glb', height: 1.45, hp: 85, damage: 18, radius: 0.36, speed: 3.0, aggro: 15, attackRange: 1.7, attackCooldown: 1.35 },
   // A rare, huge wolf that stalks the road at night.
-  dire: { file: 'wolf.glb', height: 1.7, hp: 340, damage: 30, radius: 0.55, speed: 3.9, aggro: 22, attackRange: 2.3, attackCooldown: 1.4 },
+  dire: { wolf: 'leader', height: 1.7, hp: 340, damage: 30, radius: 0.55, speed: 3.9, aggro: 22, attackRange: 2.3, attackCooldown: 1.4 },
 };
 
 const LOADER = compressedGltf;
@@ -95,6 +97,12 @@ export class Beast implements Target {
   private kcc: RAPIER.KinematicCharacterController;
   private model: THREE.Object3D | null = null;
   private modelHeight = 1;
+  private wolf?: WolfBody;
+  /** the wolf on screen, if it is one (the workshop measures it) */
+  get look() {
+    return this.wolf?.visual;
+  }
+  private frame: EnemyAttackFrame | null = null;
   private hitFlash = 0;
   private walkSpeed = 1.2;
   private runSpeed = 3.5;
@@ -136,8 +144,18 @@ export class Beast implements Target {
   }
 
   private async loadModel() {
+    const { file, wolf, height } = BEAST_VARIANTS[this.variantKind];
+    if (wolf) {
+      this.modelHeight = height;
+      this.walkSpeed = height * 1.1;
+      this.runSpeed = height * 3.4;
+      const body = await WolfBody.create(this.scene, height, wolf);
+      if (this.disposed) body.dispose();
+      else this.wolf = body;
+      return;
+    }
     try {
-      const gltf = await loadFile(BEAST_VARIANTS[this.variantKind].file);
+      const gltf = await loadFile(file!);
       if (!this.alive) return;
 
       // The loaded file is cached and shared, so each beast needs its own copy.
@@ -299,7 +317,9 @@ export class Beast implements Target {
     if (this.state === 'dying') {
       this.deadT += dt;
       this.mixer?.update(dt);
-      this.group.position.y = this.position.y - clamp((this.deadT - 1.8) * 0.5, 0, 1) * this.modelHeight;
+      const sunk = clamp((this.deadT - 1.8) * 0.5, 0, 1) * this.modelHeight;
+      this.group.position.y = this.position.y - sunk;
+      this.wolf?.update(dt, { at: this.position, yaw: this.yaw, vel: this.vel, pose: 'dead', sunk });
       if (this.deadT > DEATH_TIME) this.dispose();
       return;
     }
@@ -318,7 +338,8 @@ export class Beast implements Target {
       }
     } else if (this.state === 'attack') {
       this.playAction('attack', 0.07);
-      const f = describeEnemyAttack(this, this.t, this.attackTiming, { name: v.file === 'orc.glb' ? 'Orc strike' : 'Beast strike', range: v.attackRange + 0.25 });
+      const f = describeEnemyAttack(this, this.t, this.attackTiming, { name: 'Beast strike', range: v.attackRange + 0.25 });
+      this.frame = f;
       this.yaw = turnBeforeStrike(this.yaw, Math.atan2(toPlayer.x, toPlayer.z), this.t, this.attackTiming.windup, dt);
       stageEnemyClip(this.actions.get('attack'), f); this.mixer?.update(0);
       if (f.phase === 'active' && !this.attackDone) {
@@ -405,6 +426,13 @@ export class Beast implements Target {
     this.center.set(this.position.x, this.position.y + 0.62 * this.modelHeight / Math.max(1, 1.05), this.position.z);
 
     this.group.position.copy(this.position);
+    if (this.wolf) {
+      const biting = this.state === 'attack' && this.frame, hunting = this.state === 'chase' && distance < v.aggro && !player.dead;
+      this.wolf.update(dt, {
+        at: this.position, yaw: this.yaw, vel: this.vel, attack: biting ? this.frame : null, lookAt: hunting ? player.center : null,
+        pose: biting ? bitePose(this.frame!) : this.state === 'hurt' ? 'hurt' : hunting && Math.hypot(this.vel.x, this.vel.z) < 2.4 ? 'stalk' : 'idle',
+      });
+    }
     if (this.model) {
       this.model.rotation.y = dampAngle(this.model.rotation.y, this.yaw + Math.PI, 12, dt);
       this.group.scale.setScalar(this.state === 'hurt' ? 0.97 : 1);
@@ -412,7 +440,7 @@ export class Beast implements Target {
   }
 
   get dead() {
-    return !this.alive && this.state === 'dying' && this.deadT > DEATH_TIME;
+    return this.disposed || (!this.alive && this.state === 'dying' && this.deadT > DEATH_TIME);
   }
 
   private disposed = false;
@@ -426,5 +454,6 @@ export class Beast implements Target {
     physics.world.removeRigidBody(this.rb);
     physics.world.removeCharacterController(this.kcc);
     this.mixer?.stopAllAction();
+    this.wolf?.dispose();
   }
 }

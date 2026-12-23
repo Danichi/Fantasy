@@ -8,6 +8,10 @@ import { compressedGltf } from '../../core/gltf';
 import { physics, groups, G_ENEMY, STATIC_ONLY } from '../../physics/physics';
 import { damp, dampAngle, clamp, wrapAngle } from '../../core/math';
 import { events } from '../../core/events';
+import { WolfBody, bitePose } from '../wolfBody';
+import { creatureView } from '../../creatures/view';
+import type { WolfPose } from '../../creatures/wolf/visual';
+import type { EnemyAttackFrame } from '../../combat/enemyMotion';
 import { newTargetId, targets, type HitInfo, type Target } from '../../combat/targets';
 import { heightAt } from '../../world/terrainHeight';
 import { wildsSfx } from './wildsSfx';
@@ -191,9 +195,40 @@ export class WildBeast implements Target {
 
   // ---- model --------------------------------------------------------------------------------
 
+  /** Its body is the wolf's own (enemies/wolfBody.ts). Champions and the blighted have coats of their own. */
+  private async wearWolf(look: 'grey' | 'leader') {
+    const H = this.spec.height * this.scale, tint = this.elites.find((e) => e.tint)?.tint;
+    this.walkSpeed = H * 1.1;
+    this.runSpeed = H * 3.4;
+    const own = this.elites.length > 0 || this.spec.tint !== undefined;
+    const c = new THREE.Color(0xffffff);
+    if (this.spec.tint !== undefined) c.multiply(new THREE.Color(this.spec.tint).multiplyScalar(1.6));
+    if (tint !== undefined) c.lerp(new THREE.Color(tint), 0.35);
+    const body = await WolfBody.create(this.scene, H, look, own ? { tint: c, eyes: this.elites.length > 0 } : undefined);
+    if (this.disposed) return body.dispose();
+    this.wolf = body;
+    if (body.coat) this.mats.push(body.coat.skin);
+    if (body.coat?.eyes) this.glowMats.push(body.coat.eyes);
+  }
+  private wolf?: WolfBody;
+  /** where in its blow it is */
+  private frame: EnemyAttackFrame | null = null;
+  private wolfPose(): WolfPose {
+    const s = this.state;
+    if (s === 'dying') return 'dead';
+    if (s === 'howl' || s === 'roar') return 'howl';
+    if (s === 'hurt') return 'hurt';
+    if (s === 'recover') return 'recover';
+    if (s === 'leap' || (s === 'windup' && (this.move === 'pounce' || this.move === 'charge'))) return 'pounce';
+    if ((s === 'windup' || s === 'attack') && this.frame) return bitePose(this.frame);
+    if (s === 'chase' && this.alerted && Math.hypot(this.vel.x, this.vel.z) < 2.4) return 'stalk';
+    return 'idle';
+  }
+
   protected async load() {
+    if (this.spec.wolf) return this.wearWolf(this.spec.wolf);
     try {
-      const gltf = await loadWildModel(this.spec.file);
+      const gltf = await loadWildModel(this.spec.file!);
       if (this.disposed) return;
       this.gltf = gltf;
       const model = SkeletonUtils.clone(gltf.scene) as THREE.Group;
@@ -546,6 +581,7 @@ export class WildBeast implements Target {
         const name = this.move === 'gore' ? 'gore' : this.move === 'kick' ? 'kick' : 'attack';
         const timing = { windup: 0, active: 0.24, recovery: 0.5 };
         const frame = describeEnemyAttack(this, this.st, timing, { name: this.move ?? 'Strike', range: this.reachNow() });
+        this.frame = frame;
         stageEnemyClip(this.actions.get(name), frame); this.mixer?.update(0);
         if (!this.hitDone && frame.phase === 'active') {
           this.hitDone = true;
@@ -645,6 +681,7 @@ export class WildBeast implements Target {
     const aim = m === 'pounce' ? this.leapTo : m === 'smash' ? this.slamAt : this.preparedAim;
     if (m !== 'charge') this.yaw = turnBeforeStrike(this.yaw, Math.atan2(aim.x - this.position.x, aim.z - this.position.z), this.st, w, dt);
     const frame = describeEnemyAttack(this, this.st, { windup: w, active: 0.24, recovery: 0.5 }, { name: m, range: this.reachNow(), kind: ['charge', 'smash', 'pounce'].includes(m) ? 'heavy' : 'normal' });
+    this.frame = frame;
     const clipName = m === 'gore' ? 'gore' : m === 'kick' ? 'kick' : 'attack';
     this.play(clipName, 0.15); stageEnemyClip(this.actions.get(clipName), frame); this.mixer?.update(0);
     if (m === 'charge' && Math.random() < dt * 12) this.fx.dust(this.position.clone().addScaledVector(this.chargeDir, -0.6 * this.scale), 0.25 * this.scale);
@@ -794,6 +831,14 @@ export class WildBeast implements Target {
     this.group.position.copy(this.position);
     if (this.state === 'dying' && !this.keepCorpse) this.group.position.y -= clamp((this.deadT - 2) * 0.5, 0, 1) * this.spec.height * this.scale;
     this.center.set(this.position.x, this.position.y + this.spec.height * this.scale * 0.55, this.position.z);
+    if (this.wolf) {
+      const striking = this.state === 'attack' || (this.state === 'windup' && this.move !== 'pounce' && this.move !== 'charge');
+      this.wolf.update(dt, {
+        at: this.position, yaw: this.yaw, vel: this.vel, pose: this.wolfPose(), attack: striking ? this.frame : null,
+        airborne: this.state === 'leap', visible: this.group.visible, lookAt: this.alerted && this.state === 'chase' ? creatureView.player?.center : null,
+        sunk: this.position.y - this.group.position.y,
+      });
+    }
     if (this.model) {
       this.model.rotation.y = dampAngle(this.model.rotation.y, this.yaw + this.spec.facing, this.state === 'charge' ? 20 : 12, dt);
       // The windup crouch: a squash before it springs.
@@ -806,7 +851,8 @@ export class WildBeast implements Target {
     for (const m of this.mats) {
       if (this.flash > 0) m.emissive.setRGB(0.6 * this.flash, 0.15 * this.flash, 0.08 * this.flash);
       else if (k > 0 || elite || this.enraged > 0) {
-        const e = (elite ? 0.05 + pulse * 0.04 : 0) + k * 0.35 + (this.enraged > 0 ? 0.08 : 0);
+        // (a wolf's coat is dark and finely drawn: a strong glow would flatten it)
+        const e = ((elite ? 0.05 + pulse * 0.04 : 0) + k * 0.35 + (this.enraged > 0 ? 0.08 : 0)) * (this.wolf ? 0.15 : 1);
         m.emissive.copy(this.glowColor).multiplyScalar(e);
       } else m.emissive.setRGB(0, 0, 0);
     }
@@ -854,6 +900,7 @@ export class WildBeast implements Target {
     physics.world.removeRigidBody(this.rb);
     physics.world.removeCharacterController(this.kcc);
     this.mixer?.stopAllAction();
+    this.wolf?.dispose();
     for (const m of this.mats) m.dispose();
   }
 

@@ -19,11 +19,10 @@ interface DropRule {
   n: [number, number];
 }
 
-/** Beasts (BeastSpawner): green = wolf, dire = dire wolf, magma = magma brute. Stags and goblins carry no reagents. */
+/** Beasts (BeastSpawner): green = wolf, dire = dire wolf. Stags and goblins carry no reagents. */
 const BEAST_DROPS: Record<string, DropRule[]> = {
   green: [{ item: 'wolfFang', chance: 0.55, n: [1, 2] }],
   dire: [{ item: 'wolfFang', chance: 1, n: [2, 4] }],
-  magma: [{ item: 'emberAsh', chance: 0.65, n: [1, 2] }],
 };
 /** Slimes (the mine's slimes share kind strings with beasts, so they are told apart by id). */
 const SLIME_DROPS: Record<string, DropRule[]> = {

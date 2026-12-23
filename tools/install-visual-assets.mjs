@@ -54,10 +54,8 @@ const creatureDir = join(root, 'public', 'assets', 'vendor', 'creatures');
 mkdirSync(creatureDir, { recursive: true });
 
 const creatureAssets = [
-  ['wolf.glb', 'https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/main/public/models/creatures/wolf.glb'],
   ['stag.glb', 'https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/main/public/models/creatures/stag.glb'],
   ['goblin.glb', 'https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/main/public/models/creatures/goblin.glb'],
-  ['orc.glb', 'https://raw.githubusercontent.com/Master-Coder-Sudo/Claude-gaming-world/main/public/models/creatures/orc.glb'],
 ];
 
 for (const [filename, url] of creatureAssets) {

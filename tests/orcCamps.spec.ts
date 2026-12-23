@@ -270,3 +270,95 @@ test('orc raids: a party comes down for the ricks, burns one if let, is paid for
   expect(res.beaten[2]).toBeGreaterThanOrEqual(100);
   expect(game.errors).toEqual([]);
 });
+
+test('orc war-bands of the wilds: the same orcs as the camps, on the move together, and all of them come when one sees you', async ({ game }) => {
+  const { page } = game;
+  await setup(page);
+  const res = await page.evaluate(async () => {
+    const g = window.__game, o = (window as any).orc, T = g.THREE, R = g.wilds.roamers;
+    const { OrcMob } = await import('/src/enemies/orcMob.ts' as string);
+    const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
+    // Open fields under the capital, in the Dark Marches.
+    const at = new T.Vector3(-2040, heightAt(-2040, -360), -360);
+    g.time.hour = 12;
+    R.clear();
+    o.put(at.x + 70, at.z);
+    R.enabled = true;
+    R.timer = 1e9; // (nothing else turns up)
+    R.force(at, 'orc war-band');
+    g.player.invulnerable = true; // (they would have killed him before the last had turned round)
+    const grp = R.groups[0], orcs = grp.members.map((m: any) => m.t).filter((t: any) => t.kind.startsWith('wildOrc'));
+    await Promise.all(orcs.map((q: any) => q.ready));
+    const from = orcs.map((q: any) => q.position.clone());
+    grp.restT = 0;
+    g.stepSim(60 * 14);
+    const walked = orcs.map((q: any) => q.position.distanceTo(from[orcs.indexOf(q)]));
+    const quiet = orcs.every((q: any) => !q.alerted);
+    const lift = orcs.map((q: any) => q.position.y - heightAt(q.position.x, q.position.z));
+    const q = orcs[0], f = new T.Vector3(Math.sin(q.yaw), 0, Math.cos(q.yaw));
+    o.put(q.position.x + f.x * 7, q.position.z + f.z * 7);
+    g.stepSim(60 * 4);
+    const out = { mine: orcs.every((k: any) => k instanceof OrcMob && k.body?.kind === 'orc'), n: orcs.length, hp: orcs.map((k: any) => k.maxHp), names: orcs.map((k: any) => k.name), walked, quiet, lift, up: orcs.filter((k: any) => k.alerted).length };
+    o.slay(orcs);
+    g.stepSim(60 * 5);
+    return { ...out, left: R.groups.flatMap((k: any) => k.members).filter((m: any) => m.t.kind.startsWith('wildOrc')).length };
+  });
+  console.log(JSON.stringify(res));
+  expect(res.mine).toBe(true);
+  expect(res.n).toBeGreaterThan(1);
+  expect(Math.min(...res.hp)).toBeGreaterThan(300);
+  expect(res.quiet).toBe(true);
+  expect(Math.min(...res.walked)).toBeGreaterThan(4);
+  for (const l of res.lift) expect(Math.abs(l)).toBeLessThan(0.8);
+  expect(res.up).toBe(res.n);
+  expect(res.left).toBe(0);
+  expect(game.errors).toEqual([]);
+});
+
+test('the country round the Glen: its wolves wear the wolf model, and an orc from the camps watches from the north-west', async ({ game }) => {
+  const { page } = game;
+  await setup(page);
+  const res = await page.evaluate(async () => {
+    const g = window.__game, o = (window as any).orc, T = g.THREE, R = g.wilds.roamers, B = g.slimes;
+    const { OrcMob } = await import('/src/enemies/orcMob.ts' as string);
+    const { WolfVisual } = await import('/src/creatures/wolf/visual.ts' as string);
+    const { heightAt } = await import('/src/world/terrainHeight.ts' as string);
+    g.player.invulnerable = true;
+    // The lookout.
+    o.put(-330, -205 + 60);
+    B.enabled = true;
+    g.stepSim(60 * 6);
+    const s = B.scout;
+    await s?.ready;
+    const scout = { mine: s instanceof OrcMob && s.body?.kind === 'orc', quiet: s && !s.alerted, lift: s ? s.position.y - heightAt(s.position.x, s.position.z) : 9 };
+    if (s) o.slay([s]);
+    g.stepSim(60 * 8);
+    const gone = B.scout === null;
+    B.enabled = false;
+    // One of each wolf that lives out there.
+    const at = new T.Vector3(-2040, heightAt(-2040, -360), -360);
+    o.put(at.x + 60, at.z);
+    B.clear();
+    R.clear();
+    R.enabled = true;
+    R.timer = 1e9;
+    const wolves: any[] = [B.spawn('green', at.x, at.z), B.spawn('dire', at.x + 8, at.z)];
+    R.force(at.clone().add(new T.Vector3(0, 0, 14)), 'wolves');
+    wolves.push(...R.groups.flatMap((k: any) => k.members.map((m: any) => m.t)).filter((t: any) => t.kind.startsWith('wildWolf')));
+    await Promise.all(wolves.map((w) => w.ready));
+    g.stepSim(60 * 2);
+    const seen = wolves.map((w) => ({ kind: w.kind, mine: w.wolf?.visual instanceof WolfVisual, shown: !!w.wolf?.visual.root.visible && w.wolf.visual.root.position.distanceTo(w.position) < 0.3 }));
+    o.slay(wolves);
+    g.stepSim(60 * 8);
+    return { scout, gone, seen, left: wolves.filter((w) => w.wolf.visual.root.parent).length };
+  });
+  console.log(JSON.stringify(res));
+  expect(res.scout.mine).toBe(true);
+  expect(res.scout.quiet).toBe(true);
+  expect(Math.abs(res.scout.lift)).toBeLessThan(0.8);
+  expect(res.gone).toBe(true);
+  expect(res.seen.length).toBeGreaterThan(3);
+  for (const w of res.seen) expect(w, w.kind).toMatchObject({ mine: true, shown: true });
+  expect(res.left).toBe(0);
+  expect(game.errors).toEqual([]);
+});

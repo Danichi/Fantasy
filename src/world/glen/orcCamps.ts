@@ -632,8 +632,15 @@ export class OrcCamps {
     }
     frame.build(group);
     this.scene.add(group);
-    const bar = [physics.addBox(new V(CX, y + 2.1, z), new V(half, 2.6, 0.3))];
-    this.gate = { leaves, bar, open: 0, wide: false, pos: new V(CX, y + 1, z) };
+    this.gate = { leaves, bar: [], open: 0, wide: false, pos: new V(CX, y + 1, z) };
+    this.shutGate();
+  }
+  /** As it stands before anyone has forced it. */
+  private shutGate() {
+    const g = this.gate;
+    g.wide = false;
+    g.open = 0;
+    if (!g.bar.length) g.bar = [physics.addBox(g.pos.clone().setY(g.pos.y + 1.1), new V(HOLLOW.gate - 0.2, 2.6, 0.3))];
   }
   private openGate(quiet = false) {
     const g = this.gate;
@@ -861,6 +868,7 @@ export class OrcCamps {
 
   /** The player fell or a game was loaded: every living band is back at its posts. */
   clear() {
+    this.shutGate();
     for (const c of this.camps) {
       this.empty(c);
       c.fallen.clear();

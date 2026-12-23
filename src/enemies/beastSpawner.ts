@@ -3,6 +3,7 @@ import { Beast, type BeastKind } from './beast';
 import { heightAt } from '../world/terrain';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
+import { OrcMob } from './orcMob';
 
 interface Spot {
   pos: THREE.Vector2;
@@ -15,6 +16,9 @@ export class BeastSpawner {
   slimes: Beast[] = [];
   private readonly spots: Spot[];
   enabled = true;
+  /** A scout of Grukk's band, watching the Glen from the north-west. */
+  private readonly lookout = { at: new THREE.Vector2(-330, -205), timer: Math.random() * 4 };
+  private scout: OrcMob | null = null;
 
   constructor(private readonly scene: THREE.Scene, private readonly fx: FX) {
     const S = (x: number, z: number, kind: BeastKind): Spot => ({
@@ -37,7 +41,6 @@ export class BeastSpawner {
       S(305, 60, 'blue'),
       S(125, -255, 'cave'),
       S(-255, 245, 'cave'),
-      S(-330, -205, 'magma'),
     ];
   }
 
@@ -47,7 +50,29 @@ export class BeastSpawner {
     return beast;
   }
 
+  private updateScout(dt: number, player: Player) {
+    const L = this.lookout, away = Math.hypot(player.pos.x - L.at.x, player.pos.z - L.at.y);
+    if (!this.scout && this.enabled && (L.timer -= dt) <= 0 && away > 40 && away < 170) {
+      const at = new THREE.Vector3(L.at.x, heightAt(L.at.x, L.at.y), L.at.y), yaw = Math.atan2(-at.x, -at.z);
+      const o = (this.scout = new OrcMob(at, this.scene, this.fx, { role: 'grunt', post: at, yaw, pose: 'stand', sight: 22, home: { x: at.x, z: at.z }, leash: 45 }));
+      o.kind = 'scarOrc';
+      o.hp = o.maxHp = 145;
+      o.hitDamage = 16;
+      o.level = 3;
+      o.yaw = yaw;
+    }
+    const o = this.scout;
+    if (!o) return;
+    o.update(dt, player);
+    if (o.dead) L.timer = 60 + Math.random() * 60;
+    if (o.dead || (away > 230 && !o.alerted)) {
+      o.dispose();
+      this.scout = null;
+    }
+  }
+
   update(dt: number, player: Player) {
+    this.updateScout(dt, player);
     for (const spot of this.spots) {
       if (!this.enabled) break;
 
@@ -65,14 +90,15 @@ export class BeastSpawner {
       }
     }
 
-    for (const beast of this.slimes) {
-      if (beast.alive) beast.update(dt, player);
-    }
+    // (the dying too: they have to finish falling, and go)
+    for (const beast of this.slimes) if (!beast.dead) beast.update(dt, player);
 
     this.slimes = this.slimes.filter((beast) => !beast.dead);
   }
 
   clear() {
+    this.scout?.dispose();
+    this.scout = null;
     for (const beast of this.slimes) {
       beast.alive = false;
       beast.dispose();

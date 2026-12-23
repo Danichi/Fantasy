@@ -2,8 +2,9 @@ import * as THREE from 'three';
 import { heightAt, roadDist } from '../terrainHeight';
 import { events } from '../../core/events';
 import { WildBeast, type WildCtx } from '../../enemies/wilds/wildBeast';
-import { WILD_SPECS, ELITES, type WildSpec, type EliteAffix, type WildSpecId } from '../../enemies/wilds/wildSpecs';
+import { WILD_SPECS, ELITES, MARAUDER, type WildSpec, type EliteAffix, type WildSpecId } from '../../enemies/wilds/wildSpecs';
 import { Undead } from '../../enemies/undead';
+import { OrcMob } from '../../enemies/orcMob';
 import { LivingArmour } from '../../enemies/livingArmour';
 import { Slime, type SlimeKind } from '../../enemies/slime';
 import { Boar } from '../../creatures/boar/boar';
@@ -38,6 +39,8 @@ interface Member {
   dispose(): void;
   engaged(): boolean;
   setHome?(p: THREE.Vector3): void;
+  /** the group is off to a new spot (for those who walk there themselves) */
+  march?(to: THREE.Vector3): void;
 }
 
 interface Group {
@@ -69,6 +72,7 @@ interface Spawner {
   danger: number;
   night: boolean;
   pack(id: WildSpecId, size?: [number, number]): void;
+  orcs(): void;
   undead(n: number): void;
   knights(n: number): void;
   slimes(n: number): void;
@@ -96,7 +100,7 @@ const TABLE: Entry[] = [
   { label: 'wisp hounds', w: 1.6, min: 0.4, terrain: ALL, time: 'night', build: (s) => s.pack('wispHound') },
   { label: 'risen dead', w: 2, min: 0.5, terrain: ALL, time: 'night', build: (s) => s.undead(2 + Math.round(s.danger * 3)) },
   // ---- the Dark Marches and the Crown's shadow ----
-  { label: 'orc war-band', w: 3, min: 0.55, terrain: ['fields', 'hills', 'forest'], build: (s) => { s.pack('orc'); if (s.danger > 0.75) s.pack('goblinSlinger', [1, 2]); } },
+  { label: 'orc war-band', w: 3, min: 0.55, terrain: ['fields', 'hills', 'forest'], build: (s) => { s.orcs(); if (s.danger > 0.75) s.pack('goblinSlinger', [1, 2]); } },
   { label: 'hollow knights', w: 1.4, min: 0.75, terrain: ALL, time: 'night', build: (s) => { s.knights(1 + Math.round(Math.random())); s.undead(2); } },
   { label: 'great hunt', w: 1.2, min: 0.8, terrain: ['forest', 'fields'], build: (s) => { s.pack('direWolf', [1, 2]); s.pack('wolf', [2, 3]); } },
 ];
@@ -104,7 +108,7 @@ const TABLE: Entry[] = [
 export class Roamers {
   private groups: Group[] = [];
   private timer = 6;
-  private registry = new Map<number, { spec?: WildSpec; danger: number; elite: boolean }>();
+  private registry = new Map<number, { spec?: Pick<WildSpec, 'hp' | 'drops'>; danger: number; elite: boolean }>();
   private bandSeen = -1;
   enabled = true;
   /** extra no-roam circles (the lairs) */
@@ -193,6 +197,38 @@ export class Roamers {
           g.members.push({ t: b, update: (dt, pl) => b.update(dt, pl), done: () => b.dead || (!b.alive && !b.group.parent), dispose: () => b.dispose(), engaged: () => b.engaged, setHome: (h) => b.home.copy(h).add(off) });
         }
       },
+      orcs() {
+        const [lo, hi] = MARAUDER.pack;
+        const n = Math.min(6, lo + Math.floor(Math.random() * (hi - lo + 1)) + Math.round(danger * 1.6 * Math.random()));
+        const band: OrcMob[] = [];
+        for (let k = 0; k < n; k++) {
+          const { p, off } = place(g.members.length);
+          const elites = self.eliteRoll(danger, night, k === 0);
+          const times = (of: 'hp' | 'damage' | 'scale') => elites.reduce((a, e) => a * e[of], 1);
+          const archer = k > 1 && k === n - 1, tint = elites.find((e) => e.tint)?.tint;
+          const yaw = Math.random() * Math.PI * 2;
+          const o = new OrcMob(p, scene, fx, {
+            role: archer ? 'archer' : 'grunt', post: p, yaw, pose: 'stand', pace: 1.35,
+            sight: MARAUDER.sight, home: g.home, leash: 55,
+            tint: tint === undefined ? undefined : new THREE.Color(0xffffff).lerp(new THREE.Color(tint), 0.5).getHex(),
+            onSpot: (by) => { for (const b of band) if (b !== by && b.position.distanceTo(by.position) < 24) b.alert(0.25 + 0.4 * Math.random()); },
+          });
+          o.kind = MARAUDER.id + (elites.length ? 'Elite' : '');
+          o.name = [...elites.map((e) => e.prefix), MARAUDER.name].join(' ');
+          o.hp = o.maxHp = Math.round(MARAUDER.hp * (1 + danger * 4 + danger * danger * 7) * times('hp') * (archer ? 0.7 : 1));
+          o.hitDamage = Math.round(MARAUDER.damage * (1 + danger * 1.6) * times('damage') * (archer ? 0.7 : 1));
+          o.level = Math.round(5 + danger * 20 + elites.length * 2);
+          o.group.scale.setScalar(times('scale'));
+          o.yaw = yaw;
+          band.push(o);
+          self.registry.set(o.id, { spec: MARAUDER, danger, elite: elites.length > 0 });
+          g.offsets.push(off);
+          g.members.push({
+            t: o, update: (dt, pl) => o.update(dt, pl), done: () => o.dead, dispose: () => o.dispose(), engaged: () => o.alive && o.alerted,
+            march: (to) => { const at = to.clone().add(off); o.marchTo([at.setY(heightAt(at.x, at.z))]); },
+          });
+        }
+      },
       undead(n) {
         const crowd: Undead[] = [];
         for (let k = 0; k < n; k++) {
@@ -274,7 +310,7 @@ export class Roamers {
 
   // ---- loot --------------------------------------------------------------------------------
 
-  private loot(at: THREE.Vector3, r: { spec?: WildSpec; danger: number; elite: boolean }) {
+  private loot(at: THREE.Vector3, r: { spec?: Pick<WildSpec, 'hp' | 'drops'>; danger: number; elite: boolean }) {
     // The deeper the wilds, the more a kill is worth.
     const bonus = Math.round((r.spec ? 8 + r.spec.hp * 0.2 : 14) * r.danger * (r.elite ? 2.5 : 1));
     if (bonus > 0) this.hooks.reward?.(at, bonus, Math.round(bonus / 3));
@@ -357,6 +393,7 @@ export class Roamers {
         if (!inWilds(x, z) || noRoamAt(x, z, 20) || roadDist(x, z) < 10 || heightAt(x, z) < 0.4) continue;
         if (this.avoid.some(([cx, cz, r]) => (x - cx) ** 2 + (z - cz) ** 2 < (r + 40) ** 2)) continue;
         g.target = new THREE.Vector3(x, 0, z);
+        for (const m of g.members) if (m.t.alive) m.march?.(g.target);
         break;
       }
       g.restT = 10 + Math.random() * 16;
