@@ -41,7 +41,7 @@ export function buildCliffs(y: PortYard) {
   const white = 0xe6e2d4, grey = 0xb4b2a3, wet = 0x9aa08e, turf = 0xa8b26c;
   for (let i = 1; i < grid.length; i++) for (let j = 1; j < rows.length; j++) {
     const shade = (a: number, b: number) => {
-      const k = F(stations[a].s * 4, 9) + F(stations[a].s * 0.8 + b * 40, 12) * 0.7, c = b < 1 ? wet : b < 2 ? mix(wet, grey, 0.7) : mix(white, grey, Math.max(0, Math.min(1, 0.3 + k * 1.7)));
+      const k = F(stations[a].s * 1.7 + b * 3, 9) * 0.8 + F(stations[a].s * 0.6 - b * 11, 12) * 0.5, c = b < 1 ? wet : b < 2 ? mix(wet, grey, 0.7) : mix(white, grey, Math.max(0, Math.min(1, 0.22 + k * 1.2)));
       return b === rows.length - 1 ? turf : b === rows.length - 2 && k > 0.12 ? mix(c, turf, 0.55) : tone(c, 1);
     };
     m.face('plain', [grid[i - 1][j - 1], grid[i][j - 1], grid[i][j], grid[i - 1][j]], [shade(i - 1, j - 1), shade(i, j - 1), shade(i, j), shade(i - 1, j)]);

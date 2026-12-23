@@ -69,7 +69,8 @@ float density(vec3 p,float footprint){
  float haze=profile*smoothstep(.495,.75,shape);
  if(seaAir<.01)return haze;
  float fair=body*.66+detail*.34+.44*overcast-.13*h*h;
- float heap=smoothstep(.0,.07,h)*(1.-smoothstep(.75,1.,h))*smoothstep(.535,.605,fair)*1.7;
+ float soft=.036+.007*footprint; // no finer than the march can resolve
+ float heap=smoothstep(.0,.07,h)*(1.-smoothstep(.75,1.,h))*smoothstep(.582-soft,.582+soft,fair)*1.7;
  return mix(haze,heap,seaAir);
 }
 float cloudShade(vec3 p,vec3 light){
@@ -139,7 +140,7 @@ vec3 cloudSky(vec3 d,vec3 back){
  // offset breaks up slices near the horizon without temporal flicker.
  float footprint=clamp(log2(stepLen/12.),0.,3.);
  float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
- float t=start+stepLen*(.5+(offset-.5)*smoothstep(17.,110.,stepLen)*.83);
+ float t=start+stepLen*(.5+(offset-.5)*smoothstep(17.,110.,stepLen)*mix(.83,.72,seaAir));
  vec3 light=mix(sun,moon,smoothstep(.4,.6,night));
  float forward=pow(max(0.,dot(d,light)),9.);
  float warm=1.-smoothstep(.01,.33,abs(sun.y));

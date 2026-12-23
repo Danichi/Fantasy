@@ -1204,13 +1204,28 @@ export class Player {
 
     const current = this.swimming ? landscapeWaterAt(this.pos.x, this.pos.z) : null;
     const desired = { x: this.vel.x * dt + this.push.x + (current?.flowX ?? 0) * dt, y: this.vel.y * dt, z: this.vel.z * dt + this.push.z + (current?.flowZ ?? 0) * dt };
+    let level = false;
     if(!this.swimming && !this.flying && !this.vehicle){
       const ahead = traversalSupport(this.pos.x+desired.x,this.pos.z+desired.z,this.pos.y);
       const motion=resolveTraversalStep(desired,this.pos.y,support,ahead,this.grounded,dt,this.slopeSlideSpeed);
       Object.assign(desired,motion.delta);this.slopeSlideSpeed=motion.slide;
+      level = this.grounded && !!support && !!ahead && support.ny > 0.999 && ahead.ny > 0.999 && Math.abs(ahead.height - support.height) < 0.02;
     }else this.slopeSlideSpeed=0;
     this.kcc.computeColliderMovement(this.collider, desired, physics.R.QueryFilterFlags.EXCLUDE_SENSORS, STATIC_ONLY);
-    const m = this.kcc.computedMovement();
+    let m = this.kcc.computedMovement();
+    // On broad turned slabs (terraces, the breakwater) the controller sometimes
+    // reads the floor itself as an obstacle. On level ground, try again without
+    // the press downward; a real wall still stops this step.
+    const way = Math.hypot(desired.x, desired.z);
+    if (level && way > 1e-4 && Math.hypot(m.x, m.z) < way * 0.9) {
+      this.kcc.computeColliderMovement(this.collider, { x: desired.x, y: 0, z: desired.z }, physics.R.QueryFilterFlags.EXCLUDE_SENSORS, STATIC_ONLY);
+      const again = this.kcc.computedMovement();
+      if (Math.hypot(again.x, again.z) > Math.hypot(m.x, m.z) && this.kcc.computedGrounded()) m = again;
+      else {
+        this.kcc.computeColliderMovement(this.collider, desired, physics.R.QueryFilterFlags.EXCLUDE_SENSORS, STATIC_ONLY);
+        m = this.kcc.computedMovement();
+      }
+    }
     const cur = this.body.translation();
     const next = { x: cur.x + m.x, y: cur.y + m.y, z: cur.z + m.z };
     this.body.setNextKinematicTranslation(next);

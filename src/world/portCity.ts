@@ -224,7 +224,7 @@ export const STREETS: Street[] = [
   ] },
   { id: 'pier', name: 'The Bonded Pier', half: 4.5, pts: [[98, -352, L.pier], [112, -280, L.pier], [136, -190, L.pier], [164, -108, L.pier], [188, -64, L.pier]] },
   { id: 'mole', name: 'The Breakwater', half: 3.4, pts: [
-    [188, -64, L.pier], [204, -74, L.mole], ...MOLE_LINE.slice(1).map(([u, v]) => [u, v, L.mole] as P3), [438, -440, 5.4], [446, -438, L.light],
+    [188, -64, L.pier], [204, -74, L.mole], ...MOLE_LINE.slice(1).map(([u, v]) => [u, v, L.mole] as P3), [438.4, -440.5, L.light], [446, -440, L.light],
   ] },
   { id: 'north', name: 'Ropewalk Street', half: 3.8, pts: [
     [-88, -4, 13.5], [-74, -30, 14], [-52, -66, 12], [-42, -110, 10], [-46, -156, 10.5], [-52, -204, 11], [-46, -252, 12], [-34, -296, 11], [-12, -334, 7], [18, -350, 3], [48, -352, L.quay],
@@ -232,7 +232,7 @@ export const STREETS: Street[] = [
   { id: 'northLow', name: 'Chandlers’ Lane', half: 3, pts: [[-42, -110, 10], [-22, -118, 5], [4, -124, L.quay]] },
   { id: 'northMid', name: 'Capstan Lane', half: 3, pts: [[-52, -204, 11], [-30, -210, 5.5], [-8, -212, L.quay]] },
   { id: 'belvedere', name: 'Fencers’ Walk', half: 2.8, pts: [
-    [-186, -36, 40], [-214, -30, 47], [-240, -10, 55], [-258, 14, 63], [-268, 38, 71], [-272, 62, L.belvedere],
+    [-186, -36, 40], [-214, -30, 47.7], [-240, -10, 56.4], [-258, 14, 64.5], [-268, 36, 71], [-280, 50, 76], [-283, 57, L.belvedere],
   ] },
   { id: 'castle', name: 'Castle Climb', half: 3.8, pts: [
     [-46, -252, 12], [-78, -276, 18], [-110, -312, 26], [-122, -356, 34], [-108, -400, 42], [-78, -430, 50], [-52, -446, 57], [-32, -458, 62], [-24, -470, L.castle],
@@ -348,13 +348,15 @@ export function localGround(u: number, v: number) {
     const h = lerp(dome, L.light, court);
     return st.edge < 3 ? lerp(h, st.y, smooth(3, 0, st.edge)) : h;
   }
-  if (sh.mole > -9 && sh.mole >= sh.land && sh.mole > sh.pier) return lerp(-7, L.mole - 0.5, smooth(-1.6, 0.6, sh.mole));
+  if (sh.mole > -9 && sh.mole >= sh.land && sh.mole > sh.pier)
+    // (its root starts level with the pier, under the ramp)
+    return lerp(-7, lerp(L.pier - 0.6, L.mole - 0.5, smooth(9, 26, Math.hypot(u - 196, v + 66))), smooth(-1.6, 0.6, sh.mole));
   if (sh.pier > -4 && sh.pier >= sh.land) return lerp(-7, L.pier - (sh.pier < 3 ? 0.7 : 0), smooth(-2.4, 0.4, sh.pier));
 
   // Seabed: the basin is shallow and clear, the harbour dredged, the open sea deeper.
   const basin = u > 20 && u < 150 && v > 24 && v < 160;
   const bed = basin
-    ? -3.1 - 1.1 * smooth(4, 26, -sh.d) + wave(u * 3, v * 3) * 0.35
+    ? -3.1 - 1.1 * smooth(4, 26, -sh.d) - 1.5 * smooth(17, 30, -sh.d) + wave(u * 3, v * 3) * 0.35
     : lerp(-7, -13, smooth(220, 420, u) * smooth(20, 90, -sh.d));
   const nearQuay = Math.min(...QUAYS.map((q) => nearest(q, u, v).d));
   const natural = sh.land < 0 ? nearQuay > -sh.land + 1.5 : nearQuay > sh.land + 1.5;

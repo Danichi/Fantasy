@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { surveyHeightAt } from '../terrainHeight';
 import { SEA_LEVEL } from '../worldMap';
+import { PORT_CIRCLE } from '../portCity';
 import { currentAt, cellStormAt } from './seaState';
 export interface SeaRoute {
   destination: string;
@@ -8,10 +9,15 @@ export interface SeaRoute {
   length: number;
   sheltered: boolean;
 }
+/** Does this leg pass Port Aurelle? Its breakwater and bridge are narrow, so soundings there are close-set. */
+function byPort(ax: number, az: number, bx: number, bz: number) {
+  const dx = bx - ax, dz = bz - az, t = Math.max(0, Math.min(1, ((PORT_CIRCLE.x - ax) * dx + (PORT_CIRCLE.z - az) * dz) / (dx * dx + dz * dz || 1)));
+  return Math.hypot(ax + dx * t - PORT_CIRCLE.x, az + dz * t - PORT_CIRCLE.z) < PORT_CIRCLE.r;
+}
 /** A charted water route, checked for draft. The player still sails every leg. */
 export function chartRoute(from: THREE.Vector3, to: THREE.Vector3, draft: number, destination: string): SeaRoute | null {
   const clear = (ax: number, az: number, bx: number, bz: number) => {
-    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 55));
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / (byPort(ax, az, bx, bz) ? 4 : 55)));
     for (let i = 1; i <= n; i++) {
       const t = i / n;
       if (SEA_LEVEL - surveyHeightAt(ax + (bx - ax) * t, az + (bz - az) * t) < draft + 0.25) return false;

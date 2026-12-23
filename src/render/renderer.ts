@@ -138,7 +138,9 @@ export class Renderer {
     this.sun.color.copy(s.sunColor);
     this.sun.intensity = s.sunIntensity * Math.max(0.15, cloudDim) * (1 + 0.42 * clean * (1 - s.night)) + flash * 2.5;
     this.hemi.color.copy(s.hemiSky).lerp(new THREE.Color(0.62, 0.66, 0.72), w.cloud * 0.45 * (1 - s.night));
-    this.hemi.groundColor.copy(s.hemiGround);
+    // Sunlit cream paving throws warm light back up into the shade.
+    this.hemi.groundColor.copy(s.hemiGround).lerp(new THREE.Color('#c79a62'), 0.75 * clean * (1 - s.night));
+    this.hemi.color.lerp(new THREE.Color('#d8d2c8'), 0.5 * clean * (1 - s.night));
     this.hemi.intensity = s.hemiIntensity * (1 + w.cloud * 0.12) + flash * 1.2;
     this.scene.environmentIntensity = s.envIntensity * (1 - w.cloud * 0.3);
     // Overcast skies soften shadows.

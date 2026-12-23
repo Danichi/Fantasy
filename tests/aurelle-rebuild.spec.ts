@@ -252,6 +252,57 @@ test('the public arrival, harbour loop and Academy approach can be walked withou
   expect(result).toEqual([]);
 });
 
+test('the castle climb, breakwater, Belvedere and upper streets can be walked end to end', async ({
+  game,
+}) => {
+  const result = await game.page.evaluate(async () => {
+    const g = (window as any).__game,
+      { heightAt } = await import('/src/world/terrainHeight.ts' as string);
+    if (g.realm.interior) await g.realm.leaveInterior(); // (the test before this one ends indoors)
+    const { at, STREETS } = await import('/src/world/portCity.ts' as string);
+    const routes: number[][][] = ['castle', 'belvedere', 'mole', 'west', 'north'].map((id) =>
+      STREETS.find((s: any) => s.id === id).pts.map(([u, v]: number[]) => at(u, v)),
+    );
+    // On out under the Belvedere's vaults.
+    routes[1].push(at(-278.7, 65.8), at(-283.9, 95.3));
+    const blocked: any[] = [];
+    for (const route of routes) {
+      g.player.teleport(
+        new g.THREE.Vector3(
+          route[0][0],
+          heightAt(route[0][0], route[0][1]) + 0.25,
+          route[0][1],
+        ),
+      );
+      await new Promise((r) => setTimeout(r, 2500));
+      g.stepSim(20);
+      g.input.press('KeyW');
+      for (const [x, z] of route.slice(1)) {
+        let distance = Infinity;
+        for (let i = 0; i < 1100; i++) {
+          distance = Math.hypot(g.player.pos.x - x, g.player.pos.z - z);
+          if (distance < 1.3) break;
+          g.cam.yaw = Math.atan2(x - g.player.pos.x, z - g.player.pos.z);
+          g.player.stamina = g.player.maxStamina;
+          g.stepSim();
+          if (i % 60 === 59) await new Promise((r) => setTimeout(r, 15));
+        }
+        if (distance >= 1.3) {
+          blocked.push({
+            target: [x, z],
+            position: g.player.pos.toArray(),
+            distance,
+          });
+          break;
+        }
+      }
+      g.input.release('KeyW');
+    }
+    return blocked;
+  });
+  expect(result).toEqual([]);
+});
+
 test('a rented room, and stored equipment quality survive a real reload', async ({
   page,
 }) => {

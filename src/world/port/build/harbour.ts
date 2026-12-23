@@ -115,7 +115,7 @@ function pier(y: PortYard) {
   // Banners on the hall at the head.
   onPier(m, 271, back + 3.4, () => { for (const x of [-9.7, 9.7]) m.banner(1.2, 3.8, x, 9, dep / 2 + 0.35); });
   // The yard behind the hall: open sheds, awnings, a carter's stand.
-  onPier(m, 296, -9, () => { stall(m, 0, 0, 0, 0.3, 'gold', 'fish'); stall(m, 6, 0, 1.5, 0.1, 'navy', 'bread'); });
+  onPier(m, 284, -9, () => { stall(m, 0, 0, 0, 0.3, 'gold', 'fish'); stall(m, 6, 0, 1.5, 0.1, 'navy', 'bread'); });
   y.fish('The Great Quays', 'sea', 190, P + 0.1, -43, 192, -28);
   for (const s of [60, 120, 245]) { const a = pointOn(PIER_LINE, s, 21).at, b = pointOn(PIER_LINE, s, 31).at; y.fish('The Great Quays', 'sea', a[0], P + 0.1, a[1], b[0], b[1]); }
 }

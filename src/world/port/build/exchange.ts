@@ -199,6 +199,8 @@ function fringe(m: Mason, a: V3, b: V3, drop = 0.13) {
   for (let i = 0; i < n; i++) { const f: V3[] = [p(i / n, 0), p((i + 0.5) / n, drop), p((i + 1) / n, 0)]; m.face('plain', f, [0xc89636, 0x8f641e, 0xc89636]); m.face('plain', [...f].reverse(), [0xc89636, 0x8f641e, 0xc89636]); }
 }
 function market(y: PortYard) {
+  // Plane trees shade the corner where Gate Street comes in.
+  for (const [u, v, h] of [[-25, 45, 7], [-25.5, 37.5, 6.2], [-41, 35, 6.6], [-43, 26.5, 6], [-22.6, 53, 6.4]]) { tree(y.m, u, PLAZA, v, h, 'broad'); y.m.solid(0.5, 3, 0.5, u, PLAZA, v); }
   const { m } = y, goods: Goods[] = ['fruit', 'cloth', 'spice', 'bread', 'metal', 'fish'], row = (list: [number, number, number, Cloth][], k = 0) => list.forEach(([u, v, yaw, c], i) => stall(m, u, PLAZA - 0.1, v, yaw, c, goods[(i + k) % 6]));
   const N = Math.PI;
   // along the colonnade's east wing, backs to its steps
@@ -207,7 +209,7 @@ function market(y: PortYard) {
   row([[16.5, -1, N, 'navy'], [20.9, -1, N, 'navy'], [25.3, -1, N, 'gold'], [29.7, -1, N, 'gold'], [34.1, -1, N, 'gold']], 2);
   row([[18.7, 2.2, 0, 'navy'], [23.1, 2.2, 0, 'gold'], [27.5, 2.2, 0, 'canvas'], [31.9, 2.2, 0, 'gold']], 4);
   // before the south houses, a clear step from their doors
-  row([[-37.4, 16.6, N + 0.12, 'navy'], [-32.8, 17.2, N + 0.12, 'gold'], [-28.2, 17.8, N + 0.12, 'navy']], 5);
+  row([[-39.4, 17.4, N, 'navy'], [-34.9, 17.4, N, 'gold'], [-24, 17.4, N, 'navy']], 5);
   row([[-19.6, 23.2, N, 'canvas'], [-15.2, 23.2, N, 'navy'], [-8.6, 23.2, N, 'gold'], [-4.2, 23.2, N, 'navy'], [2.4, 23.2, N, 'canvas'], [13.6, 23.2, N, 'navy']], 1);
   // by the west wing
   row([[-46, -18.2, 0, 'gold'], [-41.4, -18.2, 0, 'gold']], 3);
