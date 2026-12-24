@@ -89,7 +89,7 @@ test('the world sounds like where you are, the music follows what happens, and t
     const S = (window.__game as any).sound;
     return {
       day, night, bank1, wet, indoors, deep, turned,
-      moods: [mood({}), mood({ night: 1 }), mood({ inTown: true, country: 'village' }), mood({ heat: 2 }), mood({ raid: true }), mood({ heat: 2, boss: true }), mood({ mode: 'dungeon' }), mood({ mode: 'dark' }), mood({ mode: 'interior', room: 'tavern' })],
+      moods: [mood({}), mood({ night: 1, hour: 23 }), mood({ inTown: true, country: 'village' }), mood({ heat: 2 }), mood({ raid: true }), mood({ heat: 2, boss: true }), mood({ mode: 'dungeon' }), mood({ mode: 'dark' }), mood({ mode: 'interior', room: 'tavern' })],
       missing: Object.values(MOODS).flatMap((m: any) => (Array.isArray(m) ? m : m.pieces ?? [])).filter((p: any) => !pieces.includes(p)),
       high: S.groundAt(new T.Vector3(40, 500, 40)), ground: S.groundAt(window.__game.player.pos),
     };
