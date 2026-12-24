@@ -1,8 +1,7 @@
-# Sailing, rebuilt (design v1, phase 1: the skiff)
+# Sailing, rebuilt (design v1, phases 1 and 2)
 
-Replaces the sailing model, helm, camera and docking of `boating.md` §5, one hull at a
-time. The older formula sailing still drives the rowboat and the big ships until their
-phase comes. Trade, islands, storms, monsters, crew, skills and saves are unchanged.
+Replaces the sailing model, helm, camera, decks and docking of `boating.md` §5 for every
+hull, from the rowboat to the galleon. Trade, islands, storms, monsters, crew, skills and saves are unchanged.
 
 ## 1. The aim: weighty adventure
 
@@ -14,8 +13,8 @@ phase: is it fun with nothing else to do?
 | Phase | What | State |
 | --- | --- | --- |
 | 1 | One perfect boat: the skiff in Port Aurelle's bay | built |
-| 2 | Bigger ships: walkable decks, ropes and wheel, a crew you see working | next |
-| 3 | Combat: aimed guns, holes to patch, falling masts | |
+| 2 | Bigger ships: walkable decks, ropes and wheel, a crew you see working | built |
+| 3 | Combat: aimed guns, holes to patch, falling masts | next |
 | 4 | Weather as an event, finding things by eye, other traffic | |
 
 ## 2. The wind (`src/sail/breeze.ts`)
@@ -45,10 +44,10 @@ Flat-water speeds in a 7.5 m/s wind, sheeted hard in: 4.6 m/s at 45° off it, 6 
 from 60° to 90°, 6 m/s on a broad reach, 3.5 m/s dead before it. Left to an easy sheet she
 does about a third less upwind; a seaway takes more.
 
-## 4. The skiff as a ship (`src/sail/skiff.ts`, `skiffModel.ts`)
+## 4. A hull as a ship (`src/sail/craft.ts`, `skiffModel.ts`)
 
-`Ship` keeps the books (damage, water aboard, saves, ownership); its `boat` does the
-moving. Anything that changes the `Ship` from outside (a berth, a race start, a save) is
+`Ship` keeps the books (damage, water aboard, saves, ownership); its `boat`, a `Craft`,
+does the moving. The skiff and the rowboat are open boats; the rest have decks (§7). Anything that changes the `Ship` from outside (a berth, a race start, a save) is
 taken over by the hull at its next step.
 
 **Assisted** (the default) trims the sheet, holds a heading when you let go of the
@@ -87,3 +86,47 @@ off with an oar.
 Hired in Port Aurelle, she lies across the end of the little jetty below Mira's wharf.
 Stepping ashore there hands her back; anywhere else she stays where you tied her.
 Harbour craft are solid, but can't be tied to (`CRAFT` in `shore.ts`).
+
+## 7. The ships (`plan.ts`, `shipModel.ts`, `deck.ts`, `hands.ts`)
+
+| Ship | Length | Rig | Notes |
+| --- | --- | --- | --- |
+| Sloop | 9 m | gaff and jib | one deck, no capstan |
+| Cutter | 14 m | gaff, square topsail, jibs | cabin door, capstan |
+| Brigantine | 21 m | two masts | quarterdeck and fo'c'sle |
+| Galleon | 32 m | three masts | four levels, sea-lion figurehead |
+
+**One plan, three uses.** `plan.ts` holds each ship's drawing: lines, decks, stairs, masts,
+and where the wheel, capstan, pump, pinrails, gate and guns are. The model, the solid deck
+and the crew's routes all come from it, so they always agree. To move something on a
+ship, change her plan.
+
+**She sails by the same forces as the skiff** (§3), with her own weight, draught and rig.
+Across an 8 m/s wind the sloop makes about 7 m/s, the cutter 9, the brigantine 8 and the
+galleon 7.5; a storm sea halves that. She's slow to gather way and carries it a long time. Square sails won't point as high as
+fore-and-aft ones (`ship.near`). How fast sail is set and how well she drives depend
+on the hands aboard against `crewMin`. In a storm she drags her anchor.
+
+**Decks are solid** and go where she goes. Whoever stands on one is carried with it. The
+deck exists only while you're near. At the wheel it's switched off so the camera sees past it.
+
+**Stations** (walk up, press E):
+
+| Where | Does |
+| --- | --- |
+| Wheel | the helm, hands on the spokes; roll the mouse wheel from the helmsman's shoulder to well astern |
+| Pinrails | take the ropes: W hauls sail up, S takes it in |
+| Capstan | let go or weigh the anchor, or cast off |
+| Pump, cabin door | as before, now where they stand |
+
+Leave the wheel under way and one of the crew takes it and holds her course.
+
+**The crew** go to whatever needs doing, nearest first: the wheel, fire, the pump, leaks,
+the capstan bars, the ropes while sail moves, the guns while they load, bracing in a
+storm, a look-out in the bow. With nothing wanted they swab, talk, sit on the hatches and
+look at the sea.
+
+**Coming alongside.** Under 2.4 m/s and within 13 m of a quay, E throws the lines and she's
+warped in. When she lies still a gangplank goes across from the gate in her side. Walking
+off it docks her; walking up it boards her. Away from a quay in a harbour, "Dock at ..."
+still brings her straight in.

@@ -70,7 +70,7 @@ test('the crew do the work: sail goes up faster with hands, someone takes the wh
     s.ctl.anchor = false; g.stepSim(60); out.bars = jobs().filter((k: string) => k.startsWith('bar')).length;
     g.stepSim(400); out.up = c.boat.aweigh;
     s.ctl.sail = 1; g.stepSim(60); out.ropes = jobs().filter((k: string) => k.startsWith('rope')).length;
-    g.stepSim(600); out.set = c.boat.hull.hoist; out.speed = c.speed;
+    g.stepSim(1080); out.set = c.boat.hull.hoist; out.speed = c.speed;
     const yaw = c.yaw; s.leaveHelm(); g.stepSim(480);
     out.helmsman = s.hands.helmsman; out.swing = Math.abs(Math.atan2(Math.sin(c.yaw - yaw), Math.cos(c.yaw - yaw))); out.still = c.speed;
     // Take the ropes and bring her sail in.

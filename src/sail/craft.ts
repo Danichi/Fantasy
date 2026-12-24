@@ -135,6 +135,11 @@ export class Craft {
   update(dt: number, ctl: ShipControls, how: Handling) {
     const s = this.ship, h = this.hull, pk = s.perks, m = this.helm;
     this.adopt();
+    // Lying at her berth a long way off, she only needs to ride the swell.
+    if (h.big && ctl.anchor && h.holding && !s.capsized && Math.abs(h.speed) < 0.4 && Math.hypot(h.pos.x - Craft.eye.x, h.pos.z - Craft.eye.z) > 220) {
+      h.vel.set(0, 0, 0); h.spin.set(0, 0, 0); h.pos.y = swellAt(h.pos.x, h.pos.z, WATER).y; s.anchored = true; s.sailSet = h.hoist = Math.max(0, h.hoist - dt * 0.2);
+      return this.note();
+    }
     const w = s.windOverride ?? windAt(h.pos.x, h.pos.z);
     this.wind.x = w.dir.x * w.speed; this.wind.z = w.dir.y * w.speed;
     this.gust += (gustAt(h.pos.x, h.pos.z) - this.gust) * Math.min(1, dt * 3);

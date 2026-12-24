@@ -284,7 +284,7 @@ export class Hull {
       if (d <= 0) { f.wet = 0; f.vy = rel; continue; }
       const vol = this.vol(Math.min(d, S.depth)) * f.area;
       // Pressure stands square to the surface: that's what lets a wave's face carry her along.
-      const lift = vol * RHO_G * (1 - this.flooded * 0.12) * T.stiff ** 0.5, slope = 0.9 + 0.35 * (T.surf - 1);
+      const lift = vol * RHO_G * (1 - this.flooded * 0.12) * T.stiff ** 0.5, slope = (this.big ? 0.5 : 0.9) + 0.35 * (T.surf - 1);
       // Water resists the hull's plunge: gently at a steady ride, hard on a fast drop.
       const wetness = Math.min(1, d / this.rest);
       const damp = -rel * f.area * wetness * (430 * stiffer + (rel < 0 ? 900 * -rel : 160 * rel));
@@ -353,7 +353,8 @@ export class Hull {
     const c = sailCoefficients(Math.min(alpha, Math.PI), COEF);
     const area = S.area * this.hoist * (helm.reef ? T.reef : 1);
     const spill = smooth(0, 0.35, up.y); // laid flat, there's nothing for the wind to push on
-    const q = AIR * air * air * area * spill * T.drive;
+    // (Square sails and spread canvas come into their own with the wind behind them.)
+    const q = AIR * air * air * area * spill * T.drive * (this.big ? 1 + 1.1 * smooth(115 * DEG, 160 * DEG, this.airAngle) : 1);
     const dx = air > 0.01 ? ax / air : 0, dz = air > 0.01 ? az / air : 0;
     // Lift stands square to the wind, on the side the belly is.
     const px = dz * side, pz = -dx * side, ahead = px * hx + pz * hz >= 0 ? 1 : -1;
@@ -444,7 +445,7 @@ export class Hull {
     let want: number;
     if (helm.sheet !== null) want = helm.sheet;
     else {
-      const lazy = 11 * DEG * (1 - helm.press);
+      const lazy = this.big ? 0 : 11 * DEG * (1 - helm.press); // (a ship's hands trim her for you)
       // (Off the wind a sail is pushed more than it pulls: square it further across.)
       const [close, square] = this.spec.brace ?? BRACE;
       want = clamp(this.airAngle - SWEET - lazy - 16 * DEG * smooth(105 * DEG, 150 * DEG, this.airAngle), close, square);
