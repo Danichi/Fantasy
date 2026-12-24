@@ -106,6 +106,8 @@ export class Craft {
       const nudged = Math.abs(Math.atan2(Math.sin(s.yaw - o.yaw), Math.cos(s.yaw - o.yaw))) < 0.05 && Math.hypot(s.pos.x - o.x, s.pos.z - o.z) < 1;
       if (turned || moved) { h.vel.set(Math.sin(s.yaw) * s.speed - Math.cos(s.yaw) * drift, h.vel.y, Math.cos(s.yaw) * s.speed + Math.sin(s.yaw) * drift); if (nudged) h.spin.y = 0; else h.spin.set(0, 0, 0); }
       h.yaw = s.yaw; h.heel = s.heel; if (turned || moved) h.side = drift;
+      // (Turned by someone else, she forgets the course she was holding, or she'd swing straight back to it.)
+      if (turned) h.letGo();
     }
     if (s.speed !== o.speed) {
       const d = s.speed - h.speed, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw);
