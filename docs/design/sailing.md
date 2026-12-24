@@ -41,7 +41,9 @@ A boat is a body with forces on it; nothing sets its speed.
 - **Lines and anchor** are springs with slack in them.
 
 Frame: +z ahead, +x to port, +y up. Tiller +1 turns right. Heights are from sea level.
-Rough speeds in an 8 m/s wind: 3 m/s close-hauled, 5 m/s across it, 6 m/s reaching.
+Flat-water speeds in a 7.5 m/s wind, sheeted hard in: 4.6 m/s at 45° off it, 6 to 7.4 m/s
+from 60° to 90°, 6 m/s on a broad reach, 3.5 m/s dead before it. Left to an easy sheet she
+does about a third less upwind; a seaway takes more.
 
 ## 4. The skiff as a ship (`src/sail/skiff.ts`, `skiffModel.ts`)
 

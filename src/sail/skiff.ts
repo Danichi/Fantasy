@@ -27,7 +27,7 @@ export class Skiff {
   /** the wind she feels (true, m/s), and the puff over her */
   readonly wind = { x: 0, z: 0 };
   gust = 0;
-  private seen = { x: NaN, z: NaN, yaw: 0, speed: 0, heel: 0, pitch: 0, heave: 0, sail: 0, sheet: 0 };
+  private seen = { x: NaN, z: NaN, yaw: 0, speed: 0, side: 0, heel: 0, pitch: 0, heave: 0, sail: 0, sheet: 0 };
   private down = false; private falling = false;
   private surfT = 0;
   private env: Surroundings;
@@ -91,8 +91,10 @@ export class Skiff {
         if (s.heave === o.heave) h.pos.y = s.heave = swellAt(s.pos.x, s.pos.z, WATER).y;
       } else h.pos.y = s.heave;
       h.quat.setFromEuler(E.set(-s.pitch, s.yaw, s.heel, 'YXZ'));
-      if (turned || moved) { h.vel.set(Math.sin(s.yaw) * s.speed, h.vel.y, Math.cos(s.yaw) * s.speed); h.spin.set(0, 0, 0); }
-      h.yaw = s.yaw; h.heel = s.heel;
+      // (Put somewhere new she keeps her headway; a save brings back her drift, to starboard +, as well.)
+      const drift = s.side !== o.side ? s.side : 0;
+      if (turned || moved) { h.vel.set(Math.sin(s.yaw) * s.speed - Math.cos(s.yaw) * drift, h.vel.y, Math.cos(s.yaw) * s.speed + Math.sin(s.yaw) * drift); h.spin.set(0, 0, 0); }
+      h.yaw = s.yaw; h.heel = s.heel; if (turned || moved) h.side = drift;
     }
     if (s.speed !== o.speed) {
       const d = s.speed - h.speed, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw);
@@ -116,7 +118,7 @@ export class Skiff {
     s.yaw = o.yaw = h.yaw; s.speed = o.speed = h.speed; s.heave = o.heave = h.pos.y;
     s.heel = o.heel = h.heel; s.pitch = o.pitch = h.pitch; s.sheet = o.sheet = h.sheet;
     o.sail = s.sailSet;
-    s.side = h.side; s.roll = 0;
+    s.side = o.side = h.side; s.roll = 0;
   }
 
   update(dt: number, ctl: ShipControls, how: Handling) {

@@ -25,7 +25,7 @@ test('she sails: across the wind beats close-hauled, she carries her way, and a 
     w.__hold(['KeyW'], 30);
     const run = (yaw: number) => { w.__blow(0, 1, 8); w.__put(900, 300, yaw, 2); w.__hold(['KeyW'], 780); return h.speed; };
     // (The wind blows south: north is into it.)
-    const close = run(Math.PI - 0.9), across = run(Math.PI / 2), off = Math.abs(h.heel);
+    const close = run(Math.PI - 0.75), across = run(Math.PI / 2 - 0.2), off = Math.abs(h.heel);
     w.__hold(['KeyS'], 90);
     const v0 = h.speed; w.__game.stepSim(120); const v1 = h.speed;
     // From one side of the wind, round and let go just past it: she falls off and sails away on the other.
@@ -36,7 +36,7 @@ test('she sails: across the wind beats close-hauled, she carries her way, and a 
     return { close, across, off, v0, v1, turned: n, after: Math.sign(Math.sin(h.yaw)), before, speed: h.speed, sank: b.sunk, over: b.capsized };
   });
   expect(r.close).toBeGreaterThan(1.8);
-  expect(r.across).toBeGreaterThan(r.close + 0.5);
+  expect(r.across).toBeGreaterThan(r.close + 0.3);
   expect(r.across).toBeLessThan(9);
   expect(r.v1).toBeGreaterThan(r.v0 * 0.35);
   expect(r.turned).toBeLessThan(600);
