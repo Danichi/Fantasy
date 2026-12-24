@@ -294,8 +294,14 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     const pr = sl.spawnPirate(new T.Vector3(4150, 0, 200), 2.5);
     pr.ship.yaw = 0;
     await wait(500);
-    const right = new T.Vector3(-Math.cos(gal.yaw), 0, Math.sin(gal.yaw));
-    g.cam.yaw = Math.atan2(right.x, right.z);
+    // (At anchor she'd swing to the wind: lay her broadside on before each salvo.)
+    sl.ctl.anchor = false;
+    const lay = () => {
+      gal.pos.set(4200, 0, 200); gal.yaw = 0; gal.speed = 0;
+      pr.ship.pos.set(4150, 0, 200); pr.ship.yaw = 0;
+      g.cam.yaw = -Math.PI / 2;
+    };
+    lay();
     // Chain shot for her sails, grape for her crew.
     sl.shot = 'chain';
     const sails0 = pr.ship.sailHp;
@@ -307,6 +313,7 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     sl.shot = 'grape';
     sl.reload[1] = 0;
     const crew0 = pr.crew;
+    lay();
     inp.press('Mouse0');
     await wait(120);
     inp.release('Mouse0');
