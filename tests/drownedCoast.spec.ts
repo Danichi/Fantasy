@@ -25,13 +25,13 @@ const HELPERS = `
     for (const [x, z] of pts.slice(1)) {
       for (let i = 0; i < 700; i++) {
         left = Math.hypot(p.pos.x - x, p.pos.z - z);
-        if (left < 0.6) break;
+        if (left < 0.3) break;
         g.cam.yaw = Math.atan2(x - p.pos.x, z - p.pos.z); p.stamina = p.maxStamina; g.stepSim();
       }
-      if (left >= 0.6) break;
+      if (left >= 0.3) break;
     }
     g.input.release('KeyW');
-    return left < 0.6;
+    return left < 0.3;
   };
   const wake = async (id, n) => { for (let i = 0; i < 80 && S.foesFor(id).filter((f) => f.alive).length < n; i++) { g.stepSim(4); await sleep(25); } for (let i = 0; i < 60 && S.foesFor(id).some((f) => f.alive && f.body.risen === false); i++) { g.stepSim(10); await sleep(10); } return S.foesFor(id).filter((f) => f.alive); };
   p.invulnerable = true; S.enabled = true;
@@ -53,11 +53,13 @@ test('the road runs dry past seven places, the stag is cut in the hill, and ever
     out.kinds = ['coastBeacon', 'ledge', 'saltreach', 'hulks', 'oldAurelle', 'wreckers', 'chalkStag'].map((k) => S.of(k).length);
     const mark = (x, z) => [F.grainAt(F.fieldIndex(x, z)), F.roadMask(F.fieldIndex(x, z)) > 0.9];
     out.stag = mark(3345, -1309); out.turf = mark(3345, -1268);
+    const ours = new Set(['coastBeacon', 'ledge', 'saltreach', 'hulks', 'oldAurelle', 'wreckers', 'chalkStag']);
+    out.crowded = S.sites.filter((s) => ours.has(s.kind)).flatMap((s) => S.sites.filter((o) => !ours.has(o.kind) && Math.hypot(o.x - s.x, o.z - s.z) < 60).map((o) => s.id + ' ' + o.id));
     const rows = lavenderRows();
     out.rows = rows.length; out.low = rows.filter((r) => heightAt(r.x, r.z) < 4).length;
     for (const [n, b] of BEACONS.entries()) {
       const at = (a, c) => [b.x + a * Math.cos(b.yaw) + c * Math.sin(b.yaw), b.z - a * Math.sin(b.yaw) + c * Math.cos(b.yaw)];
-      const up = await walk([at(-3.45, 8.2), at(-3.45, 5.6), at(-3.35, -2), at(-1.6, -1.6)]);
+      const up = await walk([at(-3.45, 8.2), at(-3.45, 6.2), at(-3.45, 4.6), at(-3.35, -2), at(-1.6, -1.6)]);
       out.tops.push(up && Math.abs(p.pos.y - platform(n).y) < 1.6 ? 'up' : p.pos.toArray().map((v) => +v.toFixed(1)).concat(platform(n).toArray().map((v) => +v.toFixed(1))));
     }
     return out;
@@ -65,6 +67,7 @@ test('the road runs dry past seven places, the stag is cut in the hill, and ever
   expect(res.wet).toBe(0);
   expect(res.bumps).toBe(0);
   expect(res.kinds).toEqual([4, 1, 1, 1, 1, 1, 1]);
+  expect(res.crowded).toEqual([]);
   expect(res.stag).toEqual([true, true]);
   expect(res.turf).toEqual([false, false]);
   expect(res.rows).toBeGreaterThan(3000);

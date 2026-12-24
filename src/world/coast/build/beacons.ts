@@ -32,7 +32,11 @@ export function beacons(c: CoastYard) {
     m.at(-HALF - 1.1, 5.8, 0, 0, () => {
       steps(m, 1.5, DECK - 0.02, 0, 0, 0, { going: 0.31, tint: tone(stone, 0.96), mat: 'ashlar' });
       const run = Math.round(DECK / 0.17) * 0.31;
-      m.box('rubble', 1.5, 0.5, 2.4, 0, -0.5, 1.1, { tint: tone(stone, 0.85) });
+      // Where the ground falls away at the stair's foot, more steps go down to meet it.
+      const lx = -HALF - 1.1, lz = 6.9, cos = Math.cos(b.yaw), sin = Math.sin(b.yaw);
+      const drop = foot(b) - ground(b.x + lx * cos + lz * sin, b.z - lx * sin + lz * cos);
+      if (drop > 0.08) steps(m, 1.5, drop + 0.06, 0, -drop - 0.06, Math.max(1, Math.round((drop + 0.06) / 0.17)) * 0.31, { going: 0.31, tint: tone(stone, 0.92), mat: 'ashlar' });
+      m.box('rubble', 1.5, 0.5, 2.4, 0, -0.5 - Math.max(0, drop), 1.1, { tint: tone(stone, 0.85) });
       m.box('ashlar', 1.9, 0.3, 1.9, 0.2, DECK - 0.3, -run - 0.7, { tint: stone, solid: true });
       m.box('rubble', 1.6, DECK + 1, 1.6, 0.1, -1.3, -run - 0.7, { tint: tone(stone, 0.88), solid: true });
       for (let k = 0; k < 5; k++) { const z = -0.3 - k * (run / 5), y = (k / 5) * DECK; m.beam('metal', [-0.68, y + 0.1, z], [-0.68, y + 1.1, z], 0.05, 0.05, TINT.iron); }

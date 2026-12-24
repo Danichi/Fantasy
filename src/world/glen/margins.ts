@@ -120,7 +120,8 @@ export function margins(root: T.Group, film: { value: number }, fast: boolean) {
       if (!bank && !shoulder && (land.erosion < 0.22 || slope > 0.93 || slope < 0.21)) continue;
       const site = siteAt(x, z);
       const patch = rockNoise(x * 0.29, z * 0.29);
-      const reed = bank && rise < 1.12 && slope < 0.5 && patch > 0.38 + 0.09 * water.current && site.moisture > 0.34;
+      const surf = strandAt(x, z, y) > 0.05; // (reeds keep to fresh water, off the sea's sand)
+      const reed = bank && !surf && rise < 1.12 && slope < 0.5 && patch > 0.38 + 0.09 * water.current && site.moisture > 0.34;
       const tuft = shoulder && patch > 0.55 && verge > 5.03;
       const type = reed ? 0 : tuft ? 1 : 2;
       if (type === 2 && (rise < -0.15 || rand() > 0.23 + patch * 0.7)) continue;
