@@ -176,6 +176,8 @@ export class Craft {
       h.holding = true; h.hold.copy(h.pos); h.holdYaw = h.yaw;
       h.moored = this.alongside();
     }
+    // In a real blow a ship drags her anchor.
+    if (h.big && h.holding && !h.moored) { h.hold.x += SEA.windDir.x * how.drift * dt; h.hold.z += SEA.windDir.y * how.drift * dt; }
     h.step(dt, m, this.env);
 
     s.anchored = ctl.anchor; s.reefed = ctl.reef;

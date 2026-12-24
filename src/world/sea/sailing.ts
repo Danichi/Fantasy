@@ -1039,9 +1039,12 @@ export class Sailing {
     this.ctl.sail = 0;
     this.ctl.anchor = true;
     s.anchored = true;
-    const at = s.toWorld(new THREE.Vector3(s.beam / 2 + 1.7, 0, 0));
+    // Over whichever side has open water, facing out from her.
+    const room = (k: number) => { let r = 1.7; while (r < 12) { const w = s.toWorld(new THREE.Vector3(k * (s.beam / 2 + r), 0, 0)); if (standAt(w.x, w.z) > -0.8) break; r += 0.8; } return r; };
+    const side = room(-1) > room(1) ? -1 : 1, at = s.toWorld(new THREE.Vector3(side * (s.beam / 2 + 1.7), 0, 0));
     at.y = (waterSurfaceAt(at.x, at.z) ?? SEA_LEVEL) - 1;
-    this.current = null;
+    this.letGo(); this.current = null;
+    this.player.yaw = this.cam.yaw = s.yaw + (side * Math.PI) / 2;
     this.player.vehicle = null;
     this.cam.extra = 0;
     this.cam.seafaring = false;

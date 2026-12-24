@@ -224,7 +224,7 @@ export class Ship {
     // Heavy seas buffet her head about: a slow wander you steer against.
     const wander = Math.sin(SEA.t * 0.37 + this.pos.x * 0.01) * Math.sin(SEA.t * 0.23 + 1.7);
     this.kick += (wander * (this.thrown * 0.35 + seen * 0.12) * calm * pk.kick - this.kick) * Math.min(1, dt * 3);
-    const drift = this.anchored ? 0 : seen * 2.2 + Math.min(1.5, this.thrown) * 1.4;
+    const drift = (seen * 2.2 + Math.min(1.5, this.thrown) * 1.4) * (!this.anchored ? 1 : this.small || boat.hull.moored ? 0 : 0.25);
     this.driftLog.x += SEA.windDir.x * drift * dt;
     this.driftLog.y += SEA.windDir.y * drift * dt;
     boat.update(dt, ctl, { skill: opts.skill, assisted: opts.assisted, storm: seen, thrown: this.thrown, kick: this.kick, drift });

@@ -472,7 +472,11 @@ test('the island harbours: landfall, trade by the hold, Guild contracts, the cus
     sl.board(ship);
     await wait(400);
     ship.speed = 0;
-    const dock = sl.interactables.find((i: { label: () => string }) => /Dock at Azure Haven/.test(i.label()));
+    // Her lines go across to the pier and warp her in; then she's docked.
+    const offers = (re: RegExp) => sl.interactables.find((i: { label: () => string; enabled: () => boolean }) => i.enabled() && re.test(i.label()));
+    offers(/Throw the lines/)?.action();
+    for (let i = 0; i < 60 && !offers(/Dock at Azure Haven/); i++) await wait(500);
+    const dock = offers(/Dock at Azure Haven/);
     out.dock = dock?.label() ?? null;
     dock?.action();
     await wait(400);
