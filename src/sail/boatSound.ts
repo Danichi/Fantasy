@@ -1,9 +1,11 @@
 import type { Hull } from './hull';
+import { audio } from '../audio/engine';
 
 // What a small boat sounds like (docs/design/sailing.md §5), all synthesised: water
 // hissing past the planks and rising to a rush on the plane, the breeze, canvas
 // flogging when she's lost the wind, ropes taking the strain; knocks, slams and
-// the boom going over.
+// the boom going over. It leaves through the game's mixer (audio/engine.ts), as
+// part of the world, so the volume sliders and the pause hush it like the rest.
 
 interface Voice { filter: BiquadFilterNode; gain: GainNode }
 export class BoatSound {
@@ -13,10 +15,11 @@ export class BoatSound {
   volume = 1;
 
   private start() {
-    if (this.c) return true;
+    const to = audio.out('world');
+    if (!to || this.c) return !!to;
     try {
-      const c = (this.c = new AudioContext()), out = (this.out = c.createGain());
-      out.gain.value = 0; out.connect(c.destination);
+      const c = (this.c = to.c), out = (this.out = c.createGain());
+      out.gain.value = 0; out.connect(to.o);
       const b = (this.noise = c.createBuffer(1, c.sampleRate * 3, c.sampleRate)), d = b.getChannelData(0);
       let low = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; low += (w - low) * 0.12; d[i] = low * 1.6 + w * 0.3; }
       const voice = (type: BiquadFilterType, f: number, q: number): Voice => {
@@ -48,8 +51,8 @@ export class BoatSound {
 
   update(dt: number, boat: Hull | null, audible: boolean) {
     if (!boat || !audible) { if (this.c && this.out) this.out.gain.setTargetAtTime(0, this.c.currentTime, 0.2); return; }
-    if (!this.start() || !this.c || this.c.state !== 'running') { void this.c?.resume().catch(() => {}); return; }
-    this.out!.gain.setTargetAtTime(0.8 * this.volume, this.c.currentTime, 0.2);
+    if (!this.start() || !this.c) return;
+    this.out!.gain.setTargetAtTime(0.55 * this.volume, this.c.currentTime, 0.2);
     const v = Math.abs(boat.speed), air = boat.airSpeed;
     this.set(this.wash!, Math.min(0.34, v * 0.055), 380 + v * 95);
     this.set(this.rush!, Math.min(0.1, Math.max(0, v - 2.6) * 0.016 + boat.planing * 0.03), 1900 - v * 60);

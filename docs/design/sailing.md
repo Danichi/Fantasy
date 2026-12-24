@@ -62,7 +62,7 @@ the sail fills. **Manual** does none of that.
 - The camera sits astern, leans a little with her, and widens with speed. The mouse still
   looks round; it swings back once she's moving.
 - Every hull leaves foam and ridges in one wake texture the ocean draws.
-- All sound is synthesised: wash, rush, wind, flogging canvas, creaks, laps and knocks.
+- The boat is synthesised into the game's mixer (`docs/design/sound.md`): wash, rush, wind, flogging canvas, creaks, laps, knocks.
 - The instruments are one small dial (hull, boom, wind, the no-go wedge), the speed and
   two or three words. Key hints go away once you're under way.
 
