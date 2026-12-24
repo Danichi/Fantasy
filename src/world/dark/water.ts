@@ -82,7 +82,7 @@ export class DarkWater {
   private cam = new THREE.PerspectiveCamera();
   private frame = 0;
   /** things too small or too many to be worth reflecting */
-  readonly unreflected: THREE.Object3D[] = [];
+  unreflected: () => THREE.Object3D[] = () => [];
 
   constructor() {
     this.group.name = 'dark-water';
@@ -266,7 +266,7 @@ export class DarkWater {
     u.mirrorVP.value.multiplyMatrices(m.projectionMatrix, m.matrixWorldInverse);
     u.mirrorLevel.value = level;
     const previous = renderer.getRenderTarget(), tone = renderer.toneMapping, auto = renderer.shadowMap.autoUpdate;
-    const hidden = this.unreflected.filter((o) => o.visible);
+    const hidden = this.unreflected().filter((o) => o.visible);
     this.group.visible = false;
     for (const o of hidden) o.visible = false;
     renderer.toneMapping = THREE.NoToneMapping;

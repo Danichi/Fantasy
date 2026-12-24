@@ -15,9 +15,9 @@ import { REGIONS } from '../regionDefinitions';
 import { SCARS, onMap } from './land';
 import type { Tether } from './tether';
 import { DarkScenery } from './scenery';
+import { wheelBronze } from './masonry/stone';
 import { gravewoodClaims } from './gravewoodDark';
-import { darkSurface } from './surfaces';
-import { RuinKit, ruin, mirror, weathered, RUIN_KINDS, RUIN_R, type Ruin, type RuinMat, type MirrorKind, type RuinKind } from './ruins';
+import { RuinKit, ruin, mirror, ruinMats, weathered, RUIN_KINDS, RUIN_R, type Ruin, type MirrorKind, type RuinKind } from './ruins';
 
 // The explorable Dark (the old Gravewood mirror, everywhere): the same land in
 // the same place, crimson by day and black by night. Nothing anyone built
@@ -29,10 +29,6 @@ import { RuinKit, ruin, mirror, weathered, RUIN_KINDS, RUIN_R, type Ruin, type R
 // their knights, and black-iron caches hold what the Dark's dead left behind.
 //
 // Everything streams around the player and is disposed on the way out.
-
-/** Old masonry here is pale above and black below, as if a tide had stood in it. */
-const TIDE = `{ float tide=smoothstep(-.35,.35,vDW.y-dTide(vDW.xz)-(dF(vDW*.55)-.5)*2.6+(dL-1.)*.35);
-  col=mix(vec3(.050,.046,.050)*mix(1.,dL,.8),col,tide); dRough=mix(.70,dRough,tide); }`;
 
 const hash = (x: number, z: number, k = 0) => {
   const v = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453;
@@ -126,17 +122,16 @@ export class DarkWorld {
   readonly actions: Interactable[] = [];
   readonly foes = new Map<string, Foe>();
   private nodes: WheelNode[] = [];
-  private mats: Record<RuinMat, THREE.Material> = {
-    stone: darkSurface({ scan: 'ashlar', tile: 5.2, tint: 0x8f8579, tint2: 0x6f675f, lichen: 0.8, veins: 0.6, bump: 1.25, pars: 'float dTide(vec2 p){ return 3.2+5.*dN(vec3(p*.021,4.)); }', extra: TIDE }),
-    char: darkSurface({ scan: 'slate', tile: 3.4, tint: 0x1c1918, tint2: 0x2b2523, rough: 0.78, bump: 1.2 }),
-    glass: new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.12, metalness: 0.7, emissive: 0x16061f, emissiveIntensity: 0.8 }),
-    bone: new THREE.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.8 }),
-    flame: new THREE.MeshBasicMaterial({ color: 0xc08cff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
-  };
-  private crackMat = new THREE.MeshBasicMaterial({ color: 0x9a5aff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-  private glow = new THREE.MeshStandardMaterial({ color: 0xc08a45, metalness: 0.75, roughness: 0.42, emissive: 0xff8a3c, emissiveIntensity: 0.5 });
+  private mats = ruinMats();
+  private crackMat = new THREE.MeshBasicMaterial({ color: 0x6a3cff, side: THREE.DoubleSide, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
+  private glow = wheelBronze();
   private echo = new THREE.MeshBasicMaterial({ color: 0x9bdce3 });
-  private shaftMat = new THREE.MeshBasicMaterial({ color: 0xf9ce8c, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending });
+  /** Soft at its edges, and lost in the sky as it climbs. */
+  private shaftMat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `varying vec3 vN,vV; varying float vH; void main(){ vec4 p=modelViewMatrix*vec4(position,1.); vN=normalMatrix*normal; vV=-p.xyz; vH=position.y/60.+.5; gl_Position=projectionMatrix*p; }`,
+    fragmentShader: `varying vec3 vN,vV; varying float vH; void main(){ vec3 n=normalize(vN),v=normalize(vV); float e=abs(dot(normalize(n.xz+1e-5),normalize(v.xz+1e-5))); gl_FragColor=vec4(vec3(1.,.66,.34)*.045*pow(e,2.5)*pow(1.-vH,2.2)*smoothstep(0.,.03,vH),1.); }`,
+  });
   private props = new THREE.Group();
   private graves: THREE.InstancedMesh;
   private solids: RAPIER.Collider[] = [];
@@ -221,7 +216,7 @@ export class DarkWorld {
     // The Sunwheels: a low dais, the ring, and a shaft of light you can see from far off.
     const ring = sunwheelGeo(),
       dais = weathered(4.4, 0.42, 4.4, 9, 0.06),
-      shaft = new THREE.CylinderGeometry(0.05, 0.22, 60, 6, 1, true);
+      shaft = new THREE.CylinderGeometry(0.16, 0.3, 60, 16, 1, true);
     this.geos.push(ring, dais, shaft);
     for (const n of nodes) {
       const p = n.pos.clone();

@@ -75,15 +75,16 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
         vec3 sl=dTri(gSlate,q,w)/.045, rk=dTri(gRock,vDW*.071,w)/.16;
         float sL=dot(sl,vec3(.2126,.7152,.0722)), rL=dot(rk,vec3(.2126,.7152,.0722));
         // Beds of paler stone through the black, following the lie of the rock.
-        float bed=vDW.y*.55+vDW.x*.05+vDW.z*.035+dF(vDW*.11)*3.2;
-        float pale=smoothstep(.30,.78,dN(vec3(bed,2.,5.))*.75+fine*.3)*smoothstep(.02,.12,slope+.04)*mix(1.,.5,smoothstep(80.,300.,dist));
+        float bed=vDW.y*.55+vDW.x*.05+vDW.z*.035+dF(vDW*.11)*3.2+dF(vDW*.017)*9.;
+        float pale=smoothstep(.30,.78,dN(vec3(bed,2.,5.))*.75+fine*.3)*smoothstep(.02,.12,slope+.04)*mix(1.,.28,smoothstep(70.,260.,dist));
         vec3 rc=mix(vec3(.050,.046,.052)*mix(vec3(1.),sl,.8),vec3(.225,.195,.180)*mix(1.,sL,.25),pale)*mix(1.,rL,.55);
+        rc=mix(rc,vec3(.098,.085,.082)*mix(1.,rL,.6),smoothstep(60.,240.,dist)*.72);
         vec3 rn=dTriN(gSlateN,q,N,w,1.15); rn=normalize(rn+(dTriN(gRockN,vDW*.071,N,w,1.3)-N)*.9);
         // Ash settles in the rock's own hollows: the edge between them is broken, never a line.
         float edge=smoothstep(.28,.72,crag+(rL*.5+sL*.18-.55)*.55*step(crag,.985));
         col=mix(col,rc,edge); dn=normalize(mix(dn,rn,edge)); dRough=mix(dRough,mix(.62,.86,pale),edge);
-        float vn=dVein(vDW,.016)*edge*(1.-smoothstep(90.,200.,dist));
-        col*=1.-.7*vn; dGlow+=vec3(.20,.09,1.)*vn*1.6;
+        float vn=dVein(vDW,.009)*edge*(1.-smoothstep(90.,200.,dist));
+        col*=1.-.7*vn; dGlow+=vec3(.20,.10,1.)*vn*.95;
       }
       // Wet margins: dark, slick, with standing films in the dips.
       if(vWet>.004){ float wet=smoothstep(.02,.75,vWet+(fine-.5)*.3);

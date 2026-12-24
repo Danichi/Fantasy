@@ -38,7 +38,7 @@ export function rockGeometry(k: RockKind, detail: number) {
   const r = rng(k.seed), planes: number[] = [];
   for (let i = 0; i < k.cuts; i++) {
     const y = r() * 2 - 1, a = r() * 6.283, q = Math.sqrt(1 - y * y);
-    planes.push(q * Math.cos(a), y * (1 - k.slab * 0.5), q * Math.sin(a), 0.60 + r() * 0.30);
+    planes.push(q * Math.cos(a), y * (1 - k.slab * 0.5), q * Math.sin(a), 0.52 + r() * 0.34);
   }
   if (k.slab > 0) planes.push(0.05, 1, 0.03, 0.72, -0.04, -1, 0.02, 0.8);
   const { dir, index } = ball(detail), n = dir.length / 3, pos = new Float32Array(n * 3), s = r() * 90, big = Math.max(...k.size);
@@ -48,10 +48,10 @@ export function rockGeometry(k: RockKind, detail: number) {
     let m = 0;
     for (let c = 0; c < planes.length; c += 4) {
       const d = x * planes[c]! + y * planes[c + 1]! + z * planes[c + 2]!;
-      if (d > 0.05) m += Math.pow(d / planes[c + 3]!, 22);
+      if (d > 0.05) m += Math.pow(d / planes[c + 3]!, 38);
     }
-    let R = Math.min(1.12, Math.pow(m + 1e-9, -1 / 22));
-    R *= 1 + (n3(x * 1.7 + s, y * 1.7, z * 1.7) - 0.5) * 0.24;
+    let R = Math.min(1.12, Math.pow(m + 1e-9, -1 / 38));
+    R *= 1 + (n3(x * 1.7 + s, y * 1.7, z * 1.7) - 0.5) * 0.12;
     const X = x * R * k.size[0], Y = y * R * k.size[1], Z = z * R * k.size[2];
     // beds: courses of harder and softer stone, stepping in and out
     const bed = (Y + X * 0.12 + n3(X * 0.7 + s, 0, Z * 0.7) * 0.35) / (big * 0.17), step = Math.floor(bed), edge = smooth(0.0, 0.22, bed - step) * smooth(1, 0.8, bed - step);
@@ -92,7 +92,7 @@ export function screeGeometry(seed: number, n: number, spread: number) {
 
 export function rockMaterial() {
   return darkSurface({
-    scan: 'rock', tile: 2.6, tint: new THREE.Color(0.072, 0.064, 0.061), tint2: new THREE.Color(0.135, 0.118, 0.108), bump: 1.7, rough: 0.9, lichen: 1,
+    scan: 'rock', tile: 2.6, tint: new THREE.Color(0.072, 0.064, 0.061), tint2: new THREE.Color(0.135, 0.118, 0.108), bump: 1.7, rough: 0.9, lichen: 0.7,
     extra: `{ vec3 s2=dTri(dMap,vDW*1.31,dw)/.16; float l2=dot(s2,vec3(.2126,.7152,.0722)); col*=mix(1.,l2,.55*(1.-smoothstep(15.,45.,dDist)));
       float bed=dN(vec3(vDW.y*5.+dF(vDW*.8)*3.,1.,4.)); col*=mix(.62,1.18,smoothstep(.3,.7,bed)); dRough=mix(.74,.97,bed); }`,
   });

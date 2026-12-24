@@ -86,7 +86,7 @@ vec4 darkSun(vec3 d){
   vec3 s=vec3(q,mu*1.2);
   float cells=skN3(s*3.1+vec3(0,0,dkTime*.021))*.42+skN3(s*7.3-vec3(dkTime*.03,0,0))*.31+skN3(s*17.+dkTime*.04)*.18+skN3(s*39.)*.09;
   float hot=smoothstep(.22,.82,cells)*mix(.5,1.,mu);
-  vec3 star=mix(vec3(1.05,.030,.004),vec3(1.75,.235,.030),hot*smoothstep(0.,.7,mu));
+  vec3 star=mix(vec3(1.05,.030,.004),vec3(1.6,.185,.022),hot*smoothstep(0.,.7,mu));
   star=mix(vec3(.86,.016,.002),star,smoothstep(.0,.5,mu));
   vec3 coin=mix(vec3(1.9,.72,.36),vec3(2.7,1.65,1.02),mu);
   vec3 face=mix(coin,star,smoothstep(.15,.8,dkNight));

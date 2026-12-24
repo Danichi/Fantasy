@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt } from '../terrainHeight';
 import { mulberry32 } from '../../core/math';
+import { darkSurface } from './surfaces';
+import { Mason } from './masonry/mason';
+import { courtStone } from './masonry/stone';
 
 // The Dark's ruins (the explorable Dark): everything here is built in world
 // coordinates and merged into one mesh per material, so a whole ruin costs a
@@ -10,7 +13,8 @@ import { mulberry32 } from '../../core/math';
 // so a ruin on a slope doesn't float. Solid pieces come back as boxes for the
 // caller to turn into colliders (only near the player).
 
-export type RuinMat = 'stone' | 'char' | 'glass' | 'bone' | 'flame';
+/** `laid`: block by block (masonry/); `stone`: carved in one piece */
+export type RuinMat = 'laid' | 'stone' | 'char' | 'glass' | 'bone' | 'flame';
 
 export interface RuinBox {
   c: THREE.Vector3;
@@ -23,6 +27,21 @@ export interface Ruin {
   boxes: RuinBox[];
   /** where a violet fire burns (one point light goes to the nearest) */
   fires: THREE.Vector3[];
+}
+
+/** Old masonry here is pale above and black below, as if a tide had stood in it. */
+const TIDE = `{ float tide=smoothstep(-.35,.35,vDW.y-dTide(vDW.xz)-(dF(vDW*.55)-.5)*2.6+(dL-1.)*.35);
+  col=mix(vec3(.050,.046,.050)*mix(1.,dL,.8),col,tide); dRough=mix(.70,dRough,tide); }`;
+/** What ruins are made of. */
+export function ruinMats(): Record<RuinMat, THREE.Material> {
+  return {
+    laid: courtStone(0.6),
+    stone: darkSurface({ scan: 'ashlar', tile: 5.2, tint: 0x8f8579, tint2: 0x6f675f, lichen: 0.8, veins: 0.6, bump: 1.25, pars: 'float dTide(vec2 p){ return 3.2+5.*dN(vec3(p*.021,4.)); }', extra: TIDE }),
+    char: darkSurface({ scan: 'slate', tile: 3.4, tint: 0x1c1918, tint2: 0x2b2523, rough: 0.78, bump: 1.2 }),
+    glass: new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.12, metalness: 0.7, emissive: 0x16061f, emissiveIntensity: 0.8 }),
+    bone: new THREE.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.8 }),
+    flame: new THREE.MeshBasicMaterial({ color: 0xc08cff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
+  };
 }
 
 const wn = (x: number, y: number, z: number) => {
@@ -78,6 +97,7 @@ export class RuinKit {
   readonly boxes: RuinBox[] = [];
   readonly fires: THREE.Vector3[] = [];
   readonly r: () => number;
+  private mason: Mason;
   private cy: number;
   private cos: number;
   private sin: number;
@@ -90,6 +110,7 @@ export class RuinKit {
     private hug = true
   ) {
     this.r = mulberry32(seed);
+    this.mason = new Mason(seed ^ 0x5bd1);
     this.cy = heightAt(ox, oz);
     this.cos = Math.cos(yaw);
     this.sin = Math.sin(yaw);
@@ -113,16 +134,60 @@ export class RuinKit {
     if (solid) this.boxes.push({ c: at.clone(), h: solid, q: _q.clone() });
   }
   box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, mat: RuinMat = 'stone', solid = true) {
-    this.put(mat, mat === 'stone' || mat === 'char' ? weathered(w, h, d, this.r() * 100) : new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, solid ? new THREE.Vector3(w / 2, h / 2, d / 2) : null);
+    if (mat === 'stone') return this.lay(w, h, d, x, y, z, rx, ry, rz, solid);
+    this.put(mat, mat === 'char' ? weathered(w, h, d, this.r() * 100) : new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, solid ? new THREE.Vector3(w / 2, h / 2, d / 2) : null);
+  }
+  /** Stonework: a box's worth of coursed blocks, its top broken down; a small one is a single stone. */
+  private lay(w: number, h: number, d: number, x: number, y: number, z: number, rx: number, ry: number, rz: number, solid: boolean) {
+    const at = this.world(x, z), foot = at.y, m = this.mason;
+    at.y += y;
+    const q = new THREE.Quaternion().setFromEuler(_e.set(rx, ry + this.yaw, rz, 'YXZ')), v = new THREE.Vector3();
+    if (solid) this.boxes.push({ c: at.clone(), h: new THREE.Vector3(w / 2, h / 2, d / 2), q: q.clone() });
+    m.tide = foot + Math.min(5.5, Math.max(0.5, h * 0.42)) + m.rnd(-0.3, 0.3);
+    const long = Math.max(w, h, d);
+    if (long < 2.6) return m.stone([at.x, at.y, at.z], [w, h, d], q, { skew: solid ? 0.05 : 0.16, chip: 0.4, bevel: Math.min(w, h, d) * 0.09 });
+    const rows = Math.max(1, Math.round(h / Math.max(0.85, h / 14))), along = w >= d, len = along ? w : d, deep = along ? d : w;
+    const each = Math.max(1.5, len / 9), ranks = deep > 2.4 ? Math.min(3, Math.round(deep / 1.7)) : 1;
+    let y0 = -h / 2;
+    for (let j = 0; j < rows; j++) {
+      const hh = (h / rows) * (j === rows - 1 ? 1 : m.rnd(0.88, 1.12)), top = j === rows - 1 ? h / 2 : Math.min(h / 2, y0 + hh);
+      for (let k = 0; k < ranks; k++) {
+        let u = -len / 2 - (j % 2 ? each * 0.5 : 0);
+        while (u < len / 2 - 0.05) {
+          const e = Math.min(len / 2, u + each * m.rnd(0.8, 1.2)), s = Math.max(-len / 2, u), size = (len / 2 - e < 0.35 ? len / 2 : e) - s;
+          u = len / 2 - e < 0.35 ? len / 2 : e;
+          // (the last course has lost some of its stones)
+          if (size < 0.12 || (h > 3 && j === rows - 1 && m.r() < 0.45)) continue;
+          const t = -deep / 2 + ((k + 0.5) * deep) / ranks, push = m.rnd(-0.035, 0.035);
+          v.set(along ? s + size / 2 : t + push, (y0 + top) / 2, along ? t + push : s + size / 2).applyQuaternion(q).add(at);
+          const f = top - y0 - 0.012, g = size - 0.015, r = deep / ranks - 0.01;
+          m.stone([v.x, v.y, v.z], along ? [g, f, r] : [r, f, g], q, { skew: 0.022, chip: 0.16 });
+        }
+      }
+      y0 = top;
+    }
   }
   /** Any geometry (centred on its own origin); solid gives the half-size of its box. */
   shape(g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, mat: RuinMat = 'stone', solid: THREE.Vector3 | null = null) {
     this.put(mat, g, x, y, z, rx, ry, rz, solid);
   }
+  /** A violet crack in the ground: a thin crooked thread, wandering as it goes. */
   crack(x: number, z: number, len: number, a: number) {
-    const g = new THREE.PlaneGeometry(0.28, len).rotateX(-Math.PI / 2).rotateY(a + this.yaw);
-    const at = this.world(x, z);
-    g.translate(at.x, at.y + 0.09, at.z);
+    const o = this.world(x, z), n = Math.max(4, Math.round(len / 0.45)), pos: number[] = [], idx: number[] = [], dx = Math.sin(a + this.yaw), dz = Math.cos(a + this.yaw);
+    let off = 0;
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      off += (this.r() - 0.5) * 0.42;
+      const w = 0.045 * Math.sin(Math.PI * Math.min(1, t * 0.94 + 0.03)) * (0.4 + this.r()), s = (t - 0.5) * len;
+      for (const k of [-1, 1]) {
+        const px = o.x + dx * s + dz * (off + k * w), pz = o.z + dz * s - dx * (off + k * w);
+        pos.push(px, (this.hug ? heightAt(px, pz) : o.y) + 0.05, pz);
+      }
+      if (i) idx.push(i * 2 - 2, i * 2, i * 2 - 1, i * 2 - 1, i * 2, i * 2 + 1);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
     this.cracks.push(g);
   }
   fire(x: number, z: number) {
@@ -139,6 +204,11 @@ export class RuinKit {
   }
   finish(mats: Record<RuinMat, THREE.Material>, crackMat: THREE.Material): Ruin {
     const group = new THREE.Group();
+    if (this.mason.buf.nv) {
+      const laid = new THREE.Mesh(this.mason.take(), mats.laid);
+      laid.castShadow = laid.receiveShadow = true;
+      group.add(laid);
+    }
     for (const [mat, list] of this.parts) {
       if (!list.length) continue;
       const g = mergeGeometries(list)!;

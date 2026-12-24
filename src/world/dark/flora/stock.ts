@@ -89,7 +89,7 @@ async function make(): Promise<Stock> {
       const g = m.build();
       return { family: 'quartz', lods: [g], shade: g, material: wood, radius: 1.2 };
     },
-    ...[131, 137].map((seed) => () => ({ family: 'tuft' as const, lods: [tuftGeometry(seed, 34, 4, 0.006), tuftGeometry(seed, 13, 2, 0.014)], material: straw, radius: 0.8 })),
+    ...[131, 137].map((seed) => () => ({ family: 'tuft' as const, lods: [tuftGeometry(seed, 46, 4, 0.0065), tuftGeometry(seed, 16, 2, 0.015)], material: straw, radius: 0.8 })),
   ];
   for (const job of jobs) {
     const t = performance.now();

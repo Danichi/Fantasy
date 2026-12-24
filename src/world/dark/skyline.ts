@@ -169,7 +169,7 @@ void main(){
   // Beds tilted the way the whole land was pushed; screes below, bare stone above.
   float bed=(vDW.y+vDW.x*.10-vDW.z*.05)/46.+dF(vDW/260.)*4.;
   float band=smoothstep(.38,.62,dN(vec3(bed,1.,3.)))*.65+.35*dN(vec3(bed*4.3,7.,1.));
-  vec3 col=mix(vec3(.074,.063,.063),vec3(.158,.134,.126),band)*mix(.5,1.45,clamp(L*.62,0.,1.));
+  vec3 col=mix(vec3(.078,.066,.066),vec3(.128,.108,.103),band)*mix(.5,1.45,clamp(L*.62,0.,1.));
   col=mix(col,vec3(.125,.108,.102)*(.7+.4*L),smoothstep(.72,.90,n.y)*.8);
   // A dead forest climbs its feet.
   float wood=(1.-smoothstep(40.,250.,vDW.y+150.*dF(vDW/170.)-60.))*smoothstep(.45,.75,n.y);

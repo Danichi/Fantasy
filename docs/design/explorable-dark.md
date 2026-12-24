@@ -1,25 +1,67 @@
 # The explorable Dark
 
-Rebuilt 2026-11-26. The Dark is the world's shadow again: **the same land, in
-the same place, under a red sky**, the look the Gravewood mirror had in Act I,
-now stretching across the whole map. All the mechanics of the streamed Dark
-stay: crossing at any Sunwheel, the tether, emerging at other wheels, the seven
+Rebuilt 2026-12-24 (new sky, land, forest, water and crossing; the Gravewood
+built out first). The Dark is the world's shadow: **the same land, in the same
+place**, crimson by day and black by night. The mechanics are as before:
+crossing at any Sunwheel, the tether, emerging at other wheels, the seven
 memories, the chart, and saving and resuming a run.
+
+## Its day and its night
+
+The Dark keeps the living world's clock, which runs on while you're there
+(`render/darkSky.ts`, `render/darkAir.ts`):
+
+| Living hour | The Dark |
+|---|---|
+| Day | A deep crimson overcast, a small pale sun low in the north-west, mist between the trees |
+| Dusk and dawn | The crimson drains out of the sky (or back into it) as the sun swells and reddens |
+| Night | Black. No stars, no moon: one huge burning red sun, and orange light along every edge that faces it |
+
+The sun never sets here. It swings slowly over the north-west, between 9 and
+19 degrees up, so everything is always lit from low down. One shared set of
+uniforms (`DARK_U`: how much of night it is, where the sun is, the time) feeds
+the sky, the water, the mountains and every surface.
+
+## The crossing
+
+`render/crossing.ts`. About six seconds going in, four coming out:
+
+1. **The pull.** The sky drains, then the distance goes, then what is near. The
+   picture is dragged toward the wheel, and the world stands still.
+2. **The turn.** The worlds change places behind the last frame of the old one.
+   If you're within 5 m of the wheel you stay on the very spot, and so does the
+   camera, so the same hills are there on both sides.
+3. **The giving way.** That last frame goes from the sky down: the new sky
+   first, then the far hills, then the ground at your feet. Control returns
+   about halfway through.
+
+Coming back is the same with daylight in place of the black. A hand on any
+Sunwheel is enough warning to load the Dark's scenery (`dark/scenery.ts`),
+which is then kept. Death skips the crossing. Tests cross at once
+(`darkJourney.instant`).
 
 ## What you see
 
-- **The red sky and the drained land.** The post-process Dark grading
-  (`render/post.ts`, `DARK`) is held at full while you're in it. A Dark-only
-  murk (`DARK_FOG`) darkens the land a little and sinks far things into a
-  red-black haze. The light is a low, tired sun the colour of a bruise.
-  Living time stands still while you're there.
-- **The land is the living land.** The real terrain stays in view, and the
-  sea and rivers with it (black and still under the grading). Everything else
-  living goes out of view: people, animals, plants, buildings, roads' furniture,
-  islands' and the elves' structures.
-- **A dead forest.** Every living tree stands as a dead black one, and the
-  Dark's forest is thicker than ours: it stands even where the fields are.
-  Graves lean in clusters, and violet cracks run through the ground.
+- **The burned land.** The living world's own terrain wears the Dark's ground
+  (`dark/ground.ts`): ash and grit, plates of black vein-shot rock wherever it
+  tips, straw where the grass was, dark wet margins round the water, and here
+  and there a thin violet vein. Everything else living goes out of view.
+- **A petrified forest** (`dark/wilds.ts`, `dark/flora/`). Huge gnarled trees,
+  all bent one way, away from the sun. Fallen trunks show the banded agate
+  they turned into. Boulders, dead grass, and on the far hills thousands of
+  bare trunks.
+- **Black water** (`dark/water.ts`). The same pools, becks and sea, all but
+  still. The nearest carries a real reflection (Reflections in the graphics
+  settings); farther out it holds the sky, with the sun's path across it.
+- **The skyline** (`dark/skyline.ts`). The Bitten Mountain in the north-west
+  with a bowl scooped out of its ridge, bare ranges all round, and one broken
+  wheel as big as a hill. They stand miles outside the map at true positions.
+- **The Court of the Sunwheel** (`dark/gravewoodDark.ts`, `dark/masonry/`):
+  what the Gravewood's graveyard is on this side. A dais round the wheel,
+  ruined walls, a great pylon gate under a carved sunwheel, a road of worn
+  slabs with marker stones, a round shaft with a violet light at the bottom,
+  and a giant stone wheel toppled among the trees. Pale stone above, black
+  below, as if a tide had stood in it.
 - **Wild ruins.** About one in two 300 m cells holds one: a broken round keep,
   a colonnade, a great arch over nothing, a fallen giant whose face was cut
   away, a huddle of burned shacks round a violet fire, an obelisk, a toppled
@@ -99,8 +141,14 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
 - **The scene veil** (`dark/journey.ts`): every visible scene child except the
   land, the sky, you, the particles, the lights and the Dark itself is hidden
   on entry and shown again on the way out.
-- `dark/world.ts`: the Dark's streaming (trees every 24 m, sites every 30 m),
+- `dark/world.ts`: the Dark's streaming (graves every 24 m, sites every 30 m),
   the wheels, scars, mirrors, ruins, caches, packs, fires and ash.
+- `dark/surfaces.ts`: what everything is made of. Scanned stone, bark and grit
+  sampled from three sides in world space, with lichen, the pale-over-black
+  tide line and the violet veins, so no two stones match.
+- `dark-lab.html` (dev server only): the Dark without the game round it, open in
+  seconds. `?with=wilds,gravewood,water,skyline`, `?night=0..1`, `?hour=0..24`;
+  `lab.look(x, z, h, tx, tz, th, fov)` in the console stands you somewhere.
 - `dark/ruins.ts`: the ruin kit. Every ruin is built in world coordinates,
   each piece grounded where it stands, and merged into one mesh per material.
 - `dark/land.ts`: the scars and the extra paired wheels (logical and physical
@@ -108,11 +156,9 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
 - `dark/journey.ts`, `dark/tether.ts`, `dark/view.ts`: crossings, saving,
   recall, death, the HUD and the chart.
 
-The Gravewood's scripted echo (Act I) still uses `world/darkRealm.ts` and is
-unchanged.
-
 `tests/darkDimension.spec.ts` covers the tether maths, the veil, a real
 crossing (the land shown, the veil up, the grading at full, the dead forest),
 walking, damage, pausing, an obstructed exit, emerging, a scar's knight and
 memory, travel far across the map, saving, reloading, exhaustion, death and
-cleanup.
+cleanup. `tests/darkSky.spec.ts` covers the clock, the sky's two faces and the
+crossing itself.

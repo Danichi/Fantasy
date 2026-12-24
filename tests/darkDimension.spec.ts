@@ -113,7 +113,7 @@ test('the veil: in the Dark nothing anyone built is solid, the ground still is, 
   expect(r.lifted.late).toBeCloseTo(13, 1);
 });
 
-test('Sunwheel crossings lay the red-sky Dark over the living land, keep health and tether, save a run, and recover on exhaustion and death', async ({ page }, info) => {
+test('Sunwheel crossings lay the Dark over the living land, keep health and tether, save a run, and recover on exhaustion and death', async ({ page }, info) => {
   test.setTimeout(800_000 * SLOW);
   const errors = await boot(page, '?test&save');
   const first = await page.evaluate(async () => {
@@ -140,7 +140,7 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
     const option = g.dialogue.options.find((o: any) => o.label.includes('enter the Dark'));
     option?.run();
     const entered = j.active,
-      look = { land: g.terrain.group.visible, veil: g.physics.veilUp, dark: (await import('/src/render/post.ts' as string)).DARK.value, trees: j.world?.trees.reduce((n: number, t: any) => n + t.count, 0) ?? 0 };
+      look = { land: g.terrain.group.visible, veil: g.physics.veilUp, dark: (await import('/src/render/post.ts' as string)).DARK.value, trees: (await j.prepare().ready, j.world?.scenery.warm(p.pos), j.world?.standing ?? 0) };
     const world = j.world;
     if (!world) return { entered, options };
     const initial = j.tether.run.left,

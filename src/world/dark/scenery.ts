@@ -20,6 +20,7 @@ export class DarkScenery {
   readonly ready: Promise<unknown>;
   constructor(private r: Renderer) {
     this.group.name = 'dark-scenery';
+    this.water.unreflected = () => this.wilds.small;
     this.group.add(this.wilds.group, this.court.group, this.water.group, this.skyline.group);
     this.ready = Promise.all([this.wilds.ready, this.court.ready, darkTexturesReady()]).then(() => this.compile());
   }
@@ -41,6 +42,7 @@ export class DarkScenery {
   }
   warm(at: THREE.Vector3) {
     this.wilds.warm(at);
+    this.court.warm();
     this.water.warm(at);
   }
   update(dt: number) {
@@ -51,6 +53,7 @@ export class DarkScenery {
   }
   leave() {
     this.wilds.leave();
+    this.court.leave();
     this.group.removeFromParent();
     this.r.reflect = null;
   }

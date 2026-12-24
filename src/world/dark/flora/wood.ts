@@ -17,6 +17,8 @@ export interface Limb {
   seed: number;
   /** ends snapped off, showing its core */
   snapped?: boolean;
+  /** and so does its other end */
+  both?: boolean;
   /** how deep the ridges run in it, as a share of its radius */
   flute: number;
   /** turns round itself, radians a metre */
@@ -203,16 +205,15 @@ export function growLog(seed: number, len: number, rad: number, crystals = 0): S
     pts.push(V((t - 0.5) * len, rad * 0.62 + (n3(s, t * 3, 0) - 0.5) * rad * 0.9 - rad * 0.2 * t, (n3(s, t * 3, 7) - 0.5) * rad * 2.4));
     rs.push(rad * mix(1.12, 0.62, t) * (0.92 + 0.2 * n3(s, t * 6, 4)));
   }
-  const log: Limb = { pts, r: rs, level: 0, seed: s, flute: 0.26, twist: 0.12, snapped: true };
-  // (both ends: the near one is drawn from a short piece turned round)
-  limbs.push(log, { pts: [pts[2]!.clone(), pts[1]!.clone(), pts[0]!.clone()], r: [rs[2]!, rs[1]!, rs[0]!], level: 0, seed: s, flute: 0.26, twist: 0.12, snapped: true });
-  for (let i = 0; i < 5; i++) {
-    const c = at(log, 0.12 + r() * 0.82), a = (r() - 0.5) * 2.6, side = V(0.2, Math.cos(a), Math.sin(a)).normalize();
-    const L = rad * (0.9 + r() * 2.4), q = [c.p.clone()], w = [c.r * 0.42], d = side.clone();
+  const log: Limb = { pts, r: rs, level: 0, seed: s, flute: 0.26, twist: 0.12, snapped: true, both: true };
+  limbs.push(log);
+  for (let i = 0; i < 6; i++) {
+    const c = at(log, 0.2 + (i + r() * 0.8) * 0.12), a = (i % 2 ? 1 : -1) * (0.3 + r() * 1.35), side = V(0.5, Math.cos(a), Math.sin(a)).normalize();
+    const L = rad * (0.6 + r() * r() * 3.2), q = [c.p.clone()], w = [c.r * 0.38], d = side.clone();
     for (let j = 1; j <= 5; j++) {
-      d.addScaledVector(perp(d, r), 0.28).normalize();
+      d.addScaledVector(perp(d, r), 0.42).normalize();
       q.push(q[j - 1]!.clone().addScaledVector(d, L / 5));
-      w.push(c.r * 0.42 * (1 - j * 0.12));
+      w.push(c.r * 0.38 * (1 - j * 0.13));
     }
     limbs.push({ pts: q, r: w, level: 1, seed: r() * 1e4, flute: 0.2, twist: 0.4, snapped: true });
   }
@@ -313,16 +314,18 @@ function sweep(m: Mesher, l: Limb, f: Fine) {
       const a = ((j % sides) / sides) * Math.PI * 2, c = Math.cos(a), q = Math.sin(a), tw = l.twist * s, ct = Math.cos(a + tw), st = Math.sin(a + tw);
       let k = 1, cv = 0;
       if (sides > 5) {
-        // Long ridges with sharp crests, and smaller ones between them.
-        const g = n3(ct * 1.9 + l.seed, st * 1.9, s * 0.2), h = n3(ct * 5.2 + l.seed, st * 5.2 + 9, s * 0.55);
-        const crest = 1 - Math.abs(2 * g - 1), crest2 = 1 - Math.abs(2 * h - 1);
-        const lump = n3(ct * 2.4 + 3, st * 2.4, s / (R * 1.4) + l.seed) - 0.5;
-        k += l.flute * ((crest - 0.6) * 1.5 + (crest2 - 0.55) * 0.55) + lump * 0.2;
-        if (sides > 30) k += (n3(ct * 13, st * 13 + l.seed, s * 1.7) - 0.5) * l.flute * 0.42;
-        cv = smooth(0.25, 0.95, crest * 0.62 + crest2 * 0.38);
+        // Ropes of grain with furrows between them, finer ropes laid over, all running with the limb.
+        const g = Math.abs(2 * n3(ct * 2.7 + l.seed, st * 2.7, s * 0.16) - 1), h = Math.abs(2 * n3(ct * 6.4 + l.seed, st * 6.4 + 9, s * 0.42) - 1);
+        const furrow = 1 - smooth(0, 0.42, g), fine = 1 - smooth(0, 0.5, h);
+        const lump = n3(ct * 2 + 3, st * 2, s / (R * 1.5) + l.seed) - 0.5;
+        // (a break goes through sound wood: the furrows close up toward it)
+        const sound = jag && !l.level ? 1 - 0.62 * Math.max(smooth(3.2 * R, 0, len[n]! - s), l.both ? smooth(3.2 * R, 0, s) : 0) : 1;
+        k += l.flute * sound * (0.42 + g * 0.55 - furrow * 1.35 - fine * 0.5) + lump * 0.26;
+        if (sides > 30) k += (n3(ct * 14, st * 14 + l.seed, s * 1.3) - 0.5) * l.flute * sound * 0.6;
+        cv = Math.max(0, 1 - furrow * 0.85 - fine * 0.4);
       } else cv = [0.7, 0.7, 0.6, 0.45, 0.32, 0.26][kind]!;
       P.copy(pts[i]!).addScaledVector(A, c * R * k).addScaledVector(B, q * R * k);
-      if (end && jag) P.addScaledVector(T, R * (n3(ct * 2.6, st * 2.6 + l.seed, 3) * 1.5 + n3(ct * 8, st * 8 + l.seed, 5) * 0.5 - 0.7));
+      if (jag && (end || (l.both && !i))) P.addScaledVector(T, (end ? R : -R) * (l.level ? [1, 1.8][l.level] ?? 2 : 0.8) * (n3(ct * 2.6, st * 2.6 + l.seed, 3 + i) * 1.3 + n3(ct * 8, st * 8 + l.seed, 5) * 0.35 - 0.68));
       const o = (i * w + j) * 3;
       grid[o] = P.x; grid[o + 1] = P.y; grid[o + 2] = P.z;
       cav[i * w + j] = cv;
@@ -344,13 +347,13 @@ function sweep(m: Mesher, l: Limb, f: Fine) {
       m.tri(a, b, c);
       m.tri(b, d, c);
     }
-  if (!jag) return;
+  if (jag) for (const e of l.both ? [n, 0] : [n]) {
   // The break: a splintered shell standing proud of a banded core.
-  const R = rad[n]!, c0 = pts[n]!, rings = sides > 24 ? 8 : sides > 10 ? 4 : 2;
-  T.copy(pts[n]!).sub(pts[n - 1]!).normalize();
+  const R = rad[e]!, c0 = pts[e]!, rings = sides > 24 ? 8 : sides > 10 ? 4 : 2;
+  T.copy(pts[e]!).sub(pts[e ? n - 1 : 1]!).normalize();
   let prev = m.count;
   const spot = (k: number, j: number) => {
-    const o = (n * w + (j % sides)) * 3, u = k / rings, keep = 1 - u;
+    const o = (e * w + (j % sides)) * 3, u = k / rings, keep = 1 - u;
     P.set(grid[o]! - c0.x, grid[o + 1]! - c0.y, grid[o + 2]! - c0.z);
     const proud = P.dot(T);
     P.addScaledVector(T, -proud);
@@ -368,6 +371,7 @@ function sweep(m: Mesher, l: Limb, f: Fine) {
       get(C, k, j + 1).sub(get(Q, k, j - 1));
       get(D, k + 1, j).sub(get(Q, k - 1, j));
       C.cross(D).normalize();
+      if (!e) C.negate();
       if (C.dot(T) < 0.15 || !(C.lengthSq() > 0.5)) C.addScaledVector(T, 0.9).normalize();
       const a = (j / sides) * Math.PI * 2, keep = 1 - k / rings;
       get(P, k, j);
@@ -376,9 +380,10 @@ function sweep(m: Mesher, l: Limb, f: Fine) {
   for (let k = 0; k < rings; k++)
     for (let j = 0; j < sides; j++) {
       const a = prev + k * w + j, b = a + 1, c = a + w, d = c + 1;
-      m.tri(a, b, c);
-      if (k < rings - 1) m.tri(b, d, c);
+      e ? m.tri(a, b, c) : m.tri(a, c, b);
+      if (k < rings - 1) e ? m.tri(b, d, c) : m.tri(b, c, d);
     }
+  }
 }
 
 /** One six-sided quartz point, flat-faced. */
@@ -446,13 +451,13 @@ export function woodMaterial() {
         float d=length(q);
         float w=d+.20*(dN(vec3(q*2.1,o.x*.7+3.))-.5)+.08*(dN(vec3(q*6.,o.y))-.5)+.02*(dN(vec3(q*23.,2.))-.5);
         float broad=dN(vec3(w*8.5,o.y*.3,1.)), fine=dN(vec3(w*31.,3.,o.x*.2)), hair=dN(vec3(w*92.,7.,7.));
-        vec3 c=mix(vec3(.17,.125,.155),vec3(.50,.385,.285),smoothstep(.28,.62,broad));
-        c=mix(c,vec3(.33,.125,.045),smoothstep(.58,.80,fine)*.75);
+        vec3 c=mix(vec3(.235,.175,.21),vec3(.62,.49,.37),smoothstep(.28,.6,broad));
+        c=mix(c,vec3(.42,.165,.06),smoothstep(.55,.78,fine)*.8);
         c=mix(c,vec3(.64,.55,.46),smoothstep(.70,.86,broad*.6+fine*.4)*.8);
         c*=.72+.5*hair;
         c=mix(c,vec3(.55,.50,.50),(1.-smoothstep(.10,.24,w))*.7*smoothstep(.3,.7,dN(o*23.)));
-        c=mix(c,vec3(.050,.030,.022),smoothstep(.86,.95,w));
-        gloss=mix(.20,.9,smoothstep(.86,.95,w));
+        c=mix(c,vec3(.050,.030,.022),smoothstep(.93,1.02,w));
+        gloss=mix(.20,.9,smoothstep(.93,1.,w));
         return c;
       }`)
       .replace('#include <map_fragment>', `#include <map_fragment>
@@ -462,15 +467,15 @@ export function woodMaterial() {
         // Quartz: clouded at the root, clear at the point, with the sun caught in it.
         vec3 eye=normalize(vDW-cameraPosition);
         float in_=dN(vOb*9.+eye*2.)*.6+dN(vOb*27.+eye*5.)*.4;
-        col=mix(vec3(.17,.125,.115),vec3(.50,.42,.40),smoothstep(.0,.9,vBk.x+in_*.5-.2));
+        col=mix(vec3(.10,.085,.082),vec3(.34,.31,.31),smoothstep(.0,.9,vBk.x+in_*.5-.2));
         dRough=.07+.25*smoothstep(.5,.8,in_)*(1.-vBk.x);
         float th=pow(max(0.,dot(eye,dkSun)),2.)*.75+.10, face=pow(1.-abs(dot(eye,N)),2.);
-        dGlow=mix(vec3(.50,.24,.19),vec3(.95,.17,.035),dkNight)*th*(.25+.9*smoothstep(.35,.75,in_)+face*.5)*(.35+.65*vBk.x)*.62;
+        dGlow=mix(vec3(.50,.24,.19),vec3(.95,.17,.035),dkNight)*th*(.25+.9*smoothstep(.35,.75,in_)+face*.5)*(.35+.65*vBk.x)*mix(.20,.42,dkNight);
         dn=normalize(N+(vec3(dN(vOb*6.),dN(vOb*6.+9.),dN(vOb*6.+18.))-.5)*.14);
       } else if(vBk.w>.5){
         float gl; col=agate(vBk.xy,vOb,gl); dRough=gl;
         dn=normalize(N+(vec3(dF(vOb*3.1),dF(vOb*3.1+9.),dF(vOb*3.1+18.))-.5)*.55);
-        col*=.55+.45*smoothstep(-.2,.5,N.y+.4);
+        col*=.75+.25*smoothstep(-.2,.5,N.y+.4);
       } else {
         vec2 uv=vBk.xy;
         vec3 px=dFdx(vDW), py=dFdy(vDW); vec2 ux=dFdx(uv), uy=dFdy(uv);
@@ -480,22 +485,26 @@ export function woodMaterial() {
         vec3 a=texture2D(dMap,uv).rgb, b=texture2D(dMap,uv*vec2(1.,.43)+vec2(.37,.11)).rgb;
         float la=dot(a,vec3(.2126,.7152,.0722))/.09, lb=dot(b,vec3(.2126,.7152,.0722))/.09;
         vec3 na=texture2D(dNor,uv).xyz*2.-1., nb=texture2D(dNor,uv*vec2(1.,.43)+vec2(.37,.11)).xyz*2.-1.;
-        vec2 t=(na.xy*1.25+nb.xy*.9)*mix(.45,1.,close);
+        vec3 nc=texture2D(dNor,uv*vec2(3.,2.2)+vec2(.13,.71)).xyz*2.-1.;
+        vec2 t=(na.xy*1.7+nb.xy*1.3+nc.xy*.8*close)*mix(.45,1.,close);
         dn=normalize(N+(Tn*t.x+Bn*t.y)*1.05);
         float ridge=clamp(la*.62+lb*.38,0.,2.4);
         // Stone, not wood: near-black in the furrows, ashen on the ridges.
         float drift=dF(vDW*.55+3.);
         vec3 pale=mix(vec3(.112,.094,.084),vec3(.170,.150,.138),smoothstep(.35,.65,drift));
-        col=mix(vec3(.020,.0165,.0155),pale,clamp(pow(ridge,1.25)*.72,0.,1.25));
-        col=mix(col,col*vec3(1.45,.93,.66),smoothstep(.55,.75,dF(vDW*.9+21.))*.55);
+        col=mix(vec3(.020,.0165,.0155),pale,clamp(pow(ridge,1.8)*.74,0.,1.35));
+        col=mix(col,col*vec3(1.45,.93,.66),smoothstep(.55,.75,dF(vDW*.9+21.))*.3);
         col*=mix(.30,1.12,vBk.z);
         dRough=mix(.92,.70,smoothstep(.6,1.4,ridge));
         if(dDist<70.){
-          vec2 li=dLichen(vDW*.9)*smoothstep(-.45,.45,N.y+.25*(ridge-1.))*(1.-smoothstep(45.,70.,dDist));
-          col=mix(col,vec3(.33,.345,.30)*(.45+.55*ridge),li.x*.74);
-          col=mix(col,vec3(.36,.165,.045)*(.4+.5*ridge),li.y*.55);
+          vec2 li=dLichen(vDW*2.1)*smoothstep(-.35,.6,N.y+.3*(ridge-1.))*smoothstep(.25,1.05,ridge+.35*dN(vDW*19.)-.15)*(1.-smoothstep(45.,70.,dDist));
+          col=mix(col,vec3(.33,.345,.30)*(.45+.55*ridge),li.x*.72);
+          col=mix(col,vec3(.36,.165,.045)*(.4+.5*ridge),li.y*.42);
           dRough=mix(dRough,1.,max(li.x,li.y));
         }
+        // The sun behind it runs like a wire along its edges.
+        vec3 eye=normalize(vDW-cameraPosition);
+        dGlow+=mix(vec3(.42,.12,.085),vec3(1.,.17,.035),dkNight)*pow(1.-abs(dot(eye,dn)),3.)*pow(max(0.,dot(eye,dkSun)),2.)*max(0.,.35+dot(dn,dkSun))*vBk.z*mix(.10,.34,dkNight);
         // the foot is stained by the ash it stands in
         col*=mix(.62,1.,smoothstep(-.1,1.1,vOb.y));
       }

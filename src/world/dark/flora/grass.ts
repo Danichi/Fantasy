@@ -59,9 +59,9 @@ export function grassMaterial() {
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>\nvarying vec2 vBl; varying vec3 vDW, vDN; ${darkGL} vec3 dGlow;`)
       .replace('#include <map_fragment>', `#include <map_fragment>
-      vec3 straw=mix(vec3(.225,.145,.070),vec3(.40,.285,.155),vBl.x);
-      straw=mix(straw,vec3(.17,.135,.105),smoothstep(.45,.7,dN(vDW*.35)));
-      vec3 col=mix(vec3(.030,.020,.013),straw,smoothstep(0.,.75,vBl.y));
+      vec3 straw=mix(vec3(.30,.20,.105),vec3(.56,.42,.25),vBl.x);
+      straw=mix(straw,vec3(.24,.19,.15),smoothstep(.45,.7,dN(vDW*.35)));
+      vec3 col=mix(vec3(.030,.020,.013),straw,smoothstep(-.05,.5,vBl.y));
       diffuseColor.rgb*=col;
       // Sun through the blades, when you look into it.
       vec3 eye=normalize(vDW-cameraPosition);

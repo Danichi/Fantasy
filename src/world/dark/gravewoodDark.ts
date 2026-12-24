@@ -62,6 +62,7 @@ export function buildGravewoodDark() {
     const chunks: Chunk[] = [], solids: Solid[] = [];
     for (const [i, part] of PARTS.entries()) {
       const s = new Mason(700 + i * 37), a = new Mason(900 + i * 37), b = new Mason(1100 + i * 37);
+      s.keepOff = [SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 1.9];
       part.lay(s, a, b);
       for (const [m, mat] of [[s, 'stone'], [a, 'ash'], [b, 'bronze']] as const) {
         solids.push(...m.solids);
@@ -179,7 +180,7 @@ const PARTS: Part[] = [
       pier(27, 22, 7.6, 2.4, 12);
       for (const [x, z, h1, sd] of [[-28.2, -8, 5.8, 21], [-28.2, 8, 5.2, 22], [28.2, -10, 5.4, 23], [-14, 23.2, 4.4, 24], [15, 23.2, 5.0, 25], [-19, -25.2, 5.6, 26], [20, -25.2, 4.9, 27], [-3.4, 22, 4.6, 28], [3.4, 22, 5.6, 29]] as const) pier(x, z, h1, 1.35, sd);
       // What came down.
-      for (const [x, z, r, n, big, heap, dir, st] of [[-27.4, -4, 4.2, 60, 1.25, 1.5, 0, 1.2], [25, -20, 3.4, 40, 1.1, 1.0, 0, 1], [-14, 24, 5, 64, 1.3, 1.2, 0, 1.5], [13, 21, 3.6, 40, 1.1, 0.9, 0, 1.2], [27, 8, 5.5, 70, 1.2, 0.8, 1.5, 1.3], [-21, -22, 3, 30, 1, 0.7, 0, 1], [24, -12, 2.8, 26, 1, 0.6, 0, 1], [-24, 18, 3, 28, 1, 0.7, 0, 1]] as const) rubble(s, X(x), Z(z), r, n, big, heap, { dir, stretch: st });
+      for (const [x, z, r, n, big, heap, dir, st] of [[-27.4, -4, 4.2, 60, 1.25, 1.5, 0, 1.2], [25, -20, 3.4, 40, 1.1, 1.0, 0, 1], [-14, 24, 5, 64, 1.3, 1.2, 0, 1.5], [13, 21, 3.6, 40, 1.1, 0.9, 0, 1.2], [26.6, 4.6, 2.8, 44, 1.15, 0.8, 0, 1], [27, 15.6, 2.6, 34, 1.0, 0.6, 0, 1], [-21, -22, 3, 30, 1, 0.7, 0, 1], [24, -12, 2.8, 26, 1, 0.6, 0, 1], [-24, 18, 3, 28, 1, 0.7, 0, 1]] as const) rubble(s, X(x), Z(z), r, n, big, heap, { dir, stretch: st });
       for (const [a, b, side] of [[[-25, -22.6], [-10, -22.6], 1], [[13, -22.6], [25, -22.6], 1], [[25.6, -22], [25.6, 2], 1], [[-25, 20.6], [-4, 20.6], -1], [[4, 20.6], [25, 20.6], -1], [[-28.4, -20], [-28.4, 20], 1], [[-24, -25.4], [-10, -25.4], -1], [[13, -25.4], [24, -25.4], -1]] as const) drift(ash, [X(a[0]), Z(a[1])], [X(b[0]), Z(b[1])], side, 2.4, 0.75, -0.25);
     },
   },
@@ -192,7 +193,7 @@ const PARTS: Part[] = [
       const bite = (side: number, u: number, seed: number) => noise3(side * 5 + u * 3.2, seed, 8);
       tower(s, { x: gx - 8.4, z: gz, y, foot: [4.0, 3.7], head: [2.75, 2.5], h: 15.2, tide, band: 11.6, crown: true, near, cuts: (sd) => (sd % 2 ? slit([0.5], 8.2) : slit([0.32, 0.6], 8.2).concat(slit([0.74], 3.0, 2))), top: (sd, u) => (sd === 0 || sd === 3 ? 30 : 15.2 - Math.max(0, bite(sd, u, 3) - 0.52) * 9) });
       // The east tower lost its shoulder.
-      tower(s, { x: gx + 8.4, z: gz, y, foot: [4.0, 3.7], head: [2.75, 2.5], h: 17, tide, band: 11.6, crown: true, near, cuts: (sd) => (sd % 2 ? slit([0.5], 8.4) : slit([0.4, 0.68], 8.2).concat(slit([0.25], 3.0, 2))), top: (sd, u) => { const along = sd === 0 ? u : sd === 2 ? 1 - u : sd === 1 ? 1 : 0; return 18.5 - along * 6.8 + (bite(sd, u, 11) - 0.5) * 4.2; } });
+      tower(s, { x: gx + 8.4, z: gz, y, foot: [4.0, 3.7], head: [2.75, 2.5], h: 17, tide, band: 11.6, crown: true, near, cuts: (sd) => (sd % 2 ? slit([0.5], 8.4) : slit([0.4, 0.68], 8.2).concat(slit([0.25], 3.0, 2))), top: (sd, u) => { const along = sd === 0 ? u : sd === 2 ? 1 - u : sd === 1 ? 1 : 0; return 18.5 - along * 6.8 + (bite(sd, u, 11) - 0.5) * 4.2 - Math.max(0, noise3(along * 7, 5, 31) - 0.55) * 7; } });
       // Between them: the door, and the wheel over it.
       const half = 5.6, H = 11.2, dw = 2.25, dh = 6.5, d = 2.0;
       s.tide = tide - 0.3;
@@ -240,7 +241,7 @@ const PARTS: Part[] = [
         pillar(s, X(px), Z(p.z), y, 1.45, p.h, full(i));
         if (!full(i)) return;
         s.stone([X(px), y + 6.38, Z(p.z)], [1.5, 0.55, 2.5], E(0, 0, 0), { rough: 0.05, bevel: 0.1, chip: 0.35, skew: 0.03 });
-        if (i % 2 === 0) s.sunwheel(new THREE.Matrix4().compose(V(X(px) + 0.70, y + 4.2, Z(p.z)), new THREE.Quaternion().setFromEuler(E(0, 0, -Math.PI / 2)), V(1, 1, 1)), 0.46, 0.06, { tint: 1.05 });
+        if (i % 2 === 0) s.sunwheel(new THREE.Matrix4().compose(V(X(px) + 0.765, y + 4.2, Z(p.z)), new THREE.Quaternion().setFromEuler(E(0, 0, -Math.PI / 2)), V(1, 1, 1)), 0.48, 0.07, { tint: 1.12, field: true });
         // The beams along the front, and those that ran back to the wall.
         if (full(i + 1)) s.stone([X(px), y + 7.08, Z(p.z + 2.17)], [1.15, 0.85, 4.32], E(0, 0, s.rnd(-0.01, 0.01)), { rough: 0.06, bevel: 0.09, chip: 0.35, skew: 0.01 });
         else if (i < 8) s.stone([X(px), y + 7.08, Z(p.z + 0.5)], [1.15, 0.85, 2.4], E(-0.02, 0, 0), { rough: 0.1, bevel: 0.1, chip: 0.7, skew: 0.05 });
@@ -310,6 +311,9 @@ const PARTS: Part[] = [
         s.hexa(c, { rough: 0.085, bevel: 0.1, chip: 0.45, tint: 1.02 });
       }
       for (let i = 0; i < 6; i++) { const a = [0.35, 1.5, 2.5, 3.4, 4.35, 5.6][i]!, p = at(a, R - 0.14, y + 0.1); ironRing(bronze, p, a); const o = at(a + 0.55, R + 1.5, y + 0.55); ironRing(bronze, o, a + 0.55); }
+      // Packed earth and stone under the kerb, so that a lost stone shows more stone.
+      s.tide = y + 40;
+      for (let i = 0; i < 30; i++) { const c: P3[] = [], a0 = (i / 30) * Math.PI * 2, a1 = ((i + 1) / 30) * Math.PI * 2, p0 = V(0, 0, 0); for (let k = 0; k < 8; k++) { p0.copy(at(k & 1 ? a1 : a0, k & 4 ? R + 1.7 : R + 0.12, 0)); c.push([p0.x, k & 2 ? Math.max(y, G(p0.x, p0.z)) + 0.06 : y - 1.4, p0.z]); } s.hexa(c, { rough: 0.05, bevel: 0.05, tint: 1.3 }); }
       // Outside: a ring of paving, a gutter, the winch.
       for (let i = 0; i < 40; i++) { if (noise3(i * 0.5, 3, 3) > 0.66) continue; const a = (i / 40) * Math.PI * 2, p = at(a, R + 2.45 + s.rnd(-0.05, 0.1), 0); s.slab([p.x, G(p.x, p.z) + 0.05, p.z], 0.88, 0.82, -a, 0.25, { tint: 0.72, round: 6 }); }
       rubble(s, x + 8.5, z - 8, 4, 50, 0.9, 0.4);
@@ -337,7 +341,7 @@ const PARTS: Part[] = [
           if (s.r() < 0.08 + u * 0.2) continue;
           const o = (n === 2 ? (k ? 0.5 : -0.5) * wide * 1.02 : 0) + s.rnd(-0.22, 0.22), x = p.x - t.z * o, z = p.z + t.x * o;
           s.tide = s.r() < 0.12 ? 60 : -10;
-          s.slab([x, G(x, z) + s.rnd(0.05, 0.13), z], (n === 2 ? 0.58 : 1.02) * wide * s.rnd(0.85, 1.05), s.rnd(0.66, 0.9), Math.atan2(t.x, t.z) + s.rnd(-0.18, 0.18) , 0.42, { tint: s.tide > 0 ? 1.7 : s.rnd(0.7, 0.92), tilt: 0.05 });
+          s.slab([x, G(x, z) + s.rnd(0.07, 0.13), z], (n === 2 ? 0.58 : 1.02) * wide * s.rnd(0.85, 1.05), s.rnd(0.66, 0.9), Math.atan2(t.x, t.z) + s.rnd(-0.18, 0.18) , 0.42, { tint: s.tide > 0 ? 1.7 : s.rnd(0.7, 0.92), tilt: 0.03, lie: [(G(x + 0.8, z) - G(x - 0.8, z)) / 1.6, (G(x, z + 0.8) - G(x, z - 0.8)) / 1.6] });
         }
         if (s.r() < 0.75) { const side = s.r() < 0.5 ? -1 : 1, o = side * s.rnd(1.9, 3.1), x = p.x - t.z * o, z = p.z + t.x * o; rubble(s, x, z, 0.9, 5, 0.42, 0, { solid: false }); }
       }
@@ -395,19 +399,19 @@ const PARTS: Part[] = [
       // Bronze in the ash: shields and a spear longer than anyone could carry.
       const shield = (dx: number, dz: number, r: number, tilt: number, dir: number, sink: number) => {
         const px = x + dx, pz = z + dz, m = new THREE.Matrix4().compose(V(px, G(px, pz) - sink, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, dir, 0, 'YXZ')), V(1, 1, 1)), prof: [number, number][] = [];
-        for (let i = 0; i <= 8; i++) { const u = 1 - i / 8; prof.push([r * u, r * 0.3 * (1 - u * u)]); }
+        for (let i = 0; i <= 8; i++) { const u = 1 - i / 8; prof.push([r * u, r * 0.27 * (1 - u ** 3.2)]); }
         bronze.lathe(prof, 48, m, { wobble: 0.015 });
         bronze.lathe([[r * 1.05, -0.03], [r * 1.06, 0.05], [r * 0.99, 0.09], [r * 0.93, 0.06], [r * 0.93, 0.0]], 48, m);
         const old = bronze.frame;
-        bronze.sunwheel(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, r * 0.255, 0)), r * 0.42, 0.045, { tint: 1.1 });
+        bronze.sunwheel(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, r * 0.262, 0)), r * 0.46, 0.05, { tint: 1.1 });
         bronze.frame = old;
         mound(ash, px + Math.cos(dir) * r * 0.4, pz + r * 0.7, r * 1.2, r * 0.6, 0.35, dir);
         s.solid([px, G(px, pz) + 0.1, pz], [r * 0.6, r * 0.24, r * 0.6]);
       };
-      shield(16, 15, 2.3, 0.42, 0.5, 0.15);
-      shield(9, 20, 1.3, -0.3, 1.4, 0.1);
-      shield(25, 20, 1.5, 0.5, 2.6, 0.25);
-      { const px = x + 11, pz = z + 15.5; spear(bronze, V(px, G(px, pz) + 0.12, pz), E(0.1, 0.5, Math.PI / 2 - 0.07), 7.5, 2.6); }
+      shield(-3, 17, 2.3, 0.42, 0.5, 0.15);
+      shield(-9.5, 20, 1.3, -0.3, 1.4, 0.1);
+      shield(3, 22, 1.5, 0.5, 2.6, 0.25);
+      { const px = x - 8.5, pz = z + 14; spear(bronze, V(px, G(px, pz) + 0.12, pz), E(0.1, 0.5, Math.PI / 2 - 0.07), 7.5, 2.6); }
     },
   },
   // ---- The broken causeway toward the western water ----
@@ -417,12 +421,12 @@ const PARTS: Part[] = [
       const [a, b] = BRIDGE as [[number, number], [number, number]], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, turn = Math.atan2(-dz, dx), deck = FLOOR() + 0.55, q = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), turn);
       const at = (d: number, o: number): [number, number] => [a[0] + dx * d - dz * o, a[1] + dz * d + dx * o];
       const base = s.frame;
-      const stands = [0, 1, 1, 1, 0, 0.55, 1, 0.35];
+      const stands = [1, 1, 1, 1, 0, 0.55, 1, 0.35];
       for (let i = 0; i < 8; i++) {
         const d = 3 + i * 7.2;
         if (d > L) break;
         const [px, pz] = at(d, 0), g = G(px, pz), h = deck - 0.6 - g;
-        if (h > 0.8 && stands[i]) {
+        if (h > 0.4 && stands[i]) {
           s.frame = new THREE.Matrix4().compose(V(px, 0, pz), q, V(1, 1, 1));
           const hh = h * stands[i]!;
           tower(s, { x: 0, z: 0, y: g - 0.3, foot: [1.75, 3.1], head: [1.3, 2.5], h: hh, tide: 4.3, course: 0.55, len: 1.1, top: stands[i]! < 1 ? (sd, u) => hh * (0.6 + 0.8 * noise3(u * 3 + sd * 2, i, 3)) : undefined });
@@ -443,7 +447,7 @@ const PARTS: Part[] = [
       lean(28.5, -1.3, -0.5, 5.4); lean(29.5, 0.4, -0.34, 4.6); lean(34, 1.6, 0.2, 4); lean(44, -0.6, 0.42, 4.4);
       for (const [d, r, n] of [[29, 4.4, 60], [38, 4.6, 60], [47, 4, 40]] as const) { const [px, pz] = at(d, 0); rubble(s, px, pz, r, n, 1.3, 0.7); }
       // An easy ramp of fallen stone up onto the near end.
-      for (let k = 0; k < 4; k++) { const [px, pz] = at(-0.6 - k * 0.9, 0); s.tide = -10; for (let j = 0; j < 3; j++) { const [sx, sz] = at(-0.6 - k * 0.9, -1.7 + j * 1.7); s.stone([sx, G(px, pz) + 0.02 + (deck - G(px, pz)) * (0.8 - k * 0.22) - 0.25, sz], [1.0, 0.5, 1.66], q, { rough: 0.05, bevel: 0.07, chip: 0.4, skew: 0.02, tint: 0.85 }); } s.solid([px, G(px, pz) + 0.02 + (deck - G(px, pz)) * (0.8 - k * 0.22) - 0.25, pz], [0.5, 0.25, 2.5], q); }
+      for (let k = 0; k < 4; k++) { const [px, pz] = at(2.45 - k * 0.9, 0); s.tide = -10; for (let j = 0; j < 3; j++) { const [sx, sz] = at(2.45 - k * 0.9, -1.7 + j * 1.7); s.stone([sx, G(px, pz) + 0.02 + (deck - G(px, pz)) * (0.8 - k * 0.22) - 0.25, sz], [1.0, 0.5, 1.66], q, { rough: 0.05, bevel: 0.07, chip: 0.4, skew: 0.02, tint: 0.85 }); } s.solid([px, G(px, pz) + 0.02 + (deck - G(px, pz)) * (0.8 - k * 0.22) - 0.25, pz], [0.5, 0.25, 2.5], q); }
       mound(ash, a[0] + 3, a[1] - 3, 4, 2, 0.4, 1);
     },
   },
@@ -451,7 +455,7 @@ const PARTS: Part[] = [
   {
     name: 'hand',
     lay(s, ash) {
-      const [x, z] = HAND, y = G(x, z), f = new THREE.Matrix4().compose(V(x, y + 0.55, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, 2.5, 0.10, 'YXZ')), V(1.25, 1.25, 1.25));
+      const [x, z] = HAND, y = G(x, z), f = new THREE.Matrix4().compose(V(x, y + 0.3, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(0.04, 2.5, 0.05, 'YXZ')), V(1.25, 1.25, 1.25));
       s.frame = f;
       s.tide = -10;
       s.vary = 0.05;
@@ -532,12 +536,41 @@ export class GravewoodDark {
   private solids: ReturnType<typeof physics.addBox>[] = [];
   private parts: { mesh: THREE.Mesh; far: number }[] = [];
   private light: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
-  private gone = false;
+  private built: Built | null = null;
+  private here = false;
   constructor() {
     this.group.name = 'gravewood-dark';
     this.ready = buildGravewoodDark().then((b) => {
-      if (!this.gone) this.raise(b);
+      this.built = b;
+      this.raise(b);
+      if (this.here) this.stand();
     });
+  }
+  /** You are in the Dark: its stones are solid, and the shaft is open. */
+  warm() {
+    this.here = true;
+    if (!this.solids.length) this.stand();
+  }
+  /** You have left it. The stones stay laid; nothing of them is solid. */
+  leave() {
+    this.here = false;
+    for (const c of this.solids) physics.removeStatic(c);
+    this.solids = [];
+    DARK_HOLE.value.set(0, 0, 0);
+    for (let i = 0; i < 4; i++) DARK_PLACES.value[i]!.set(0, 0, 0.001, 0);
+  }
+  private stand() {
+    if (!this.built) return;
+    const b = this.built;
+    physics.dark(() => {
+      for (const s of b.solids) this.solids.push(physics.addBox(s.c, s.h, s.q));
+    });
+    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 0.55);
+    const P = DARK_PLACES.value;
+    P[0]!.set(CX, CZ, 33, 0.95);
+    P[1]!.set(SHAFT_AT[0], SHAFT_AT[1], 17, 0.9);
+    P[2]!.set(FALLEN[0] + 6, FALLEN[1] + 8, 27, 0.8);
+    P[3]!.set(GATE[0], GATE[1] - 9, 13, 0.7);
   }
   private raise(b: Built) {
     mats ??= { stone: courtStone(), ash: ashDrift(), bronze: oldBronze() };
@@ -550,15 +583,6 @@ export class GravewoodDark {
       this.group.add(mesh);
       this.parts.push({ mesh, far: c.far });
     }
-    physics.dark(() => {
-      for (const s of b.solids) this.solids.push(physics.addBox(s.c, s.h, s.q));
-    });
-    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 0.55);
-    const P = DARK_PLACES.value;
-    P[0]!.set(CX, CZ, 33, 0.95);
-    P[1]!.set(SHAFT_AT[0], SHAFT_AT[1], 17, 0.9);
-    P[2]!.set(FALLEN[0] + 6, FALLEN[1] + 8, 27, 0.8);
-    P[3]!.set(GATE[0], GATE[1] - 9, 13, 0.7);
     // The light at the bottom: a boiling floor of it, and thinner sheets of its breath above.
     const g = new THREE.BufferGeometry(), pos: number[] = [], dim: number[] = [], idx: number[] = [], S = 40;
     for (const [h, a] of [[0.4, 1], [3, 0.42], [6.5, 0.2], [10.5, 0.09]] as const) { const o = pos.length / 3; pos.push(0, h, 0); dim.push(a); for (let i = 0; i < S; i++) { const t = (i / S) * Math.PI * 2; pos.push(Math.cos(t) * SHAFT_R, h, Math.sin(t) * SHAFT_R); dim.push(a); idx.push(o, o + 1 + ((i + 1) % S), o + 1 + i); } }
@@ -582,13 +606,9 @@ export class GravewoodDark {
     }
   }
   dispose() {
-    this.gone = true;
-    for (const c of this.solids) physics.removeStatic(c);
-    this.solids = [];
+    this.leave();
     this.light?.geometry.dispose();
     this.light?.material.dispose();
     this.group.removeFromParent();
-    DARK_HOLE.value.set(0, 0, 0);
-    for (let i = 0; i < 4; i++) DARK_PLACES.value[i]!.set(0, 0, 0.001, 0);
   }
 }

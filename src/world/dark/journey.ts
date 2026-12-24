@@ -146,6 +146,7 @@ export class DarkJourney {
   private veiled: THREE.Object3D[] = [];
   private veilScene(dark: THREE.Object3D) {
     const keep = new Set(this.h.keepVisible().filter(Boolean) as THREE.Object3D[]);
+    if (this.scenery) keep.add(this.scenery.group);
     const sky = this.h.r.sky?.mesh.geometry;
     for (const c of this.h.r.scene.children) {
       if (!c.visible || c === dark || keep.has(c) || c instanceof THREE.Light || c instanceof THREE.Points) continue;

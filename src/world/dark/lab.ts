@@ -7,6 +7,7 @@ import { initCompressedGltf } from '../../core/gltf';
 import { physics } from '../../physics/physics';
 import { loadWorldMap } from '../worldMap';
 import { heightAt, initTerrainData, Terrain } from '../terrain';
+import { GRAVEWOOD } from '../terrainHeight';
 import { darkTexturesReady } from './surfaces';
 
 // The Dark by itself, for looking at (dark-lab.html): the real land, light and
@@ -50,7 +51,7 @@ const lab = {
 };
 (window as any).lab = lab;
 // The Dark's parts, each by name: ?with=wilds,gravewood,water,skyline
-const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D; ready?: Promise<unknown>; update?(dt: number, eye: THREE.Vector3): void } }>> = {
+const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D; ready?: Promise<unknown>; warm?(at: THREE.Vector3): void; update?(dt: number, eye: THREE.Vector3): void } }>> = {
   wilds: () => import('./wilds').then((m) => ({ make: () => new m.DarkWilds() })),
   water: () =>
     import('./water').then((m) => ({
@@ -60,12 +61,26 @@ const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D;
         return w;
       },
     })),
+  // every wild ruin, in a row on the plain south of the Glen road
+  ruins: () =>
+    import('./ruins').then((m) => ({
+      make: () => {
+        const group = new THREE.Group(), mats = m.ruinMats(), crack = new THREE.MeshBasicMaterial({ color: 0x6a3cff, side: THREE.DoubleSide });
+        m.RUIN_KINDS.forEach((kind, i) => {
+          const kit = new m.RuinKit(300 + i * 60, 420, 0.4, 77 + i);
+          m.ruin(kit, kind);
+          group.add(kit.finish(mats, crack).group);
+        });
+        return { group };
+      },
+    })),
   skyline: () => import('./skyline').then((m) => ({ make: () => new m.DarkSkyline() })),
   gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
 };
 for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {
   const part = (await PARTS[name]!()).make();
   await part.ready;
+  part.warm?.(new THREE.Vector3(GRAVEWOOD.x, 6, GRAVEWOOD.y));
   r.scene.add(part.group);
   if (part.update) lab.updates.push((dt, eye) => part.update!(dt, eye));
   (lab as any)[name] = part;

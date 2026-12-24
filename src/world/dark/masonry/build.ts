@@ -35,10 +35,11 @@ export function wall(m: Mason, w: WallSpec) {
   m.tide = w.tide ?? high + w.h * 0.5;
   const ground = (u: number) => heightAt(ax + dx * L * u, az + dz * L * u);
   const top = (u: number) => { const g = ground(u) - base; return g + (H - g) * clamp01(w.ruin(clamp01(u))); };
+  const rows = Array.from({ length: 24 }, () => (w.course ?? 0.55) * m.rnd(0.86, 1.16));
   for (const side of [1, -1]) {
     const F = (u: number, v: number) => { const o = side * (foot + (head - foot) * (v / H)); return V(ax + dx * L * u + nx * o, base + v, az + dz * L * u + nz * o); };
     m.courses({
-      F, inward: () => V(-nx * side, 0, -nz * side), width: L, height: H, depth: Math.min(0.75, head * 0.98), course: w.course, len: w.len, look: { tint: w.tint ?? 1 },
+      F, inward: () => V(-nx * side, 0, -nz * side), width: L, height: H, depth: Math.min(0.75, head * 0.98), rows, len: w.len, look: { tint: w.tint ?? 1 },
       top: (u) => top(u) - (side < 0 ? 0.35 * noise3(u * L * 0.7, 3, side) : 0), skip: (u, v) => base + v + 0.35 < ground(u) || noise3(u * L * 0.9 + 40, v * 1.3, side * 9) > 0.93,
     });
   }
@@ -94,11 +95,11 @@ export function tower(m: Mason, t: TowerSpec) {
     const n = [V(0, 0, 1), V(-1, 0, 0), V(0, 0, -1), V(1, 0, 0)][s]!;
     return { F, n };
   };
-  const depth = 0.7;
+  const depth = 0.7, rows = Array.from({ length: 40 }, () => (t.course ?? 0.58) * m.rnd(0.84, 1.18));
   for (let s = 0; s < 4; s++) {
     const { F, n } = face(s), w = 2 * (s % 2 ? (t.foot[1] + t.head[1]) / 2 : (t.foot[0] + t.head[0]) / 2);
     const cuts = (t.cuts?.(s) ?? []).map((c) => ({ ...c, v0: c.v0 + below, v1: c.v1 + below }));
-    m.courses({ F, inward: () => n, width: w, height: H, depth, course: t.course ?? 0.68, len: t.len ?? 1.25, quoin: [depth, depth, s % 2], top: t.top ? (u) => t.top!(s, u) + below : undefined, cuts, near: t.near, look: { tint: t.tint ?? 1 } });
+    m.courses({ F, inward: () => n, width: w, height: H, depth, rows, len: t.len ?? 1.15, quoin: [depth, depth, s % 2], top: t.top ? (u) => t.top!(s, u) + below : undefined, cuts, near: t.near, look: { tint: t.tint ?? 1 } });
   }
   // The dark inside of it, stepping down where the top has gone.
   const n = 3;
@@ -153,10 +154,11 @@ export function rubble(m: Mason, x: number, z: number, r: number, n: number, big
   const c = Math.cos(o.dir ?? 0), s = Math.sin(o.dir ?? 0), ground = heightAt(x, z);
   for (let i = 0; i < n; i++) {
     const a = m.r() * Math.PI * 2, d = Math.pow(m.r(), heap ? 0.75 : 0.55) * r, lx = Math.cos(a) * d * (o.stretch ?? 1), lz = Math.sin(a) * d, px = x + lx * c - lz * s, pz = z + lx * s + lz * c;
+    if (m.keepOff && Math.hypot(px - m.keepOff[0], pz - m.keepOff[1]) < m.keepOff[2]) continue;
     const size = big * (i < n * 0.16 ? m.rnd(0.65, 1) : i < n * 0.5 ? m.rnd(0.3, 0.6) : m.rnd(0.1, 0.27)), y = heightAt(px, pz);
     const up = heap * Math.pow(Math.max(0, 1 - d / r), 1.3) * m.rnd(0.45, 1), k: P3 = [size * m.rnd(0.85, 1.5), size * m.rnd(0.5, 0.85), size * m.rnd(0.65, 1.05)];
     m.tide = m.r() < 0.42 ? y + 40 : y - 8;
-    m.stone([px, y + up + k[1] * 0.24, pz], k, new THREE.Euler(m.rnd(-0.5, 0.5), m.r() * 6.3, m.rnd(-0.5, 0.5)), size > big * 0.28 ? { rough: size * 0.09, bevel: size * 0.09, chip: 0.4, skew: 0.17, tint: o.tint ?? 0.92 } : { bevel: size * 0.12, chip: 0.4, skew: 0.2, tint: o.tint ?? 0.85 });
+    m.stone([px, y + up + k[1] * 0.24, pz], k, new THREE.Euler(m.rnd(-0.5, 0.5), m.r() * 6.3, m.rnd(-0.5, 0.5)), size > Math.max(0.17, big * 0.28) ? { rough: size * 0.09, bevel: size * 0.09, chip: 0.4, skew: 0.17, tint: o.tint ?? 0.92 } : { bevel: size * 0.12, chip: 0.4, skew: 0.2, tint: o.tint ?? 0.85 });
     if (o.solid !== false && size > 0.75) m.solid([px, y + up + k[1] * 0.2, pz], [k[0] * 0.42, k[1] * 0.42, k[2] * 0.42], new THREE.Quaternion().setFromAxisAngle(UP, m.r() * 3));
   }
   if (heap > 0.8 && o.solid !== false) m.solid([x, ground + heap * 0.22, z], [r * 0.42 * (o.stretch ?? 1), heap * 0.22, r * 0.42], new THREE.Quaternion().setFromAxisAngle(UP, -(o.dir ?? 0)));
@@ -215,19 +217,16 @@ export function marker(m: Mason, x: number, z: number, turn: number, h: number, 
   m.frame = old ? old.clone().multiply(f) : f;
   m.tide = y + h * 0.40;
   const front = (v: number) => d * (0.5 - 0.11 * (v / h)), c: P3[] = [];
-  const crack = h * m.rnd(0.34, 0.45);
-  // Two stones, split where the tide stood: the upper a little askew on the lower.
-  for (const [v0, v1, s] of [[0, crack, 0], [crack + 0.015, h, 0.012]] as const) {
-    c.length = 0;
+  {
     for (let i = 0; i < 8; i++) {
-      const v = i & 2 ? v1 : v0, hw = (w / 2) * (1 - 0.24 * (v / h)), slope = i & 2 && v1 === h ? (i & 1 ? -0.12 : 0.02) * h * 0.6 : 0;
-      c.push([(i & 1 ? 1 : -1) * hw + s, v + slope, i & 4 ? front(v) + s : -d * (0.5 - 0.07 * (v / h))]);
+      const v = i & 2 ? h : 0, hw = (w / 2) * (1 - 0.24 * (v / h)), slope = i & 2 ? (i & 1 ? -0.10 : 0.02) * h * 0.6 : 0;
+      c.push([(i & 1 ? 1 : -1) * hw, v + slope, i & 4 ? front(v) : -d * (0.5 - 0.07 * (v / h))]);
     }
-    m.hexa(c.slice(), { rough: 0.05, bevel: 0.075, chip: 0.4 });
+    m.hexa(c, { rough: 0.022, bevel: 0.055, chip: 0.22 });
   }
   if (look.wheel !== false) {
-    const v = h * 0.66, R = w * 0.29, tilt = Math.atan((0.11 * d) / h);
-    m.sunwheel(new THREE.Matrix4().compose(V(0.01, v, front(v) + 0.018), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - tilt, 0, 0)), V(1, 1, 1)), R, 0.05, { tint: 1.03 });
+    const v = h * 0.66, R = w * 0.31, tilt = Math.atan((0.11 * d) / h);
+    m.sunwheel(new THREE.Matrix4().compose(V(0.01, v, front(v) + 0.03), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - tilt, 0, 0)), V(1, 1, 1)), R, 0.065, { tint: 1.12, field: true });
   }
   m.frame = old;
   m.solid([x, y + h / 2, z], [w * 0.45, h / 2, d * 0.45], new THREE.Quaternion().setFromAxisAngle(UP, turn));

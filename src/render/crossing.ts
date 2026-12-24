@@ -22,17 +22,6 @@ uniform vec2 centre; uniform float aspect, gather, reveal, out_, time, breath;
 float h2(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 float n2(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+1.),f.x),f.y); }
 float f2(vec2 p){ return n2(p)*.5+n2(p*2.1+3.)*.27+n2(p*4.3+9.)*.15+n2(p*9.+1.)*.08; }
-/** the picture, dragged toward the middle: k is how hard */
-vec3 drawn(sampler2D t,vec2 uv,float k){
-  vec2 d=uv-centre; float r=length(d*vec2(aspect,1.));
-  float turn=k*.10*exp(-r*2.4), c=cos(turn), s=sin(turn);
-  d=mat2(c,s*aspect,-s/aspect,c)*d;
-  if(k<.004)return texture2D(t,centre+d).rgb;
-  vec3 sum=vec3(0.); float w=0., j=h2(gl_FragCoord.xy+time);
-  for(int i=0;i<14;i++){ float a=(float(i)+j)/14., g=1.-a*.75;
-    sum+=texture2D(t,clamp(centre+d*(1.-k*(.10+.34*a)*(.35+r)),.001,.999)).rgb*g; w+=g; }
-  return sum/w;
-}
 /** what the pull does to a world's colour: g 0 untouched .. 1 all but gone. far in metres, 9000 for sky */
 vec3 drain(vec3 c,float far,float g){
   float sky=step(8000.,far), l=dot(c,vec3(.299,.587,.114));
@@ -43,35 +32,48 @@ vec3 drain(vec3 c,float far,float g){
   vec3 grey=mix(c,vec3(l)*mix(vec3(1.,.93,.92),vec3(1.05,1.,.92),out_),turn*.86);
   vec3 veil=mix(vec3(.082,.013,.020)*(1.+1.6*l*sky),vec3(.80,.70,.55)*(.72+.34*l),out_);
   grey*=mix(1.,mix(.46,1.05,out_),turn*(1.-sky));
-  return mix(grey,veil,lost*mix(.90,.96,sky)*smoothstep(0.,.85,g+.25*(1.-sky)*0.));
+  return mix(grey,veil,lost*mix(.90,.96,sky)*smoothstep(0.,.85,g));
+}
+/** the picture, dragged toward the middle: k is how hard; g how far it has drained (each thing by its own distance) */
+vec3 drawn(sampler2D t,sampler2D f,vec2 uv,float k,float g){
+  vec2 d=uv-centre; float r=length(d*vec2(aspect,1.));
+  float turn=k*.10*exp(-r*2.4), c=cos(turn), s=sin(turn);
+  d=mat2(c,s*aspect,-s/aspect,c)*d;
+  if(abs(k)<.004){ vec3 o=texture2D(t,centre+d).rgb; return g>0.?drain(o,texture2D(f,centre+d).r,g):o; }
+  vec3 sum=vec3(0.); float w=0., j=h2(gl_FragCoord.xy+time);
+  for(int i=0;i<14;i++){ float a=(float(i)+j)/14., q=1.-a*.75;
+    vec2 at=clamp(centre+d*(1.-k*(.10+.34*a)*(.35+r)),.001,.999);
+    vec3 o=texture2D(t,at).rgb;
+    sum+=(g>0.?drain(o,texture2D(f,at).r,g):o)*q; w+=q; }
+  return sum/w;
 }
 void main(){
   vec2 q=vUv-centre; float r=length(q*vec2(aspect,1.));
   vec3 col;
   if(reveal<=0.){
     float k=gather*gather;
-    col=drain(drawn(live,vUv,k*.62),texture2D(liveFar,vUv).r,gather);
+    col=drawn(live,liveFar,vUv,k*.62,gather);
   }else{
     float ease=1.-reveal, k=ease*ease*ease;
     float fo=texture2D(oldFar,vUv).r;
-    vec3 was=drain(drawn(old,vUv,.62+reveal*.9),fo,1.);
-    vec3 now=drawn(live,vUv,-k*.30);
+    vec3 was=drawn(old,oldFar,vUv,.62+reveal*.9,1.);
+    vec3 now=drawn(live,liveFar,vUv,-k*.30,0.);
     // Fades in: the new sky rises out of black, the land after it.
     float fn=texture2D(liveFar,vUv).r, skyN=step(8000.,fn);
-    float up=smoothstep(mix(.16,.0,skyN),mix(.92,.60,skyN),reveal);
+    float up=smoothstep(mix(.16,.0,skyN),mix(.86,.42,skyN),reveal);
     float ln=dot(now,vec3(.299,.587,.114));
     now=mix(mix(vec3(ln)*vec3(.62,.30,.31),vec3(.86,.78,.66)*(.55+.6*ln),out_),now,up)*mix(mix(.16,1.1,out_),1.,up);
     // The order things go in: sky, far, near, and ragged all the way.
-    float order=fo>8000.?.02+.16*vUv.y*.6:mix(.86,.22,clamp(log(1.+fo)/6.4,0.,1.));
+    float order=fo>8000.?.0:mix(.78,.26,clamp(log(1.+fo)/6.4,0.,1.));
     vec2 np=vUv*vec2(aspect,1.);
-    float rag=f2(np*5.+vec2(0.,-time*.05))*.34+f2(np*19.)*.10-.20+(r-.5)*.10*(1.-2.*out_)*.0;
-    float t=reveal*1.42-order-rag;
-    float m=smoothstep(0.,.17,t);
+    float rag=f2(np*5.+vec2(0.,-time*.05))*.26+f2(np*19.)*.07-.15;
+    float t=reveal*1.45-order-rag;
+    float skyO=step(8000.,fo), m=smoothstep(0.,mix(.30,.62,skyO),t+skyO*.10);
     col=mix(was,now,m);
-    // The burning edge, thin; a little violet in it.
-    float e=smoothstep(-.035,.015,t)*(1.-smoothstep(.015,.10,t))*smoothstep(0.,.08,reveal)*(1.-smoothstep(.75,1.,reveal));
-    vec3 hot=mix(mix(vec3(.95,.13,.05),vec3(.40,.17,1.),smoothstep(.56,.70,n2(np*7.+3.))),vec3(1.,.80,.42),out_);
-    col+=hot*e*(.22+.55*n2(np*61.+time*.7)*n2(np*23.))*mix(1.,.5,out_);
+    // The edge of it smoulders, barely.
+    float e=(1.-skyO)*smoothstep(-.02,.03,t)*(1.-smoothstep(.03,.12,t))*smoothstep(0.,.08,reveal)*(1.-smoothstep(.75,1.,reveal));
+    vec3 hot=mix(vec3(.95,.13,.05),vec3(1.,.80,.42),out_);
+    col+=hot*e*(.02+.10*smoothstep(.35,.8,f2(np*31.+time*.5)))*mix(1.,.5,out_);
   }
   // Dark closes in at the rim of sight, and lets go.
   float shut=reveal>0.?pow(1.-reveal,2.):gather*gather;
@@ -169,7 +171,7 @@ export class Crossing {
     r.autoClear = false;
     this.live = this.copy(r, this.live, w, h);
     const far = (to: THREE.WebGLRenderTarget) => {
-      to.setSize(Math.max(1, w >> 1), Math.max(1, h >> 1));
+      to.setSize(w, h);
       const f = this.farMat.uniforms;
       f.tDepth!.value = depth;
       f.near!.value = camera.near;

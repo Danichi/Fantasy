@@ -55,6 +55,8 @@ export interface WildsOptions {
 const M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), P = new THREE.Vector3(), S = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0), N = new THREE.Vector3();
 const wheels: [number, number, number][] = [[GRAVEWOOD.x, GRAVEWOOD.y + 1.5, 13], ...PASSAGES.map((p) => [p.x, p.z, 12] as [number, number, number]), ...SCARS.map((s) => [s.x, s.z, 12] as [number, number, number])];
 
+const SMALL = new Set<Family>(['tuft', 'scree', 'sticks']);
+
 export class DarkWilds {
   readonly group = new THREE.Group();
   readonly ready: Promise<void>;
@@ -78,6 +80,11 @@ export class DarkWilds {
     this.ready = flora().then((s) => {
       this.stock = s;
       this.stale = true;
+      // One of each material in the scene from the start, so its shaders can be made ready ahead.
+      for (const f of ['tree', 'rock', 'tuft'] as const) {
+        const i = s.of[f][0]!, k = s.kinds[i]!;
+        this.batch(i + ':0', () => k.lods[0]!, k.material, false, true).mesh.visible = false;
+      }
     });
     this.unwatch = beforeView((eye, frustum) => {
       if (this.group.parent && this.group.visible) this.draw(eye, frustum);
@@ -349,6 +356,7 @@ export class DarkWilds {
     if (!b) {
       const mesh = new THREE.InstancedMesh(geometry(), shadowOnly ? this.hidden : material, 16);
       mesh.name = 'wilds-' + key;
+      mesh.count = 0;
       // (sorted out by hand below, item by item: the frame needn't ask again)
       mesh.frustumCulled = false;
       mesh.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
@@ -422,6 +430,12 @@ export class DarkWilds {
     }
   }
 
+  /** Grass, twigs and scree: nothing a reflection would miss. */
+  get small() {
+    const out: THREE.Object3D[] = [];
+    for (const [k, b] of this.batches) if (/^\d/.test(k) && SMALL.has(this.stock!.kinds[parseInt(k)]!.family)) out.push(b.mesh);
+    return out;
+  }
   /** What it costs: for the bench. */
   stats() {
     const out = { draws: 0, tris: 0, shadowDraws: 0, shadowTris: 0, took: Math.round(this.stock?.took ?? 0), standing: this.standing, by: {} as Record<string, number> };

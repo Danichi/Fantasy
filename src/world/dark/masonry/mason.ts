@@ -123,6 +123,8 @@ export class Mason {
   vary = 0.16;
   /** placed frame: everything laid is carried through it */
   frame: THREE.Matrix4 | null = null;
+  /** loose stones never lie here: x, z, radius */
+  keepOff: [number, number, number] | null = null;
   constructor(seed: number) {
     this.r = mulberry32(seed);
   }
@@ -286,13 +288,15 @@ export class Mason {
     /** skip a block outright */
     skip?(u: number, v: number): boolean;
     near?: number;
+    /** course heights to keep to, so that faces that meet at a corner bond */
+    rows?: number[];
     look?: BlockLook;
     loose?: number;
   }) {
-    const course = o.course ?? 0.62, len = o.len ?? 1.25, depth = o.depth ?? 0.62, loose = o.loose ?? 0.02;
+    const course = o.course ?? 0.62, len = o.len ?? 1.25, depth = o.depth ?? 0.62, loose = o.loose ?? 0.014;
     let v = o.from ?? 0, row = 0;
     while (v < o.height - 0.12) {
-      const h = Math.min(course * this.rnd(0.86, 1.16), o.height - v);
+      const h = Math.min(o.rows ? o.rows[row % o.rows.length]! : course * this.rnd(0.86, 1.16), o.height - v);
       let u = 0, end = 1;
       if (o.quoin) { const mine = (row + o.quoin[2]) % 2 === 0; if (!mine) { u = o.quoin[0] / o.width; end = 1 - o.quoin[1] / o.width; } }
       const first = u;
@@ -308,7 +312,7 @@ export class Mason {
         if (v + h * 0.6 > top || o.skip?.(mid, v + h / 2)) continue;
         const crown = v + h * 1.6 > top;
         for (const [p, q] of spans) {
-          const push = (this.r() - 0.5) * 2 * loose * (crown ? 2.2 : 1), g = 0.008, gu = g / o.width;
+          const push = (this.r() - 0.5) * 2 * loose * (crown ? 2.2 : 1), g = 0.005, gu = g / o.width;
           const corners: P3[] = [];
           for (let i = 0; i < 8; i++) {
             const uu = i & 1 ? q - gu : p + gu, vv = i & 2 ? v + h - g : v + g;
@@ -318,7 +322,7 @@ export class Mason {
             corners.push([v1.x + v2.x * d, v1.y + v2.y * d + (crown && i & 2 ? (this.r() - 0.6) * 0.09 : 0), v1.z + v2.z * d]);
           }
           const fine = crown || (o.near ?? 0) > 0;
-          this.hexa(corners, { bevel: crown ? 0.075 : 0.034, chip: crown ? 0.4 : 0.1, rough: fine ? (crown ? 0.075 : o.near) : 0, ...o.look });
+          this.hexa(corners, { bevel: crown ? 0.075 : 0.026, chip: crown ? 0.4 : 0.09, rough: fine ? (crown ? 0.075 : o.near) : 0, ...o.look });
         }
       }
       v += h;
@@ -373,10 +377,10 @@ export class Mason {
   }
 
   /** A worn flat slab of irregular outline, lying at `at` (its top) with a slight tilt. */
-  slab(at: P3, rx: number, rz: number, turn: number, thick: number, look: { tint?: number; tilt?: number; round?: number } = {}) {
+  slab(at: P3, rx: number, rz: number, turn: number, thick: number, look: { tint?: number; tilt?: number; round?: number; lie?: [number, number] } = {}) {
     const S = 14, rings = [[0.5, 0, 0], [0.9, -0.006, 0], [0.985, -0.045, 0], [1, -0.4, 0.02], [0.97, -1, 0]] as const, n = 1 + S * rings.length, q: number[] = [];
-    const power = look.round ?? 3.2, ph = this.r() * 50, tilt = look.tilt ?? 0.025, tx = (this.r() - 0.5) * 2 * tilt, tz = (this.r() - 0.5) * 2 * tilt, ca = Math.cos(turn), sa = Math.sin(turn);
-    const cut = this.r() * Math.PI * 2, cutD = this.rnd(0.72, 1.3);
+    const power = look.round ?? 5, ph = this.r() * 50, tilt = look.tilt ?? 0.025, tx = (look.lie?.[0] ?? 0) + (this.r() - 0.5) * 2 * tilt, tz = (look.lie?.[1] ?? 0) + (this.r() - 0.5) * 2 * tilt, ca = Math.cos(turn), sa = Math.sin(turn);
+    const cut = this.r() * Math.PI * 2, cutD = this.rnd(0.72, 1.2), cut2 = cut + this.rnd(1.4, 3.6), cutE = this.rnd(0.8, 1.25);
     let m = 0;
     const put = (x: number, y: number, z: number) => {
       const X = x * ca + z * sa, Z = -x * sa + z * ca;
@@ -389,9 +393,11 @@ export class Mason {
     for (let j = 0; j < rings.length; j++)
       for (let s = 0; s < S; s++) {
         const a = (s / S) * Math.PI * 2, c = Math.cos(a), t = Math.sin(a);
-        let r = Math.pow(Math.pow(Math.abs(c), power) + Math.pow(Math.abs(t), power), -1 / power) * (0.9 + 0.2 * noise3(c * 1.6 + ph, t * 1.6, ph));
+        let r = Math.pow(Math.pow(Math.abs(c), power) + Math.pow(Math.abs(t), power), -1 / power) * (0.84 + 0.3 * noise3(c * 2.4 + ph, t * 2.4, ph));
         const over = r * Math.cos(a - cut); // one side broken straight off
         if (over > cutD) r *= cutD / over;
+        const over2 = r * Math.cos(a - cut2);
+        if (over2 > cutE) r *= cutE / over2;
         const [k, y, out] = rings[j]!;
         put(c * rx * r * k + c * out, (y < -0.1 ? y * thick : y) + (noise3(c * r * rx * 1.4 + ph, 0, t * r * rz * 1.4) - 0.5) * 0.035 * (j < 3 ? 1 : 0), t * rz * r * k + t * out);
         const i = 1 + j * S + s, i2 = 1 + j * S + ((s + 1) % S);
