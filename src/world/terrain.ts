@@ -28,7 +28,7 @@ export * from './terrainHeight';
 import { buildRoadTexture, buildRoadTextureWest, ROAD_RECT, ROAD_RECT_W } from './roadNetwork';
 import { CAP_CENTER, CAP_RX, CAP_RZ } from './capitalCity';
 import { PORT_CIRCLE } from './portCity';
-import { CHALK_CLIFFS, browAt, chalkInland, inChalkBay } from './port/coast';
+import { CHALK_CLIFFS, chalkInland, inChalkBay } from './port/coast';
 import { normalAt, splatAt, WORLD_SIZE, TILE, TILE_SEG, TILE_N, tileData, tileKey, hasTile, putTile, worldHeightFn } from './terrainHeight';
 import { macroTexture, paintedMapTexture, macroCells, WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H, GW, GH, SEA_LEVEL } from './worldMap';
 // ---- rendering ----------------------------------------------------------------
@@ -265,6 +265,10 @@ vFlooded=flooded; vWN = normal;`);
           vec3 down = mix(gNear, gFar, smoothstep(10.0, 70.0, dist));
           vec3 straw = mix(vec3(0.42, 0.36, 0.13), vec3(0.56, 0.47, 0.2), fineN.r);
           float dry = smoothstep(0.42, 0.72, patchN.r * 0.6 + patchN.b * 0.3 + fineN.g * 0.25) * 0.55;
+          // Salt-bitten turf: olive rather than meadow green, darkened by gorse and bramble on the slopes.
+          down = mix(down, dot(down, vec3(0.3, 0.55, 0.15)) * vec3(1.12, 1.0, 0.42), 0.5) * 0.86;
+          float gorse = smoothstep(0.5, 0.68, fineN.b * 0.55 + patchN.g * 0.5) * smoothstep(0.99, 0.93, normalize(vWN).y) * smoothstep(25.0, 120.0, dist);
+          down = mix(down, vec3(0.075, 0.115, 0.035), gorse * 0.72);
           down = mix(down, straw, dry * (1.0 - 0.5 * chalkCoast));
           biome = mix(biome, down, max(inPort, chalkCoast) * step(-0.6, vWPos.y));
         }
@@ -741,6 +745,6 @@ function macroOrLocal(x: number, z: number) {
   const h = worldHeightFn(x, z);
   // One vertex every 120 m would throw green slopes out past the white cliffs'
   // foot: the carved face (port/build/cliffs.ts) stands there instead.
-  if (inChalkBay(x, z)) { const s = chalkInland(x, z); if (s < 260) return Math.min(h, s < 150 ? -8 : browAt(x, z) * 0.55); }
+  if (inChalkBay(x, z)) { const s = chalkInland(x, z); if (s < 330) return Math.min(h, s < 170 ? -8 : h - 16); }
   return h;
 }

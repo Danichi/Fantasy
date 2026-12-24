@@ -115,9 +115,10 @@ export class Mason {
       this.owned.push(t);
       return t;
     };
-    const surface = (albedo: string, normal: string, roughness: number, relief: number, roof = false) => {
+    const surface = (albedo: string, normal: string, roughness: number, relief: number, roof = false, wash?: V3) => {
       const m = new THREE.MeshStandardMaterial({ map: tex(albedo, true), normalMap: tex(normal, false), roughness, metalness: 0, vertexColors: true });
       m.normalScale.setScalar(relief);
+      if (wash) m.color.setRGB(...wash); // blue Aurelle slate catches the sky
       m.defines = { ...m.defines, STYLE_WEATHER: '', ...(roof ? { STYLE_ROOF: '' } : {}) };
       m.userData.styleSoftness = 0;
       return m;
@@ -128,7 +129,7 @@ export class Mason {
       ashlar: surface(P + 'ashlar.webp', S + 'dungeon_wall_normal.webp', 0.94, 0.8),
       rubble: surface(P + 'rubble.webp', S + 'stone_normal.webp', 0.96, 0.9),
       rock: surface(P + 'limestone.webp', S + 'rock_normal.webp', 0.97, 1.3),
-      slate: surface(P + 'slate.webp', S + 'roof_slate_normal.webp', 0.72, 1.1, true),
+      slate: surface(P + 'slate.webp', S + 'roof_slate_normal.webp', 0.66, 1.1, true, [1.2, 1.29, 1.45]),
       plaster: surface(P + 'plaster.webp', S + 'plaster_normal.webp', 0.96, 0.5),
       timber: surface(P + 'timber.webp', S + 'timber_normal.webp', 0.9, 0.8),
       planks: surface(P + 'planks.webp', S + 'planks_normal.webp', 0.9, 0.8),

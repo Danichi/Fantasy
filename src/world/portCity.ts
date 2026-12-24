@@ -386,11 +386,12 @@ export function localGround(u: number, v: number) {
   court(rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw), L.academy, 4);
   court(rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw), L.castle, 5);
   court(rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw), L.belvedere, 4);
-  court(rect(u, v, 69.5, 29.5, 4.5, 4.4), 5, 3); // a level landing at the bridge's west end
   court(rect(u, v, -55, 101, 20, 7), L.gate, 6); // the gate's footings
   // Streets cut and fill through everything.
   const st = streetAt(u, v);
   if (st.edge < 7) h = lerp(h, st.y, smooth(7, 0.6, st.edge));
+  // ...but the bridge's west end keeps a level landing where three of them meet, sloping easily to the quay.
+  court(rect(u, v, 70.5, 29.5, 4.5, 4.6), 5, 7);
   // Shorelines: a sheer wall at a quay, tumbled rock elsewhere.
   if (!natural) {
     if (sh.land < 3.2) h = Math.min(h, L.quay - 0.75);
@@ -399,7 +400,8 @@ export function localGround(u: number, v: number) {
   const crag = wave(u * 6, v * 5) * 1.3 + wave(v * 11, u * 9) * 0.7;
   const cliff = v < -360 ? 9 : 17; // the castle headland falls straight into the sea
   const k = smooth(-13, cliff, sh.land + crag * 1.6);
-  return lerp(bed, Math.max(h, 1.6) + crag * (1 - smooth(6, 22, sh.land)) * smooth(-14, 0, sh.land), k);
+  const ground = lerp(bed, Math.max(h, 1.6) + crag * (1 - smooth(6, 22, sh.land)) * smooth(-14, 0, sh.land), k);
+  return lerp(5, ground, smooth(0, 3.5, rect(u, v, 69.5, 29.5, 4, 4.6))); // no crags through the bridge landing
 }
 /** 0..1 paving: streets, squares, courts and the ground between houses. */
 export function pavingAt(x: number, z: number) {
