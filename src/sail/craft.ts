@@ -64,7 +64,7 @@ export class Craft {
   private stream = { x: 0, z: 0 };
 
   private build(look: SkiffLook) {
-    if (this.plan) this.rig = new ShipModel(this.plan, look); else this.open = new SkiffModel(look, this.ship.hull === 'rowboat');
+    if (this.plan) this.rig = new ShipModel(this.plan, look, this.ship.wounds); else this.open = new SkiffModel(look, this.ship.hull === 'rowboat');
   }
   get group() { return (this.rig ?? this.open)!.group; }
   repaint(look: SkiffLook) { this.dispose(); this.build(look); }
@@ -170,14 +170,14 @@ export class Craft {
     } else this.falling = false;
     // Stuck head to wind with the sail up, a learner gets a stroke of the oar to bring her round.
     if (how.assisted && !m.oar && m.sail > 0.2 && !m.anchor && h.airAngle < s.near - 0.04 && h.speed < 1.1) m.oar = 0.7;
-    const canvas = (0.35 + 0.65 * (s.sailHp / s.stats.sails)) * s.mastCap, T = h.tune;
+    const canvas = (0.35 + 0.65 * (s.sailHp / s.stats.sails)) * (s.wounds?.sailing ?? 1), T = h.tune;
     const hands = h.big ? 0.35 + 0.65 * Math.min(1, s.crew / Math.max(1, s.def.crewMin)) : 1;
     T.hands = hands * pk.setRate;
     T.drive = (0.6 + 0.4 * hands) * (s.stats.speed / s.def.speed) ** 2 * canvas * pk.sailDrive * (s.pressT > 0 ? 1.3 : 1);
     T.grip = 1 / s.stats.leeway; T.turn = (s.stats.turn / s.def.turn) * pk.turn * (how.assisted ? 1.12 : 1) * round;
     T.stiff = s.stats.seaworthy / s.def.seaworthy; T.surf = pk.surf; T.reef = pk.reefSpeed;
     h.shove = how.kick; h.guard = how.assisted && how.thrown < 0.5 ? 1 : 0;
-    h.flooded = s.water; h.capsized = s.capsized;
+    h.flooded = s.water; h.list = (s.wounds?.list ?? 0) + (s.wounds?.tow ?? 0) * 0.45; h.tow = s.wounds?.tow ?? 0; h.capsized = s.capsized;
     m.anchor = m.anchor || this.sticking;
     if (m.anchor && !h.holding) {
       h.holding = true; h.hold.copy(h.pos); h.holdYaw = h.yaw;
@@ -238,6 +238,7 @@ export class Craft {
     this.late += dt;
     if (this.late < (away < 90 ? 0.02 : away < 350 ? 0.1 : 0.5) && dt) return;
     rig.update(this.late, this.hull, this.helm, this.wind, tied, { pumping: this.pumps, winding: this.winding, aweigh: this.aweigh });
+    rig.tatter(this.ship.sailHp / this.ship.stats.sails);
     this.late = 0;
   }
   dispose() { this.rig?.dispose(); this.open?.dispose(); }

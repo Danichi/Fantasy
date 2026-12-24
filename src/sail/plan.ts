@@ -107,16 +107,16 @@ function breadth(p: ShipPlan, t: number, k: number) {
   const run = 1 - (1 - smooth(-0.05, 0.5, k)) * smooth(0.3, 0, t) * 0.85, belly = k < 0.5 ? Math.pow(Math.sin((k / 0.5) * Math.PI * 0.5), 0.62) : 1 - p.tumble * smooth(0.5, 1, k);
   return (p.B / 2) * aft * fore * run * belly;
 }
-const keel = (p: ShipPlan, t: number) => -p.draught * (1 - 0.75 * Math.pow(Math.max(0, (t - 0.8) / 0.2), 2.2));
+export const keelAt = (p: ShipPlan, t: number) => -p.draught * (1 - 0.75 * Math.pow(Math.max(0, (t - 0.8) / 0.2), 2.2));
 /** A point on the skin: station t, height fraction k, side ±1. */
 export function skinAt(p: ShipPlan, t: number, k: number, side: number, proud = 0) {
-  const low = keel(p, t), y = low + (gunwale(p, t) - low) * k;
+  const low = keelAt(p, t), y = low + (gunwale(p, t) - low) * k;
   const rake = t > 0.8 ? ((t - 0.8) / 0.2) * (y + p.draught * 0.4) * 0.3 : t < 0.12 ? -((0.12 - t) / 0.12) * Math.max(0, y) * 0.14 : 0;
   return new THREE.Vector3(side * Math.max(0.02, breadth(p, t, k) + proud), y, (t - 0.5) * p.L + rake);
 }
 /** Room to either side of the middle at height y (inside the planking). */
 export function halfAt(p: ShipPlan, z: number, y: number) {
-  const t = stationAt(p, z), low = keel(p, t);
+  const t = stationAt(p, z), low = keelAt(p, t);
   return Math.max(0.05, breadth(p, t, Math.min(1, (y - low) / (gunwale(p, t) - low))) - 0.13);
 }
 

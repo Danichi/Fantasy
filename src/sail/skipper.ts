@@ -254,6 +254,9 @@ export class Skipper {
   private wheel: Grip = { hands: [new THREE.Vector3(), new THREE.Vector3()], bend: 0.05 };
   private strokeOf(b: Ship['boat']) { return b.open!.strokeAt; }
 
+  /** the battery being laid, for the view: which side, and where its middle is */
+  readonly guns = { on: false, in: 0, side: 1 as -1 | 1, y: 0, z: 0 };
+
   view(ship: Ship, motion: number) {
     const h = ship.boat.hull, c = this.cam.chase, v = Math.max(0, h.speed);
     if (h.big) {
@@ -264,6 +267,12 @@ export class Skipper {
       c.yaw = h.yaw + THREE.MathUtils.clamp(h.spin.y * 0.8, -0.2, 0.2); c.moving = v;
       c.roll = -h.heel * (0.1 + 0.25 * (1 - near)) * motion; c.fov = THREE.MathUtils.smoothstep(v, 4, 13) * 8 * (0.4 + motion * 0.6);
       this.cam.extra = k * (L * 0.8 + 1.5) + v * 0.2 * near;
+      // Laying the guns: down to the rail and out past the shrouds, over the muzzles.
+      const g = this.guns; g.in += ((g.on ? 1 : 0) - g.in) * 0.12;
+      if (g.in > 0.004) {
+        const q = g.in * g.in * (3 - 2 * g.in), hb = ship.beam * 0.5; ship.toWorld(A.set(-g.side * (hb + 1.9), g.y + 0.7, g.z), A);
+        c.at.lerp(A, q); c.moving = 0; c.roll *= 1 - q * 0.5; this.cam.extra += (1.1 - this.cam.distance - this.cam.extra) * q;
+      }
       return;
     }
     c.at.set(h.pos.x, SEA_LEVEL + h.pos.y * 0.55 + 0.35, h.pos.z);

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Ship } from './ship';
+import type { WoundSave } from '../../sail/wounds';
 export interface ShipMotion {
   speed: number;
   yawRate: number;
@@ -10,7 +11,9 @@ export interface ShipMotion {
   reefed: boolean;
   water: number;
   fire: number;
-  mastCap: number;
+  /** (saves from before masts could fall: how much sail a sprung one would bear) */
+  mastCap?: number;
+  wounds?: WoundSave;
   capsized: boolean;
   stormExposure: number;
   pressT?: number;
@@ -28,7 +31,7 @@ export function shipMotion(s: Ship): ShipMotion {
     reefed: s.reefed,
     water: s.water,
     fire: s.fire,
-    mastCap: s.mastCap,
+    wounds: s.wounds?.save(),
     capsized: s.capsized,
     stormExposure: s.stormExposure,
     pressT: s.pressT,
@@ -43,10 +46,12 @@ export function shipMotion(s: Ship): ShipMotion {
 }
 export function restoreMotion(s: Ship, m?: ShipMotion) {
   if (!m) return;
-  for (const key of ['speed', 'yawRate', 'side', 'sailSet', 'sheet', 'water', 'fire', 'mastCap', 'stormExposure'] as const) {
+  for (const key of ['speed', 'yawRate', 'side', 'sailSet', 'sheet', 'water', 'fire', 'stormExposure'] as const) {
     const n = m[key];
     if (Number.isFinite(n)) s[key] = n;
   }
+  if (m.wounds) s.wounds?.load(m.wounds);
+  else if (m.mastCap && m.mastCap < 1) s.wounds?.shake(0, 150);
   s.sailSet = Math.max(0, Math.min(1, s.sailSet));
   s.anchored = !!m.anchored;
   s.reefed = !!m.reefed;

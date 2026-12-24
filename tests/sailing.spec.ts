@@ -173,11 +173,21 @@ test('broadsides hit, pirates grapple and board, and the harpoon finds a sea ser
     await wait(600);
     const right = new T.Vector3(-Math.cos(gal.yaw), 0, Math.sin(gal.yaw));
     g.cam.yaw = Math.atan2(right.x, right.z);
+    g.cam.update(1, g.player.pos, false);
+    // Hold to lay them on her, let go to fire.
     inp.press('Mouse0');
-    g.stepSim();
-    out.fired = sl.gunnery.flying;
-    await wait(120);
+    for (let i = 0; i < 10; i++) {
+      // (She'd close to board while the page draws: keep her where she is.)
+      gal.pos.set(4200, 0, 200); gal.yaw = 0; pr.ship.pos.set(4150, 0, 200); pr.ship.yaw = 0;
+      const k = g.cam.camera.position, q = pr.ship.pos;
+      g.cam.yaw = Math.atan2(q.x - k.x, q.z - k.z);
+      g.cam.pitch = Math.atan2(k.y, Math.hypot(q.x - k.x, q.z - k.z));
+      g.cam.update(0.1, g.player.pos, false);
+      await wait(150);
+    }
     inp.release('Mouse0');
+    g.stepSim(2);
+    out.fired = sl.gunnery.flying;
     await wait(2500);
     out.pirateHull = +pr.ship.hullFrac.toFixed(2);
     // Heave to: they close under sweeps, grapple and send boarders.
@@ -305,8 +315,10 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     // Chain shot for her sails, grape for her crew.
     sl.shot = 'chain';
     const sails0 = pr.ship.sailHp;
+    g.cam.pitch = sl.shot === 'chain' ? -0.06 : 0.08;
+    g.cam.update(1, g.player.pos, false);
     inp.press('Mouse0');
-    await wait(120);
+    await wait(700);
     inp.release('Mouse0');
     await wait(2000);
     out.chain = pr.ship.sailHp < sails0;
@@ -314,8 +326,10 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     sl.reload[1] = 0;
     const crew0 = pr.crew;
     lay();
+    g.cam.pitch = sl.shot === 'chain' ? -0.06 : 0.08;
+    g.cam.update(1, g.player.pos, false);
     inp.press('Mouse0');
-    await wait(120);
+    await wait(700);
     inp.release('Mouse0');
     await wait(2000);
     out.grape = pr.crew < crew0;
@@ -707,10 +721,22 @@ test('a ship is a home: the cabin, the pumps and plugs, paint and a new name, a 
     ship.water = 0.5;
     ship.sections[0] = ship.stats.hull * 0.2;
     await wait(200);
-    sl.interactables.find((i: { label: () => string }) => /Man the pumps/.test(i.label()))?.action();
-    sl.interactables.find((i: { label: () => string }) => /Plug the leak/.test(i.label()))?.action();
+    // Take up a job where it's done, and stay at it.
+    const { placeOf } = await import('/src/sail/chores.ts' as string);
+    const job = async (chore: object, re: RegExp, secs: number) => {
+      g.player.teleport(ship.toWorld(placeOf(ship, chore, new T.Vector3()).add(new T.Vector3(0, 0.1, 0))));
+      await wait(200);
+      sl.interactables.find((i: { label: () => string; enabled: () => boolean }) => i.enabled() && re.test(i.label()))?.action();
+      await wait(secs * 1000);
+      sl.letGo();
+    };
+    await job({ kind: 'pump' }, /Man the pumps/, 4);
     out.pumped = ship.water < 0.5;
-    out.plugged = ship.sections[0] > ship.stats.hull * 0.2;
+    ship.sections[0] = ship.stats.hull * 0.2;
+    await wait(100);
+    const hole = ship.wounds.open.find((h: { z: number }) => h.z > ship.length * 0.17);
+    await job({ kind: 'patch', hole }, /Plug the leak/, 8);
+    out.plugged = !!hole?.patched && ship.sections[0] > ship.stats.hull * 0.2;
     // Paint and a new name at the shipwright.
     const { PORT_LANDING, PORT_BERTHS } = await import('/src/world/portCity.ts');
     const berth = new T.Vector3(PORT_BERTHS[0][0], 0, PORT_BERTHS[0][1]);

@@ -27,6 +27,8 @@ export class ThirdPersonCamera {
   private time = 0;
   sensitivity = 0.0022;
   fovBase = 62;
+  /** degrees taken off the view: squinting along a gun */
+  zoom = 0;
   private fov = 62;
   lockTarget: THREE.Vector3 | null = null;
   /** debug: leave the camera wherever it was put */
@@ -139,7 +141,7 @@ export class ThirdPersonCamera {
     this.rolled = damp(this.rolled, chase ? chase.roll : 0, 3, dt);
     if (Math.abs(this.rolled) > 1e-4) this.camera.rotateZ(this.rolled);
 
-    this.fov = damp(this.fov, this.fovBase + (chase ? chase.fov : 0) + (sprinting ? 5 : 0) - this.aim * 12, 4, dt);
+    this.fov = damp(this.fov, this.fovBase + (chase ? chase.fov : 0) + (sprinting ? 5 : 0) - this.aim * 12 - this.zoom, 4 + this.zoom * 0.15, dt);
     if (Math.abs(this.camera.fov - this.fov) > 0.01) {
       this.camera.fov = this.fov;
       this.camera.updateProjectionMatrix();
