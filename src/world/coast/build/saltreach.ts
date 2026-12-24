@@ -53,7 +53,7 @@ export function saltreach(c: CoastYard) {
     for (let t = 0.6; t < l; t += 1.25) for (let q = -2; q <= 2; q++) {
       if (r() < 0.06) continue;
       const u = q * 0.82 + 0.25 * (r() - 0.5), x = ax + ((bx - ax) * t) / l + u * Math.cos(yaw), z = az + ((bz - az) * t) / l - u * Math.sin(yaw);
-      on(m, x, z, yaw + 0.16 * (r() - 0.5), () => m.box('paving', 0.76, 0.5, 1.16, 0, -0.4, 0, { tint: tone(TINT.aged, 0.8 + 0.25 * r()), skip: 'Y' }));
+      on(m, x, z, yaw + 0.16 * (r() - 0.5), () => m.box('paving', 0.76, 0.5, 1.16, 0, -0.455, 0, { tint: tone(TINT.aged, 0.8 + 0.25 * r()), skip: 'Y' }));
     }
   }
   // The green, and the long tables. Every place is laid.

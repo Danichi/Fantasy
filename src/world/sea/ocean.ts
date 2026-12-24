@@ -248,6 +248,9 @@ export class Ocean {
           vec2 hq = (vW.xz - uHarbour.xy) / uHarbour.zw;
           float home = max(coast, smoothstep(0.0, 0.12, min(min(hq.x, hq.y), min(1.0 - hq.x, 1.0 - hq.y))));
           shallow = mix(shallow, vec3(0.022, 0.125, 0.105), home); mid = mix(mid, vec3(0.009, 0.07, 0.078), home); deep = mix(deep, vec3(0.01, 0.058, 0.076), home);
+          // Old Aurelle lies under a sheltered yard of clear green water, where nothing breaks.
+          float town = 1.0 - smoothstep(0.72, 1.12, length((vW.xz - vec2(2668.0, 228.0)) / vec2(186.0, 166.0)));
+          shallow = mix(shallow, vec3(0.035, 0.235, 0.205), town);
           vec3 water = mix(shallow, mid, smoothstep(0.6, 4.5, depth));
           water = mix(water, deep, smoothstep(3.6, 9.0, depth) * home);
           water = mix(water, deep, smoothstep(4.5, 34.0, depth));
@@ -259,7 +262,7 @@ export class Ocean {
           float sss = crestN * (0.35 + back * 0.65) * (1.0 - uDim * 0.8) * smoothstep(-0.05, 0.15, uSunDir.y);
           water += vec3(0.03, 0.36, 0.32) * sss * 0.35;
           // Shallow water shows a little of the bright sand beneath.
-          water = mix(water, vec3(0.5, 0.62, 0.5), smoothstep(1.2, 0.2, depth) * 0.25);
+          water = mix(water, vec3(0.5, 0.62, 0.5), smoothstep(1.2, 0.2, depth) * 0.25 * (1.0 - 0.7 * town));
           // The water's own colour is daylight in it: at night it goes dark, lit only by the sky it mirrors.
           water *= mix(1.0, 0.14, uNight);
 
@@ -292,7 +295,7 @@ export class Ocean {
           float streak = smoothstep(0.8, 0.92, vnoise(vec2(along.x * 0.025 - uTime * 0.6, along.y * 1.3))) * smoothstep(0.35, 1.0, rough) * 0.45 * near;
           // Shore foam: bands that roll in over the shallows and break.
           float bands = smoothstep(0.55, 0.95, sin(depth * 5.0 - uTime * 1.6 + fn * 3.0) * 0.5 + 0.5);
-          float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12);
+          float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12) * (1.0 - 0.93 * town);
           // Churned foam breaks up as it ages; the bow's crests carry a thin white lip.
           float churned = 0.0, lip = 0.0;
           if (wk.r + wk.g > 0.01) {
@@ -310,7 +313,7 @@ export class Ocean {
           col = mix(col, uHorizon * (1.0 - uDim * 0.4), smoothstep(900.0, 9000.0, viewDist) * 0.55);
           // Shallow water is clear enough to see the sand beneath.
           float alpha = mix(0.6, 0.97, smoothstep(0.3, 3.5, depth));
-          alpha = max(alpha, foam);
+          alpha = max(alpha - 0.1 * town, foam);
           gl_FragColor = vec4(col, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

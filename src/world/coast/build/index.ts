@@ -29,14 +29,14 @@ const glowTexture = () => {
 };
 /** The Wrong Wood's fog: banks of it lying in the hollow, that hardly move. */
 class Mist {
-  private mat = new THREE.MeshBasicMaterial({ map: glowTexture(), color: 0xb9c4c2, transparent: true, depthWrite: false, fog: false });
+  private mat = new THREE.MeshBasicMaterial({ map: puff(), color: 0xb9c4c2, transparent: true, depthWrite: false, fog: false });
   private mesh: THREE.InstancedMesh;
   private at: [number, number, number, number][] = [];
   constructor(parent: THREE.Object3D) {
     const r = mulberry32(886), W = PLACES.wrongWood;
     for (let i = 0; i < 900; i++) {
       const a = r() * 6.283, d = Math.sqrt(r()) * W.r * 1.02, x = W.x + Math.cos(a) * d, z = W.z + Math.sin(a) * d;
-      this.at.push([x, ground(x, z) + 0.7 + r() * 2.6, z, 11 + r() * 15]);
+      this.at.push([x, ground(x, z) + 1.4 + r() * 4.2, z, 17 + r() * 19]);
     }
     this.mesh = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), this.mat, this.at.length);
     this.mesh.frustumCulled = false;
@@ -49,7 +49,7 @@ class Mist {
     this.mesh.visible = d < W.r + 260;
     if (!this.mesh.visible) return;
     this.mat.color.setRGB(0.6, 0.66, 0.65).multiplyScalar(1 - 0.78 * night);
-    this.mat.opacity = 0.42;
+    this.mat.opacity = 0.8;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     let n = 0;
     this.at.forEach(([x, y, z, size], i) => {
@@ -57,13 +57,25 @@ class Mist {
       // (a bank you are standing in would only fill the screen)
       if (gap < 5 || (gap > 150 && i % 3)) return;
       q.setFromAxisAngle(up, Math.atan2(eye.x - x, eye.z - z));
-      m.compose(p.set(x + 2 * Math.sin(t * 0.04 + i), y, z + 2 * Math.cos(t * 0.03 + i * 1.7)), q, s.set(size, size * 0.42, 1).multiplyScalar(Math.min(1, (gap - 5) / 9)));
+      m.compose(p.set(x + 2 * Math.sin(t * 0.04 + i), y, z + 2 * Math.cos(t * 0.03 + i * 1.7)), q, s.set(size, size * 0.5, 1).multiplyScalar(Math.min(1, (gap - 5) / 9)));
       this.mesh.setMatrixAt(n++, m);
     });
     this.mesh.count = n;
     this.mesh.instanceMatrix.needsUpdate = true;
   }
 }
+const puff = () => {
+  const c = document.createElement('canvas'), g = c.getContext('2d')!, r = mulberry32(31);
+  c.width = 256; c.height = 128;
+  for (let i = 0; i < 46; i++) {
+    const a = r() * 6.283, d = Math.sqrt(r()), x = 128 + Math.cos(a) * d * 78, y = 68 + Math.sin(a) * d * 30, q = 22 + r() * 26, s = g.createRadialGradient(x, y, 0, x, y, q);
+    s.addColorStop(0, 'rgba(255,255,255,0.13)');
+    s.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = s;
+    g.fillRect(0, 0, 256, 128);
+  }
+  return new THREE.CanvasTexture(c);
+};
 export class DrownedCoast {
   readonly root = new THREE.Group();
   readonly yard: PortYard;
@@ -167,11 +179,17 @@ export class DrownedCoast {
     const u = r.post?.finalMat.uniforms, sun = r.sun.intensity;
     if (u) {
       const lit = (u.uHazeColor.value as THREE.Color), dim = Math.max(0.12, 0.3 * (lit.r + lit.g + lit.b)), grey = new THREE.Color(0.55, 0.62, 0.61).multiplyScalar(Math.min(0.8, dim));
-      u.uHaze.value += k * 0.011;
+      u.uHaze.value += k * 0.026;
       lit.lerp(grey, k * 0.8);
       (u.uSunColor.value as THREE.Color).lerp(grey, k * 0.7);
-      u.uMist.value = Math.max(u.uMist.value, k * 0.3);
-    } else if (r.scene.fog instanceof THREE.Fog) r.scene.fog.far *= 1 - 0.55 * k;
+      u.uMist.value = Math.max(u.uMist.value, k * 0.5);
+      u.uClouds.value *= 1 - k;
+    } else if (r.scene.fog instanceof THREE.Fog) {
+      const f = r.scene.fog, dim = Math.min(0.75, Math.max(0.1, 0.3 * (f.color.r + f.color.g + f.color.b)));
+      f.color.lerp(new THREE.Color(0.62, 0.69, 0.68).multiplyScalar(dim), k);
+      f.near = THREE.MathUtils.lerp(f.near, 4, k);
+      f.far = THREE.MathUtils.lerp(f.far, 105, k);
+    }
     r.sun.intensity = sun * (1 - 0.55 * k);
   }
   dispose() {

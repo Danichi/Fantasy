@@ -2472,6 +2472,7 @@ async function boot() {
       fishing.stop();
       player.vehicle = null;
       population.clear();
+      drownedWalk.clear();
       raids.clear();
       raids.fromJSON({});
       bosses.clear();

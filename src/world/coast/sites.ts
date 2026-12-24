@@ -266,7 +266,7 @@ const HEAD = flat('wreckers', 'Wreckers’ Head', '☠', '#ffc890', 26, { x: PLA
         kv(c).eye = true;
         const stag = c.others('chalkStag')[0];
         if (stag) stag.seen = true;
-        c.hooks.toast('Round Annet Crane’s neck, on a bootlace: a polished white stone as big as a fist, with a black band across it. It looks back at you. The chalk stag on the north downs is missing an eye.');
+        c.hooks.toast('Round Annet Crane’s neck, on a bootlace: a polished white stone as big as a fist, with a black band across it. It looks back at you. The stag cut in the north downs is missing an eye.');
       }
       if (band.length && !kv(c).cleared && band.every((b) => !b.alive)) kv(c).cleared = true;
       void st;
@@ -276,7 +276,7 @@ const HEAD = flat('wreckers', 'Wreckers’ Head', '☠', '#ffc890', 26, { x: PLA
 });
 
 // ---- the White Stag ------------------------------------------------------------------------------------------
-const STAG = flat('chalkStag', 'The White Stag', '♘', '#ffffff', 14, { x: BARROW.x, z: BARROW.z, yaw: BARROW.yaw }, (c) => {
+const STAG = flat('chalkStag', 'The Chalk Stag', '♘', '#ffffff', 14, { x: BARROW.x, z: BARROW.z, yaw: BARROW.yaw }, (c) => {
   const door = V(BARROW.x + Math.sin(BARROW.yaw) * 1.4, heightAt(BARROW.x, BARROW.z) + 0.8, BARROW.z + Math.cos(BARROW.yaw) * 1.4);
   let quiet = 0;
   return {

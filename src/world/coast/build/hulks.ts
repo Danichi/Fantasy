@@ -68,7 +68,7 @@ export function hulks(c: CoastYard) {
     m.beam('timber', [-4.4, 10.2, -10.6], [4.6, 11.2, -11.2], 0.22, 0.22, BLEACHED, 6);
     for (const [x, w, d] of [[-3.4, 2.2, 5], [0.4, 2.8, 3.4], [3, 1.8, 4.4]]) m.cloth('sack', [[x - w / 2, 10.6 - d, -10.8 + 0.5 * Math.sin(x)], [x + w / 2, 10.9 - d * 0.7, -11], [x + w / 2, 10.9, -10.9], [x - w / 2, 10.6, -10.8]], 0xd8ccb0);
     m.beam('plain', [0.45, 13.5, -11.4], [4.4, 3.6, -15], 0.06, 0.06, 0x3c3226, 3); m.beam('plain', [0.45, 13.5, -11.4], [-4.2, 3.4, -5], 0.06, 0.06, 0x3c3226, 3);
-  }), H.stern.x, g(H.stern) + 1.7, H.stern.z, H.stern.yaw, 0.05, H.stern.roll);
+  }), H.stern.x, g(H.stern) + 0.75, H.stern.z, H.stern.yaw, 0.05, H.stern.roll);
   stand(c, model(GREAT, { from: 0.6, to: 1, seed: 9, top: 0.5, low: 0.2, deck: 2.6, tint: tone(BLEACHED, 0.92) }), H.bow.x - 8, g(H.bow) + 1.2, H.bow.z - 8, H.bow.yaw, -0.09, H.bow.roll);
   stand(c, model(BRIG, { from: 0, to: 1, seed: 13, top: 0.55, low: 0.16, deck: 1.6, tint: 0xb29c7c }, (m) => { m.beam('timber', [0, 1, 3.4], [0.2, 9.5, 2.8], 0.34, 0.34, BLEACHED, 7); m.beam('timber', [0, 1, -4], [0, 4.2, -4.2], 0.34, 0.34, BLEACHED, 7); }), H.brig.x, g(H.brig) + 1.1, H.brig.z, H.brig.yaw, 0.03, H.brig.roll);
   stand(c, model(COG, { from: 0, to: 1, seed: 21, top: 0.6, low: 0.3, tint: 0xa8977e }), H.cog.x, g(H.cog) + 0.7, H.cog.z, H.cog.yaw, -0.05, H.cog.roll);

@@ -34,7 +34,7 @@ The clues lead from one to the next:
 | Brine-Maw's Cove | 2572,-372 | the field boss, moved down from a hilltop | (`field-bosses.md`) |
 | Wreckers' Head | 2226,-262 | the front gate, or the tunnel from the cove; put out the false light | Wrecker's Lantern-Flail, the stag's eye |
 | The Wrong Wood | 2284,-986 | fog that never lifts, round the vault, circle and chapel that were there | |
-| The White Stag | 3345,-1322 | set the eye in the barrow door at 3262,-1205 | the Chalk Stag Amulet, half an hour of speed |
+| The Chalk Stag | 3345,-1322 | set the eye in the barrow door at 3262,-1205 | the Chalk Stag Amulet, half an hour of speed |
 | The Lavender Mile | 3330..3610 along the road | nothing: it's the reward for getting there | the first sight of the city |
 
 ## The drowned (`coast/drowned.ts`)

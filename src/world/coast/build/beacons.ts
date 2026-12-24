@@ -29,7 +29,7 @@ export function beacons(c: CoastYard) {
     for (const [x, z, w, d] of [[0, -HALF - 0.12, HALF * 2 + 0.5, 0.36], [HALF + 0.12, 0, 0.36, HALF * 2 + 0.2]] as const) m.box('ashlar', w, 0.62 + 0.12 * r(), d, x, DECK, z, { tint: tone(stone, 0.95), solid: true });
     m.box('ashlar', HALF * 1.1, 0.62, 0.36, HALF * 0.48, DECK, HALF + 0.12, { tint: tone(stone, 0.97), solid: true });
     // The stair climbs along the west face, landing at the front corner.
-    m.at(-HALF - 1.1, 5.2, 0, 0, () => {
+    m.at(-HALF - 1.1, 5.8, 0, 0, () => {
       steps(m, 1.5, DECK - 0.02, 0, 0, 0, { going: 0.31, tint: tone(stone, 0.96), mat: 'ashlar' });
       const run = Math.round(DECK / 0.17) * 0.31;
       m.box('rubble', 1.5, 0.5, 2.4, 0, -0.5, 1.1, { tint: tone(stone, 0.85) });

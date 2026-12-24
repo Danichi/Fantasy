@@ -25,7 +25,7 @@ const STAG: Limb[] = [
 ];
 /** Where the eye should be: a round of plain turf. */
 const EYE = [-54, 61.5, 1.5];
-const STAG_AT = { x: 3345, z: -1238, tall: 1.6 };
+const STAG_AT = { x: 3345, z: -1250, tall: 1.55 };
 export function cutStag(g: CanvasRenderingContext2D) {
   g.save();
   g.translate(STAG_AT.x, STAG_AT.z);
