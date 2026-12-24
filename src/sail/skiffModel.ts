@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Build, canvasCloth, woodGrain } from './build';
 import { Rope } from './rope';
 import type { Hull } from './hull';
 
@@ -30,86 +31,6 @@ function skin(t: number, s: number, side: number, inset = 0) {
 /** Room inside her at a height. */
 const widthAt = (t: number, y: number) => { let w = 0; for (let k = 0; k <= 40; k++) { const q = skin(t, k / 40, 1, 0.045); if (q.y <= y) w = q.x; } return w; };
 
-class Build {
-  private p: number[] = []; private c: number[] = []; private u: number[] = [];
-  private col = new THREE.Color();
-  quad(a: V, b: V, c: V, d: V, tint: THREE.Color, uv = [0, 0, 1, 1], shade = 1) {
-    this.col.copy(tint).multiplyScalar(shade);
-    for (const [q, i, j] of [[a, 0, 1], [b, 2, 1], [c, 2, 3], [a, 0, 1], [c, 2, 3], [d, 0, 3]] as [V, number, number][]) {
-      this.p.push(q.x, q.y, q.z); this.c.push(this.col.r, this.col.g, this.col.b); this.u.push(uv[i], uv[j]);
-    }
-  }
-  /** A plank or spar with square edges: centre, size, tilt. */
-  box(w: number, h: number, d: number, at: V, tint: THREE.Color, rot = new THREE.Euler()) {
-    this.geo(new THREE.BoxGeometry(w, h, d), new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(rot), v3(1, 1, 1)), tint);
-  }
-  rod(r0: number, r1: number, a: V, b: V, tint: THREE.Color, sides = 8) {
-    const d = b.clone().sub(a), q = new THREE.Quaternion().setFromUnitVectors(v3(0, 1, 0), d.clone().normalize());
-    this.geo(new THREE.CylinderGeometry(r1, r0, d.length(), sides, 1), new THREE.Matrix4().compose(a.clone().addScaledVector(d, 0.5), q, v3(1, 1, 1)), tint, d.length());
-  }
-  geo(g: THREE.BufferGeometry, m: THREE.Matrix4, tint: THREE.Color, long = 1) {
-    const n = g.index ? g.toNonIndexed() : g; n.applyMatrix4(m);
-    const p = n.attributes.position, u = n.attributes.uv;
-    for (let i = 0; i < p.count; i++) { this.p.push(p.getX(i), p.getY(i), p.getZ(i)); this.c.push(tint.r, tint.g, tint.b); this.u.push((u?.getY(i) ?? 0) * long, (u?.getX(i) ?? 0) * 0.3); }
-    g.dispose();
-  }
-  done(smoothed = false) {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(this.p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(this.c, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(this.u, 2));
-    g.computeVertexNormals();
-    if (smoothed) smoothRuns(g);
-    return g;
-  }
-}
-/** Average normals of near-parallel faces that share a corner: planks bend sweetly, but their edges stay crisp. */
-function smoothRuns(g: THREE.BufferGeometry) {
-  const p = g.attributes.position, n = g.attributes.normal, at = new Map<string, number[]>();
-  for (let i = 0; i < p.count; i++) { const k = `${Math.round(p.getX(i) * 400)},${Math.round(p.getY(i) * 400)},${Math.round(p.getZ(i) * 400)}`; (at.get(k) ?? at.set(k, []).get(k)!).push(i); }
-  const src = (n.array as Float32Array).slice(), a = v3(0, 0, 0), b = v3(0, 0, 0), s = v3(0, 0, 0);
-  for (const l of at.values()) for (const i of l) {
-    a.fromArray(src, i * 3); s.set(0, 0, 0);
-    for (const j of l) if (b.fromArray(src, j * 3).dot(a) > 0.86) s.add(b);
-    s.normalize(); n.setXYZ(i, s.x, s.y, s.z);
-  }
-}
-
-let grain: THREE.Texture | null = null;
-function woodGrain() {
-  if (grain) return grain;
-  const c = document.createElement('canvas'); c.width = 512; c.height = 128;
-  const g = c.getContext('2d')!; g.fillStyle = '#e9e2d8'; g.fillRect(0, 0, 512, 128);
-  let s = 7; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 260; i++) {
-    const y = r() * 128, x = r() * 512, w = 60 + r() * 300, d = r() < 0.6;
-    g.strokeStyle = d ? `rgba(88,58,34,${0.05 + r() * 0.13})` : `rgba(255,250,236,${0.08 + r() * 0.16})`; g.lineWidth = 0.6 + r() * 1.6;
-    for (const o of [0, -512]) { g.beginPath(); g.moveTo(x + o, y); g.bezierCurveTo(x + o + w * 0.3, y + r() * 5 - 2.5, x + o + w * 0.7, y + r() * 5 - 2.5, x + o + w, y); g.stroke(); }
-  }
-  grain = new THREE.CanvasTexture(c); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.colorSpace = THREE.SRGBColorSpace; grain.anisotropy = 4;
-  return grain;
-}
-
-/** Sailcloth: six sewn cloths, a band in the boat's colour, reef points. */
-function canvasCloth(sail: number, band: number) {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d')!, hex = (n: number) => '#' + new THREE.Color(n).getHexString();
-  g.fillStyle = hex(sail); g.fillRect(0, 0, 512, 512);
-  let s = 11; const r = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-  for (let i = 0; i < 900; i++) { g.fillStyle = `rgba(${r() < 0.5 ? '120,92,58' : '255,252,240'},${r() * 0.045})`; const w = 10 + r() * 90; g.fillRect(r() * 512, r() * 512, w, 2 + r() * 20); }
-  // The band, a third of the way up; a stitched star of Aurelle above it.
-  g.globalAlpha = 0.88; g.fillStyle = hex(band); g.fillRect(0, 316, 512, 40); g.fillRect(0, 366, 512, 9);
-  g.beginPath();
-  for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2 - Math.PI / 2, q = i % 2 ? 15 : i % 4 ? 38 : 60; g.lineTo(268 + Math.cos(a) * q, 206 + Math.sin(a) * q); }
-  g.closePath(); g.fill(); g.globalAlpha = 1;
-  for (let i = 1; i < 6; i++) {
-    const x = (i / 6) * 512; g.strokeStyle = 'rgba(94,72,48,.42)'; g.lineWidth = 1.6; g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 512); g.stroke();
-    g.strokeStyle = 'rgba(255,250,235,.5)'; g.lineWidth = 1; g.setLineDash([5, 4]); g.beginPath(); g.moveTo(x + 4, 0); g.lineTo(x + 4, 512); g.stroke(); g.setLineDash([]);
-  }
-  g.strokeStyle = 'rgba(96,74,50,.55)'; g.lineWidth = 9; g.strokeRect(0, 0, 512, 512);
-  for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(120,92,60,.85)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(40 + i * 54, 404); g.lineTo(37 + i * 54, 432); g.stroke(); }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  return t;
-}
-
 export interface SkiffLook { hull: number; trim: number; sail?: number; flag?: number }
 export const TILLER_SEAT = v3(0, 0.3, -1.05);
 const MAST_Z = 0.98, MAST_TOP = 4.75, TACK = 0.98, THROAT = 3.55, BOOM = 2.75, GAFF = 2.05, RISE = 1.02;
@@ -134,13 +55,14 @@ export class SkiffModel {
 
   private ropeMat: THREE.Material; private moor: Rope[] = [];
 
-  constructor(look: SkiffLook) {
+  /** `bare`: the harbour's rowing boat, the same hull with nothing to sail her by */
+  constructor(look: SkiffLook, private bare = false) {
     const wood = new THREE.MeshStandardMaterial({ map: woodGrain(), vertexColors: true, roughness: 0.62, metalness: 0, side: THREE.DoubleSide });
     const rope = new THREE.MeshStandardMaterial({ color: 0xcbb084, roughness: 0.95 });
     this.trash.push(wood, rope); this.ropeMat = rope;
     const hullGeo = this.hull(look), hull = new THREE.Mesh(hullGeo, wood);
     this.group.add(hull);
-    this.rigging(rope);
+    if (!bare) this.rigging(rope);
 
     const spar = new THREE.Color(0xb98a54);
     const part = (g: THREE.Group, f: (b: Build) => void) => { const b = new Build(); f(b); const m = new THREE.Mesh(b.done(true), wood); g.add(m); return g; };
@@ -193,6 +115,7 @@ export class SkiffModel {
     this.bilge.visible = false; this.group.add(this.bilge); this.trash.push(this.bilge.material as THREE.Material, this.bilge.geometry);
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && !m.userData.lid && m !== this.bilge) m.castShadow = m.receiveShadow = true; });
     this.shape(0, 0, 0, 1, 0, 0);
+    if (bare) for (const o of [this.boom, this.gaff, this.sail, this.pennant, this.sheetA.mesh, this.sheetB.mesh]) o.visible = false;
   }
 
   private hull(look: SkiffLook) {
@@ -245,8 +168,8 @@ export class SkiffModel {
     b.box(1.25, 0.07, 0.05, v3(0, sheer(0.79) + 0.03, 1.47), oak);
     // Centreboard case, mast and its partner, cleats, bailer.
     b.box(0.09, 0.34, 0.95, v3(0, 0.1, 0.25), oak); b.box(0.13, 0.03, 1.0, v3(0, 0.285, 0.25), dark);
-    b.rod(0.062, 0.038, v3(0, -0.12, MAST_Z), v3(0, MAST_TOP, MAST_Z - 0.1), new THREE.Color(0xc2935a), 10); b.rod(0.05, 0.05, v3(0, MAST_TOP, MAST_Z - 0.1), v3(0, MAST_TOP + 0.05, MAST_Z - 0.1), dark, 8);
-    for (const y of [THROAT + 0.24, TACK - 0.1]) b.rod(0.066, 0.066, v3(0, y - 0.03, MAST_Z - 0.06), v3(0, y + 0.03, MAST_Z - 0.06), dark, 10);
+    if (!this.bare) b.rod(0.062, 0.038, v3(0, -0.12, MAST_Z), v3(0, MAST_TOP, MAST_Z - 0.1), new THREE.Color(0xc2935a), 10); if (!this.bare) b.rod(0.05, 0.05, v3(0, MAST_TOP, MAST_Z - 0.1), v3(0, MAST_TOP + 0.05, MAST_Z - 0.1), dark, 8);
+    if (!this.bare) for (const y of [THROAT + 0.24, TACK - 0.1]) b.rod(0.066, 0.066, v3(0, y - 0.03, MAST_Z - 0.06), v3(0, y + 0.03, MAST_Z - 0.06), dark, 10);
     for (const [x, z] of [[0, 2.1], [0.55, -2.2], [-0.55, -2.2]]) { const y = z > 0 ? sheer(0.9) + 0.03 : sheer(0.04) + 0.04; b.box(0.035, 0.04, 0.17, v3(x, y + 0.045, z), dark); b.box(0.03, 0.05, 0.05, v3(x, y + 0.01, z), dark); }
     b.rod(0.09, 0.12, v3(0.3, -0.03, -0.75), v3(0.3, 0.16, -0.75), new THREE.Color(0x9a7344), 9);
     for (let k = 0; k < 3; k++) b.geo(new THREE.TorusGeometry(0.15 - k * 0.012, 0.018, 5, 16), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, sheer(0.84) + 0.055 + k * 0.03, 1.72), new THREE.Color(0xcbb084));

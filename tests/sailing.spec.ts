@@ -109,6 +109,8 @@ test('storms throw a ship off course, the deck carries you, and a sunk ship is g
     inp.press('KeyW');
     await wait(2500);
     inp.release('KeyW');
+    // (She has her anchor to weigh, then a lot of ship to get moving.)
+    await wait(15000);
     sl.leaveHelm();
     const p0 = gal.pos.clone();
     const local0 = gal.toLocal(g.player.pos.clone());
@@ -292,8 +294,14 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     const pr = sl.spawnPirate(new T.Vector3(4150, 0, 200), 2.5);
     pr.ship.yaw = 0;
     await wait(500);
-    const right = new T.Vector3(-Math.cos(gal.yaw), 0, Math.sin(gal.yaw));
-    g.cam.yaw = Math.atan2(right.x, right.z);
+    // (At anchor she'd swing to the wind: lay her broadside on before each salvo.)
+    sl.ctl.anchor = false;
+    const lay = () => {
+      gal.pos.set(4200, 0, 200); gal.yaw = 0; gal.speed = 0;
+      pr.ship.pos.set(4150, 0, 200); pr.ship.yaw = 0;
+      g.cam.yaw = -Math.PI / 2;
+    };
+    lay();
     // Chain shot for her sails, grape for her crew.
     sl.shot = 'chain';
     const sails0 = pr.ship.sailHp;
@@ -305,6 +313,7 @@ test('ship against ship: chain and grape, boarding, prizes and ransoms, the harp
     sl.shot = 'grape';
     sl.reload[1] = 0;
     const crew0 = pr.crew;
+    lay();
     inp.press('Mouse0');
     await wait(120);
     inp.release('Mouse0');
@@ -472,7 +481,11 @@ test('the island harbours: landfall, trade by the hold, Guild contracts, the cus
     sl.board(ship);
     await wait(400);
     ship.speed = 0;
-    const dock = sl.interactables.find((i: { label: () => string }) => /Dock at Azure Haven/.test(i.label()));
+    // Her lines go across to the pier and warp her in; then she's docked.
+    const offers = (re: RegExp) => sl.interactables.find((i: { label: () => string; enabled: () => boolean }) => i.enabled() && re.test(i.label()));
+    offers(/Throw the lines/)?.action();
+    for (let i = 0; i < 60 && !offers(/Dock at Azure Haven/); i++) await wait(500);
+    const dock = offers(/Dock at Azure Haven/);
     out.dock = dock?.label() ?? null;
     dock?.action();
     await wait(400);

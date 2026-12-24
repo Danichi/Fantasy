@@ -53,7 +53,7 @@ export interface HelmReadout {
   tether?: string;
   hints?: string;
   /** a small boat's own instruments: boom (rad, + to port), how full the sail is, a puff on her (0..1), what she's doing */
-  small?: { boom: number; fill: number; hoist: number; gust: number; doing: string; good?: boolean; showHints: boolean };
+  small: { boom: number; fill: number; hoist: number; gust: number; doing: string; /** what the canvas is doing, and where her masts stand (of her length, + forward) */ canvas?: string; masts?: number[]; ship?: boolean; good?: boolean; showHints: boolean };
 }
 
 const CSS = `
@@ -65,6 +65,8 @@ body:is([data-sea-travel="helm"],[data-sea-travel="rowing"],[data-sea-travel="sw
 .sea-hud header{display:flex;align-items:center;justify-content:space-between;gap:12px}.sea-hud h3{font:600 17px IM Fell English SC,serif;margin:0;color:#f7dfaa}.sea-hud .sea-mode{color:#a9c8cf;font-size:11px;text-transform:uppercase;letter-spacing:.12em}.sea-hud .sea-grid{display:flex;flex-wrap:wrap;gap:14px;margin:10px 0}.sea-hud .sea-stat{flex:1;min-width:75px}.sea-hud small{display:block;color:#b4c7ca;font-size:10px;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px}.sea-hud strong{font-size:16px;font-weight:600}.sea-hud .sea-track{height:5px;margin-top:5px;background:#ffffff18;border-radius:3px;overflow:hidden}.sea-hud .sea-track i{display:block;height:100%;background:#76c8ac}.sea-hud .sea-route{color:#e8d29d}.sea-hud .sea-message{color:#97c3d0;margin-top:7px}.sea-hud .warn{color:#ffb18c}.sea-hud footer{border-top:1px solid #ffffff20;margin-top:9px;padding-top:8px;color:#c4d3d4;font-size:11px;line-height:1.6}.sea-hud kbd{font:600 10px Alegreya,sans-serif;color:#fff1cc;padding:2px 4px;border:1px solid #9d8c66;border-radius:3px}.sea-hud details{margin-top:8px;color:#b4c7ca}.sea-hud .sea-extra{display:flex;gap:12px;flex-wrap:wrap;font-size:11px;margin-top:8px}.sea-hud .sea-battery{position:fixed;left:50%;top:28%;transform:translateX(-50%);font-size:13px;color:#fff3d4;padding:5px 10px;background:#0c2030b8;border:1px solid #c9a55a;border-radius:4px}.sea-water{position:fixed;inset:0;pointer-events:none;opacity:0;transition:opacity .25s;background:radial-gradient(ellipse at center,rgba(20,90,110,.1),rgba(4,30,46,.6));z-index:5}
 
 body .sea-hud.small{left:28px;bottom:26px !important;transform:none;width:auto;max-width:min(360px,calc(100vw - 48px));padding:10px 26px 10px 0;background:linear-gradient(90deg,#06121ab8,#06121a80 60%,transparent) !important;background-clip:padding-box;border-radius:52px 0 0 14px;border:0 !important;box-shadow:none !important;border-image:none !important;outline:0 !important;text-shadow:0 1px 3px #000c,0 0 10px #0007}
+body .sea-hud.small[data-mode=deck]{left:26px;bottom:172px !important;zoom:.86}
+.sea-hud .skf em.dim{color:#c3d6d6;font-size:13px}.sea-hud .skf em.warn{color:#ffb18c}.sea-hud .skf em i{font-style:normal;color:#d9c9a4}.sea-hud .skf em i.up{color:#bff0d2}
 body .sea-hud.small::before,body .sea-hud.small::after{display:none !important}
 .sea-hud .skf{display:flex;align-items:center;gap:14px}.sea-hud .skf svg{width:104px;height:104px;flex:none;filter:drop-shadow(0 2px 5px #0007)}
 .sea-hud .skf b{font:600 30px/1 IM Fell English SC,serif;color:#fff6dd}.sea-hud .skf b span{font-size:14px;color:#dfe9e6;margin-left:4px}.sea-hud .skf em{display:block;font:15px/1.3 Alegreya,serif;color:#f1e6cd}.sea-hud .skf em.good{color:#bff0d2}
@@ -99,7 +101,7 @@ export class SailingHud {
     this.water.className = 'sea-water';
     root.append(this.el);
     document.body.append(this.water);
-    new ResizeObserver(() => document.body.style.setProperty('--sea-hud-height', `${this.el.classList.contains('small') ? 36 : this.el.getBoundingClientRect().height}px`)).observe(
+    new ResizeObserver(() => document.body.style.setProperty('--sea-hud-height', `${this.el.classList.contains('small') && innerWidth > 800 ? 36 : this.el.getBoundingClientRect().height}px`)).observe(
       this.el,
     );
   }
@@ -126,9 +128,14 @@ export class SailingHud {
     const rim = (a: number, d: number) => `${(50 + Math.sin(a * k) * d).toFixed(1)} ${(50 - Math.cos(a * k) * d).toFixed(1)}`;
     const bx = 50 - Math.sin(s.boom) * 24, by = 41 + Math.cos(s.boom) * 24, lee = Math.sign(s.boom) || 1, belly = lee * 9 * s.fill * s.hoist;
     const hull = r.sections.reduce((a, b) => a + b, 0) / 3, puff = s.gust > 0.45;
-    const dial = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#0b1f2b88" stroke="${puff ? '#ffe9a8' : '#e8d29d77'}" stroke-width="${puff ? 2.6 : 1.4}"/><path d="M50 50L${rim(from - wedge, 45)}A45 45 0 0 1 ${rim(from + wedge, 45)}Z" fill="#e0765033"/><path d="M50 22Q62 38 59 72L41 72Q38 38 50 22Z" fill="#c99a63" stroke="#fff3d8" stroke-width="1.4"/><path d="M50 41Q${((50 + bx) / 2 - Math.cos(s.boom) * belly).toFixed(1)} ${((41 + by) / 2 - Math.sin(s.boom) * belly).toFixed(1)} ${bx.toFixed(1)} ${by.toFixed(1)}" fill="none" stroke="#fffaf0" stroke-width="${(1.5 + s.hoist * 2.4).toFixed(1)}" stroke-linecap="round"/><g transform="rotate(${from.toFixed(0)} 50 50)"><path d="M50 ${puff ? 25 : 21}L43 5L50 9L57 5Z" fill="${puff ? '#ffe9a8' : '#a9dcea'}"/></g></svg>`;
-    const fast = r.units === 'knots' ? r.knots : speed * 3.6;
-    return `<div class="skf">${dial}<div><b>${fast.toFixed(fast < 10 ? 1 : 0)}<span>${r.units === 'knots' ? 'kn' : 'km/h'}</span></b><em class="${s.good ? 'good' : ''}">${esc(s.doing)}</em>${hull < 0.985 ? `<em${hull < 0.4 ? ' class="warn"' : ''}>Hull ${pct(hull)}</em>` : ''}${r.water > 0.04 ? `<em class="${r.water > 0.4 ? 'warn' : ''}">Water aboard ${pct(r.water)}</em>` : ''}</div></div>${r.destination ? `<div class="sea-route">${esc(r.destination)}</div>` : ''}${r.warning ? `<div class="sea-message warn">${esc(r.warning)}</div>` : ''}${r.advanced ? `<div class="sea-message">${esc(r.point)} · trim ${pct(r.trim)} · wind ${(r.windSpeed * 3.6).toFixed(0)} km/h</div>` : ''}${s.showHints ? `<footer>${r.hints ?? ''}</footer>` : ''}`;
+    // Each mast's sail, swung to the wind.
+    const cloth = (x: number, y: number, len: number, w: number) => { const ex = x - Math.sin(s.boom) * len, ey = y + Math.cos(s.boom) * len, b = belly * (len / 24); return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${((x + ex) / 2 - Math.cos(s.boom) * b).toFixed(1)} ${((y + ey) / 2 - Math.sin(s.boom) * b).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#fffaf0" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`; };
+    const thick = 1.5 + s.hoist * 2.4, sails = s.masts && s.masts.length > 1 ? s.masts.map((m) => { const y = 48 - m * 62; return cloth(50 + Math.sin(s.boom) * 9, y - Math.cos(s.boom) * 9, 18, thick); }).join('') : r.rowboat ? '<path d="M28 52L72 52" stroke="#fffaf0" stroke-width="1.8" stroke-linecap="round"/>' : cloth(50, 41, Math.hypot(bx - 50, by - 41), thick);
+    const dial = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#0b1f2b88" stroke="${puff ? '#ffe9a8' : '#e8d29d77'}" stroke-width="${puff ? 2.6 : 1.4}"/><path d="M50 50L${rim(from - wedge, 45)}A45 45 0 0 1 ${rim(from + wedge, 45)}Z" fill="#e0765033"/><path d="M50 22Q62 38 59 72L41 72Q38 38 50 22Z" fill="#c99a63" stroke="#fff3d8" stroke-width="1.4"/>${sails}<g transform="rotate(${from.toFixed(0)} 50 50)"><path d="M50 ${puff ? 25 : 21}L43 5L50 9L57 5Z" fill="${puff ? '#ffe9a8' : '#a9dcea'}"/></g></svg>`;
+    const fast = r.units === 'knots' ? r.knots : speed * 3.6, deg = Math.round((((180 - (r.heading * 180) / Math.PI) % 360) + 360) % 360), rose = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
+    const gun = (t: number) => (t <= 0 ? '<i class="up">ready</i>' : `<i>${Math.ceil(t)}s</i>`);
+    const line = (t: string, c = '') => `<em${c ? ` class="${c}"` : ''}>${t}</em>`;
+    return `<div class="skf">${dial}<div><b>${fast.toFixed(fast < 10 ? 1 : 0)}<span>${r.units === 'knots' ? 'kn' : 'km/h'}</span></b>${line(esc(s.doing), s.good ? 'good' : '')}${s.canvas ? line(esc(s.canvas)) : ''}${s.ship ? line(`Heading ${rose} · ${deg}°`, 'dim') : ''}${hull < 0.985 ? line(`Hull ${pct(hull)}`, hull < 0.4 ? 'warn' : '') : ''}${r.sails < 0.9 ? line(`Sails ${pct(r.sails)}`, r.sails < 0.4 ? 'warn' : '') : ''}${r.water > 0.04 ? line(`Water aboard ${pct(r.water)}`, r.water > 0.4 ? 'warn' : '') : ''}${r.guns ? line(`Guns ◀ ${gun(r.reload[0])} · ${gun(r.reload[1])} ▶`, 'guns') : ''}</div></div>${r.destination ? `<div class="sea-route">${esc(r.destination)}</div>` : ''}${r.warning ? `<div class="sea-message warn">${esc(r.warning)}</div>` : ''}${r.guns && r.atHelm && r.target ? `<div class="sea-message">${esc(r.ammunition ?? 'Round shot')} · ${esc(r.target)}</div>` : ''}${r.tether ? `<div class="sea-message">${esc(r.tether)}</div>` : ''}${r.advanced ? `<div class="sea-message">${esc(r.point)} · trim ${pct(r.trim)} · wind ${(r.windSpeed * 3.6).toFixed(0)} km/h · waves ${r.waves.toFixed(1)} / ${r.rated.toFixed(1)} m${s.ship && r.crewMin ? ` · crew ${r.crew}/${r.crewMin} · morale ${pct(r.morale)}<br>Bow ${pct(r.sections[0])} · middle ${pct(r.sections[1])} · stern ${pct(r.sections[2])}` : ''}${r.notes?.length ? `<br>${r.notes.map(esc).join(' · ')}` : ''}</div>` : ''}${s.showHints ? `<footer>${r.hints ?? ''}</footer>` : ''}`;
   }
 
   update(dt: number, r: HelmReadout) {
@@ -139,36 +146,7 @@ export class SailingHud {
     if (this.t > 0) return;
     this.t = 0.1;
     const speed = r.knots / 1.94;
-    this.el.classList.toggle('small', !!r.small);
-    if (r.small) return void (this.el.innerHTML = this.boat(r, r.small, speed));
-    const heading = (((180 - (r.heading * 180) / Math.PI) % 360) + 360) % 360;
-    const compass = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(heading / 45) % 8];
-    const windFrom = (((r.windRel * 180) / Math.PI + 540) % 360) - 180;
-    const hull = r.sections.reduce((a, b) => a + b, 0) / 3;
-    const sail = r.rowboat
-      ? (r.order ?? 0) < 0.05
-        ? 'Stopped'
-        : 'Rowing'
-      : r.anchored
-        ? 'Stopped · anchored'
-        : r.reefed
-          ? 'Reefed'
-          : (r.order ?? r.sail) < 0.05
-            ? 'Stopped'
-            : (r.order ?? r.sail) < 0.38
-              ? 'Slow'
-              : (r.order ?? r.sail) < 0.8
-                ? 'Half'
-                : 'Full';
-    const wind = r.rowboat
-      ? 'Oars'
-      : r.point === 'In irons'
-        ? 'Ahead — turn to catch it'
-        : Math.abs(windFrom) < 45
-          ? 'From behind'
-          : windFrom < 0
-            ? 'From the left'
-            : 'From the right';
-    this.el.innerHTML = `<header><div><span class="sea-mode">${esc(r.modeLabel ?? (r.atHelm ? 'At the helm' : 'On deck'))} · ${r.assisted ? 'Assisted' : 'Advanced'}</span><h3>${esc(r.name)}</h3></div><span class="sea-mode">${esc(r.dangerName)}</span></header><div class="sea-grid">${stat('Speed', `${(r.units === 'knots' ? r.knots : speed * 3.6).toFixed(1)} ${r.units === 'knots' ? 'kn' : 'km/h'}`)}${stat('Heading', `${compass} · ${Math.round(heading)}°`)}${stat(r.rowboat ? 'Oars' : 'Sails', sail)}${stat('Hull', hull > 0.7 ? 'Good' : hull > 0.35 ? 'Damaged' : 'Critical', hull)}${stat('Wind', `<span aria-hidden="true" style="display:inline-block;transform:rotate(${windFrom.toFixed(0)}deg)">↑</span> ${esc(wind)}`)}</div><div class="sea-route">${esc(r.destination ?? 'P: choose a destination or a voyage')}</div>${r.warning ? `<div class="sea-message warn">${esc(r.warning)}</div>` : ''}${r.guns ? `<div class="sea-extra"><span>◀ Left battery ${r.reload[0] <= 0 ? 'READY' : Math.ceil(r.reload[0]) + 's'}</span><span>Right battery ▶ ${r.reload[1] <= 0 ? 'READY' : Math.ceil(r.reload[1]) + 's'}</span><span>${esc(r.ammunition ?? 'Round shot')} · ${esc(r.target ?? 'Look along a side to aim')}</span></div>` : ''}${r.tether ? `<div class="sea-message">${esc(r.tether)}</div>` : ''}${r.advanced ? `<div class="sea-extra"><span>${esc(r.point)} · trim ${pct(r.trim)}</span><span>Wind ${(r.windSpeed * 3.6).toFixed(0)} km/h · waves ${r.waves.toFixed(1)} m / rating ${r.rated.toFixed(1)} m</span><span>Flooding ${pct(r.water)} · crew ${r.crew}/${r.crewMin} · morale ${pct(r.morale)}</span><span>Bow ${pct(r.sections[0])} · middle ${pct(r.sections[1])} · stern ${pct(r.sections[2])}</span></div>` : ''}${r.advanced && r.notes?.length ? `<div class="sea-extra">${r.notes.map(esc).join(' · ')}</div>` : ''}<footer>${r.hints ?? 'W/S speed · A/D steer · E leave helm · P ship & navigation'}</footer>`;
+    this.el.classList.add('small');
+    this.el.innerHTML = this.boat(r, r.small, speed);
   }
 }

@@ -3,12 +3,10 @@
 // bought at the Aurelle Shipwrights. Pure data.
 
 export type HullId = 'rowboat' | 'skiff' | 'sloop' | 'cutter' | 'brigantine' | 'galleon';
-export type ModelKind = 'skiff' | 'fishing' | 'sloop' | 'merchant' | 'naval' | 'galleon';
 
 export interface HullDef {
   id: HullId;
   name: string;
-  model: ModelKind;
   desc: string;
   /** Seamanship level needed to own and command it */
   level: number;
@@ -34,45 +32,45 @@ export interface HullDef {
   /** cannons each side at most, harpoon mounts */
   guns: number;
   harpoons: number;
-  /** model scale: length and beam (m), deck height above the water, where the helm stands (local z) */
+  /** length and beam (m), height of the main deck above the water, where whoever steers stands (local z) */
   length: number;
   beam: number;
   deckY: number;
   helmZ: number;
-  /** capsizes when heeled past this (small boats only) */
+  /** goes over when heeled too far (open boats only) */
   capsize: number | null;
 }
 
 export const HULLS: Record<HullId, HullDef> = {
   rowboat: {
-    id: 'rowboat', name: 'Rowboat', model: 'skiff', desc: 'An oared harbour boat. Precise, simple and made for sheltered water.',
+    id: 'rowboat', name: 'Rowboat', desc: 'An oared harbour boat. Precise, simple and made for sheltered water.',
     level: 1, price: 60, rent: 5, deposit: 0, speed: 3.4, accel: 3, turn: 1.05, hull: 65, sails: 1, seaworthy: 1.2,
-    crewMin: 0, crewMax: 1, cargo: 2, draft: 0.3, guns: 0, harpoons: 0, length: 3.4, beam: 1.5, deckY: 0.2, helmZ: -0.3, capsize: 1.15,
+    crewMin: 0, crewMax: 1, cargo: 2, draft: 0.3, guns: 0, harpoons: 0, length: 5, beam: 1.9, deckY: 0.35, helmZ: -0.3, capsize: 1.15,
   },
   skiff: {
-    id: 'skiff', name: 'Skiff', model: 'skiff', desc: 'Five metres of clinker planking and one good sail. She lifts to every puff: lean out, and she flies.',
+    id: 'skiff', name: 'Skiff', desc: 'Five metres of clinker planking and one good sail. She lifts to every puff: lean out, and she flies.',
     level: 1, price: 180, rent: 25, deposit: 60, speed: 6, accel: 1.4, turn: 0.75, hull: 60, sails: 40, seaworthy: 1.1,
     crewMin: 0, crewMax: 1, cargo: 4, draft: 0.5, guns: 0, harpoons: 0, length: 5, beam: 1.9, deckY: 0.35, helmZ: -1.4, capsize: 0.95,
   },
   sloop: {
-    id: 'sloop', name: 'Fishing Sloop', model: 'fishing', desc: 'Broad, stable and forgiving, with a net winch and a live-well. A first real boat.',
+    id: 'sloop', name: 'Fishing Sloop', desc: 'Broad, stable and forgiving, with a net winch and a live-well. A first real boat.',
     level: 5, price: 650, rent: 60, deposit: 200, speed: 7, accel: 1.1, turn: 0.55, hull: 130, sails: 80, seaworthy: 2.1,
-    crewMin: 1, crewMax: 3, cargo: 12, draft: 1.0, guns: 0, harpoons: 1, length: 7, beam: 2.4, deckY: 1.05, helmZ: -2.6, capsize: 1.15,
+    crewMin: 1, crewMax: 3, cargo: 12, draft: 1.0, guns: 0, harpoons: 1, length: 9, beam: 3.1, deckY: 0.68, helmZ: -3.67, capsize: null,
   },
   cutter: {
-    id: 'cutter', name: 'Cutter', model: 'sloop', desc: 'Fast and lively: the racer’s and the courier’s choice. Two swivel guns.',
+    id: 'cutter', name: 'Cutter', desc: 'Fast and lively: the racer’s and the courier’s choice. Two swivel guns.',
     level: 10, price: 1700, rent: 140, deposit: 500, speed: 10, accel: 1.0, turn: 0.5, hull: 220, sails: 130, seaworthy: 3.2,
-    crewMin: 2, crewMax: 5, cargo: 10, draft: 1.4, guns: 1, harpoons: 1, length: 12, beam: 3.6, deckY: 1.85, helmZ: -4.6, capsize: null,
+    crewMin: 2, crewMax: 5, cargo: 10, draft: 1.5, guns: 1, harpoons: 1, length: 14, beam: 4.2, deckY: 1.1, helmZ: -5.54, capsize: null,
   },
   brigantine: {
-    id: 'brigantine', name: 'Brigantine', model: 'merchant', desc: 'Two masts and a deep hold: a trader by day, a privateer by need.',
+    id: 'brigantine', name: 'Brigantine', desc: 'Two masts and a deep hold: a trader by day, a privateer by need.',
     level: 15, price: 4400, rent: 0, deposit: 0, speed: 9, accel: 0.75, turn: 0.36, hull: 420, sails: 240, seaworthy: 5,
-    crewMin: 4, crewMax: 9, cargo: 40, draft: 2.4, guns: 4, harpoons: 2, length: 18, beam: 5.4, deckY: 2.8, helmZ: -6.8, capsize: null,
+    crewMin: 4, crewMax: 9, cargo: 40, draft: 2.4, guns: 4, harpoons: 2, length: 21, beam: 6, deckY: 1.6, helmZ: -7.56, capsize: null,
   },
   galleon: {
-    id: 'galleon', name: 'Galleon', model: 'galleon', desc: 'A floating fortress: three masts, two gun decks, and the hull to cross the Grand Ocean.',
+    id: 'galleon', name: 'Galleon', desc: 'A floating fortress: three masts, two gun decks, and the hull to cross the Grand Ocean.',
     level: 20, price: 13000, rent: 0, deposit: 0, speed: 8, accel: 0.55, turn: 0.26, hull: 800, sails: 420, seaworthy: 9,
-    crewMin: 8, crewMax: 16, cargo: 120, draft: 4, guns: 8, harpoons: 4, length: 26, beam: 7.8, deckY: 4.1, helmZ: -9.6, capsize: null,
+    crewMin: 8, crewMax: 16, cargo: 120, draft: 3.6, guns: 8, harpoons: 4, length: 32, beam: 8.8, deckY: 2.65, helmZ: -8.6, capsize: null,
   },
 };
 export const HULL_ORDER: HullId[] = ['skiff', 'sloop', 'cutter', 'brigantine', 'galleon'];

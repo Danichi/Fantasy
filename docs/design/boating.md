@@ -1,6 +1,7 @@
 # Boats, Sailing and Seamanship (design plan v0.3)
 
-> **Being replaced hull by hull:** the skiff already sails by [sailing.md](sailing.md) (physics, helm, camera, docking). §5 below still describes the rowboat and the bigger ships.
+> **The sailing itself has been replaced:** every hull now sails, docks and is crewed by [sailing.md](sailing.md)
+> (physics, helm, camera, decks, docking, sounds). The rest of this document still holds.
 
 Current implementation: [v0.5 seafaring rebuild](seafaring-rework.md).
 

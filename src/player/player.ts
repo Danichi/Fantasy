@@ -1,5 +1,5 @@
 import type { Seat } from '../sail/skipper';
-import { seatHero } from '../sail/seat';
+import { gripWith, seatHero, type Grip } from '../sail/seat';
 import { AdventureTraversal } from './adventureTraversal';
 import { traversalSupport, resolveTraversalStep, uphillSpeed, WALKABLE_NORMAL } from './traversal';
 import { landscapeWaterAt } from '../world/landscape/layout';
@@ -342,7 +342,7 @@ export class Player {
   }
 
   /** a boat carrying the player (world/boats.ts) */
-  vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean; sit?: Seat } | null = null;
+  vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean; sit?: Seat; grip?: Grip } | null = null;
   /** diving: metres below the surface, held breath 0..1, seconds a full breath lasts */
   diveDepth = 0;
   breath = 1;
@@ -1566,7 +1566,7 @@ export class Player {
       const hand = (side: number): HandPose => ({ grip: [side * reach, wing ? 1.5 : hanging ? 1.7 : 1.45, wing ? 0.25 : 0.42], dir: [0, 1, 0], normal: [0, 0, 1], pole: [side * 0.7, 1.0, 0.2], w: 1 });
       pose = { spinePitch: wing ? 0.15 : -0.1, headPitch: -0.18, legTuck: hanging ? 0.22 : wing ? 0.05 : 0.15, right: hand(-1), left: hand(1) };
     }
-    this.equip.setHandsVisible(!this.adventure.busy && !this.adventure.gliding && !this.vehicle?.sit);
+    this.equip.setHandsVisible(!this.adventure.busy && !this.adventure.gliding && !this.vehicle?.sit && !this.vehicle?.grip);
     this.drinkProp.show(this.equip, this.rig, a, at);
     this.rig.apply(pose);
     // Feet on the real ground (slopes, stairs), hips sinking into a long sprint stride or a pivot.
@@ -1580,6 +1580,7 @@ export class Player {
       this.rig.plantFeet((x, z) => this.probeGround(x, z), this.footW, reachDrop, this.footLock, dt);
     } else this.rig.releaseFeet();
     if (this.vehicle?.sit) seatHero(this.char, this.vehicle.sit);
+    else if (this.vehicle?.grip) gripWith(this.char, this.vehicle.grip);
     else if ((this.mounted && this.mountStats) || (this.vehicle && !this.vehicle.stand) || this.dismountFrom) this.ridePose(this.vehicle ? 1 : rideW);
 
   }
