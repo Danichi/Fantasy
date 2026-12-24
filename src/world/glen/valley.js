@@ -8,7 +8,8 @@ import {cover} from './woodlot';
 import {grassScale} from './habitat';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { inCountry } from './country';
+import { inCountry, sheetGL, coastTintGL } from './country';
+import { strandAt } from '../coast/land';
 import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
@@ -2645,7 +2646,7 @@ export async function makeValley(renderer, fast) {
     patches = sections.map(() => new Map());
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
   const meadowUniforms = { snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
-  const grassVertex = trackGL + grassLightVertex +
+  const grassVertex = trackGL + grassLightVertex + sheetGL + coastTintGL +
     windGL + grassSnowGL +
     `
 uniform mat4 mat;
@@ -2739,9 +2740,11 @@ void main(){
  top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
  float moor=smoothstep(1720.,2170.,root.x);
- float heather=moor*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
+ float gold=sere(root);
+ float heather=moor*(1.-.9*gold)*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
  colour=mix(colour,colour*vec3(.88,.86,1.24),moor);
  colour=mix(colour,vec3(.57,.283,.533)*(.62+.48*seed),heather*smoothstep(.57,.93,along));
+ colour=mix(colour,vec3(.72,.60,.25)*(.34+.86*along)*(.78+.4*seed),gold*(.30+.5*broad));
  colour*=.82+.24*randomShade+.07*seed+.055*dot(eye,normalize(forward+.001));
  colour+=vec3(.017,.029,.016)*along;
  #ifdef EAR
@@ -2758,7 +2761,7 @@ void main(){
  colour*=mix(vec3(.46,.57,.614),vec3(1.04,1.015,.974),light);
  // Filter the same irradiance map as distant clumps and the ground.
  float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
- vec2 fieldUV=(root+768.)/vec2(3456.,1408.);
+ vec2 fieldUV=landUV(root);
  vec4 survey=texture2D(tCountry,fieldUV);
  float openness=survey.a;
  grassLight(world,openness,county*woodShade(survey));
@@ -2929,7 +2932,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let X = x + hash(base, key) * section,
         Z = z + hash(key + 53, base) * section;
       const town = inValley(X, Z);
-      if ((!town && (!county || !inCountry(X,Z) || X>=2552)) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
+      if ((!town && (!county || !inCountry(X,Z))) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
       let cereal = town ? field(X,Z) : grainAt(fieldIndex(X,Z));
       if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
@@ -2937,6 +2940,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let [y, u, v, trail, sunlight] = ground;
       const shadeDensity = town || cereal ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
+      if (!town && y < 4.2 && X > 2470 && strandAt(X, Z, y) > 0.3 + 0.6 * hash(key + 41, base + 77)) continue;
       if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
       const bankGrowth = town || cereal ? 1 : shoreGrowth(X, Z);
       if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;

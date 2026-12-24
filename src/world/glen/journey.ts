@@ -21,6 +21,7 @@ import { WorldTime } from '../worldTime';
 import { Weather } from '../weather';
 import { buildKingsRoad } from '../kingsRoad';
 import { buildPortAurelle } from '../portAurelle';
+import { DrownedCoast } from '../coast/build';
 import { PORT_ORIGIN } from '../portCity';
 import { River } from '../water';
 import { Ocean } from '../sea/ocean';
@@ -69,12 +70,21 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Barrow Hill and the Meadow Lane', -4, 214, 9, -30, 4, 330],
   // On from Gull Ridge: the coast road north, and the city at the end of it.
   ['The coast road north', 2452, -150, 9, 2470, 2, -330],
+  // The Drowned Coast (docs/design/drowned-coast.md). The far point is again metres above the ground there.
+  ['Old Aurelle', 2612, 176, 9, 2668, 1, 228],
+  ['The Ledge', 2447, -180, 3, 2447, 4, -235],
+  ['Wreckers’ Head', 2262, -262, 5, 2238, 7, -266],
+  ['Saltreach', 2768, -704, 5, 2790, 0, -640],
+  ['The Wrong Wood', 2284, -940, 2.4, 2284, 3, -1000],
+  ['The Hulks', 3170, -800, 8, 3110, 2, -845],
   ['The bay below the hills', 3110, -1024, 12, 3240, 3, -1104],
+  ['The White Stag', 3330, -1040, 30, 3345, 10, -1330],
+  ['The Lavender Mile', 3480, -1066, 6, 3420, 1, -1110],
   ['The brow above Port Aurelle', PORT_ORIGIN[0] + 4, PORT_ORIGIN[1] + 246, 5, PORT_ORIGIN[0] + 10, 6, PORT_ORIGIN[1] - 10],
   ['The Grand Exchange', PORT_ORIGIN[0] - 48, PORT_ORIGIN[1] + 8, 1.7, PORT_ORIGIN[0] + 40, 4, PORT_ORIGIN[1] - 4],
 ];
 const HOME = stops.findIndex((s) => s[0] === 'Under the Scar');
-const COAST = stops.length - 4;
+const COAST = stops.findIndex((s) => s[0] === 'The coast road north');
 export async function journey() {
   const params = new URLSearchParams(location.search),
     clean = params.has('clean');
@@ -112,6 +122,7 @@ export async function journey() {
   const kings = buildKingsRoad(scene, world.mats, fx);
 
   const port = buildPortAurelle(scene, world.mats, fx);
+  const coast = new DrownedCoast(scene, port, world.mats, fx);
   new River(scene, world.valley.waterMaterial);
   const ocean = new Ocean(scene, SUN_DIR);
   world.valley.connect(kings.clearings);
@@ -327,6 +338,8 @@ export async function journey() {
     ocean.update(dt, eye);
     kings.update(dt, time.state.night);
     port.update(dt, time.state.night);
+    coast.update(dt, time.state.night, eye, eye);
+    coast.atmosphere(r, eye);
     r.render(dt,level);
   }
   const { sin, cos } = Math;

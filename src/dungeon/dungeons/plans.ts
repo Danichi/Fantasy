@@ -183,6 +183,17 @@ export const SHRINE_PLANS: FloorPlan[] = [
   }),
 ];
 
+// ---- The Drowned Exchange (Old Aurelle) ------------------------------------------------------
+
+export const EXCHANGE_PLANS: FloorPlan[] = [
+  bossFloor({
+    floor: 1, name: 'THE DROWNED EXCHANGE', pool: ['tidepool', 'library', 'flooded', 'hall', 'cistern', 'tidepool'], tier: 2, mech: { id: 'exchange-bells', kind: 'bells' },
+    gate: { a: 'hub', b: 'ante', kind: 'sealed', id: 'dx-long-room', mech: ['exchange-bells'] },
+    n: { hub: ['the trading floor', ''], entry: ['the Exchange stair', ''], ante: ['the waiting room', ''], alcove: ['the porters\' lodge', ''], boss: ['the long room', ''], reward: ['the bonded store', ''], ret: ['the clerks\' stair', ''] },
+    t: { hub: 'floodedHub', entry: 'seaStair', ante: 'shrine', alcove: 'font', boss: 'chapelArena', reward: 'strongroom', ret: 'kingsStair' },
+  }),
+];
+
 // ---- the kit's test dungeon (every room type, for screenshots and the grammar test) -------
 
 export const TEST_PLANS: FloorPlan[] = [

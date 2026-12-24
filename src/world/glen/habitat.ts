@@ -1,6 +1,6 @@
 // CPU-only land cover. Metres in, ecological choices out. The rules do not
 // own a renderer, a mesh or a random sequence shared between map patches.
-import { bounds, ease, inCountry } from './country';
+import { lands as bounds, ease, inCountry } from './country';
 import { landCell, landAt } from './environment';
 import { deadwoodAt } from './woods';
 import { quarryLake } from './glenlands';

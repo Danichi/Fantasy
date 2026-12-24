@@ -497,6 +497,15 @@ export class Mason {
     this.buffers.clear();
     return this.built;
   }
+  /** Another yard on the same ground, sharing this one's materials: a village down the coast. */
+  static beside(from: Mason, name: string): Mason {
+    const m = Object.create(Mason.prototype) as Mason, f: Frame = { u: 0, v: 0, y: 0, c: 1, s: 0, yaw: 0 };
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], models: [] });
+    m.root.name = name;
+    m.root.position.copy(from.root.position);
+    m.root.updateMatrixWorld(true);
+    return m;
+  }
   /** Build something that moves (a ship, a cart) with this yard's materials, about its own origin: a free group of merged meshes. */
   static model(from: Mason, name: string, fn: (m: Mason) => void): THREE.Group {
     const m = Object.create(Mason.prototype) as Mason, half = CHUNK / 2, f: Frame = { u: half, v: half, y: 0, c: 1, s: 0, yaw: 0 };

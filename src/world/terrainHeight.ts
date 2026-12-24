@@ -9,6 +9,7 @@ import { ROAD_POLYS, CREEK } from './roadData';
 import { cityHeight, PORT_ORIGIN } from './portCity';
 import { capitalHeight } from './capitalCity';
 import { shapeCoast } from './port/coast';
+import { coastLand } from './coast/land';
 import { islandPadHeight } from './sea/islandPortsData';
 import { shapeIslands } from './islands/layout';
 import { landscapeWaterAt, shapeLandscape } from './landscape/layout';
@@ -221,7 +222,7 @@ function continentHeight(x: number, z: number) {
   return h;
 }
 /** Shared authored landscape used by the local grid, streamed tiles and worker. */
-export function forestBaseHeight(x: number, z: number) { return shapeLandscape(x, z, baseWorldHeightFn); }
+export function forestBaseHeight(x: number, z: number) { return coastLand(x, z, shapeLandscape(x, z, baseWorldHeightFn)); }
 export function worldHeightFn(x: number, z: number) {
   const h=blendHeight(x,z,outerHeight);
   if (inValley(x,z)) return h;

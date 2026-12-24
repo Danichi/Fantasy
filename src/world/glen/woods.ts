@@ -42,6 +42,8 @@ export const woods: Wood[] = [
   { id: 'meadow-hanger', name: 'Meadow Hanger', x: -96, z: 498, rx: 96, rz: 44, turn: 0.3, gap: 5.8, tall: [9, 20], mix: [[1, 0.6], [0, 0.25], [2, 0.15]] },
   { id: 'lane-hanger', name: 'Lane Hanger', x: 104, z: 548, rx: 62, rz: 44, gap: 6, tall: [8, 18], mix: [[0, 0.5], [1, 0.5]] },
   { id: 'northspring', name: 'Northspring Wood', x: 176, z: -330, rx: 38, rz: 92, turn: -0.12, gap: 5.8, tall: [7, 18], mix: [[2, 0.4], [7, 0.34], [1, 0.26]] },
+  // Behind the coast road, in a hollow the fog never leaves (world/coast).
+  { id: 'wrong-wood', name: 'The Wrong Wood', x: 2284, z: -986, rx: 236, rz: 200, turn: 0.15, gap: 5.9, tall: [11, 24], mix: [[16, 0.44], [7, 0.2], [19, 0.18], [21, 0.12], [20, 0.06]] },
   { id: 'watershed', name: 'Watershed Pines', x: 108, z: -662, rx: 104, rz: 48, gap: 6.4, tall: [9, 19], mix: [[7, 0.6], [16, 0.4]] },
 ];
 const boxes = woods.map((w) => max(w.rx, w.rz) * 1.2);
@@ -144,7 +146,7 @@ export function planWoods(allowed: (x: number, z: number, pad: number) => boolea
 // Two canopy surveys, one for the district and one for the Gravewood, a metre and a half to the cell.
 const span = 1.5;
 const survey = (x0: number, z0: number, wide: number, deep: number) => ({ x0, z0, wide, deep, shade: new Float32Array(wide * deep) });
-const surveys = [survey(-768, -768, 720, 940), survey(GRAVEWOOD_AT[0] - 240, GRAVEWOOD_AT[1] - 240, 320, 320)];
+const surveys = [survey(-768, -768, 720, 940), survey(GRAVEWOOD_AT[0] - 240, GRAVEWOOD_AT[1] - 240, 320, 320), survey(2010, -1240, 370, 360)];
 export function layCanopy(stems: Stem[]) {
   for (const { x0, z0, wide, deep, shade } of surveys) {
    shade.fill(0);
@@ -160,7 +162,7 @@ export function layCanopy(stems: Stem[]) {
 }
 /** Shade of the planted woods at a point, 0 open sky .. 1 closed. */
 export function canopy(x: number, z: number) {
-  const { x0, z0, wide, deep, shade } = surveys[x > 400 ? 1 : 0];
+  const { x0, z0, wide, deep, shade } = surveys[x > 1900 ? 2 : x > 400 ? 1 : 0];
   const u = (x - x0) / span, v = (z - z0) / span;
   if (u < 0 || v < 0 || u >= wide - 1 || v >= deep - 1) return 0;
   const i = floor(u), j = floor(v), a = u - i, b = v - j, k = j * wide + i;

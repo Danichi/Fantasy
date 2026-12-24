@@ -21,7 +21,7 @@ const V = T.Vector3;
 export const inScar = (x: number, z: number) => (x > -470 && x < 40 && z > -640 && z < -286) || (x > -850 && x <= -470 && z > -620 && z < -300);
 
 /** x, z, foot (absolute metres), width, height, depth, yaw of the photographed side, lean */
-type Slab = [key: 'cliff' | 'boulder', x: number, z: number, y: number, w: number, h: number, d: number, yaw: number, lean: number];
+export type Slab = [key: 'cliff' | 'boulder', x: number, z: number, y: number, w: number, h: number, d: number, yaw: number, lean: number];
 export function scarSlabs() {
   const out: Slab[] = [], r = mulberry32(52107), [cx, cz] = CRYPT_AT, H = HOLLOW;
   const wall = (dx: number, dz: number, yaw: number, w: number, h: number, lift: number, d = 6 + 3 * r()) =>
@@ -127,8 +127,9 @@ function folded(g: T.BufferGeometry, nx: number, ny: number, nz: number) {
   return out;
 }
 
-export function scarStone(root: T.Group, contacts: RockContacts, rain: { value: number }) {
-  const scatter = new Scatter('Rock of the Scar', 48, 40), loader = new GLTFLoader(), slabs = scarSlabs();
+/** The rock of the Scar, and `coast`, the same faces weathered pale and gold by the sea. */
+export function scarStone(root: T.Group, contacts: RockContacts, rain: { value: number }, coast: Slab[] = []) {
+  const scatter = new Scatter('Rock of the Scar', 48, 40), loader = new GLTFLoader(), scar = scarSlabs(), slabs = [...scar, ...coast];
   const files = { cliff: 'namaqualand_cliff_02', boulder: 'rock_face_02' } as const;
   void Promise.all((['cliff', 'boulder'] as const).map(async (key, id) => {
     const { scene } = await loader.loadAsync('/assets/kings-road/' + files[key] + '.glb');
@@ -155,7 +156,8 @@ export function scarStone(root: T.Group, contacts: RockContacts, rain: { value: 
     slabs.forEach(([k, x, z, y, w, h, d, yaw, lean], i) => {
       if (k !== key) return;
       const m = new T.Matrix4().compose(new V(x, y, z), turn.setFromEuler(new T.Euler(0, yaw, lean, 'YXZ')).clone(), new V(w, h, d));
-      scatter.add(id, m, new T.Color().setScalar(0.76 + (0.42 * ((i * 97) % 23)) / 23));
+      const light = 0.76 + (0.42 * ((i * 97) % 23)) / 23;
+      scatter.add(id, m, i < scar.length ? new T.Color().setScalar(light) : new T.Color(1.34 * light, 1.12 * light, 0.86 * light));
       contacts.add(half, m);
     });
   })).then(() => {

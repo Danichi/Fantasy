@@ -4,7 +4,9 @@ import { habitatAt, keptOut } from '../herbs/flora';
 import { dangerAt } from '../wilds/danger';
 import { mulberry32 } from '../../core/math';
 import REGIONS from '../data/regions.json';
-import type { Site, SiteType } from './types';
+import LAID from '../data/sites.json';
+import { MOVED_SITES } from '../coast/places';
+import type { Site, SiteKind, SiteType } from './types';
 
 // Where the sites go: a fixed seed, so every playthrough has the same world.
 // Each kind looks for country it likes in Cresha (never in water, on roads, in
@@ -20,8 +22,25 @@ const GLEN_R = 330;
 
 const PLACES = REGIONS.places.map((p) => [(p.px[0] - ORIGIN_PX[0]) * MPP, (p.px[1] - ORIGIN_PX[1]) * MPP] as [number, number]);
 
-export function placeSites(types: SiteType[], avoid: [number, number, number][], seed = 4471): Site[] {
+/** The seed the world was first laid out with. */
+const FIRST = 4471;
+
+export function placeSites(types: SiteType[], avoid: [number, number, number][], seed = FIRST): Site[] {
   const out: Site[] = [];
+  if (seed === FIRST) {
+    // The world's own sites are written down (data/sites.json), as the search
+    // below first found them. One refused spot sends every later site somewhere
+    // else, so reshaping one hill would otherwise move the wells of the whole
+    // country, and saves remember sites by number.
+    for (const [kind, n, x0, z0, yaw, own] of LAID as [SiteKind, number, number, number, number, number][]) {
+      if (!types.some((t) => t.kind === kind && n < t.count)) continue;
+      const [x, z] = MOVED_SITES[kind + n] ?? [x0, z0];
+      out.push({ id: `${kind}${n}`, kind, n, x, z, y: heightAt(x, z), yaw, seed: own, danger: dangerAt(x, z) });
+    }
+    for (const t of types) for (const [n, { x, z, yaw }] of (t.at && !out.some((s) => s.kind === t.kind) ? [t.at].flat() : []).entries())
+      out.push({ id: `${t.kind}${n}`, kind: t.kind, n, x, z, y: heightAt(x, z), yaw, seed: (seed * 17 + out.length * 7919) >>> 0, danger: dangerAt(x, z) });
+    return out;
+  }
   const rnd = mulberry32(seed);
   const free = (x: number, z: number, r: number) => {
     for (const s of out) if ((s.x - x) ** 2 + (s.z - z) ** 2 < SPACING * SPACING) return false;
@@ -32,8 +51,7 @@ export function placeSites(types: SiteType[], avoid: [number, number, number][],
   // The fixed ones first (the discovery sites), then the rarer and bigger kinds.
   for (const t of types) {
     if (!t.at) continue;
-    const { x, z, yaw } = t.at;
-    out.push({ id: `${t.kind}0`, kind: t.kind, n: 0, x, z, y: heightAt(x, z), yaw, seed: (seed * 17 + out.length * 7919) >>> 0, danger: dangerAt(x, z) });
+    for (const [n, { x, z, yaw }] of [t.at].flat().entries()) out.push({ id: `${t.kind}${n}`, kind: t.kind, n, x, z, y: heightAt(x, z), yaw, seed: (seed * 17 + out.length * 7919) >>> 0, danger: dangerAt(x, z) });
   }
   const order = [...types].filter((t) => !t.at).sort((a, b) => a.count - b.count || b.clear - a.clear);
   for (const t of order) {

@@ -79,7 +79,7 @@ export function forestFloor(root: T.Group, fast: boolean) {
       at = key;
       queue.length = 0;
       const keep = new Set<string>(), n = Math.ceil(far / PLOT);
-      if ((eye.x < 330 && eye.x > -810) || Math.hypot(eye.x - GRAVEWOOD_AT[0], eye.z - GRAVEWOOD_AT[1]) < 320)
+      if ((eye.x < 330 && eye.x > -810) || Math.hypot(eye.x - GRAVEWOOD_AT[0], eye.z - GRAVEWOOD_AT[1]) < 320 || Math.hypot(eye.x - 2284, eye.z + 986) < 330)
         for (let i = a - n; i <= a + n; i++) for (let j = b - n; j <= b + n; j++) {
           if (Math.hypot((i + 0.5) * PLOT - eye.x, (j + 0.5) * PLOT - eye.z) > far + PLOT * 0.8) continue;
           const id = i + ',' + j;

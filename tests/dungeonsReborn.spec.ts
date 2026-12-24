@@ -21,7 +21,7 @@ test('D1: the grammar lays out 40 seeds of every plan: all rooms reachable, the 
   const res = await run<{ bad: string[]; checked: number; wings: number[] }>(game.page, `
     const G = await import('/src/dungeon/kit/grammar.ts');
     const P = await import('/src/dungeon/dungeons/plans.ts');
-    const sets = [['crypt', P.CRYPT_PLANS, 'crypt'], ['cave', P.CAVE_PLANS, 'cave'], ['shrine', P.SHRINE_PLANS, 'drowned'], ['test', P.TEST_PLANS, 'crypt']];
+    const sets = [['crypt', P.CRYPT_PLANS, 'crypt'], ['cave', P.CAVE_PLANS, 'cave'], ['shrine', P.SHRINE_PLANS, 'drowned'], ['exchange', P.EXCHANGE_PLANS, 'drowned'], ['test', P.TEST_PLANS, 'crypt']];
     const bad = []; let checked = 0; const wings = [];
     for (const [n, plans, theme] of sets) for (const plan of plans) for (let s = 1; s <= 40; s++) {
       const fg = G.buildFloor(plan, s * 7 + 3, { theme, traps: ['darts', 'portcullis', 'blade', 'collapse', 'gas', 'boulder'] });
@@ -45,7 +45,7 @@ test('D1: the grammar lays out 40 seeds of every plan: all rooms reachable, the 
     return { bad, checked, wings };
   `);
   expect(res.bad).toEqual([]);
-  expect(res.checked).toBe(40 * 7);
+  expect(res.checked).toBe(40 * 8);
   expect(Math.min(...res.wings)).toBeGreaterThanOrEqual(2);
   expect(Math.max(...res.wings)).toBeLessThanOrEqual(6);
 });

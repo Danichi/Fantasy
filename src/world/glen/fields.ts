@@ -1,6 +1,9 @@
 import { fieldMap } from '../../render/grassSnow';
 export { fieldMap };
-import { columns, rows, landCell } from './environment';
+import { landAt } from './environment';
+import { canopy } from './woods';
+import { COAST_ROAD } from '../port/coast';
+import { paintCoast } from '../coast/figures';
 import { tread, woodland, cover } from './woodlot';
 import { deadwoodAt, woodAt } from './woods';
 import { CRYPT_AT, campShelves, GRAVEWOOD_GL, greyBeck, meadowAt, orcPaths } from './glenlands';
@@ -8,7 +11,7 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
 import { TRAILS, WATERCOURSES, channelHalf } from '../landscape/layout';
-import { bounds as b, roadZ, channel, bankWidth, ROAD_END } from './country';
+import { bounds as b, coastBounds as c2, onGlenSheet, sheet, sheetGL, coastTintGL, sheetIndex, roadZ, channel, bankWidth, ROAD_END } from './country';
 
 export type Point = [number, number];
 type Plot = { edge: Point[]; grain: boolean; tone: number; orchard: boolean };
@@ -80,10 +83,16 @@ export const plots = holdings();
 export const surveyMap = { value: null as T.DataTexture | null };
 function bakeSurvey() {
   if (surveyMap.value) return;
+  const columns = sheet.w / 8,
+    rows = sheet.h / 8;
   const data = new Uint8ClampedArray(columns * rows * 4);
   for (let j = 0; j < rows; j++)
     for (let i = 0; i < columns; i++) {
-      const cell = landCell(i, j);
+      // The coast's half lies on its side below the Glen's.
+      const x = j < 176 ? i * 8 - 764 : (j - 176) * 8 + 2052,
+        z = j < 176 ? j * 8 - 764 : i * 8 - 2044;
+      if (z > 640) continue;
+      const cell = landAt(x, z);
       const k = 4 * (j * columns + i);
       data[k] = 255 * cell.moisture;
       data[k + 1] = 255 * cell.retention;
@@ -99,20 +108,35 @@ export const fieldTime = { value: 0 };
 let pixels: Uint8ClampedArray;
 // Wet ground must stay clear of blades even when the casting tree is removed.
 // Preserve the separate channel mask before tree and building shade is baked.
-const channelMask = new Uint8Array(b.w * b.h);
+const channelMask = new Uint8Array(sheet.w * sheet.h);
 export function fieldIndex(x: number, z: number) {
-  return 4 * (Math.floor(x - b.x) + b.w * Math.floor(z - b.z));
+  return 4 * sheetIndex(x, z);
+}
+/** Every texel that shows a point: both halves of the sheet, where the two maps overlap. */
+function texels(x: number, z: number) {
+  const out: number[] = [];
+  if (x >= b.x && x < b.x + b.w && z >= b.z && z < b.z + b.h) out.push(4 * (Math.floor(x - b.x) + sheet.w * Math.floor(z - b.z)));
+  if (x >= c2.x && x < c2.x + c2.w && z >= c2.z && z < c2.z + c2.h) out.push(4 * (Math.floor(z - c2.z) + sheet.w * (b.h + Math.floor(x - c2.x))));
+  return out;
 }
 export const grainAt = (i: number) => pixels[i] > 143;
 export const roadMask = (i: number) => pixels[i + 2] / 255;
 export function prepareFields() {
   const c = document.createElement('canvas');
-  c.width = b.w;
-  c.height = b.h;
+  c.width = sheet.w;
+  c.height = sheet.h;
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.translate(-b.x, -b.z);
   g.fillStyle = '#001600';
-  g.fillRect(b.x, b.z, b.w, b.h);
+  g.fillRect(0, 0, c.width, c.height);
+  // Once for each half of the sheet; the coast's lies on its side.
+  for (const half of [0, 1]) {
+  g.save();
+  g.beginPath();
+  if (half) g.rect(0, b.h, c2.h, c2.w);
+  else g.rect(0, 0, b.w, b.h);
+  g.clip();
+  if (half) g.setTransform(0, 1, 1, 0, -c2.z, b.h - c2.x);
+  else g.translate(-b.x, -b.z);
   g.lineCap = g.lineJoin = 'round';
   function path(line: readonly (readonly number[])[]) {
     g.beginPath();
@@ -150,6 +174,7 @@ export function prepareFields() {
     g.fillStyle = worn;
     g.fillRect(x - r, z - r, 2 * r, 2 * r);
   }
+  if (half) paintCoast(g);
   // Paint the carriageway last so the shoulders of side streets never cut across it.
   for (const r of [...ROAD_SPECS].sort((a, b) => Number(a.id === 'kings') - Number(b.id === 'kings'))) {
     path(r.pts);
@@ -178,7 +203,9 @@ export function prepareFields() {
     g.ellipse(x, z, w, h, 0, 0, 2 * Math.PI);
     g.fill();
   }
-  pixels = g.getImageData(0, 0, b.w, b.h).data;
+  g.restore();
+  }
+  pixels = g.getImageData(0, 0, sheet.w, sheet.h).data;
   // Store perpendicular distance in the unused tone channel under the main
   // road. This keeps wheel wear continuous on the curves and out of side lanes.
   for (let x = 177; x < ROAD_END; x++) {
@@ -189,6 +216,29 @@ export function prepareFields() {
         lateral = (z + 0.5 - middle) * inv;
       if (Math.abs(lateral) < 5.8 && pixels[i + 2] > 20) pixels[i + 1] = 128 + lateral * 21;
     }
+  }
+  // The coast road turns through every quarter of the compass, so distance along
+  // it is kept too: a rule running out and back every 32 m, under the unused crop channel.
+  let run = 0;
+  const seen = new Map<number, number>();
+  for (let k = 1; k < COAST_ROAD.length; k++) {
+    const [ax, az] = COAST_ROAD[k - 1], [bx, bz] = COAST_ROAD[k], ex = bx - ax, ez = bz - az, l = Math.hypot(ex, ez);
+    const first = k === 1, last = k === COAST_ROAD.length - 1;
+    for (let x = Math.floor(Math.min(ax, bx)) - 8; x < Math.max(ax, bx) + 8; x++)
+      for (let z = Math.floor(Math.min(az, bz)) - 8; z < Math.max(az, bz) + 8; z++) {
+        if (onGlenSheet(x, z) && x < ROAD_END) continue;
+        const dx = x + 0.5 - ax, dz = z + 0.5 - az, t = (dx * ex + dz * ez) / (l * l);
+        const u = Math.max(first ? -1 : 0, Math.min(last ? 1.2 : 1, t)), gap = Math.hypot(dx - ex * u, dz - ez * u);
+        if (gap > 6.2) continue;
+        for (const i of texels(x, z)) {
+          if (pixels[i + 2] < 20 || gap >= (seen.get(i) ?? 9)) continue;
+          seen.set(i, gap);
+          const side = (dz * ex - dx * ez) / l < 0 ? -1 : 1, at = (run + u * l) % 64;
+          pixels[i + 1] = 128 + side * gap * 21;
+          pixels[i] = Math.round(3 * (at > 32 ? 64 - at : at));
+        }
+      }
+    run += l;
   }
   // Keep the bank clear of planted crops while leaving natural riparian trees.
   for (let z = b.z; z < b.z + b.h; z++) {
@@ -211,12 +261,13 @@ export function prepareFields() {
       for (let k = 0; k < n; k++)
         lines.push([x + ((X - x) * k) / n, z + ((Z - z) * k) / n, channelHalf(stream, z + ((Z - z) * k) / n) + 1]);
     }
+  const inside = (x: number, z: number) => (x < b.x || z < b.z || z > 639 ? -1 : fieldIndex(x, z));
   function shade(x: number, z: number, r: number, s: number, water = false) {
-    for (let j = Math.max(b.z, Math.floor(z - r)); j <= Math.min(639, z + r); j++)
-      for (let k = Math.max(b.x, Math.floor(x - r)); k <= Math.min(2687, x + r); k++) {
+    for (let j = Math.floor(z - r); j <= z + r; j++)
+      for (let k = Math.floor(x - r); k <= x + r; k++) {
         const q = 1 - ((k + 0.5 - x) ** 2 + (j + 0.5 - z) ** 2) / (r * r);
-        if (q > 0) {
-          const i = fieldIndex(k, j);
+        if (q > 0) for (const i of x < c2.x - r ? [inside(k, j)] : texels(k, j)) {
+          if (i < 0) continue;
           pixels[i + 3] = Math.min(pixels[i + 3], 255 * (1 - s * q * q));
           if (water) {
             channelMask[i / 4] = Math.max(channelMask[i / 4], 255 * q * q);
@@ -250,7 +301,18 @@ export function prepareFields() {
         if (pixels[i] === 0) pixels[i + 1] = Math.round(22 + 233 * shut);
         pixels[i + 3] = Math.min(pixels[i + 3], 255 - 96 * shut);
       }
-      const texture = new T.DataTexture(new Uint8Array(pixels.buffer), b.w, b.h);
+      // (and the coast's own wood)
+      for (let z = -1250; z < -640; z++) for (let x = 2048; x < 2620; x++) {
+        const shut = canopy(x + .5, z + .5);
+        if (shut < .02) continue;
+        for (const i of texels(x, z)) {
+          if (pixels[i + 2] > 90) continue;
+          pixels[i] = 0;
+          pixels[i + 1] = Math.round(22 + 233 * shut);
+          pixels[i + 3] = Math.min(pixels[i + 3], 255 - 96 * shut);
+        }
+      }
+      const texture = new T.DataTexture(new Uint8Array(pixels.buffer), sheet.w, sheet.h);
       texture.magFilter = T.LinearFilter;
       texture.minFilter = T.LinearMipmapLinearFilter;
       texture.generateMipmaps = true;
@@ -262,14 +324,18 @@ export function prepareFields() {
 }
 // Field colour, furrows, trampled edges, wheel tracks and broad cloud shadows.
 export const countryGL = `
- vec2 regional=(vWPos.xz+vec2(768.))/vec2(3456.,1408.);
- if(all(greaterThan(regional,vec2(0.)))&&all(lessThan(regional,vec2(1.)))){
+ vec2 regional=landUV(vWPos.xz);
+ if(landEdge(vWPos.xz)>0.){
  vec2 m=vWPos.xz;
  vec4 land=texture2D(tCountry,regional);
  vec4 survey=texture2D(tSurvey,regional);
  drainage=survey.g;
  float dither=fineN.g-.5;
- float wheat=smoothstep(.32,.71,land.r+.24*dither);
+ // (under the coast road that channel holds distance along it instead)
+ bool bend=m.x>2404.;
+ float along=bend?land.r*85.:m.x;
+ float wheat=smoothstep(.32,.71,land.r+.24*dither)*(bend?0.:1.);
+ float gold=sere(m);
  float row=sin(m.y*4.5+2.*sin(m.x*.076)+1.5*sin(m.y*.08));
  float broad=texture2D(tNoise,m*.00094).g;
  // Broad moving shade is now applied once, from reconstructed world position.
@@ -291,12 +357,15 @@ export const countryGL = `
  float coastal=smoothstep(1630.,2210.,m.x);
  vec3 meadow=mix(vec3(.112,.207,.031),vec3(.46,.55,.091),clamp(.23+land.g*.42+.32*patchN.g+.27*ridgeWind+.24*streaks,0.,1.));
  meadow=mix(meadow,meadow*vec3(1.,.91,1.52),coastal);
- meadow=mix(meadow,vec3(.254,.116,.225),coastal*smoothstep(.62,.87,.67*ripple+.33*streaks)*.74);
+ meadow=mix(meadow,vec3(.254,.116,.225),coastal*(1.-.92*gold)*smoothstep(.62,.87,.67*ripple+.33*streaks)*.74);
+ vec3 straw=mix(vec3(.40,.335,.085),vec3(.66,.53,.19),clamp(.2+.5*patchN.g+.3*ridgeWind+.25*streaks,0.,1.));
+ meadow=mix(meadow,straw,gold*(.34+.42*broad+.2*sin(m.x*.043+1.7*sin(m.y*.031))));
+ natural=mix(natural,natural*vec3(1.42,1.12,.72),gold*(.4+.5*broad)*(1.-wheat));
  meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
  natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
  // Both teams follow the bend, but each wheel path wanders a little.
  float side=(land.g*255.-128.)/21.;
- float meander=.13*sin(.167*m.x+2.4*patchN.g)+.066*sin(.43*m.x+.75*side)+.08*dither;
+ float meander=.13*sin(.167*along+2.4*patchN.g)+.066*sin(.43*along+.75*side)+.08*dither;
  float centre=abs(side+meander);
 
  float hard=1.-smoothstep(.17,.48,abs(centre-3.94));
@@ -307,7 +376,7 @@ export const countryGL = `
  if(bed>.001){
    vec4 gravel=texture2D(tAggregate,m*.278);
    vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
-   float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*m.x+side));
+   float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*along+side));
    float track=abs(centre-1.935)-1.031;
    float crumbling=smoothstep(.2,.73,patchN.r*.55+gravel.b*.55+.1*dither);
    float rutLine=1.-smoothstep(.031,.117,seam);
@@ -321,13 +390,13 @@ export const countryGL = `
    tone+=.068*sign(track)*crush*(1.-rutLine)-.14*fill*drift;
    // Worn clay and damp grit meet in an uneven lip outside the wheel line.
    tone*=1.-.16*hard*(.45+roadNoise);
-   tone+=.074*sin(centre*37.+2.*gravel.a+sin(m.x*.88))*(crush+.23);
+   tone+=.074*sin(centre*37.+2.*gravel.a+sin(along*.88))*(crush+.23);
    highway=mix(vec3(.371,.275,.19),vec3(.5,.445,.373),fill)*clamp(tone,.22,2.5);
    highway=mix(highway,highway*vec3(.62,.58,.56),smoothstep(.58,.81,roadNoise+.23*dither)*crush*(.38+.58*uWet));
    roadGloss=bed*(.12+.81*uWet+.29*crush)*smoothstep(.18,.53,1.-roadNoise);
    gritNormal=bed*((gravel.rg-.5)*1.75+(fines.rg-.5)*.63)*mix(1.,.43,crush);
    // Ruts share the cart wheel gauge. Unequal lips drain into the verge.
-   float lip=track+.056*sin(.38*m.x+side)+.056*(fines.a-.3)+.08*(roadNoise-.5);
+   float lip=track+.056*sin(.38*along+side)+.056*(fines.a-.3)+.08*(roadNoise-.5);
    float groove=exp(-57.*lip*lip);
    float gutter=exp(-8.*(centre-4.18)*(centre-4.18));
    float gritDepth=clamp(.34+.48*gravel.b+.43*dither+.34*roadNoise,.18,1.);
@@ -335,7 +404,7 @@ export const countryGL = `
    // Staggered pairs of worn horseshoe marks inside each team lane.
    float rowSide=centre-1.935;
    float hoofLane=abs(rowSide)-.53;
-   float stride=m.x*1.36+.24*sin(m.x*.6)+sign(rowSide)*.24+sign(side)*.32;
+   float stride=along*1.36+.24*sin(along*.6)+sign(rowSide)*.24+sign(side)*.32;
    float jitter=fract(sin(floor(stride)*17.7+sign(side)*2.8)*236.43);
    vec2 hoof=vec2((fract(stride)-.5)*.735,hoofLane+.16*(jitter-.5));
    float arc=length(hoof*vec2(.8,1.));
@@ -343,14 +412,20 @@ export const countryGL = `
      *smoothstep(.25,.68,jitter)*(1.-smoothstep(7.,17.,dist));
    float trapped=clamp(trench+.41*printMask,0.,1.);
    // Small changes in grade break a wet wheel line into separate pools.
-   float runout=pastureNoise(vec2(.74*m.x,side*1.8)+.28*fines.rg);
+   float runout=pastureNoise(vec2(.74*along,side*1.8)+.28*fines.rg);
    float level=.45*uWet+.19*survey.g+.29*trapped+.15*drift+.31*(runout-.5)-.19*gravel.a;
    float film=smoothstep(.675,.797,level)
      *smoothstep(.15,.81,uWet)*smoothstep(.98,.999,normalize(vWN).y);
    poolFilm=max(poolFilm,film*bed);
    highway*=1.-.21*trench-.34*printMask-.24*film;
    highway=mix(highway,vec3(.11,.094,.076)+vec3(.045,.064,.082)*.92,film*.68);
-   gritNormal.y+=sign(side)*(sign(rowSide)*lip*groove*4.7+(centre-4.18)*gutter*.58);
+   vec2 across=vec2(0.,1.);
+   if(bend&&dist<60.){
+     vec2 q=vec2(1.2,0.);
+     across=vec2(texture2D(tCountry,landUV(m+q)).g-texture2D(tCountry,landUV(m-q)).g,texture2D(tCountry,landUV(m+q.yx)).g-texture2D(tCountry,landUV(m-q.yx)).g);
+     across/=max(.001,length(across));
+   }
+   gritNormal+=across*sign(side)*(sign(rowSide)*lip*groove*4.7+(centre-4.18)*gutter*.58);
    gritNormal+=printMask*normalize(hoof+vec2(.0001))*.33;
  }
  road=mix(road,highway,smoothstep(160.,214.,m.x));
@@ -382,6 +457,8 @@ export const countryGL = `
  natural*=1.-.15*groundWet*(1.-wheat);
  road*=1.-compression(m)*(.075+.18*uWet);
  natural=mix(natural,road,fringe);
+ // (red under full blue is the White Stag: coast/figures.ts)
+ cutChalk=bend?smoothstep(.52,.78,land.r+.12*dither)*smoothstep(.5,.8,worn):0.;
  // Sour black peat under the dead wood; pale waste round the quarry.
  float fen=1.-smoothstep(150.,214.,length((m-${GRAVEWOOD_GL})*vec2(.96,1.05))+38.*dither+30.*(broad-.5));
  if(fen>.004){
@@ -397,7 +474,7 @@ export const countryGL = `
    gritNormal+=chalk*(waste.rg-.5)*1.1;
  }
  float hazel=1.-smoothstep(.83,1.,length((m-vec2(242.,-33.))/vec2(66.,105.)));
- float local=max(hazel,(1.-smoothstep(.02,.05,land.r))*(1.-smoothstep(.2,.6,land.b))*smoothstep(.2,.66,land.g+.3*dither+.12*(ripple-.5)));
+ float local=max(hazel,(1.-smoothstep(.02,.05,land.r))*(1.-smoothstep(0.,.05,land.b))*smoothstep(.2,.66,land.g+.3*dither+.12*(ripple-.5)));
  if(local>.004){
    float closure=local*clamp((land.g-.10)*1.12,0.,1.);
    float bedMix=smoothstep(.13,.76,closure+.19*dither+.11*(ripple-.5));
@@ -413,11 +490,35 @@ export const countryGL = `
    natural=mix(natural,loam,leafBed*.93);
    natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*hazel);
  }
- float edge=smoothstep(0.,102.,min(min(m.x+768.,2688.-m.x),min(m.y+768.,640.-m.y)));
+ float edge=smoothstep(0.,102.,landEdge(m));
  float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
  float influence=edge*max(smoothstep(-.1,1.9,vWPos.y),fen)*rockWeight;
  col=mix(col,natural,influence);
  col*=mix(1.,(.3+.7*land.a)*.84,edge);
+ // The drowned coast: dry sand, the weed the last tide left, wet sand, and the
+ // sea floor going green and dark. One rule of height, so the shore has no cells in it.
+ if(m.x>2440.&&m.y>-1030.&&vWPos.y<4.6){
+   coastBed=edge;
+   vec4 shell=texture2D(tAggregate,m*.31);
+   vec4 drift=texture2D(tAggregate,mat2(.071,-.032,.032,.071)*m);
+   float y=vWPos.y+.55*(patchN.g-.5)+.34*dither;
+   float sandy=(1.-smoothstep(1.7,2.9,y+.8*(drift.b-.4)))*smoothstep(.62,.86,normalize(vWN).y);
+   vec3 sand=mix(vec3(.60,.475,.29),vec3(.80,.68,.47),clamp(.3+.55*drift.b+.5*broad+.3*dither,0.,1.));
+   sand*=.80+.26*shell.b+.25*(shell.a-.25);
+   float ripple2=sin(vWPos.y*21.+.9*sin(m.x*.23)+1.1*sin(m.y*.19)+3.*drift.b);
+   sand*=1.+.055*ripple2*(1.-smoothstep(20.,60.,dist));
+   // Wrack: two broken lines of weed and shell.
+   float wrack=max(1.-smoothstep(.04,.20,abs(y-.42+.35*(drift.a-.3))),.7*(1.-smoothstep(.03,.12,abs(y-1.12+.4*(drift.b-.4)))));
+   sand=mix(sand,vec3(.105,.082,.045)*(.6+shell.b),wrack*smoothstep(.3,.62,drift.a+.4*shell.a+.2*dither)*.85);
+   float tide=1.-smoothstep(-.95,-.1,y+.35*(drift.b-.4));
+   sand*=mix(vec3(1.),vec3(.47,.44,.42),tide);
+   roadGloss=max(roadGloss*(1.-sandy),sandy*tide*.86);
+   gritNormal=mix(gritNormal,(shell.rg-.5)*.62,sandy);
+   float deep=smoothstep(-1.5,-7.5,vWPos.y);
+   float weed=smoothstep(.44,.66,.55*drift.a+.5*patchN.r+.2*dither)*smoothstep(-1.3,-2.6,vWPos.y);
+   sand=mix(sand,vec3(.062,.092,.058),max(.72*weed,.8*deep));
+   col=mix(col,sand,sandy*edge*(1.-smoothstep(.2,.6,worn)*smoothstep(.4,1.6,vWPos.y)));
+ }
  }`;
 
 // Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.
@@ -435,13 +536,14 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
     dz = (at(a, originZ + dir) - h) / dir;
   // Match the GPU's texel centres. Hard nearest-cell reads left square bites
   // out of the verge, and treating ambient shade as wear made bald tree rings.
-  const u = Math.max(0, Math.min(b.w - 1, x - b.x - 0.5));
-  const v = Math.max(0, Math.min(b.h - 1, z - b.z - 0.5));
+  const glen = onGlenSheet(x, z), box = glen ? b : c2;
+  const u = Math.max(0, Math.min(box.w - 1, x - box.x - 0.5));
+  const v = Math.max(0, Math.min(box.h - 1, z - box.z - 0.5));
   const left = Math.floor(u),
     top = Math.floor(v),
-    i = top * b.w + left;
-  const right = i + Number(left + 1 < b.w),
-    down = top + 1 < b.h ? b.w : 0;
+    i = glen ? top * sheet.w + left : (b.h + left) * sheet.w + top;
+  const right = i + (left + 1 < box.w ? (glen ? 1 : sheet.w) : 0),
+    down = top + 1 < box.h ? (glen ? sheet.w : 1) : 0;
   const tx = u - left,
     tz = v - top;
   const wear = (k: number) => Math.max(pixels[4 * k + 2], channelMask[k]);
@@ -454,7 +556,7 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
 // Both terrain passes share a strip of colour at the edge of the fine village mesh.
 // Work in display space here, before the common colour transform and post pass.
 export const fieldNight = { value: 0 };
-export const apronGL = `
+export const apronGL = sheetGL + coastTintGL + `
 uniform sampler2D tCountry;
 float pastureHash(vec2 p){
  vec3 q=fract(p.xyx*vec3(.1031,.103,.0973));
@@ -485,7 +587,7 @@ float apron(vec2 p) {
 }
 vec3 pasture(vec3 point,float darkness,float time){
  vec2 p=point.xz;
- vec4 a=texture2D(tCountry,(p+768.)/vec2(3456.,1408.));
+ vec4 a=texture2D(tCountry,landUV(p));
  float v=pastureNoise(p*.037), n=pastureNoise(p*.28), d=pastureNoise(p*3.);
  vec3 c=mix(vec3(.216,.359,.141),vec3(.574,.607,.197),.44*a.g+.56*v);
  c=mix(c,vec3(.69,.506,.201),a.r);

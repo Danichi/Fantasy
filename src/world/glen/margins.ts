@@ -8,6 +8,7 @@ import { landAt, shoreline, siteAt, roadSide } from './environment';
 import { countrySoil, fieldIndex, grainAt, roadMask, fieldTime } from './fields';
 import { windGL } from './air.js';
 import { wayGap } from './woods';
+import { strandAt } from '../coast/land';
 
 function sedge(tall: boolean) {
   const r = mulberry32(tall ? 392 : 125);
@@ -109,6 +110,7 @@ export function margins(root: T.Group, film: { value: number }, fast: boolean) {
       const water = shoreline(x, z),
         edge = water.distance;
       const verge = x > 180 && x < ROAD_END ? Math.abs(roadSide(x, z)) : 4.25 + wayGap(x, z);
+      if (x > 2470 && strandAt(x, z, surveyHeightAt(x, z)) > 0.4 ? rand() > 0.2 : false) continue;
       if (edge < -3 || verge < 4.65 || roadMask(fieldIndex(x, z)) > 0.29) continue;
       const [y, dx, dz] = countrySoil(x, z, surveyHeightAt);
       const rise = y - water.level,

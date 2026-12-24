@@ -130,7 +130,9 @@ vFlooded=flooded; vWN = normal;`);
         ${trackGL}
         uniform sampler2D tSurvey;
         float drainage=.45;
+        float cutChalk=0.;
         float poolFilm=0.;
+        float coastBed=0.;
         vec3 stoneNormal=vec3(0.);
         ${apronGL}
         ${groundGL}
@@ -330,12 +332,15 @@ vFlooded=flooded; vWN = normal;`);
         ${countryGL}
         // Steep ground: rock strata (snowy ledges up high), moss on gentle ledges.
         vec3 wn = normalize(vWN);
-        bool inValley=all(greaterThan(regional,vec2(0.))) && all(lessThan(regional,vec2(1.)));
+        bool inValley=landEdge(vWPos.xz)>0.;
         float tRock = smoothstep(0.3, 0.46, 1.0 - wn.y);
+        float seaStone = inValley ? smoothstep(2190.,2330.,vWPos.x+.1*min(0.,vWPos.z+500.)) : 0.;
         // Mask the regular two-metre slope grid with broken bands of outcrop.
         if(inValley) {
           float exposure=1.-wn.y+.14*(pastureNoise(vWPos.xz*.18)-.5)+.09*(patchN.g-.5);
           tRock=smoothstep(.215,.382,exposure);
+          // (the White Stag's down is grazed close: turf to the top)
+          tRock*=1.-.94*smoothstep(1.,.8,length((vWPos.xz-vec2(3345.,-1332.))/vec2(178.,140.)));
         }
         if (tRock > 0.01) {
           vec3 cR = strata(vec3(0.34, 0.32, 0.3), vec3(0.5, 0.47, 0.42), vWPos.y, fineN, patchN, dist);
@@ -366,6 +371,8 @@ vFlooded=flooded; vWN = normal;`);
           // Limestone under the port, bright chalk across its bay.
           vec3 lime = mix(vec3(0.44, 0.40, 0.32), vec3(0.66, 0.61, 0.5), fineN.r) * mix(0.8, 1.1, patchN.g);
           vec3 white = mix(vec3(0.74, 0.74, 0.7), vec3(0.93, 0.92, 0.87), fineN.r) * mix(0.86, 1.04, smoothstep(0.3, 0.7, sin(vWPos.y * 0.9 + patchN.r * 5.0) * 0.5 + 0.5));
+          // (and the same beds, weathered gold, along the Drowned Coast)
+          cR = mix(cR, lime * vec3(.80, .70, .56) * clamp(.34 + .5 * pastureNoise(vec2((vWPos.x + vWPos.z) * .055, vWPos.y * .62 + .05 * vWPos.x)) + .5 * pastureNoise(vec2((vWPos.x - vWPos.z) * .3, vWPos.y * 1.9)) + .3 * (rockAt(vec2(vWPos.x + vWPos.z, vWPos.y) * .05).g / max(.01, uCliffMean) - 1.), .4, 1.25), seaStone);
           cR = mix(cR, lime, inPort * 0.8 * (1.0 - moss * 0.6));
           cR = mix(cR, white, chalkCoast);
           col = mix(col, cR, tRock);
@@ -384,13 +391,17 @@ vFlooded=flooded; vWN = normal;`);
           float skirt=debris*bare*smoothstep(.26,.72,.55*patchN.r+.26*fabric.z+.42*chips.a);
           col=mix(col,rubble,.78*skirt);
           gritNormal+=skirt*(chips.rg-.5)*1.45;
-          float exposed=tRock*(1.-snowW)*(1.-.85*max(inPort,chalkCoast));
+          float exposed=tRock*(1.-snowW)*(1.-.85*max(max(inPort,chalkCoast),seaStone));
           col=mix(col,mineralColour(col,fabric,soak,wn.y),exposed);
           if(exposed>.01 && dist<140.){
             vec2 vertical=vec2(vWPos.x*.73+vWPos.z*.63,vWPos.y+.095*vWPos.x-.057*vWPos.z);
             vec2 relief=(texture2D(tAggregate,vertical*.26).rg-.5);
             stoneNormal=vec3(wn.z*relief.x,relief.y,-wn.x*relief.x)*1.17*exposed*(1.-smoothstep(47.,140.,dist));
           }
+        }
+        if(cutChalk>.004){
+          vec4 cut=texture2D(tAggregate,vWPos.xz*.21);
+          col=mix(col,vec3(.90,.895,.85)*clamp(.8+.26*cut.b+.22*(patchN.g-.5)-.16*cut.a,.6,1.12),cutChalk*(1.-.4*snowW));
         }
         // Rain collects in shallow dips. Preserve the dry mineral detail
         // at the rim while flattening the normal beneath a continuous film.
@@ -408,7 +419,7 @@ vFlooded=flooded; vWN = normal;`);
         float me = mix(mix(texture2D(tMacro, (e0 + 0.5) / uGrid).b, texture2D(tMacro, (e0 + vec2(1.5, 0.5)) / uGrid).b, ef.x),
                        mix(texture2D(tMacro, (e0 + vec2(0.5, 1.5)) / uGrid).b, texture2D(tMacro, (e0 + 1.5) / uGrid).b, ef.x), ef.y);
         float seaHere = smoothstep(${(SEA_LEVEL + 1.4).toFixed(2)}, ${(SEA_LEVEL + 0.4).toFixed(2)}, -80.0 + me * 800.0);
-        float under = smoothstep(${(SEA_LEVEL + 0.6).toFixed(2)}, ${(SEA_LEVEL - 0.4).toFixed(2)}, vWPos.y) * seaHere;
+        float under = (1.0 - coastBed) * smoothstep(${(SEA_LEVEL + 0.6).toFixed(2)}, ${(SEA_LEVEL - 0.4).toFixed(2)}, vWPos.y) * seaHere;
         vec3 seabed = mix(vec3(0.86, 0.78, 0.56), vec3(0.36, 0.42, 0.36), smoothstep(${(SEA_LEVEL - 0.5).toFixed(2)}, ${(SEA_LEVEL - 12.0).toFixed(2)}, vWPos.y));
         col = mix(col, seabed * mix(0.94, 1.06, fineN.b), under);
         // The gravel and silt shelf continues behind the visible waterline.

@@ -241,11 +241,11 @@ test('Brine-Maw: up at low tide, its crusher guards its front, it rears and slam
     const { heightAt } = await import('/src/world/terrainHeight.ts');
     g.time.skipTo(16);
     g.player.invulnerable = true;
-    g.player.teleport(new T.Vector3(2182, heightAt(2182, -150) + 0.5, -150));
+    g.player.teleport(new T.Vector3(2568, heightAt(2568, -358) + 0.5, -358));
     g.stepSim(5);
     const def = B.defs.find((d: any) => d.id === 'brineMaw');
     const tides = [4, 10, 16, 21].map((h) => def.abroad(h));
-    const body = B.spawnNow('brineMaw', new T.Vector3(2182, 0, -162));
+    const body = B.spawnNow('brineMaw', new T.Vector3(2568, 0, -370));
     const hit = (dir: any, dmg: number, poise: number) => {
       const h0 = body.hp;
       body.takeHit({ damage: dmg, poise, dir, at: body.center.clone(), crit: false, source: 'melee' });
