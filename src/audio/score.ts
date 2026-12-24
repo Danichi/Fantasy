@@ -47,13 +47,7 @@ export class Score {
   private spot = new Map<Piece, number>();
   private last = new Map<Mood, Piece>();
   private duck = 1;
-  private asked: Piece | null = null;
   private sting: { el: HTMLAudioElement; left: number } | null = null;
-
-  /** Ask for a boss's own piece the next time a boss fight starts. */
-  boss(piece: Piece | null) {
-    this.asked = piece;
-  }
 
   /** Every frame, with what is going on. `quietly` while a film or a talk has the floor. */
   update(dt: number, want: Mood, quietly = 1) {
@@ -99,11 +93,8 @@ export class Score {
   /** Choose what comes next; the bank says the choice even when nothing can be heard. */
   private pick() {
     const list = MOODS[this.mood].pieces;
-    if (this.mood === 'boss' && this.asked) this.piece = this.asked;
-    else {
-      const half = list.find((p) => this.spot.has(p)), fresh = list.filter((p) => p !== this.last.get(this.mood));
-      this.piece = half ?? (fresh.length ? fresh : list)[Math.floor(Math.random() * (fresh.length || list.length))] ?? null;
-    }
+    const half = list.find((p) => this.spot.has(p)), fresh = list.filter((p) => p !== this.last.get(this.mood));
+    this.piece = half ?? (fresh.length ? fresh : list)[Math.floor(Math.random() * (fresh.length || list.length))] ?? null;
     if (this.piece) this.last.set(this.mood, this.piece);
   }
   private play({ c, o }: { c: AudioContext; o: GainNode }) {
