@@ -10,8 +10,8 @@ import { GRADE } from './post';
 
 const C = (r: number, g: number, b: number) => new THREE.Color(r, g, b);
 const LOOK = {
-  day: { sun: C(1, 0.70, 0.56), sunI: 2.0, sky: C(0.66, 0.56, 0.58), ground: C(0.18, 0.14, 0.14), hemi: 1.05, env: 0.9, haze: C(0.118, 0.052, 0.058), glow: C(0.40, 0.085, 0.066), thick: 0.0026, mist: 0.5, rim: C(0.85, 0.46, 0.42), rimI: 0.1, shafts: 0.7 },
-  night: { sun: C(1, 0.31, 0.14), sunI: 2.7, sky: C(0.50, 0.46, 0.46), ground: C(0.13, 0.10, 0.095), hemi: 0.74, env: 0.7, haze: C(0.0165, 0.0075, 0.0062), glow: C(0.15, 0.022, 0.008), thick: 0.0021, mist: 0.16, rim: C(1, 0.26, 0.09), rimI: 0.2, shafts: 0.45 },
+  day: { sun: C(1, 0.70, 0.56), sunI: 2.0, sky: C(0.66, 0.56, 0.58), ground: C(0.18, 0.14, 0.14), hemi: 1.05, env: 0.9, haze: C(0.098, 0.046, 0.051), glow: C(0.33, 0.072, 0.057), thick: 0.0023, mist: 0.5, rim: C(0.85, 0.46, 0.42), rimI: 0.1, shafts: 0.7 },
+  night: { sun: C(1, 0.37, 0.19), sunI: 2.15, sky: C(0.50, 0.47, 0.48), ground: C(0.14, 0.115, 0.11), hemi: 1.0, env: 0.7, haze: C(0.0165, 0.0075, 0.0062), glow: C(0.15, 0.022, 0.008), thick: 0.0021, mist: 0.16, rim: C(1, 0.26, 0.09), rimI: 0.2, shafts: 0.45 },
 };
 type Look = typeof LOOK.day;
 

@@ -1,6 +1,6 @@
 import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt } from '../terrainHeight';
 import { mulberry32 } from '../../core/math';
 
@@ -25,41 +25,45 @@ export interface Ruin {
   fires: THREE.Vector3[];
 }
 
-/** A dead tree: a bent black trunk and a few bare, clawing branches (height 1). */
-export function deadTreeGeo(seed: number) {
-  const r = mulberry32(seed);
-  const parts: THREE.BufferGeometry[] = [];
-  const trunk = new THREE.CylinderGeometry(0.018, 0.05, 1, 7, 6);
-  trunk.translate(0, 0.5, 0);
-  const p = trunk.getAttribute('position');
-  const lean = (r() - 0.5) * 0.12,
-    lean2 = (r() - 0.5) * 0.12;
+const wn = (x: number, y: number, z: number) => {
+  const v = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719) * 43758.5453;
+  return v - Math.floor(v);
+};
+/** Smooth noise in space, -1..1. */
+const swell = (x: number, y: number, z: number) => {
+  const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z);
+  const f = (t: number) => t * t * (3 - 2 * t), u = f(x - i), v = f(y - j), w = f(z - k), L = THREE.MathUtils.lerp;
+  const row = (b: number, c: number) => L(wn(i, j + b, k + c), wn(i + 1, j + b, k + c), u);
+  return L(L(row(0, 0), row(1, 0), v), L(row(0, 1), row(1, 1), v), w) * 2 - 1;
+};
+/** A block that has stood a very long time: rounded at the edges, chipped, not quite flat anywhere. */
+export function weathered(w: number, h: number, d: number, seed: number, wear = 0.09) {
+  const n = (x: number) => Math.min(9, Math.max(2, Math.round(x / 0.9) + 1));
+  const g = new THREE.BoxGeometry(w, h, d, n(w), n(h), n(d));
+  g.deleteAttribute('uv');
+  const p = g.getAttribute('position'), H = [w / 2, h / 2, d / 2], edge = Math.min(0.22, Math.min(w, h, d) * 0.3), v = [0, 0, 0];
   for (let i = 0; i < p.count; i++) {
-    const y = p.getY(i);
-    p.setX(i, p.getX(i) + Math.sin(y * 4 + seed) * 0.02 + lean * y * y);
-    p.setZ(i, p.getZ(i) + Math.cos(y * 3 + seed) * 0.02 + lean2 * y * y);
+    v[0] = p.getX(i);
+    v[1] = p.getY(i);
+    v[2] = p.getZ(i);
+    const [x, y, z] = v as [number, number, number], s = seed * 7.13;
+    // How many faces meet here: 2 on an edge, 3 at a corner.
+    const meet = v.filter((c, k) => Math.abs(Math.abs(c) - H[k]!) < 1e-4).length;
+    const chip = meet > 1 ? edge * (0.35 + 0.65 * Math.abs(swell(x * 1.3 + s, y * 1.3, z * 1.3))) * (meet - 1) * 0.62 : 0;
+    const roll = swell(x * 0.8 + s, y * 0.8 + 3, z * 0.8) * wear;
+    for (let k = 0; k < 3; k++) {
+      const on = Math.abs(Math.abs(v[k]!) - H[k]!) < 1e-4;
+      if (on) v[k] = v[k]! - Math.sign(v[k]!) * (chip + Math.max(-0.02, roll));
+    }
+    p.setXYZ(i, v[0]!, v[1]!, v[2]!);
   }
-  parts.push(trunk);
-  const n = 4 + Math.floor(r() * 3);
-  for (let i = 0; i < n; i++) {
-    const len = 0.22 + r() * 0.25;
-    const b = new THREE.CylinderGeometry(0.004, 0.016, len, 5);
-    b.translate(0, len / 2, 0);
-    b.rotateZ(0.6 + r() * 0.7);
-    b.rotateY(r() * Math.PI * 2);
-    b.translate(0, 0.45 + r() * 0.45, 0);
-    parts.push(b);
-    const t = new THREE.CylinderGeometry(0.002, 0.007, len * 0.5, 4);
-    t.translate(0, len * 0.25, 0);
-    t.rotateZ(-0.3 + r() * 0.3);
-    t.rotateY(r() * Math.PI * 2);
-    t.translate(0, 0.55 + r() * 0.4, 0);
-    parts.push(t);
-  }
-  const g = mergeGeometries(parts.map((x) => x.toNonIndexed()))!;
-  parts.forEach((x) => x.dispose());
-  g.computeVertexNormals();
-  return g;
+  const f = mergeVertices(g, 1e-3);
+  g.dispose();
+  f.deleteAttribute('normal');
+  const out = f.toNonIndexed();
+  f.dispose();
+  out.computeVertexNormals();
+  return out;
 }
 
 const _m = new THREE.Matrix4(),
@@ -102,13 +106,14 @@ export class RuinKit {
     _e.set(rx, ry + this.yaw, rz, 'YXZ');
     _q.setFromEuler(_e);
     _m.compose(at, _q, _s);
+    g.deleteAttribute('uv'); // (everything here is coloured from world space)
     g.applyMatrix4(_m);
     const list = this.parts.get(mat) ?? this.parts.set(mat, []).get(mat)!;
     list.push(g.index ? g.toNonIndexed() : g);
     if (solid) this.boxes.push({ c: at.clone(), h: solid, q: _q.clone() });
   }
   box(w: number, h: number, d: number, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, mat: RuinMat = 'stone', solid = true) {
-    this.put(mat, new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, solid ? new THREE.Vector3(w / 2, h / 2, d / 2) : null);
+    this.put(mat, mat === 'stone' || mat === 'char' ? weathered(w, h, d, this.r() * 100) : new THREE.BoxGeometry(w, h, d), x, y, z, rx, ry, rz, solid ? new THREE.Vector3(w / 2, h / 2, d / 2) : null);
   }
   /** Any geometry (centred on its own origin); solid gives the half-size of its box. */
   shape(g: THREE.BufferGeometry, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0, mat: RuinMat = 'stone', solid: THREE.Vector3 | null = null) {

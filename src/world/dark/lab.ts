@@ -52,6 +52,15 @@ const lab = {
 // The Dark's parts, each by name: ?with=wilds,gravewood,water,skyline
 const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D; ready?: Promise<unknown>; update?(dt: number, eye: THREE.Vector3): void } }>> = {
   wilds: () => import('./wilds').then((m) => ({ make: () => new m.DarkWilds() })),
+  water: () =>
+    import('./water').then((m) => ({
+      make: () => {
+        const w = new m.DarkWater();
+        r.reflect = (a, b, c) => w.reflect(a, b, c);
+        return w;
+      },
+    })),
+  skyline: () => import('./skyline').then((m) => ({ make: () => new m.DarkSkyline() })),
   gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
 };
 for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {

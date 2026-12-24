@@ -1366,7 +1366,6 @@ async function boot() {
     wildWheels: () => sites.of('stone').map(s => ({ id: 'stone:' + s.id, name: `Sunwheel Stone ${s.n + 1}`, kind: 'stone', pos: new THREE.Vector3(s.x, heightAt(s.x, s.z), s.z) })),
     prepareLiving: at => { terrain.warm(at); landscape.warm(at); terrainDressing.warm(at); archipelagos.warm(at); elves.warm(at); },
     worldDeps: {
-      treesNear: (x, z, rr) => stylizedNature.treesNear(x, z, rr),
       level: (x, z) => zoneLevel(x, z, () => 0.5),
       toast: (t) => hud.toast(t),
       read: (title, text) => dialogue.show('In the Dark', title, text, [{ label: 'Leave it.', run: () => dialogue.close() }]),
@@ -1393,6 +1392,8 @@ async function boot() {
       if (open) input.exitLock(); else if (!input.uiMode) input.requestLock();
     },
   });
+  darkJourney.instant = TEST_MODE;
+  r.after = (gl, eye, depth) => darkJourney!.crossing.draw(gl, eye, depth);
   stylizedNature.clearings.push(...darkJourney.clearings);
   // ---- The Lost Lanterns (world/lostLanterns.ts): relit across the world and the Dark; told of at the Temple's Sunwheel ----
   const lanternFestival = { on: () => false };
@@ -2232,6 +2233,8 @@ async function boot() {
     const dt = dtMs / 1000;
     // Pause the world while the title/pause overlay is up (never in tests).
     const overlayUp = (!TEST_MODE || SANDBOX_MODE) && (!started || pausedByUser);
+    // Between the worlds: the pull, and what comes up out of it (render/crossing.ts).
+    darkJourney?.cross(paused || overlayUp ? 0 : dt);
     // Hit-stop is a brief slow-motion rather than a hard freeze.
     techniqueLibrary.update(dt);
     traversalView.update(dt, realm.mode === 'overworld' || realm.mode === 'dark' || realm.interior?.kind === 'sandbox');
@@ -2240,7 +2243,7 @@ async function boot() {
     const simDt = dt * timeScale;
     acc += simDt;
     let steps = 0;
-    if (paused || overlayUp || mapUI.open || worldMap.open || darkJourney?.view.open || (darkJourney?.active && !darkReady) || filmPlaying() || rewardPlaying()) acc = 0;
+    if (paused || overlayUp || mapUI.open || worldMap.open || darkJourney?.view.open || (darkJourney?.active && !darkReady) || darkJourney?.crossing.holding || filmPlaying() || rewardPlaying()) acc = 0;
     while (acc >= STEP && steps < MAX_STEPS) {
       acc -= STEP;
       steps++;
@@ -2291,7 +2294,7 @@ async function boot() {
     // Time of day and weather drive the sky, light, water, grass and sound.
     const worldRunning = !SANDBOX_MODE && !darkJourney?.active && !(paused || overlayUp || mapUI.open || worldMap.open || questUI.open);
     // (the Dark keeps the living world's hours: its clock runs on while you are there)
-    if (worldRunning || (darkJourney?.active && !SANDBOX_MODE && !paused && !overlayUp && !darkJourney.view.open && !dialogue.open)) time.update(dt);
+    if (worldRunning || (darkJourney?.active && !SANDBOX_MODE && !darkJourney.crossing.holding && !paused && !overlayUp && !darkJourney.view.open && !dialogue.open)) time.update(dt);
     if (darkJourney?.active) darkJourney.light(dt);
     const here = realm.mode === 'dungeon' ? 'cresha' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z);
     weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here, time.hour);
@@ -2362,7 +2365,7 @@ async function boot() {
     worldMap.setRegionLabel(`${regionName} · ${time.label.split(', ')[1]} ${time.moonGlyph}`);
     flowers.update(dt, r.camera.position);
     if (realm.mode === 'overworld' || realm.mode === 'dark') terrain.update(r.camera.position, streamPos());
-    if (realm.mode === 'overworld' || realm.mode === 'dark') stylizedNature.update(dt, r.camera.position, streamPos());
+    if (realm.mode === 'overworld') stylizedNature.update(dt, r.camera.position, streamPos());
     input.endFrame();
     hud.update(dt, player.lock?.id ?? null);
     sailing.frame(dt);

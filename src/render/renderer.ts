@@ -292,6 +292,11 @@ export class Renderer {
   /** A new resolution waits for the next frame: resizing clears the canvas, and after a draw that is a black flash. */
   private rescale = false;
 
+  /** Lays something over the finished frame, on the screen (render/crossing.ts). */
+  after: ((renderer: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, depth: THREE.Texture | null) => void) | null = null;
+  /** Draws other mirrors before the frame itself (the black water of the Dark). */
+  reflect: ((renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera) => void) | null = null;
+
   render(dt = 1 / 60, surface: number | null = null) {
     if (this.rescale) {
       this.rescale = false;
@@ -300,15 +305,17 @@ export class Renderer {
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
-    openView(this.scene, this.camera, mirrorNear(this.scene, this.camera.position));
+    openView(this.scene, this.camera, mirrorNear(this.scene, this.camera.position) || !!this.reflect);
     try {
       this.draw(dt, surface);
+      this.after?.(this.renderer, this.camera, this.post ? this.post.finalMat.uniforms.tDepth.value : null);
     } finally {
       closeView(this.scene);
     }
   }
   private draw(dt: number, surface: number | null) {
     renderRiverMirror(this.renderer, this.scene, this.camera);
+    this.reflect?.(this.renderer, this.scene, this.camera);
     if (this.post) this.post.render(this.scene, this.camera, SUN_DIR, dt);
     else if(surface!==null && this.camera.position.y < surface){
       const old=this.scene.fog;

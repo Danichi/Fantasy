@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { events } from '../../core/events';
+import { audio } from '../../audio/engine';
 import { physics, STATIC_ONLY } from '../../physics/physics';
 import { heightAt, normalAt } from '../terrainHeight';
 import { waterSurfaceAt } from '../waterLevel';
@@ -13,6 +14,8 @@ import type { SunwheelNetwork, WheelNode } from '../../story/sunwheel';
 import { PASSAGES, SCARS, onMap } from './land';
 import { DARK } from '../../render/post';
 import { DarkAir } from '../../render/darkAir';
+import { Crossing } from '../../render/crossing';
+import { DarkScenery } from './scenery';
 import { Tether, type DarkFlags } from './tether';
 import { DarkWorld, type DarkWorldDeps } from './world';
 import { DarkView } from './view';
@@ -51,6 +54,10 @@ export class DarkJourney {
   readonly tether: Tether;
   readonly view: DarkView;
   readonly air = new DarkAir();
+  readonly crossing = new Crossing();
+  /** worlds change places at once, with nothing drawn between (the tests) */
+  instant = false;
+  private scenery: DarkScenery | null = null;
   world: DarkWorld | null = null;
   private livingProps = new THREE.Group();
   private extra: WheelNode[];
@@ -60,7 +67,7 @@ export class DarkJourney {
     this.tether = new Tether(h.flags);
     this.extra = PASSAGES.map((p) => ({ id: p.id, name: p.name, kind: 'ruin', pos: this.placeLivingWheel(p.x, p.z) }));
     h.network.extraNodes = () => [...this.extra, ...h.wildWheels()];
-    h.network.passage = (n) => ({
+    h.network.passage = (n) => (this.prepare(), {
       label: `Use the Dawn • enter the Dark (${this.time(this.tether.capacity)} tether)`,
       run: () => {
         h.dialogue.close();
@@ -76,6 +83,10 @@ export class DarkJourney {
     events.on('playerDamaged', (e) => {
       if (this.active && !e.blocked) this.tether.damage(e.amount);
     });
+  }
+  /** Make the Dark ready behind the scenes: a hand on a Sunwheel is warning enough. */
+  prepare() {
+    return (this.scenery ??= new DarkScenery(this.h.r));
   }
   get active() {
     return this.h.realm.mode === 'dark' && !!this.tether.run;
@@ -159,10 +170,21 @@ export class DarkJourney {
       h.toast('Stand on dry ground and dismount before crossing a Sunwheel.');
       return false;
     }
-    this.anchor = h.player.pos.clone();
+    if (this.crossing.active) return false;
+    if (this.instant) return this.passInto(n);
+    this.prepare();
+    h.player.clearCombatInput();
+    this.crossing.begin('in', () => this.passInto(n), n.pos.clone().setY(n.pos.y + 1.6));
+    return true;
+  }
+  private passInto(n: WheelNode) {
+    const h = this.h, p = h.player.pos;
+    this.anchor = p.clone();
     h.network.attune(n.id);
-    this.tether.begin(n.id, n.pos.x + 3.2, n.pos.z);
-    if (!this.openWorld()) {
+    // The other side of the very spot you stand on, if you're close by the wheel.
+    const close = Math.hypot(p.x - n.pos.x, p.z - n.pos.z) < 5 && Math.abs(p.y - n.pos.y) < 3;
+    this.tether.begin(n.id, close ? p.x : n.pos.x + 3.2, close ? p.z : n.pos.z);
+    if (!this.openWorld(close)) {
       this.tether.end();
       return false;
     }
@@ -173,7 +195,7 @@ export class DarkJourney {
     h.save();
     return true;
   }
-  private openWorld() {
+  private openWorld(still = false) {
     const h = this.h,
       run = this.tether.run!;
     const world = new DarkWorld(
@@ -182,7 +204,8 @@ export class DarkJourney {
       this.tether,
       (n) => this.touch(n),
       (id, text) => this.memory(id, text),
-      h.worldDeps
+      h.worldDeps,
+      this.prepare()
     );
     world.start(this.nodes());
     if (!h.realm.enterDark(world.actions)) {
@@ -235,7 +258,8 @@ export class DarkJourney {
     h.cam.lockTarget = null;
     if (run.hp !== undefined) h.player.hp = Math.min(h.player.maxHp, Math.max(1, run.hp));
     h.player.teleport(at);
-    h.cam.snapTo(at);
+    // (the eye stays where it was: the same hills, another world)
+    if (!still || at.distanceTo(this.anchor!) > 1.5) h.cam.snapTo(at);
     this.frame();
     return true;
   }
@@ -335,7 +359,7 @@ export class DarkJourney {
     return null;
   }
   emerge(id: string) {
-    if (!this.active || this.h.player.dead) return false;
+    if (!this.active || this.crossing.active || this.h.player.dead) return false;
     const n = this.nodes().find((n) => n.id === id);
     if (!n || !this.near(n)) return false;
     const at = this.safeLiving(n);
@@ -344,18 +368,26 @@ export class DarkJourney {
       return false;
     }
     this.attune(n);
-    this.finish(at, `You emerge at ${n.name}. The war has not paused for you.`);
+    this.leave(at, `You emerge at ${n.name}. The war has not paused for you.`);
     return true;
   }
   recall() {
-    if (!this.active || this.h.player.dead) return false;
+    if (!this.active || this.crossing.active || this.h.player.dead) return false;
     const at = this.anchor?.clone();
     if (!at) return false;
     // A recall retraces the connection to the safe place where this run began.
     this.h.prepareLiving(at);
     at.y = Math.max(at.y, heightAt(at.x, at.z) + 0.3);
-    this.finish(at, 'The Dawn draws you back to your entry Sunwheel. Your discoveries remain.');
+    this.leave(at, 'The Dawn draws you back to your entry Sunwheel. Your discoveries remain.');
     return true;
+  }
+  /** Back to the living world: through the crossing, or at once. */
+  private leave(at: THREE.Vector3, message: string) {
+    if (this.instant) this.finish(at, message);
+    else {
+      this.h.player.clearCombatInput();
+      this.crossing.begin('out', () => this.active && this.finish(at, message));
+    }
   }
   private finish(at: THREE.Vector3, message: string, save = true) {
     this.h.dialogue.close();
@@ -383,6 +415,7 @@ export class DarkJourney {
   /** Called by the normal death handler after its death-screen delay. */
   recoverDeath() {
     if (!this.active) return false;
+    this.crossing.cancel();
     const at = this.anchor?.clone() ?? this.h.realm.respawnPoint;
     this.finish(at, 'Your tether breaks. The Dawn returns your light to its entry wheel.', false);
     this.h.player.respawn(at);
@@ -391,7 +424,7 @@ export class DarkJourney {
     return true;
   }
   update(dt: number) {
-    if (!this.active || !this.world || this.h.player.dead || this.h.menuOpen()) return;
+    if (!this.active || !this.world || this.crossing.active || this.h.player.dead || this.h.menuOpen()) return;
     const run = this.tether.run!,
       p = this.h.player.pos;
     run.x = p.x;
@@ -418,10 +451,27 @@ export class DarkJourney {
     }
     this.world.update(dt, this.h.player);
   }
+  /** Every frame: the crossing's own clock, its sounds, and the interface out of its way. */
+  cross(dt: number) {
+    const c = this.crossing, before = c.phase;
+    if (!before) return;
+    if (c.fresh) {
+      c.fresh = false;
+      const into = !this.active;
+      audio.play('wind.cast', { vol: 1.3, pitch: into ? 0.42 : 0.6 });
+      audio.play(into ? 'moan.far' : 'holy.cast', { vol: into ? 1.2 : 0.8, pitch: into ? 0.5 : 0.7 });
+      audio.play('hero.heartbeat', { vol: 1.2, pitch: 0.8 });
+    }
+    c.update(dt);
+    if (before === 1 && c.phase === 2) audio.play('quake', { vol: 0.8, pitch: this.active ? 0.6 : 1.2 });
+    this.h.cam.pull = c.fov;
+    document.body.classList.toggle('crossing', c.holding);
+  }
   /** Every frame spent there: the Dark keeps the living world's hours. */
   light(dt: number) {
     const t = this.h.clock();
     this.air.apply(this.h.r, dt, t.hour, t.night);
+    this.scenery?.update(dt);
   }
   frame() {
     const run = this.active ? this.tether.run : null;
@@ -461,6 +511,9 @@ export class DarkJourney {
     return true;
   }
   reset() {
+    this.crossing.cancel();
+    this.h.cam.pull = 0;
+    document.body.classList.remove('crossing');
     if (this.active) this.finish(this.anchor!.clone(), '', false);
     else {
       this.world?.dispose();

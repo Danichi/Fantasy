@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { physics } from '../../physics/physics';
 import { markClimbable } from '../../player/traversalSurfaces';
@@ -13,12 +14,15 @@ import { waterSurfaceAt } from '../waterLevel';
 import { REGIONS } from '../regionDefinitions';
 import { SCARS, onMap } from './land';
 import type { Tether } from './tether';
-import { RuinKit, ruin, mirror, deadTreeGeo, RUIN_KINDS, RUIN_R, type Ruin, type RuinMat, type MirrorKind, type RuinKind } from './ruins';
+import { DarkScenery } from './scenery';
+import { gravewoodClaims } from './gravewoodDark';
+import { darkSurface } from './surfaces';
+import { RuinKit, ruin, mirror, weathered, RUIN_KINDS, RUIN_R, type Ruin, type RuinMat, type MirrorKind, type RuinKind } from './ruins';
 
 // The explorable Dark (the old Gravewood mirror, everywhere): the same land in
-// the same place, under a red sky. Nothing anyone built stands in it (the
-// physics veil switches the living world's walls off). Every living tree
-// stands here as a dead black one, and the forest is thicker. Old ruins rise
+// the same place, crimson by day and black by night. Nothing anyone built
+// stands in it (the physics veil switches the living world's walls off). What
+// grows, the water and the skyline are the scenery's (scenery.ts). Old ruins rise
 // out of the fields, and every town has a burned mirror where it stands: the
 // capital's is a palace older than the one above, with a statue whose face
 // was cut away. Shades rise in packs, the seven scars keep their memories and
@@ -26,17 +30,18 @@ import { RuinKit, ruin, mirror, deadTreeGeo, RUIN_KINDS, RUIN_R, type Ruin, type
 //
 // Everything streams around the player and is disposed on the way out.
 
+/** Old masonry here is pale above and black below, as if a tide had stood in it. */
+const TIDE = `{ float tide=smoothstep(-.35,.35,vDW.y-dTide(vDW.xz)-(dF(vDW*.55)-.5)*2.6+(dL-1.)*.35);
+  col=mix(vec3(.050,.046,.050)*mix(1.,dL,.8),col,tide); dRough=mix(.70,dRough,tide); }`;
+
 const hash = (x: number, z: number, k = 0) => {
   const v = Math.sin(x * 127.1 + z * 311.7 + k * 74.7) * 43758.5453;
   return v - Math.floor(v);
 };
 
 type Foe = Undead | LivingArmour;
-type Tree = [number, number, number, number, number];
 
 export interface DarkWorldDeps {
-  /** the living world's trees near a point: [x, y, z, yaw, height] */
-  treesNear(x: number, z: number, r: number): Tree[];
   /** the danger of a place (the living world's zone level there) */
   level(x: number, z: number): number;
   /** hand out a cache's spoils; returns what was in it, for the toast */
@@ -107,28 +112,33 @@ const MIRROR_STONE: Record<MirrorKind, [string, string]> = {
   glass: ['Under the black glass', 'Furrows. Straight rows, a hand apart, sealed under the glass. This was farmland once.'],
 };
 
+/** An eight-spoked wheel, a little worn: the Dawn's own sign, standing in the Dark. */
+function sunwheelGeo() {
+  const parts: THREE.BufferGeometry[] = [new THREE.TorusGeometry(1.2, 0.13, 10, 44), new THREE.TorusGeometry(0.98, 0.045, 8, 44), new THREE.TorusGeometry(0.27, 0.09, 10, 24), new THREE.SphereGeometry(0.17, 14, 10).scale(1, 1, 0.7)];
+  for (let i = 0; i < 8; i++) parts.push(new THREE.CylinderGeometry(0.045, 0.075, 0.86, 8).translate(0, 0.72, 0).rotateZ((i * Math.PI) / 4));
+  const g = mergeGeometries(parts.map((p) => p.toNonIndexed()))!;
+  for (const p of parts) p.dispose();
+  return g;
+}
+
 export class DarkWorld {
   readonly group = new THREE.Group();
   readonly actions: Interactable[] = [];
   readonly foes = new Map<string, Foe>();
   private nodes: WheelNode[] = [];
   private mats: Record<RuinMat, THREE.Material> = {
-    stone: new THREE.MeshStandardMaterial({ color: 0x2c2832, roughness: 0.95, metalness: 0.05 }),
-    char: new THREE.MeshStandardMaterial({ color: 0x0e0c0c, roughness: 1 }),
+    stone: darkSurface({ scan: 'ashlar', tile: 5.2, tint: 0x8f8579, tint2: 0x6f675f, lichen: 0.8, veins: 0.6, bump: 1.25, pars: 'float dTide(vec2 p){ return 3.2+5.*dN(vec3(p*.021,4.)); }', extra: TIDE }),
+    char: darkSurface({ scan: 'slate', tile: 3.4, tint: 0x1c1918, tint2: 0x2b2523, rough: 0.78, bump: 1.2 }),
     glass: new THREE.MeshStandardMaterial({ color: 0x0b0912, roughness: 0.12, metalness: 0.7, emissive: 0x16061f, emissiveIntensity: 0.8 }),
     bone: new THREE.MeshStandardMaterial({ color: 0xcfc6b2, roughness: 0.8 }),
     flame: new THREE.MeshBasicMaterial({ color: 0xc08cff, transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false }),
   };
-  private bark = new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 0.9, emissive: 0x12061e, emissiveIntensity: 0.6 });
   private crackMat = new THREE.MeshBasicMaterial({ color: 0x9a5aff, transparent: true, opacity: 0.8, blending: THREE.AdditiveBlending, depthWrite: false });
-  private glow = new THREE.MeshBasicMaterial({ color: 0xffd99b });
+  private glow = new THREE.MeshStandardMaterial({ color: 0xc08a45, metalness: 0.75, roughness: 0.42, emissive: 0xff8a3c, emissiveIntensity: 0.5 });
   private echo = new THREE.MeshBasicMaterial({ color: 0x9bdce3 });
-  private shaftMat = new THREE.MeshBasicMaterial({ color: 0xf9ce8c, transparent: true, opacity: 0.18, depthWrite: false });
+  private shaftMat = new THREE.MeshBasicMaterial({ color: 0xf9ce8c, transparent: true, opacity: 0.12, depthWrite: false, blending: THREE.AdditiveBlending });
   private props = new THREE.Group();
-  private trees: THREE.InstancedMesh[] = [];
   private graves: THREE.InstancedMesh;
-  private cracks: THREE.InstancedMesh;
-  private treeSolids = new Map<string, RAPIER.Collider>();
   private solids: RAPIER.Collider[] = [];
   private sites: Site[] = [];
   private mirrors: Site[] = [];
@@ -148,31 +158,24 @@ export class DarkWorld {
     private tether: Tether,
     private wheel: (n: WheelNode) => void,
     private memory: (id: string, text: string) => void,
-    private d: DarkWorldDeps
+    private d: DarkWorldDeps,
+    readonly scenery: DarkScenery
   ) {
     this.group.name = 'The explorable Dark';
     this.group.add(this.props, this.fireLight);
-    for (let v = 0; v < 3; v++) {
-      const g = deadTreeGeo(101 + v * 37);
-      this.geos.push(g);
-      const t = new THREE.InstancedMesh(g, this.bark, 2400);
-      t.count = 0;
-      t.castShadow = true;
-      t.frustumCulled = false;
-      this.group.add(t);
-      this.trees.push(t);
-    }
-    const graveGeo = new THREE.BoxGeometry(0.7, 1.3, 0.18);
+    const graveGeo = weathered(0.72, 1.5, 0.24, 5, 0.05);
     this.geos.push(graveGeo);
     this.graves = new THREE.InstancedMesh(graveGeo, this.mats.stone, 1400);
     this.graves.count = 0;
     this.graves.frustumCulled = false;
-    const crackGeo = new THREE.PlaneGeometry(0.3, 1).rotateX(-Math.PI / 2);
-    this.geos.push(crackGeo);
-    this.cracks = new THREE.InstancedMesh(crackGeo, this.crackMat, 900);
-    this.cracks.count = 0;
-    this.cracks.frustumCulled = false;
-    this.group.add(this.graves, this.cracks);
+    this.graves.castShadow = true;
+    this.group.add(this.graves);
+    scenery.wilds.claims = (x, z) => Math.max(gravewoodClaims(x, z), this.onSite(x, z, 3) || this.nearNode(x, z, 9) ? 1 : 0);
+    scenery.enter(this.group.position);
+  }
+  /** How many of the dead forest's trees stand round you. */
+  get standing() {
+    return this.scenery.wilds.standing;
   }
 
   /** The ground in the Dark is the living ground. */
@@ -216,20 +219,27 @@ export class DarkWorld {
     this.nodes = nodes;
     this.scene.add(this.group);
     // The Sunwheels: a low dais, the ring, and a shaft of light you can see from far off.
-    const ring = new THREE.TorusGeometry(1.15, 0.16, 6, 16),
-      dais = new THREE.CylinderGeometry(2.2, 2.5, 0.25, 12),
-      shaft = new THREE.CylinderGeometry(0.09, 0.3, 40, 6, 1, true);
+    const ring = sunwheelGeo(),
+      dais = weathered(4.4, 0.42, 4.4, 9, 0.06),
+      shaft = new THREE.CylinderGeometry(0.05, 0.22, 60, 6, 1, true);
     this.geos.push(ring, dais, shaft);
     for (const n of nodes) {
       const p = n.pos.clone();
       p.y = heightAt(p.x, p.z);
       const r = new THREE.Mesh(ring, this.glow);
       r.position.copy(p).y += 1.7;
-      const b = new THREE.Mesh(dais, this.mats.stone);
-      b.position.copy(p).y += 0.05;
+      r.rotation.y = Math.PI / 5; // (square to the sun's arc)
+      r.castShadow = true;
       const s = new THREE.Mesh(shaft, this.shaftMat);
-      s.position.copy(p).y += 20;
-      this.props.add(r, b, s);
+      s.position.copy(p).y += 30;
+      this.props.add(r, s);
+      // (in the Gravewood the wheel stands in its own court)
+      if (gravewoodClaims(p.x, p.z) < 0.5) {
+        const b = new THREE.Mesh(dais, this.mats.stone);
+        b.position.copy(p).y -= 0.08;
+        b.receiveShadow = true;
+        this.props.add(b);
+      }
       this.actions.push({ pos: p, radius: 4.3, level: 4, label: () => `Sunwheel • ${n.name}`, enabled: () => true, action: () => this.wheel(n) });
     }
     // The seven scars: a floor of fused glass, a ring of leaning stones, a memory on a plinth.
@@ -338,54 +348,37 @@ export class DarkWorld {
   // ---- streaming --------------------------------------------------------------------------------
   /** Load what's near a point now (before a teleport lands there). */
   warm(p: THREE.Vector3) {
-    this.dress(p, true);
     this.stream(p, true);
+    this.dress(p, true);
+    this.scenery.warm(p);
   }
 
-  /** Dead trees, graves and cracks around the player (rebuilt every 24 m). */
+  /** Lone graves around the player (rebuilt every 24 m). */
   private dress(p: THREE.Vector3, force = false) {
     if (!force && this.dressedAt.distanceToSquared(p) < 24 * 24) return;
     this.dressedAt.copy(p);
     const R = 230;
-    const spots: Tree[] = this.d.treesNear(p.x, p.z, R).filter((t) => !this.onSite(t[0], t[2], 2) && !this.nearNode(t[0], t[2], 10));
-    // The Dark's forest is thicker than ours, and stands even where the fields are.
     const C = 22;
     const i0 = Math.floor((p.x - R) / C),
       i1 = Math.floor((p.x + R) / C),
       j0 = Math.floor((p.z - R) / C),
       j1 = Math.floor((p.z + R) / C);
-    const graves: THREE.Vector3[] = [],
-      cracks: [number, number, number, number][] = [];
+    const graves: THREE.Vector3[] = [];
     for (let i = i0; i <= i1; i++)
       for (let j = j0; j <= j1; j++) {
         const h = hash(i, j, 11);
         const x = (i + hash(i, j, 12)) * C,
           z = (j + hash(i, j, 13)) * C;
-        if (Math.hypot(x - p.x, z - p.z) > R) continue;
-        if (h < 0.42 && this.dry(x, z, 0.75) && !this.onSite(x, z, 2) && !this.nearNode(x, z, 12)) spots.push([x, heightAt(x, z), z, hash(i, j, 14) * 6.28, 7 + hash(i, j, 15) * 10]);
-        if (h > 0.9 && this.dry(x, z, 0.85) && !this.onSite(x, z) && !this.nearNode(x, z, 8)) {
+        if (h <= 0.9 || Math.hypot(x - p.x, z - p.z) > R) continue;
+        if (this.dry(x, z, 0.85) && !this.onSite(x, z) && !this.nearNode(x, z, 8) && gravewoodClaims(x, z) < 0.3) {
           const n = 1 + Math.floor(hash(i, j, 16) * 4);
           for (let g = 0; g < n; g++) graves.push(new THREE.Vector3(x + (hash(i, j, 20 + g) - 0.5) * 8, 0, z + (hash(i, j, 30 + g) - 0.5) * 8));
         }
-        if (h > 0.7 && h < 0.8 && this.dry(x, z, 0.8)) cracks.push([x, z, 4 + hash(i, j, 17) * 9, hash(i, j, 18) * 3.14]);
       }
     const m = new THREE.Matrix4(),
       q = new THREE.Quaternion(),
       s = new THREE.Vector3(),
-      at = new THREE.Vector3(),
-      up = new THREE.Vector3(0, 1, 0);
-    for (const t of this.trees) t.count = 0;
-    for (const [x, y, z, rot, h] of spots) {
-      const mesh = this.trees[Math.floor(Math.abs(Math.sin(x * 12.9 + z * 78.2)) * 1000) % 3];
-      if (mesh.count >= 2400) continue;
-      const hh = Math.max(5, h * 1.15);
-      q.setFromAxisAngle(up, rot);
-      s.set(hh * 1.1, hh, hh * 1.1);
-      at.set(x, y - 0.2, z);
-      m.compose(at, q, s);
-      mesh.setMatrixAt(mesh.count++, m);
-    }
-    for (const t of this.trees) t.instanceMatrix.needsUpdate = true;
+      at = new THREE.Vector3();
     this.graves.count = 0;
     for (const g of graves) {
       if (this.graves.count >= 1400) break;
@@ -394,28 +387,6 @@ export class DarkWorld {
       this.graves.setMatrixAt(this.graves.count++, m);
     }
     this.graves.instanceMatrix.needsUpdate = true;
-    this.cracks.count = 0;
-    for (const [x, z, len, a] of cracks) {
-      if (this.cracks.count >= 900) break;
-      m.compose(at.set(x, heightAt(x, z) + 0.08, z), q.setFromAxisAngle(up, a), s.set(1, 1, len));
-      this.cracks.setMatrixAt(this.cracks.count++, m);
-    }
-    this.cracks.instanceMatrix.needsUpdate = true;
-    // Trunks you can walk into near the player.
-    const keep = new Set<string>();
-    physics.dark(() => {
-      for (const [x, y, z, , h] of spots) {
-        if (Math.hypot(x - p.x, z - p.z) > 48) continue;
-        const key = `${Math.round(x * 2)},${Math.round(z * 2)}`;
-        keep.add(key);
-        if (!this.treeSolids.has(key)) this.treeSolids.set(key, physics.addCylinder(new THREE.Vector3(x, y + 2, z), 2.2, Math.max(0.25, Math.max(5, h * 1.15) * 0.03)));
-      }
-    });
-    for (const [key, c] of this.treeSolids)
-      if (!keep.has(key)) {
-        physics.removeStatic(c);
-        this.treeSolids.delete(key);
-      }
   }
 
   /** Ruins, mirrors, caches and packs: which exist near a point. */
@@ -434,7 +405,7 @@ export class DarkWorld {
         const x = (i + 0.15 + hash(i, j, 41) * 0.7) * RC,
           z = (j + 0.15 + hash(i, j, 42) * 0.7) * RC;
         const kind: RuinKind = RUIN_KINDS[Math.floor(hash(i, j, 43) * RUIN_KINDS.length)];
-        if (!this.dry(x, z, 0.88) || this.nearNode(x, z, 30) || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
+        if (!this.dry(x, z, 0.88) || this.nearNode(x, z, 30) || Math.hypot(x + 340, z - 330) < 190 || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
         const seed = Math.floor(hash(i, j, 44) * 1e6);
         this.sites.push({
           key,
@@ -576,8 +547,8 @@ export class DarkWorld {
 
   update(dt: number, player: Player) {
     const p = player.pos;
-    this.dress(p);
     this.stream(p);
+    this.dress(p);
     if (!onMap(p.x, p.z)) return;
     // The scars keep their knights, and two shades each.
     for (const s of SCARS) {
@@ -644,7 +615,7 @@ export class DarkWorld {
       }
     // Ash falls; now and then a mote of violet drifts up out of the cracks.
     this.ashT += dt;
-    if (Math.random() < dt * 30) {
+    if (Math.random() < dt * 46) {
       const a = Math.random() * Math.PI * 2,
         rr = Math.random() * 30;
       this.fx.add.spawn({ pos: new THREE.Vector3(p.x + Math.cos(a) * rr, p.y + 6 + Math.random() * 6, p.z + Math.sin(a) * rr), vel: new THREE.Vector3(0.3, -0.6, 0.1), spread: 1, count: 1, life: [3, 5], size: [0.07, 0.03], color: 0x5a5560, color2: 0x1a1820, gravity: 0.1 });
@@ -667,8 +638,6 @@ export class DarkWorld {
     this.sites = [];
     this.mirrors = [];
     for (const c of [...this.caches.values()]) this.dropCache(c);
-    for (const c of this.treeSolids.values()) physics.removeStatic(c);
-    this.treeSolids.clear();
     for (const c of this.solids) physics.removeStatic(c);
     this.solids = [];
     this.props.traverse((o) => {
@@ -676,11 +645,10 @@ export class DarkWorld {
     });
     this.group.removeFromParent();
     this.actions.length = 0;
-    for (const t of this.trees) t.dispose();
     this.graves.dispose();
-    this.cracks.dispose();
+    this.scenery.leave();
     for (const g of this.geos) g.dispose();
     for (const m of Object.values(this.mats)) m.dispose();
-    for (const m of [this.bark, this.crackMat, this.glow, this.echo, this.shaftMat]) m.dispose();
+    for (const m of [this.crackMat, this.glow, this.echo, this.shaftMat]) m.dispose();
   }
 }
