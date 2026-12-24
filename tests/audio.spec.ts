@@ -73,9 +73,9 @@ test('blows, guards, steps, spells, finds and deaths are all heard', async ({ ga
 });
 
 test('the world sounds like where you are, the music follows what happens, and the ground answers your feet', async ({ game }) => {
-  const res = await game.page.evaluate(async () => {
+  const res = await game.page.evaluate(async (pieces) => {
     const T = window.__game.THREE, at = (p: string) => import(`/src/${p}.ts` as string);
-    const [{ audio }, { WorldSound }, { moodOf, MOODS }, bank] = await Promise.all([at('audio/engine'), at('audio/world'), at('audio/score'), fetch('/src/audio/bank.json?raw').then((r) => r.text())]);
+    const [{ audio }, { WorldSound }, { moodOf, MOODS }] = await Promise.all([at('audio/engine'), at('audio/world'), at('audio/score')]);
     const calm = { cloud: 0, rain: 0, snow: 0, fog: 0, wind: 0, storm: 0, heat: 0, wet: 0 }, far = { near: 0, x: 0, z: 0 };
     const here = { ear: { x: 0, y: 0, z: 0 }, right: { x: 1, z: 0 }, mode: 'overworld', biome: 'meadow', night: 0, hour: 12, weather: calm, woods: 0, height: 0, underwater: false, sea: far, river: far, wild: false, camp: false, dust: 0, rush: 0 };
     const ws = new WorldSound(), mix = (more: object) => (ws.mix({ ...here, ...more }), Object.fromEntries([...ws.levels].map(([k, v]: any) => [k, { ...v }])));
@@ -90,10 +90,10 @@ test('the world sounds like where you are, the music follows what happens, and t
     return {
       day, night, bank1, wet, indoors, deep, turned,
       moods: [mood({}), mood({ night: 1 }), mood({ inTown: true, country: 'village' }), mood({ heat: 2 }), mood({ raid: true }), mood({ heat: 2, boss: true }), mood({ mode: 'dungeon' }), mood({ mode: 'dark' }), mood({ mode: 'interior', room: 'tavern' })],
-      missing: Object.values(MOODS).flatMap((m: any) => (Array.isArray(m) ? m : m.pieces ?? [])).filter((p: any) => typeof p === 'string' && !bank.includes(`"${p}"`)),
+      missing: Object.values(MOODS).flatMap((m: any) => (Array.isArray(m) ? m : m.pieces ?? [])).filter((p: any) => !pieces.includes(p)),
       high: S.groundAt(new T.Vector3(40, 500, 40)), ground: S.groundAt(window.__game.player.pos),
     };
-  });
+  }, Object.keys(bank.music));
   expect(res.day.birds.level).toBeGreaterThan(0.1);
   expect(res.day.crickets).toBeUndefined();
   expect(res.night.crickets.level).toBeGreaterThan(0.05);

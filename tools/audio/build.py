@@ -259,6 +259,9 @@ if __name__ == '__main__':
         for w in warn: print('!', w)
         if kind == 'sfx':
             g, _, n = key.partition('.'); name = f"{g}/{n or g}"
+            for i in range(len(xs), 20):  # (takes an earlier build had and this one does not)
+                old = os.path.join(OUT, 'sfx', f'{name}-{i + 1}.ogg')
+                if os.path.exists(old): os.remove(old)
             for i, x in enumerate(xs): write(os.path.join(OUT, 'sfx', f'{name}-{i + 1}.ogg'), x, 2)
             bank['sfx'][key] = [round(len(x) / SR, 2) for x in xs]
         else: write(os.path.join(OUT, 'beds', key + '.ogg'), xs[0], 1); bank['beds'][key] = round(len(xs[0]) / SR, 2)
