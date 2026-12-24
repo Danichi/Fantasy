@@ -39,3 +39,23 @@ export function seatHero(body: Body, s: Seat) {
     twoBoneIK(arm, fore, hand, s.hands[i], elbow);
   });
 }
+
+/** Standing to a job of work: both hands on something (a wheel's rim, a rope, a bar), back into it. */
+export interface Grip { hands: [THREE.Vector3, THREE.Vector3]; /** how far bent forward, and how low (0..1) */ bend: number; crouch?: number }
+
+export function gripWith(body: Body, g: Grip) {
+  const q = body.root.quaternion;
+  X.set(1, 0, 0).applyQuaternion(q); Y.set(0, 1, 0).applyQuaternion(q); Z.set(0, 0, 1).applyQuaternion(q);
+  body.root.updateMatrixWorld(true);
+  const turn = (name: string, axis: THREE.Vector3, a: number) => { const b = body.bone(name); if (b?.parent) rotateWorld(b, Q.setFromAxisAngle(axis, a)); };
+  const l = body.bone('LeftArm'), r = body.bone('RightArm');
+  if (!l || !r) return;
+  const across = worldPos(r).sub(worldPos(l));
+  turn(body.bone('Spine1') ? 'Spine1' : 'Spine', Y, Math.atan2(-across.dot(Z), -across.dot(X)));
+  if (g.bend) { turn('Spine', X, g.bend); turn('Neck', X, -g.bend * 0.7); }
+  (['Left', 'Right'] as const).forEach((side, i) => {
+    const arm = body.bone(side + 'Arm'), fore = body.bone(side + 'ForeArm'), hand = body.bone(side + 'Hand');
+    if (!arm || !fore || !hand) return;
+    twoBoneIK(arm, fore, hand, g.hands[i], worldPos(arm).addScaledVector(Y, -0.45).addScaledVector(X, (i ? -1 : 1) * 0.4).addScaledVector(Z, -0.12));
+  });
+}

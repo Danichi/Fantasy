@@ -130,8 +130,9 @@ export class Gunnery {
     }
     const spread0 = (shot === 'grape' ? 0.16 : 0.05) * (opts.spread ?? 1);
     const dmg = 24 * ship.stats.calibre * (opts.dmg ?? 1);
+    ship.boat.rig?.recoil(side);
     for (let k = 0; k < n; k++) {
-      const muzzle = ship.toWorld(ship.gunLocal(side, k).add(new THREE.Vector3(-side * 0.6, 0, 0)));
+      const muzzle = ship.toWorld(ship.gunLocal(side, k).add(new THREE.Vector3(-side * 1.1, 0.05, 0)));
       const spread = (seaRandom() - 0.5) * spread0;
       const dir = aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
       const vel = dir.multiplyScalar(BALL_SPEED * Math.cos(elev)).setY(BALL_SPEED * Math.sin(elev) + (seaRandom() - 0.5) * 1.5 * (opts.spread ?? 1));
@@ -150,7 +151,7 @@ export class Gunnery {
     const flat = dir.clone().setY(0).normalize();
     const right = new THREE.Vector3(-Math.cos(ship.yaw), 0, Math.sin(ship.yaw));
     const side = flat.dot(right) > 0 ? 1 : -1;
-    const muzzle = ship.toWorld(new THREE.Vector3(-side * ship.beam * 0.5, ship.def.deckY + 1.1, 0));
+    const muzzle = ship.toWorld(ship.gunLocal(side, 0).add(new THREE.Vector3(-side * 0.5, 0.05, 0)));
     let vel = flat.clone().multiplyScalar(BALL_SPEED).setY(dir.y * BALL_SPEED + 2);
     if (target) {
       const at = leadPoint(muzzle, target.pos, target.vel, BALL_SPEED);
@@ -166,7 +167,7 @@ export class Gunnery {
 
   /** Fire the harpoon along `dir`; with a target near that line it's aimed (and led) onto it. */
   harpoon(ship: Ship, dir: THREE.Vector3, heavy: boolean, target?: { pos: THREE.Vector3; vel?: THREE.Vector3 }, dmg = 1) {
-    const from = ship.toWorld(new THREE.Vector3(0, ship.def.deckY + 0.8, ship.length * 0.4));
+    const from = ship.toWorld(ship.spot(0, ship.length * 0.4, 1.2));
     let vel = dir.clone().setY(0).normalize().multiplyScalar(HARPOON_SPEED).setY(4);
     if (target) {
       const rel = target.vel?.clone().sub(new THREE.Vector3(Math.sin(ship.yaw) * ship.speed, 0, Math.cos(ship.yaw) * ship.speed));
@@ -200,7 +201,7 @@ export class Gunnery {
 
   /** The harpoon line's end at the bow. */
   static bow(ship: Ship) {
-    return ship.toWorld(new THREE.Vector3(0, ship.def.deckY + 0.8, ship.length * 0.4));
+    return ship.toWorld(ship.spot(0, ship.length * 0.4, 1.2));
   }
 
   update(dt: number, ships: Ship[], monsters: SeaTarget[], foes: DeckFoe[] = []) {
@@ -231,7 +232,7 @@ export class Gunnery {
         if(hit.ship && s.kind==='harpoon')s.life=0;
         else if(hit.ship){const ship=hit.ship;
         const local = ship.toLocal(s.pos);
-        const high = local.y > ship.def.deckY + 1.8;
+        const high = local.y > ship.def.deckY + 2.6;
         // Raking: a shot travelling down her length, bow to stern, does half as much again.
         const d = s.vel.clone().setY(0).normalize();
         const along = Math.abs(d.x * Math.sin(ship.yaw) + d.z * Math.cos(ship.yaw));

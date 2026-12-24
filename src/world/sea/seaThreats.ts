@@ -173,7 +173,7 @@ export class PirateShip {
     const w = windAt(s.pos.x, s.pos.z);
     const from = Math.atan2(-w.dir.x, -w.dir.y);
     const intoWind = wrap(want - from);
-    if (Math.abs(intoWind) < 0.8) want = from + Math.sign(intoWind || 1) * 0.85;
+    if (Math.abs(intoWind) < s.near + 0.1) want = from + Math.sign(intoWind || 1) * (s.near + 0.15);
     if (!this.grappled) ctl.rudder = Math.max(-1, Math.min(1, -wrap(want - s.yaw) * 2));
     s.update(dt, ctl, { skill: 0.3 + this.danger * 0.08, assisted: true });
     this.carryCrew(prey);
@@ -224,7 +224,7 @@ export class PirateShip {
     prey.enableDeck();
     const n = Math.max(2, Math.min(6, Math.round(this.crew / 4), 2 + Math.round(this.danger)));
     for (let i = 0; i < n; i++) {
-      const local = new THREE.Vector3((seaRandom() - 0.5) * prey.beam * 0.5, prey.def.deckY + 0.4, -prey.length * 0.3 + (i / Math.max(1, n - 1)) * prey.length * 0.6);
+      const local = prey.spot((seaRandom() - 0.5) * prey.beam * 0.5, -prey.length * 0.3 + (i / Math.max(1, n - 1)) * prey.length * 0.6, 0.35);
       this.boarders.push(this.pirate(i, prey.toWorld(local), i === 0));
     }
     this.fx.alpha.spawn({ pos: prey.pos.clone().setY(prey.pos.y + 3), spread: 3, count: 12, life: [0.6, 1.2], size: [0.4, 1.2], color: 0xd8d4cc, alpha: 0.5 });
@@ -253,7 +253,7 @@ export class PirateShip {
     const s = this.ship;
     const n = Math.max(1, Math.min(7, Math.round(this.crew / 3)));
     for (let i = 0; i < n; i++) {
-      const local = new THREE.Vector3((seaRandom() - 0.5) * s.beam * 0.45, s.def.deckY + 0.4, -s.length * 0.3 + (i / Math.max(1, n - 1)) * s.length * 0.6);
+      const local = s.spot((seaRandom() - 0.5) * s.beam * 0.45, -s.length * 0.3 + (i / Math.max(1, n - 1)) * s.length * 0.6, 0.35);
       this.defenders.push(this.pirate(i, s.toWorld(local), i === 0));
     }
   }
@@ -679,7 +679,7 @@ export class Consort {
     const w = windAt(s.pos.x, s.pos.z);
     const from = Math.atan2(-w.dir.x, -w.dir.y);
     const intoWind = wrap(want - from);
-    if (Math.abs(intoWind) < 0.8) want = from + Math.sign(intoWind || 1) * 0.85;
+    if (Math.abs(intoWind) < s.near + 0.1) want = from + Math.sign(intoWind || 1) * (s.near + 0.15);
     ctl.rudder = Math.max(-1, Math.min(1, -wrap(want - s.yaw) * 2));
     s.update(dt, ctl, { skill: 0.6, assisted: true });
   }
@@ -734,7 +734,7 @@ export class CustomsCutter {
     const w = windAt(s.pos.x, s.pos.z);
     const from = Math.atan2(-w.dir.x, -w.dir.y);
     const intoWind = wrap(want - from);
-    if (Math.abs(intoWind) < 0.8) want = from + Math.sign(intoWind || 1) * 0.85;
+    if (Math.abs(intoWind) < s.near + 0.1) want = from + Math.sign(intoWind || 1) * (s.near + 0.15);
     ctl.rudder = Math.max(-1, Math.min(1, -wrap(want - s.yaw) * 2));
     s.update(dt, ctl, { skill: 0.7, assisted: true });
   }

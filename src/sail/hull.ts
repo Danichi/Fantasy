@@ -28,6 +28,24 @@ export interface HullSpec {
   area: number; ceY: number; mastZ: number; boom: number;
   /** live ballast: kg that can lean out, and how far (m) */
   crew: number; reach: number;
+
+  // ---- what a decked ship has that an open boat doesn't (absent: as the skiff) ----
+  /** how deep she floats, and over what depth her sections fill out: how slow and heavy she rides */
+  rest?: number; vee?: number;
+  /** how far out her buoyancy stands, as a share of the beam: less, and she rolls slower and further */
+  spread?: number;
+  /** her canvas is set sail by sail, not hauled up in one: how fast, with a full crew (share per second) */
+  setting?: number;
+  /** how close the yards brace and how far they square (rad), and how fast they come round (1 = a boom let fly) */
+  brace?: [number, number]; swing?: number;
+  /** nearest she'll lie to the wind (rad, true) */
+  near?: number;
+  /** the speed at which her rudder has its full bite, and what a stopped ship keeps of it */
+  bite?: number; creep?: number;
+  /** bare hull and rigging the wind blows on (m²·Cd) */
+  windage?: number;
+  /** speed under oars */
+  oars?: number;
 }
 
 export const SKIFF: HullSpec = {
@@ -35,6 +53,37 @@ export const SKIFF: HullSpec = {
   dragA: 0.05, dragB: 0.0162, hump: 0.2, humpAt: 3.3, humpWide: 0.8,
   grip: 4.2, keelY: -0.42, draft: 0.45, turn: 0.8, answer: 2.4,
   area: 12, ceY: 1.5, mastZ: 0.95, boom: 2.7, crew: 85, reach: 1.15,
+};
+const D = Math.PI / 180, NEVER = 99;
+/** The harbour's rowing boat: the skiff's hull with no rig in her. */
+export const ROWBOAT: HullSpec = { ...SKIFF, mass: 300, area: 0, oars: 3.3, turn: 1.05, humpAt: NEVER };
+/** Broad and easy: a working boat one pair of hands can manage. */
+export const SLOOP: HullSpec = {
+  mass: 4200, length: 9, beam: 3.1, cog: -0.35, depth: 1.7, addedMass: 1.8, gyrPitch: 0.27, gyrYaw: 0.27, gyrRoll: 0.42,
+  dragA: 0.01, dragB: 0.006, hump: 0, humpAt: NEVER, humpWide: 1, grip: 3.4, keelY: -0.7, draft: 1, turn: 0.5, answer: 1.5,
+  area: 34, ceY: 3.6, mastZ: 1, boom: 4, crew: 0, reach: 0,
+  rest: 0.55, vee: 0.7, spread: 0.29, setting: 0.3, brace: [9 * D, 78 * D], swing: 0.75, near: 0.72, bite: 4.4, creep: 0.18, windage: 4, oars: 1.4,
+};
+/** Long, lean and quick to answer. */
+export const CUTTER: HullSpec = {
+  mass: 17000, length: 14, beam: 4.2, cog: -1.2, depth: 2.4, addedMass: 1.7, gyrPitch: 0.26, gyrYaw: 0.26, gyrRoll: 0.4,
+  dragA: 0.006, dragB: 0.0028, hump: 0, humpAt: NEVER, humpWide: 1, grip: 3.6, keelY: -1, draft: 1.5, turn: 0.42, answer: 1.15,
+  area: 130, ceY: 5.4, mastZ: 1.4, boom: 6.6, crew: 0, reach: 0,
+  rest: 0.85, vee: 1, spread: 0.29, setting: 0.2, brace: [8 * D, 78 * D], swing: 0.6, near: 0.68, bite: 5.4, creep: 0.14, windage: 9,
+};
+/** Two masts and a deep hold: she takes her time, and then she's hard to stop. */
+export const BRIGANTINE: HullSpec = {
+  mass: 72000, length: 21, beam: 6, cog: -1.2, depth: 3.6, addedMass: 1.6, gyrPitch: 0.25, gyrYaw: 0.25, gyrRoll: 0.4,
+  dragA: 0.005, dragB: 0.0029, hump: 0, humpAt: NEVER, humpWide: 1, grip: 2.9, keelY: -1.5, draft: 2.4, turn: 0.3, answer: 0.78,
+  area: 430, ceY: 7.6, mastZ: 3, boom: 5, crew: 0, reach: 0,
+  rest: 1.3, vee: 1.3, spread: 0.28, setting: 0.12, brace: [20 * D, 84 * D], swing: 0.34, near: 0.9, bite: 5.4, creep: 0.12, windage: 26,
+};
+/** A floating fortress: nothing about her is quick. */
+export const GALLEON: HullSpec = {
+  mass: 260000, length: 32, beam: 8.8, cog: -1.6, depth: 5, addedMass: 1.5, gyrPitch: 0.24, gyrYaw: 0.24, gyrRoll: 0.4,
+  dragA: 0.004, dragB: 0.0032, hump: 0, humpAt: NEVER, humpWide: 1, grip: 2.5, keelY: -2.1, draft: 3.6, turn: 0.21, answer: 0.52,
+  area: 1250, ceY: 10.5, mastZ: 4, boom: 6, crew: 0, reach: 0,
+  rest: 1.9, vee: 1.8, spread: 0.28, setting: 0.085, brace: [27 * D, 86 * D], swing: 0.24, near: 1.02, bite: 5.4, creep: 0.1, windage: 60,
 };
 
 export interface Helm {
@@ -71,8 +120,8 @@ export interface Surroundings {
 }
 
 /** Tuning from fittings, skill and damage (1 = as built). */
-export interface Tune { drive: number; grip: number; turn: number; stiff: number; surf: number; reef: number; pull: number }
-export const AS_BUILT = (): Tune => ({ drive: 1, grip: 1, turn: 1, stiff: 1, surf: 1, reef: 0.6, pull: 1 });
+export interface Tune { drive: number; grip: number; turn: number; stiff: number; surf: number; reef: number; pull: number; hands: number }
+export const AS_BUILT = (): Tune => ({ drive: 1, grip: 1, turn: 1, stiff: 1, surf: 1, reef: 0.6, pull: 1, hands: 1 });
 
 export interface MooringLine { from: THREE.Vector3; to: THREE.Vector3; length: number; tension: number }
 
@@ -81,6 +130,8 @@ export type BoatEvent = 'slam' | 'gybe' | 'tack' | 'bump' | 'ground' | 'plane' |
 interface Floater { x: number; y: number; z: number; area: number; wet: number; vy: number }
 
 const RHO_G = 1025 * 9.81, AIR = 0.6125;
+/** How far in and out a boom goes. */
+const BRACE: [number, number] = [7 * Math.PI / 180, 80 * Math.PI / 180];
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
 const smooth = (a: number, b: number, v: number) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -133,27 +184,35 @@ export class Hull {
   private keepYaw: number | null = null;
   private floaters: Floater[] = [];
   private rim: THREE.Vector3[] = [];
-  private ironsT = 0; private bumpT = 0; private slamT = 0; private planed = false; private lastSide = 0;
+  private rung = false; private ironsT = 0; private bumpT = 0; private slamT = 0; private planed = false; private lastSide = 0;
+
+  private readonly rest: number; private readonly vee: number;
+  /** a decked ship, not an open boat you sit in */
+  readonly big: boolean;
 
   constructor(readonly spec: HullSpec) {
     const { length: L, beam: B, mass } = spec;
+    this.rest = spec.rest ?? 0.2; this.vee = spec.vee ?? 0.3; this.big = !!spec.setting;
     // Five stations a side: fine forward, broad amidships, a good bearing aft.
     const st = [[0.42, 0.5, 0.03], [0.24, 0.9, -0.0], [0.02, 1.12, -0.02], [-0.2, 1.08, -0.01], [-0.4, 0.8, 0.02]];
     const sum = st.reduce((a, s) => a + s[1], 0) * 2;
     // The V sections take her weight at `rest` deep: their area follows from the mass.
-    const rest = 0.2, total = (mass * 9.81) / RHO_G / ((rest * rest) / (2 * VEE));
+    const rest = this.rest, rises = rest / 0.2, wide = (spec.spread ?? 0.37) * B, total = (mass * 9.81) / RHO_G / this.vol(rest);
     for (const [z, w, rise] of st) for (const s of [1, -1])
-      this.floaters.push({ x: s * B * 0.37 * Math.min(1, 0.62 + w * 0.36), y: -rest + rise, z: z * L, area: (total * w) / sum, wet: 1, vy: 0 });
+      this.floaters.push({ x: s * wide * Math.min(1, 0.62 + w * 0.36), y: -rest + rise * rises, z: z * L, area: (total * w) / sum, wet: 1, vy: 0 });
     // (Uneven rises and spacing leave a small standing trim; take it out of the areas.)
     const moment = this.floaters.reduce((a, f) => a + f.area * this.vol(rest - (f.y + rest)) * f.z, 0) / this.floaters.reduce((a, f) => a + f.area * this.vol(rest - (f.y + rest)), 0);
     for (const f of this.floaters) f.z -= moment;
     for (const [z, x] of [[0.5, 0], [0.36, 0.3], [0.12, 0.49], [-0.15, 0.5], [-0.42, 0.42]])
       for (const s of x ? [1, -1] : [1]) this.rim.push(new THREE.Vector3(s * x * B, 0.3, z * L));
+    // (A long side has room for a pier's corner between those: more of them.)
+    if (this.big) for (const [z, x] of [[0.45, 0.16], [0.25, 0.42], [0, 0.5], [-0.28, 0.48], [-0.49, 0.34], [-0.5, 0]])
+      for (const s of x ? [1, -1] : [1]) this.rim.push(new THREE.Vector3(s * x * B, 0.3, z * L));
   }
 
   /** Volume per area of a V-sectioned column sunk `d` deep. */
   private vol(d: number) {
-    return d <= 0 ? 0 : d < VEE ? (d * d) / (2 * VEE) : d - VEE / 2;
+    return d <= 0 ? 0 : d < this.vee ? (d * d) / (2 * this.vee) : d - this.vee / 2;
   }
 
   /** Put her somewhere, at rest on the water or keeping way on. */
@@ -212,6 +271,7 @@ export class Hull {
 
     // ---- the water holds her up ----
     env.current(this.pos.x, this.pos.z, CUR);
+    const stiffer = Math.sqrt(this.rest / 0.2);
     let wet = 0, wvx = 0, wvz = 0, slam = 0, slamAt: Floater | null = null;
     for (const f of this.floaters) {
       const r = R.set(f.x, f.y - S.cog, f.z).applyQuaternion(this.quat);
@@ -226,19 +286,20 @@ export class Hull {
       // Pressure stands square to the surface: that's what lets a wave's face carry her along.
       const lift = vol * RHO_G * (1 - this.flooded * 0.12) * T.stiff ** 0.5, slope = 0.9 + 0.35 * (T.surf - 1);
       // Water resists the hull's plunge: gently at a steady ride, hard on a fast drop.
-      const wetness = Math.min(1, d / 0.2);
-      const damp = -rel * f.area * wetness * (430 + (rel < 0 ? 900 * -rel : 160 * rel));
+      const wetness = Math.min(1, d / this.rest);
+      const damp = -rel * f.area * wetness * (430 * stiffer + (rel < 0 ? 900 * -rel : 160 * rel));
       push(r.x, r.y, r.z, lift * W.nx * slope, lift + clamp(damp, -m * 9, m * 9), lift * W.nz * slope);
-      if (!f.wet && rel < -1.1 && -rel > slam) { slam = -rel; slamAt = f; }
+      // (An open boat leaps clear and lands; a ship puts her shoulder down into it.)
+      if (rel < -1.1 && -rel > slam && (this.big ? f.z > S.length * 0.3 && d > this.rest * 1.15 && rel < -1.5 : !f.wet)) { slam = -rel; slamAt = f; }
       f.wet = 1; f.vy = rel;
       wet += 0.1;
     }
     this.afloat = wet;
     this.slamT -= h;
     if (slamAt && this.slamT <= 0) {
-      this.slamT = 0.25;
+      this.slamT = this.big ? 1.6 : 0.25;
       // A slam costs her way as well as comfort.
-      const lose = Math.min(0.1, slam * 0.02);
+      const lose = this.big ? Math.min(0.04, slam * 0.012) : Math.min(0.1, slam * 0.02);
       this.vel.x *= 1 - lose; this.vel.z *= 1 - lose;
       this.on?.('slam', slam, AT.set(slamAt.x, slamAt.y, slamAt.z).applyQuaternion(this.quat).add(this.pos));
     }
@@ -255,7 +316,7 @@ export class Hull {
     const arm = R.set(0, S.keelY - S.cog, 0).applyQuaternion(this.quat);
     push(arm.x, arm.y, arm.z, lx * grip, 0, lz * grip);
     // The tiller asks for a rate of turn; her way through the water grants it.
-    const bite = clamp(0.2 + au / 4.6, 0.2, 1.12) * (u < -0.2 ? -1 : 1);
+    const creep = S.creep ?? 0.2, bite = clamp(creep + au / (S.bite ?? 4.6), creep, 1.12) * (u < -0.2 ? -1 : 1);
     let ask = -helm.tiller * S.turn * T.turn * bite;
     if (helm.steady) {
       if (Math.abs(helm.tiller) > 0.12 || this.holding || au < 0.4) this.keepYaw = null;
@@ -271,7 +332,7 @@ export class Hull {
 
     // ---- oar ----
     if (helm.oar) {
-      const want = helm.oar > 0 ? 2.3 : -1.2, pull = clamp((want - u) * 0.6, -0.75, 0.75);
+      const top = S.oars ?? 2.3, want = helm.oar > 0 ? top * Math.min(1, helm.oar) : -top * 0.52, most = this.big ? 0.2 : 0.75, pull = clamp((want - u) * 0.6, -most, most);
       if (helm.oar > 0 ? pull > 0 : pull < 0) push(0, 0, 0, hx * pull * m * T.pull, 0, hz * pull * m * T.pull);
     }
 
@@ -283,7 +344,7 @@ export class Hull {
     this.airAngle = Math.atan2(Math.abs(across), -along);
     const side = Math.sign(across) || 1;
     this.swingBoom(h, helm, side, air);
-    const up2 = clamp(helm.sail / 0.25, 0, 1), rate = up2 > this.hoist ? 0.55 : 0.9;
+    const up2 = S.setting ? clamp(helm.sail, 0, 1) : clamp(helm.sail / 0.25, 0, 1), rate = S.setting ? S.setting * T.hands * (up2 > this.hoist ? 1 : 1.5) : up2 > this.hoist ? 0.55 : 0.9;
     this.hoist += clamp(up2 - this.hoist, -rate * h, rate * h);
     const tackSide = Math.sign(this.boom) || side;
     // Wind angle measured on the side the boom is on; past dead astern it's sailing by the lee.
@@ -307,7 +368,7 @@ export class Hull {
     const ce = R.set(Math.sin(this.boom) * S.boom * 0.1, S.ceY * reefDown - S.cog, 0).applyQuaternion(this.quat);
     push(ce.x, ce.y, ce.z, fx, 0, fz);
     // Bare hull and rigging in the wind.
-    const wx = AIR * air * ax * 0.55, wz = AIR * air * az * 0.55;
+    const bare = S.windage ?? 0.55, wx = AIR * air * ax * bare, wz = AIR * air * az * bare;
     push(0, 0, 0, wx, 0, wz);
 
     // ---- the crew's weight, to windward ----
@@ -327,7 +388,7 @@ export class Hull {
     if (helm.anchor && !this.holding) { this.holding = true; this.hold.copy(this.pos); this.holdYaw = yaw; }
     if (!helm.anchor) this.holding = this.moored = false;
     if (this.holding) {
-      const hx2 = this.hold.x - this.pos.x, hz2 = this.hold.z - this.pos.z, d = Math.hypot(hx2, hz2), slack = this.moored ? 0.12 : 1.6;
+      const hx2 = this.hold.x - this.pos.x, hz2 = this.hold.z - this.pos.z, d = Math.hypot(hx2, hz2), slack = this.moored ? 0.12 : this.big ? S.length * 0.3 : 1.6;
       if (d > slack) { const k = Math.min(3, (d - slack) * 0.9) * m / d; push(0, 0, 0, hx2 * k, 0, hz2 * k); }
       push(0, 0, 0, -this.vel.x * m * 0.9, 0, -this.vel.z * m * 0.9);
       if (this.moored) torque.y += Iy * (wrap(this.holdYaw - yaw) * 2.5);
@@ -341,7 +402,7 @@ export class Hull {
       line.tension = 0;
       if (out > 0 && d > 0.01) {
         const v = (this.vel.x + this.spin.y * r.z) * gx / d + (this.vel.z - this.spin.y * r.x) * gz / d;
-        const pull = clamp(out * 1.6 - v * 1.4, 0, 4) * m;
+        const pull = (this.big ? clamp(out * 0.5 - v * 1.1, 0, 0.55) : clamp(out * 1.6 - v * 1.4, 0, 4)) * m;
         line.tension = pull / m;
         push(r.x, 0, r.z, gx / d * pull, 0, gz / d * pull);
       }
@@ -369,7 +430,7 @@ export class Hull {
     this.planing += (pl - this.planing) * Math.min(1, h * 2.5);
     if (this.planing > 0.6 && !this.planed) { this.planed = true; this.on?.('plane', 1, this.pos); }
     if (this.planing < 0.2) this.planed = false;
-    if (this.airAngle < 32 * DEG && au < 0.7 && this.hoist > 0.5 && helm.sail > 0.25 && !this.holding) { this.ironsT += h; if (this.ironsT > 2.5) { this.ironsT = -8; this.on?.('irons', 1, this.pos); } }
+    if (this.airAngle < Math.max(32 * DEG, (S.near ?? 0.6) * 0.8) && au < 0.7 && this.hoist > 0.5 && helm.sail > 0.25 && !this.holding) { this.ironsT += h; if (this.ironsT > 2.5) { this.ironsT = -8; this.on?.('irons', 1, this.pos); } }
     else this.ironsT = Math.min(0, this.ironsT + h);
     if (this.lastSide && side !== this.lastSide && this.hoist > 0.3 && this.airAngle < Math.PI / 2) this.on?.('tack', clamp(u / 2.2, 0, 1), this.pos);
     this.lastSide = side;
@@ -385,9 +446,10 @@ export class Hull {
     else {
       const lazy = 11 * DEG * (1 - helm.press);
       // (Off the wind a sail is pushed more than it pulls: square it further across.)
-      want = clamp(this.airAngle - SWEET - lazy - 16 * DEG * smooth(105 * DEG, 150 * DEG, this.airAngle), 7 * DEG, 80 * DEG);
+      const [close, square] = this.spec.brace ?? BRACE;
+      want = clamp(this.airAngle - SWEET - lazy - 16 * DEG * smooth(105 * DEG, 150 * DEG, this.airAngle), close, square);
       // Short sail order: the sheet's let run until she spills her wind.
-      const ease = 1 - smooth(0.25, 0.92, helm.sail);
+      const ease = this.big ? 0 : 1 - smooth(0.25, 0.92, helm.sail);
       want += (Math.min(this.airAngle, 85 * DEG) - want) * ease * 0.8;
       // Knocked well over: spill some.
       want += (this.airAngle - want) * smooth(0.24, 0.62, Math.abs(this.heel)) * 0.9;
@@ -400,9 +462,9 @@ export class Hull {
     const stays = tackSide !== side && this.airAngle > 120 * DEG && gamma < 203 * DEG;
     const to = (stays ? tackSide : side) * Math.min(this.sheet, stays ? this.sheet : this.airAngle);
     const pushes = 5 + air * 1.6, gap = to - this.boom;
-    const before = this.boom;
-    this.boomRate += (clamp(gap * 9, -1, 1) * pushes * 2.2 - this.boomRate * (1.8 + air * 0.08)) * h;
-    const cap = 1 + air * 0.42;
+    const before = this.boom, swing = this.spec.swing ?? 1;
+    this.boomRate += (clamp(gap * 9, -1, 1) * pushes * swing * 2.2 - this.boomRate * (1.8 + air * 0.08)) * h;
+    const cap = (1 + air * 0.42) * swing;
     this.boomRate = clamp(this.boomRate, -cap, cap);
     this.boom += this.boomRate * h;
     // Brought up all standing at the end of the sheet.
@@ -430,7 +492,7 @@ export class Hull {
     this.bumpT -= dt; this.touch.since += dt;
     this.aground = false;
     // The keel (it kicks up on a beach: the forefoot takes the ground, and she slides to a stop).
-    for (const [z, y] of [[0.34, -0.2], [0, -S.draft], [-0.38, -0.3]] as const) {
+    for (const [z, y] of this.big ? [[0.36, -S.draft * 0.7], [0, -S.draft], [-0.4, -S.draft * 0.95]] as const : [[0.34, -0.2], [0, -S.draft], [-0.38, -0.3]] as const) {
       const r = R.set(0, y, z * S.length).applyQuaternion(this.quat), x = this.pos.x + r.x, wz = this.pos.z + r.z, ky = this.pos.y + r.y, bed = env.bed(x, wz);
       const into = bed - ky;
       if (into <= 0 || bed > 0.6) continue;
@@ -445,10 +507,13 @@ export class Hull {
       this.vel.y += Math.min(1.2, into * 6) * dt * 3;
     }
     // Her sides against anything that stands up out of the water.
+    this.rung = !this.rung;
     for (const p of this.rim) {
-      const r = AT.copy(p).applyQuaternion(this.quat), x = this.pos.x + r.x, z = this.pos.z + r.z, y = this.pos.y + r.y;
+      const r = AT.copy(p); if (this.big && this.rung) r.y += 0.55 + S.draft * 0.35;
+      r.applyQuaternion(this.quat);
+      const x = this.pos.x + r.x, z = this.pos.z + r.z, y = this.pos.y + r.y;
       let nx = 0, nz = 0, deep = 0;
-      if (env.wall?.(this.pos.x, y, this.pos.z, x, y, z, HIT)) { nx = HIT.nx; nz = HIT.nz; deep = (1 - HIT.t) * Math.abs(r.x * nx + r.z * nz); }
+      if (this.reach(p, y, x, z, env)) { nx = HIT.nx; nz = HIT.nz; deep = (1 - HIT.t) * (this.big ? Math.abs((r.x - Math.sin(this.yaw) * p.z * 0.72) * nx + (r.z - Math.cos(this.yaw) * p.z * 0.72) * nz) : Math.abs(r.x * nx + r.z * nz)); }
       else if (env.bed(x, z) > 0.6) {
         // Steep ground above the water: away from the rise.
         const e = 0.6, gx = env.bed(x + e, z) - env.bed(x - e, z), gz = env.bed(x, z + e) - env.bed(x, z - e), g = Math.hypot(gx, gz);
@@ -459,6 +524,14 @@ export class Hull {
       this.touch.nx = nx; this.touch.nz = nz; this.touch.since = 0;
       this.bump(r.x, r.z, nx, nz, deep, m, 0.18);
     }
+  }
+
+  /** Is there a wall between her middle (for a long ship, her keel line) and this point of her side? */
+  private reach(p: THREE.Vector3, y: number, x: number, z: number, env: Surroundings) {
+    if (!env.wall) return false;
+    if (!this.big) return env.wall(this.pos.x, y, this.pos.z, x, y, z, HIT);
+    const s = Math.sin(this.yaw), c = Math.cos(this.yaw), at = p.z * 0.72;
+    return env.wall(this.pos.x + s * at, y, this.pos.z + c * at, x, y, z, HIT);
   }
 
   /** Stop a point of the hull from going into something: shove her out, take the blow. */
@@ -494,8 +567,6 @@ export class Hull {
   }
 }
 
-/** Depth over which the V of the sections fills out. */
-const VEE = 0.3;
 const UP = new THREE.Vector3(0, 1, 0);
 const F = new THREE.Vector3(), U = new THREE.Vector3(), R = new THREE.Vector3(), AT = new THREE.Vector3(), SP = new THREE.Vector3(), FORCE = new THREE.Vector3(), TORQUE = new THREE.Vector3();
 const Q = new THREE.Quaternion(), W = water(), CUR = { x: 0, z: 0 }, AIRV = { x: 0, z: 0 }, COEF = { lift: 0, drag: 0 }, HIT = { t: 1, nx: 0, nz: 0 };

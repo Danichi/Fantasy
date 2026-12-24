@@ -152,10 +152,10 @@ export class Regatta {
     const w = windAt(rival.pos.x, rival.pos.z);
     const into = Math.atan2(-w.dir.x, -w.dir.y);
     const rel = Math.atan2(Math.sin(want - into), Math.cos(want - into));
-    if (Math.abs(rel) < 0.85) {
+    if (Math.abs(rel) < rival.near + 0.1) {
       // Beat: hold a close-hauled tack, going about now and then.
       if (seaRandom() < dt / 25) r.rivalTack *= -1;
-      want = into + r.rivalTack * 0.9;
+      want = into + r.rivalTack * (rival.near + 0.14);
     }
     const err = Math.atan2(Math.sin(want - rival.yaw), Math.cos(want - rival.yaw));
     rival.update(dt, { ...NO_CONTROL(), sail: 1, rudder: Math.max(-1, Math.min(1, -err * 2)) }, { skill: 0.8, assisted: true });
