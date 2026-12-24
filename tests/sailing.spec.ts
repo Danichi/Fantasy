@@ -109,6 +109,8 @@ test('storms throw a ship off course, the deck carries you, and a sunk ship is g
     inp.press('KeyW');
     await wait(2500);
     inp.release('KeyW');
+    // (She has her anchor to weigh, then a lot of ship to get moving.)
+    await wait(15000);
     sl.leaveHelm();
     const p0 = gal.pos.clone();
     const local0 = gal.toLocal(g.player.pos.clone());

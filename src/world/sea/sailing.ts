@@ -1424,6 +1424,9 @@ export class Sailing {
     this.cam.seafaring = true;
     this.cam.motion = this.settings.cameraMotion;
     this.skipper.view(ship, this.settings.cameraMotion);
+    // With guns run out and something out there, the view stays where you've laid it.
+    const near = (at: THREE.Vector3) => at.distanceToSquared(ship.pos) < 350 * 350;
+    if ((ship.stats.guns || ship.stats.harpoon) && (this.pirates.some((p) => !p.ship.sunk && p.state !== 'flee' && near(p.ship.pos)) || (this.serpent && near(this.serpent.pos)) || (this.beast && near(this.beast.pos)))) this.cam.chase.moving = 0;
   }
 
   // ---- the crew aboard ------------------------------------------------------------------------
