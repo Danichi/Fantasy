@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import { GEAR } from '../items/catalog/hooks';
 import * as THREE from 'three';
 import type { Player } from '../player/player';
@@ -385,6 +386,7 @@ export class Ranged {
 
   /** The shaft sticks where it landed and waits to be picked up. */
   private stick(s: Shot) {
+    audio.play('arrow.world', { at: s.obj.position });
     if (s.returning) {
       this.refund(s.ammo);
       this.release(s);

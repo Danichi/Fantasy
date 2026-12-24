@@ -7,7 +7,7 @@ import { clamp, dampAngle, mulberry32, smoothstep } from '../../core/math';
 import { events } from '../../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../../combat/targets';
 import { heightAt } from '../../world/terrainHeight';
-import { wildsSfx } from './wildsSfx';
+import { audio } from '../../audio/engine';
 import type { Telegraphs, Telegraph } from './telegraph';
 import type { Missiles } from './projectiles';
 import type { Player } from '../../player/player';
@@ -205,7 +205,7 @@ export class Rootwarden implements Target {
     this.lines = [];
     this.set('stagger');
     this.stunned = true;
-    wildsSfx.creak(0, 0.6);
+    audio.play('creak.tree', { at: this.center, vol: 2, pitch: 0.7 });
   }
 
   takeHit(h: HitInfo) {
@@ -242,14 +242,13 @@ export class Rootwarden implements Target {
     this.set('dying');
     targets.delete(this);
     events.emit('enemyDied', { at: this.center.clone(), enemyId: this.id, kind: this.kind, level: (this as Target).level });
-    wildsSfx.creak(0, 0.9);
     this.onDeath?.();
   }
 
   wake() {
     if (this.state !== 'dormant') return;
     this.set('waking');
-    wildsSfx.creak(0, 0.9);
+    audio.play('creak.tree', { at: this.center, vol: 3, pitch: 0.6 });
     this.onWake?.();
   }
 
@@ -418,7 +417,7 @@ export class Rootwarden implements Target {
           this.hitDone = true;
           for (const ln of this.lines) this.erupt(ln.from, ln.dir, ln.len, player);
           this.lines = [];
-          wildsSfx.creak(dist, 0.5);
+          audio.play('creak.tree', { at: this.center, vol: 2, pitch: 0.7 });
         }
         if (this.st > wind + 0.9) this.recover(1.1);
         break;
@@ -505,7 +504,7 @@ export class Rootwarden implements Target {
     if (this.pendingSummon) {
       this.pendingSummon = false;
       this.set('summon');
-      wildsSfx.creak(dist, 0.8);
+      audio.play('creak.tree', { at: this.center, vol: 3, pitch: 0.6 });
       return;
     }
     const opts: [State, number][] = [];
@@ -524,7 +523,7 @@ export class Rootwarden implements Target {
       this.mark = this.tele.circle(at.x, at.z, 2.9, this.enraged ? 1.1 : 1.37, red);
     } else if (pick === 'sweep') {
       this.mark = this.tele.circle(p.x, p.z, 5.4, this.enraged ? 1.0 : 1.2, red);
-      wildsSfx.creak(dist, 0.4);
+      audio.play('creak.tree', { at: this.center, vol: 2, pitch: 0.8 });
     } else if (pick === 'roots') {
       // One line straight at you; more of them, fanned, once it's hurt.
       const n = this.phase === 0 ? 1 : 3;

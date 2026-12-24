@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt, GATES } from '../world/terrainHeight';
 import { events } from '../core/events';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { Wolf, Pack } from '../creatures/wolf/wolf';
 import { creatureReady, prepareCreature } from '../creatures/geometryStore';
 import { extraFoes } from '../creatures/foes';
@@ -273,7 +273,7 @@ export class Raids {
     const side = new THREE.Vector3(-away.z, 0, away.x).multiplyScalar((Math.random() - 0.5) * 30);
     this.spawnAt.copy(f.pen.center).addScaledVector(away, 70).add(side);
     this.spawnAt.y = heightAt(this.spawnAt.x, this.spawnAt.z);
-    sfx.horn(0.7);
+    audio.play('raid.horn');
     const what = kind === 'gloam' ? 'Something is coming out of the dark' : 'Wolves are coming';
     this.h.toast(f.alarm ?? `A horn from ${f.gateName}! ${what} for ${f.penName}.`);
     this.h.mark({ x: f.pen.center.x, z: f.pen.center.z, label: `Raid: ${f.penName}` });
@@ -315,7 +315,7 @@ export class Raids {
       if (this.rift) this.rift.surge();
     }
     if (w.leader) {
-      sfx.howl(0.6);
+      audio.play('wolf.howl', { heard: true });
       this.h.toast(this.kind === 'gloam' ? 'The rift shudders. Something larger steps through.' : 'A great wolf howls beyond the pens. The pack leader is coming.');
     }
   }

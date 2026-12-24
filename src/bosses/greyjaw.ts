@@ -10,7 +10,7 @@ import { playerFoe, type Foe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -110,10 +110,6 @@ export class Greyjaw extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 70)) : 0.3;
-  }
   /** quicker as he is worn down */
   private get haste() {
     return this.phase === 3 ? 1.2 : this.phase === 2 ? 1.1 : 1;
@@ -153,7 +149,7 @@ export class Greyjaw extends Creature implements BossBody {
       this.phase = want;
       greyjawDark(want === 2 ? 0.55 : 1);
       this.setMode('rally', 2.6);
-      sfx.howl(this.volume() + 0.25);
+      audio.play('wolf.howl', { at: this.center, vol: 1.3, pitch: 0.85 });
     }
 
     // Who to fight: you, if you're close and not hidden.
@@ -190,7 +186,7 @@ export class Greyjaw extends Creature implements BossBody {
         this.yaw = dampAngle(this.yaw, face, 5, dt);
         if (this.modeT > this.modeLen) {
           this.setMode('howl', 2.4);
-          sfx.howl(this.volume() + 0.2);
+          audio.play('wolf.howl', { at: this.center, vol: 1.3, pitch: 0.85 });
         }
         break;
       case 'howl':
@@ -217,7 +213,7 @@ export class Greyjaw extends Creature implements BossBody {
         this.growlT -= dt;
         if (this.growlT <= 0) {
           this.growlT = 1.8 + Math.random() * 3;
-          sfx.growl(this.volume() * 0.9);
+          audio.play('wolf.alert', { at: this.center, pitch: 0.8 });
         }
         if (this.modeT < 0.6) break;
         // Pounce from range now and then; otherwise the bite.
@@ -236,7 +232,6 @@ export class Greyjaw extends Creature implements BossBody {
           // Long enough to reach you, no longer.
           this.setMode('lunge', THREE.MathUtils.clamp(dist / (run * 1.1) + 0.25, 0.4, 1.1));
           this.bit = false;
-          sfx.snarl(this.volume());
         }
         break;
       case 'lunge': {
@@ -250,7 +245,7 @@ export class Greyjaw extends Creature implements BossBody {
             onParried: () => {
               this.vel.copy(this.forward).multiplyScalar(-5);
               this.setMode('reel', 1.7);
-              sfx.yelp(this.volume());
+              audio.play('wolf.hurt', { at: this.center, pitch: 0.8 });
             },
           });
         }
@@ -287,7 +282,7 @@ export class Greyjaw extends Creature implements BossBody {
           this.setMode('leap', 1.6);
           this.bit = false;
           this.stats.pounces++;
-          sfx.snarl(this.volume() + 0.1);
+          audio.play('wolf.attack', { at: this.center, pitch: 0.75 });
         }
         break;
       case 'leap': {
@@ -354,7 +349,6 @@ export class Greyjaw extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.yelp(this.volume() + 0.2);
     greyjawDark(0);
     this.pack.broken = true;
     for (const w of this.minions) w.panic();

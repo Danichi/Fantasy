@@ -1,3 +1,5 @@
+import { fireSound } from '../../audio/places';
+import { audio } from '../../audio/engine';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -188,6 +190,7 @@ export class SiteKit {
     this.live(flame);
     this.live(light);
     this.fires.push({ light, flame, base: 2.2 * size, t: this.rnd() * 10, at });
+    this.hushes.push(fireSound(at, size));
   }
   /** A wooden crate or barrel (loot dressing). */
   crate(x: number, z: number, s = 0.6, ry = 0) {
@@ -217,7 +220,7 @@ export class SiteKit {
     g.position.copy(this.at(x, z));
     g.rotation.y = this.yaw + ry;
     this.live(g);
-    return { group: g, open: () => (hinge.rotation.x = -1.6), at: g.position.clone() };
+    return { group: g, open: () => ((hinge.rotation.x = -1.6), audio.play('chest.open', { at: g.position })), at: g.position.clone() };
   }
 
   /** Make the batch into meshes. */
@@ -242,7 +245,9 @@ export class SiteKit {
     }
   }
 
+  private hushes: (() => void)[] = [];
   dispose() {
+    for (const hush of this.hushes) hush();
     this.scene.remove(this.group);
     for (const c of this.colliders) physics.removeStatic(c);
     this.colliders = [];

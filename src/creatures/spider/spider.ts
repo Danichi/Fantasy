@@ -6,7 +6,7 @@ import { SpiderVisual, type SpiderPose } from './visual';
 import { Snare } from './webs';
 import { dampAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import type { HitInfo } from '../../combat/targets';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
@@ -77,15 +77,12 @@ export class Spider extends Creature {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume(player: Player) {
-    return Math.max(0, 0.45 * (1 - player.pos.distanceTo(this.position) / 30));
-  }
 
   private rouse(player: Player) {
     if (this.angry) return;
     this.angry = true;
     this.setMode('threat', 0.9);
-    sfx.hiss(this.volume(player) + 0.1);
+    audio.play('spider.attack', { at: this.center });
   }
 
   protected think(dt: number, player: Player) {
@@ -146,7 +143,7 @@ export class Spider extends Creature {
         this.chitterT -= dt;
         if (this.chitterT <= 0) {
           this.chitterT = 1.5 + Math.random() * 3;
-          sfx.chitter(this.volume(player));
+          audio.play('spider.idle', { at: this.center });
         }
         if (this.modeT > this.modeLen) {
           if (dist < 2.2) this.setMode('bite', 0.75);
@@ -180,7 +177,6 @@ export class Spider extends Creature {
           this.bitten = false;
           this.vel.copy(this.forward).multiplyScalar(Math.min(dash * 1.5, dist / 0.42 + 1));
           this.vel.y = 3.2;
-          sfx.hiss(this.volume(player) * 0.6);
         }
         break;
       case 'leap':
@@ -231,7 +227,7 @@ export class Spider extends Creature {
         this.vel.copy(this.forward).multiplyScalar(-3.5);
         this.vel.y = 2.5;
         this.setMode('flipped', 2.2);
-        sfx.hiss(0.3);
+        audio.play('spider.attack', { at: this.center });
       },
     });
   }
@@ -249,7 +245,7 @@ export class Spider extends Creature {
     mesh.position.copy(from);
     this.scene.add(mesh);
     this.globs.push({ mesh, vel, life: 2.5 });
-    sfx.hiss(this.volume(player) * 0.5);
+    audio.play('spider.attack', { at: this.center, pitch: 1.2 });
   }
 
   private updateGlobs(dt: number, player: Player) {
@@ -278,7 +274,6 @@ export class Spider extends Creature {
   }
 
   protected onDeath() {
-    sfx.hiss(0.35);
     for (const g of this.globs) g.mesh.removeFromParent();
     this.globs = [];
   }

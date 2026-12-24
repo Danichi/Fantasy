@@ -1,3 +1,4 @@
+import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt } from '../terrainHeight';
@@ -122,6 +123,7 @@ export class RuinKit {
   fire(x: number, z: number) {
     const at = this.world(x, z);
     this.fires.push(at);
+    fireSound(at, 0.8);
     // A ring of stones and a tongue of violet flame (the flame is a glowing cone).
     for (let i = 0; i < 7; i++) {
       const a = (i / 7) * Math.PI * 2;

@@ -9,7 +9,7 @@ import { physics } from '../../physics/physics';
 import { OrcMob } from '../../enemies/orcMob';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import { events } from '../../core/events';
 import { mulberry32 } from '../../core/math';
 import { worldUV, type WorldMats } from '../buildings';
@@ -231,7 +231,7 @@ export class OrcRaids {
       if (o.duty!.role === 'grunt') o.carry(torch);
       this.band.push({ o, rick, torch, job: 'coming', t: 0 });
     }
-    sfx.horn(0.55);
+    audio.play('raid.horn');
     this.hooks.toast('A horn to the north. Torches on the crypt road, making for the ricks.');
     events.emit('raidStarted', { kind: 'scar', front: 'north field' });
     return true;

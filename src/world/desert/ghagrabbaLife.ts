@@ -8,7 +8,7 @@ import {
   cityGround, tavernDoor, type XZ,
 } from './ghagrabbaPlaces';
 import * as P from './ghagrabbaProps';
-import { desertAudio } from './desertAudio';
+import { audio } from '../../audio/engine';
 import type { Interactable } from '../../dungeon/instance';
 import type { GhagrabbaDeps } from './ghagrabbaTypes';
 
@@ -199,7 +199,7 @@ export class GhagrabbaLife {
         action: () => {
           d.player.stamina = d.player.maxStamina;
           d.player.hp = Math.min(d.player.maxHp, d.player.hp + d.player.maxHp * 0.05);
-          desertAudio.splash(0.6);
+          audio.play('splash.small');
           d.toast('Warm, a little salty — and still the best thing you have tasted all day.');
         },
       },

@@ -14,7 +14,7 @@ import type { WolfPose } from '../../creatures/wolf/visual';
 import type { EnemyAttackFrame } from '../../combat/enemyMotion';
 import { newTargetId, targets, type HitInfo, type Target } from '../../combat/targets';
 import { heightAt } from '../../world/terrainHeight';
-import { wildsSfx } from './wildsSfx';
+import { audio } from '../../audio/engine';
 import type { Telegraphs, Telegraph } from './telegraph';
 import type { Missiles } from './projectiles';
 import type { WildSpec, EliteAffix, MoveId } from './wildSpecs';
@@ -350,7 +350,7 @@ export class WildBeast implements Target {
     if (!this.frenzied && this.elites.some((e) => e.frenzy) && this.hp < this.maxHp / 3) {
       this.frenzied = true;
       this.enraged = 30;
-      wildsSfx.yelp(0, (this.spec.pitch ?? 1) * 0.8, 0.5);
+      audio.play('beast.roar', { at: this.center, pitch: this.spec.pitch ?? 1 });
       this.fx.add.spawn({ pos: this.center.clone(), spread: 2.5, count: 26, life: [0.4, 0.9], size: [0.14, 0.02], color: 0xff4020, color2: 0x600000, upBias: 0.8 });
     }
     const heavy = h.poise > 0 || this.stunned;
@@ -368,7 +368,6 @@ export class WildBeast implements Target {
     this.setState('hurt');
     this.play('hurt', 0.05);
     this.vel.addScaledVector(dir, 3 / this.scale);
-    if (Math.random() < 0.5) wildsSfx.yelp(0, this.spec.pitch ?? 1);
   }
 
   protected die() {
@@ -476,7 +475,7 @@ export class WildBeast implements Target {
       this.chargeDir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw));
       this.chargeLen = clamp(Math.hypot(player.pos.x - p.x, player.pos.z - p.z) + 5, 8, 20);
       this.mark = this.ctx.tele.line(p.x, p.z, this.yaw, this.chargeLen, this.radius * 2 + 1.4, w, red);
-      wildsSfx.charge(Math.hypot(player.pos.x - p.x, player.pos.z - p.z));
+      audio.play('beast.roar', { at: this.center, vol: 0.7, pitch: this.spec.pitch ?? 1 });
     } else if (m === 'smash') {
       const r = this.reachNow() * 0.9;
       const c = p.clone().add(new THREE.Vector3(Math.sin(fwd), 0, Math.cos(fwd)).multiplyScalar(r));
@@ -486,7 +485,7 @@ export class WildBeast implements Target {
       this.howlT = 24;
       this.setState('howl');
       this.play('howl', 0.2);
-      wildsSfx.howl(Math.hypot(player.pos.x - p.x, player.pos.z - p.z), (this.spec.pitch ?? 1) / Math.sqrt(this.scale));
+      audio.play('wolf.howl', { at: this.center, pitch: (this.spec.pitch ?? 1) / Math.sqrt(this.scale) });
     }
   }
 
@@ -822,7 +821,7 @@ export class WildBeast implements Target {
 
   protected smoke(at: THREE.Vector3) {
     this.fx.add.spawn({ pos: at.clone().setY(at.y + 0.6), spread: 1.6, count: 26, life: [0.4, 0.9], size: [0.5, 0.1], color: 0x3a2a5a, color2: 0x08060c, upBias: 0.6, alpha: 0.8 });
-    wildsSfx.chime(0, 0.15);
+    audio.play('ghost.idle', { at: this.center });
   }
 
   /** Pose, glow and flash, once per step. */

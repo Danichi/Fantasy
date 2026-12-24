@@ -405,7 +405,7 @@ export class InventoryUI {
   }
 }
 
-export function buildOverlays(onStart: (origin: Origin | null) => void, initialOrigin: Origin = 'human', music?: { muted: boolean; setMuted(m: boolean): void }, numbers?: { on: boolean; set(on: boolean): void }) {
+export function buildOverlays(onStart: (origin: Origin | null) => void, initialOrigin: Origin = 'human', numbers?: { on: boolean; set(on: boolean): void }) {
   const root = document.getElementById('ui')!;
   const controls = `
     <div class="controls">
@@ -456,15 +456,13 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
     onStart(originLocked ? null : selectedOrigin);
     lockOrigin();
   });
-  // Title/pause screen buttons: music on/off everywhere, plus Quit and fullscreen in the desktop build.
+  // Title/pause screen buttons: controls and damage numbers, plus Quit and fullscreen in the desktop build.
   const desktop = (window as any).desktop as { quit(): void; toggleFullscreen(): void } | undefined;
   const row = document.createElement('div');
   row.className = 'desk-row';
-  const musicLabel = () => (music?.muted ? 'Music: Off' : 'Music: On');
   // The full controls list lives on its own page, behind a button (it was too much on the pause card).
   row.innerHTML = '<button data-a="controls">Controls (H)</button>';
   const numbersLabel = () => (numbers?.on ? 'Damage numbers: On' : 'Damage numbers: Off');
-  if (music) row.innerHTML += `<button data-a="music">${musicLabel()}</button>`;
   if (numbers) row.innerHTML += `<button data-a="numbers">${numbersLabel()}</button>`;
   if (desktop) row.innerHTML += '<button data-a="fs">Toggle fullscreen (F11)</button><button data-a="quit">Quit game</button>';
   row.addEventListener('click', (e) => {
@@ -473,10 +471,7 @@ export function buildOverlays(onStart: (origin: Origin | null) => void, initialO
     if (!a) return;
     e.stopPropagation();
     if (a === 'controls') help.classList.remove('hidden');
-    else if (a === 'music' && music) {
-      music.setMuted(!music.muted);
-      btn.textContent = musicLabel();
-    } else if (a === 'numbers' && numbers) {
+    else if (a === 'numbers' && numbers) {
       numbers.set(!numbers.on);
       btn.textContent = numbersLabel();
     } else if (a === 'quit') desktop?.quit();

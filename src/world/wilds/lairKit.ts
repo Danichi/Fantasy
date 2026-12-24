@@ -1,3 +1,4 @@
+import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { compressedGltf } from '../../core/gltf';
 import { mulberry32 } from '../../core/math';
@@ -249,6 +250,7 @@ export class LairKit {
     flame.position.set(x, this.y(x, z) + 0.6, z);
     this.group.add(flame);
     this.fires.push({ at: new THREE.Vector3(x, this.y(x, z) + 0.5, z), flame });
+    fireSound({ x, y: this.y(x, z), z }, 1, () => flame.visible);
     GRASS_MASKS.push({ x, z, r: 2.4, amount: 0.9 });
   }
   /** An iron-banded cage of poles. */

@@ -7,7 +7,7 @@ import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import { Undead } from '../enemies/undead';
 import { CROWN_SITES, crownAt } from '../world/crownRoad';
@@ -91,10 +91,6 @@ export class HollowThane extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 60)) : 0.3;
-  }
 
   takeHit(h: HitInfo) {
     if (!this.alive || this.mode === 'fade') return;
@@ -168,7 +164,7 @@ export class HollowThane extends Creature implements BossBody {
     if (canSee && this.mode === 'stand' && dist < 26) {
       this.foeOn = true;
       this.setMode('notice', 1.2);
-      sfx.groan(this.volume() + 0.15);
+      audio.play('zombie.idle', { at: this.center, vol: 1.8, pitch: 0.7 });
     }
     if (this.foeOn && (!canSee || dist > 55)) {
       this.foeOn = false;
@@ -191,7 +187,7 @@ export class HollowThane extends Creature implements BossBody {
           this.setMode('raise', 3.2 / quick);
           this.channelDmg = 0;
           this.stats.raisings++;
-          sfx.groan(this.volume() + 0.25);
+          audio.play('huge.roar', { at: this.center, vol: 0.7, pitch: 0.8 });
         } else if (this.fadeCd <= 0 && (dist > 12 || Math.random() < dt * 0.4)) {
           this.setMode('fade', 0.9);
           this.stats.fades++;
@@ -328,7 +324,7 @@ export class HollowThane extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.groan(this.volume() + 0.3);
+    audio.play('moan.far', { at: this.center, vol: 2 });
     wightDark(0);
     // Its dead lie down again.
     for (const u of this.risen) if (u.alive) u.takeHit({ damage: 1e4, poise: 0, dir: new THREE.Vector3(0, 1, 0), at: u.center.clone(), crit: false, source: 'spell' });

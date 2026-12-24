@@ -8,7 +8,7 @@ import { GoblinVisual, type GoblinPose } from '../creatures/goblin/visual';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import { Beast } from '../enemies/beast';
 import type { HitInfo } from '../combat/targets';
@@ -216,10 +216,6 @@ export class WarBoar extends Creature {
   get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 50)) : 0.3;
-  }
   snout() {
     return this.position.clone().addScaledVector(this.forward, 1.0 * BOAR_SIZE).setY(this.position.y + 0.5 * BOAR_SIZE);
   }
@@ -247,7 +243,7 @@ export class WarBoar extends Creature {
     this.foeOn = true;
     if (this.mode === 'idle' || this.mode === 'home') {
       this.setMode('alert', 0.9);
-      sfx.squeal(this.volume());
+      audio.play('boar.squeal', { at: this.center });
     }
   }
 
@@ -255,7 +251,7 @@ export class WarBoar extends Creature {
     this.stats.tumbles++;
     this.vel.copy(this.forward).multiplyScalar(-3);
     this.setMode('daze', sec);
-    sfx.squeal(this.volume() * 0.7);
+    audio.play('boar.squeal', { at: this.center });
   }
 
   protected think(dt: number, player: Player) {
@@ -308,7 +304,7 @@ export class WarBoar extends Creature {
             this.chargeHit = this.committed = false;
             this.passedT = -1;
             this.stats.charges++;
-            sfx.squeal(this.volume());
+            audio.play('boar.squeal', { at: this.center, pitch: 0.8 });
           }
         }
         break;
@@ -333,7 +329,7 @@ export class WarBoar extends Creature {
         if (this.passedT < 0 && (this.chargeHit || (this.committed && this.forward.dot(to.clone().normalize()) < 0.2)) && dist > 1.4) this.passedT = this.modeT;
         if (this.bumped && this.modeT > 0.3) {
           this.fx.dust(this.snout(), 1.5);
-          sfx.grunt(this.volume() + 0.2);
+          audio.play('boar.attack', { at: this.center, pitch: 0.8 });
           this.tumble(2.2);
         } else if ((this.passedT >= 0 && this.modeT - this.passedT > 0.4) || this.modeT > this.modeLen) this.setMode('skid', 0.7);
         break;
@@ -388,7 +384,6 @@ export class WarBoar extends Creature {
   }
 
   protected onDeath() {
-    sfx.squeal(this.volume() + 0.15);
   }
 
   protected animate(dt: number, player: Player) {
@@ -463,10 +458,6 @@ export class GoblinChief extends Creature {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 50)) : 0.3;
-  }
 
   takeHit(h: HitInfo) {
     if (!this.alive) return;
@@ -486,7 +477,7 @@ export class GoblinChief extends Creature {
 
   private horn(n: number) {
     this.stats.horns++;
-    sfx.horn(this.volume() + 0.25);
+    audio.play('war.horn', { at: this.center });
     this.onHorn?.(n);
   }
 
@@ -614,7 +605,7 @@ export class GoblinChief extends Creature {
         if (!this.struck && this.modeT > 0.2 && this.grounded) {
           this.struck = true;
           this.fx.dust(this.position.clone().addScaledVector(this.forward, 0.6), 1);
-          sfx.grunt(this.volume() + 0.1);
+          audio.play('goblin.attack', { at: this.center });
           const at = this.position.clone().addScaledVector(this.forward, 0.6);
           if (player.pos.distanceTo(at) < 2.4 && canSee) player.receiveAttack({ damage: this.damage * 1.6, from: at, parryable: false, poise: 90, knock: 5 });
         }
@@ -636,7 +627,6 @@ export class GoblinChief extends Creature {
   }
 
   protected onDeath() {
-    sfx.yelp(this.volume() + 0.1);
   }
 
   protected animate(dt: number) {

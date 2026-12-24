@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import { showScene } from './art/scene';
 import { ITEMS, traitLines } from '../items/itemDefs';
 import './craft.css';
@@ -205,6 +206,7 @@ export class CraftUI {
     const off = Math.abs(this.markAt(tm) - 0.5);
     const zone = this.zone(tm.kind);
     const good = off <= zone / 2;
+    audio.play(tm.kind === 'hammer' ? 'smith.hammer' : good ? 'ui.confirm' : 'ui.error', { vol: good ? 1 : 0.6, pitch: good ? 1 : 0.8 });
     tm.marks.push(good);
     tm.beats++;
     if (s.beats === 1) {

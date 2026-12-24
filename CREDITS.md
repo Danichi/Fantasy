@@ -32,8 +32,13 @@ The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools
 
 ## Music
 
-- "Global Equator" (village / overworld theme) by lobozack
-- "Sonic Ladder" (crypt theme) by malachif2740
+- Kevin MacLeod (https://incompetech.com), licensed under Creative Commons: By Attribution 4.0 (http://creativecommons.org/licenses/by/4.0/): "Ascending the Vale", "Village Consort", "Thatched Villagers", "Pippin the Hunchback", "Midnight Tale", "The Britons", "Master of the Feast", "Enchanted Journey", "Angevin", "Lord of the Land", "Enchanted Valley", "Night Vigil", "Heart of Nowhere", "On the Shore", "Minstrel Guild", "Tabuk", "The Snow Queen", "Lost Frontier", "Oppressive Gloom", "The Pyre", "Crusade", "Five Armies", "Crossing the Chasm", "Death and Axes", "Clash Defiant", "Corruption", "Discovery Hit", "Past the Edge".
+- "Sonic Ladder" (heard in the crypts) by malachif2740
+- "Global Equator" by lobozack (`public/assets/music/village.mp3`; the first village theme, kept but no longer played)
+
+## Sound effects and ambience (CC0)
+
+Cut and layered by `tools/audio/` from recordings published on OpenGameArt.org under CC0, with thanks to: Aharabada, Aj_, Amarikah, AntumDeluge, aquinn, ArcadeParty, artisticdude, bart, bonebrah, CaveboyTup, Colodical, congusbongus, Cough-E, Darsycho, EmoPreben, EZduzziteh, HaelDB, IgnasD, iletzy, isaiah658, JaggedStone, jordan4ibanez, Joth, Kenney, kheetor, Kresiek The Furry, Luke.RUSTLTD, Musheran, NenadSimic, Ogrebane, Oiboo, OwlishMedia, PagDev, pauliuw, PWL, qubodup, railkill, RandomMind, Rango Mango, rubberduck, saturn91, Some Weirdo, Someoneman, Spring Spring, StarNinjas, syncopika, techiew, thebardofblasphemy, themightyglider, Thimras, Tim Rockk, TinyWorlds, trazzz123, Vehicle, VishwaJai, Will Forster, William Hector, Wolfgang_, WuxiaScrub, Ylmir, Zane Little Music. Each author's packs are listed in `public/assets/audio/LICENSE.txt`.
 
 ## Stylised characters (CC0)
 

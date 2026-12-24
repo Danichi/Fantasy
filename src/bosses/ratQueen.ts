@@ -7,7 +7,7 @@ import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt, SINKHOLE } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -36,10 +36,6 @@ const QUEEN: CreatureBase = { name: 'The Rat Queen', hp: 820, damage: 30, radius
 const BROOD: CreatureBase = { name: 'Brood Rat', hp: 34, damage: 8, radius: 0.32, halfHeight: 0.05 };
 
 const groundAt = (x: number, z: number) => heightAt(x, z);
-const vol = (p: THREE.Vector3, k = 0.6) => {
-  const c = creatureView.camera;
-  return c ? Math.max(0.05, k * (1 - c.distanceTo(p) / 60)) : 0.3;
-};
 
 /** One of her brood: scuttles in, nips, darts off when hurt. */
 export class BroodRat extends Creature {
@@ -98,7 +94,7 @@ export class BroodRat extends Creature {
     if (dist < 1.3 && this.biteCd <= 0) {
       this.biteT = 0;
       this.look.setPose('bite');
-      if (Math.random() < 0.3) sfx.chitter(vol(this.position, 0.3));
+      if (Math.random() < 0.3) audio.play('rat.squeak', { at: this.center });
     }
   }
 
@@ -195,7 +191,7 @@ export class RatQueen extends Creature implements BossBody {
         this.stats.broken++;
         this.callCd = 8;
         this.setMode('reel', 1.6);
-        sfx.squeal(vol(this.position, 0.8));
+        audio.play('rat.squeak', { at: this.center, vol: 1.6, pitch: 0.6 });
       }
     }
     this.hp -= dmg;
@@ -276,7 +272,6 @@ export class RatQueen extends Creature implements BossBody {
           this.stats.whips++;
         } else if (dist < 4.2 && this.biteCd <= 0 && !behind) {
           this.setMode('windup', 0.55 / quick);
-          sfx.hiss(vol(this.position, 0.5));
         }
         break;
       case 'windup':
@@ -362,7 +357,7 @@ export class RatQueen extends Creature implements BossBody {
     this.setMode('rear', 2.0);
     this.bellyDmg = 0;
     this.stats.calls++;
-    sfx.squeal(vol(this.position, 0.9));
+    audio.play('beast.roar', { at: this.center, pitch: 1.2 });
   }
 
   protected animate(dt: number) {
@@ -388,7 +383,6 @@ export class RatQueen extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.squeal(vol(this.position, 1));
     this.look.dark(0);
     // Without her, the brood scatter into the walls.
     for (const r of this.brood) if (r.alive) r.takeHit({ damage: 1e4, poise: 0, dir: new THREE.Vector3(0, 1, 0), at: r.center.clone(), crit: false, source: 'spell' });

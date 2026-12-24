@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import { showScene } from './art/scene';
 import { ITEMS, itemValue, traitLines, STAT_LABEL, type ItemDef, type ItemStats } from '../items/itemDefs';
 import { iconFor } from './icons';
@@ -87,6 +88,7 @@ export class ShopUI {
   discount: () => number = () => 0;
 
   show(opts: ShopOpts) {
+    audio.play('coins', { vol: 0.6 });
     const k = 1 - this.discount();
     if (k < 1) opts = { ...opts, stock: opts.stock.map(([id, p]) => [id, Math.max(1, Math.round(p * k))] as [string, number]) };
     this.opts = opts;

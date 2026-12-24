@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import './art/hudkit.css';
 import { DISCIPLINES } from '../paths/data';
 import * as THREE from 'three';
@@ -229,6 +230,10 @@ export class HUD {
     this.death.querySelector('.death-line')!.textContent = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
     this.death.classList.add('show');
   }
+  /** a boss's bar is up and it lives */
+  get bossUp() {
+    return !!this.boss?.alive;
+  }
   /** a boss bar has just come up (main plays the boss's intro film, the first time) */
   onBossShown?: (name: string) => void;
   private bossWp: HTMLElement | null = null;
@@ -266,6 +271,7 @@ export class HUD {
 
   toast(msg: string) {
     this.toastEl.textContent = msg;
+    audio.play('ui.toast');
     this.toastEl.classList.add('show');
     // Long enough to read: a beat for short notes, a few seconds for a sentence.
     this.toastT = Math.min(9, 1.4 + msg.length * 0.045);

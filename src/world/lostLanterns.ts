@@ -9,7 +9,7 @@ import { mulberry32 } from '../core/math';
 import { worldUV } from './buildings';
 import { physics } from '../physics/physics';
 import { setBlessing } from '../progression/blessings';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import type { FX } from '../fx/particles';
 import type { Interactable } from '../dungeon/instance';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -392,7 +392,7 @@ export class LostLanterns {
       this.setLook(b, true);
       this.d.fx.add.spawn({ pos: b.at.clone(), spread: 0.4, count: 26, life: [0.6, 1.4], size: [0.08, 0.02], color: s.dark ? 0xd8c0ff : 0xffe0a0, color2: s.dark ? 0x7a4aff : 0xff8a20, gravity: -1.2, drag: 1.5 });
     }
-    sfx.kindle();
+    audio.play('fire.cast'); audio.play('sting.find', { vol: 0.7 });
     const lit = this.litCount(s.region), tot = this.total(s.region);
     this.d.toast(`Lost Lantern relit · ${setName(s.region)} ${lit}/${tot} · ${this.litCount()}/${this.spots.length} in all`);
     if (lit >= tot) this.d.card(`${setName(s.region)} Is Lit`, s.dark ? 'Even the Dark remembers the Dawn' : 'Its foes hit softer here by night');
@@ -683,7 +683,7 @@ export class LostLanterns {
         const last = this.hintT.get(b.spot.id) ?? -999;
         if (now - last > 75) {
           this.hintT.set(b.spot.id, now);
-          sfx.chime(0.1);
+          audio.play('gem');
         }
       }
     }

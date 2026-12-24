@@ -38,7 +38,7 @@ import { physics, PhysicsDebug } from './physics/physics';
 import { Terrain, initTerrainData, heightAt, riverX } from './world/terrain';
 import { loadWorldMap } from './world/worldMap';
 import { Input } from './core/input';
-import { Player } from './player/player';
+import { Player, isDrunk } from './player/player';
 import { ThirdPersonCamera } from './player/camera';
 import { DEBUG, G, TEST_MODE, LEAN_TEST, onGraphics, Q, setGraphics, usePreset } from './core/settings';
 import { fpsCounter } from './ui/graphicsMenu';
@@ -52,7 +52,7 @@ import { ICONS as CLASS_SIGILS, HEX as CLASS_HEX } from './ui/skillTree';
 import { HUD, writeDamageNumbers } from './ui/hud';
 import { regionArt } from './ui/art/portraits';
 import { InventoryUI, buildOverlays } from './ui/inventory';
-import { Music } from './audio/music';
+import { GameSound } from './audio/sound';
 import { Ambient } from './world/ambient';
 import { WorldTime } from './world/worldTime';
 import { FarmLife } from './world/farmLife';
@@ -109,14 +109,14 @@ import { BestiaryUI } from './ui/bestiaryUI';
 import { ITEMS } from './items/itemDefs';
 import { Weather } from './world/weather';
 import { Precipitation } from './world/precipitation';
-import { Ambience } from './audio/ambience';
-import { sfx } from './audio/sfx';
+import { audio } from './audio/engine';
+import { itemSound } from './audio/ui';
 import { REGIONS } from './world/regionDefinitions';
 import { Discovery } from './world/discovery';
 import { Cartography } from './world/cartography';
 import { WorldMapUI } from './ui/worldMap';
 import { PerfOverlay } from './ui/perfOverlay';
-import { regionAt, reliefAt, RELIEF } from './world/worldMap';
+import { regionAt } from './world/worldMap';
 import { targets } from './combat/targets';
 import { Ocean } from './world/sea/ocean';
 import * as seaState from './world/sea/seaState';
@@ -411,16 +411,10 @@ async function boot() {
   const weather = new Weather(20260929);
   weather.fromJSON(saveData?.world?.weather);
   const precip = new Precipitation(r.scene,r.post?.indirect);
-  const ambience = new Ambience();
-  events.on('footstep', ({ at, surface, weight }) => {
-    if (realm?.mode === 'dungeon') return ambience.footstep('stone', false, false, weight);
-    if (realm?.mode === 'interior') return ambience.footstep(['home', 'tavern', 'shop', 'library', 'cabin'].includes(realm.interior?.kind ?? '') ? 'wood' : 'stone', false, false, weight);
-    const rel = reliefAt(at.x, at.z);
-    ambience.footstep(surface, rel === RELIEF.snow || weather.p.snow > 0.5, weather.p.wet > 0.3, weight);
-  });
+  const sound = new GameSound(player);
   weather.onLightning = (s) => {
     r.lightning(s);
-    ambience.thunderClap(s);
+    sound.world.thunder(s);
   };
   // The Golden Expanse (desert, far west-south-west); built once the save and quests exist.
   let desert: GoldenExpanse | null = null;
@@ -534,7 +528,7 @@ async function boot() {
   );
   realm.overworldInteractables.push(...frontier.interactables);
   realm.overworldInteractables.push(...valleyServices(valley, {
-    bell: () => {sfx.harbourBell(.12); hud.toast('The Market Bell carries across the Glen.');},
+    bell: () => {audio.play('bell.village'); hud.toast('The Market Bell carries across the Glen.');},
     drink: () => {
       player.stamina=player.maxStamina;
       player.hp=Math.min(player.maxHp,player.hp+player.maxHp*.1);
@@ -1653,6 +1647,7 @@ async function boot() {
   player.onConsume = (def) => {
     prevConsume?.(def);
     gearRt.consume(def);
+    sound.hero.use(['map', 'survey', 'treasure', 'plan', 'note'].includes(def.use?.kind ?? '') ? 'read' : isDrunk(def) ? 'drink' : def.stats.heal || def.stats.restoreStamina ? 'eat' : 'other');
     if (['map', 'survey', 'treasure'].includes(def.use?.kind ?? '')) carto.read(def);
     if (def.use?.kind === 'plan' || def.use?.kind === 'note') {
       if (def.use.kind === 'plan') discovery.pieces.add(def.id);
@@ -1745,7 +1740,6 @@ async function boot() {
   // overlay is always visible while paused, so the game never freezes silently.
   let pausedByUser = false;
   let hadLock = false;
-  const music = new Music();
   // Where a saved game picks up: where you left off, or at the front gate of
   // Ghagrabba (a setting on the title card, kept in this browser/app).
   const LOAD_KEY = 'fantasy.loadInto';
@@ -1773,12 +1767,10 @@ async function boot() {
       hud.toast('Ghagrabba, the east gate');
     }
     arrived = true;
-    music.start();
-    ambience.start();
     pausedByUser = false;
     input.fallbackLook = true;
     input.requestLock();
-  }, player.prog.origin, music, {
+  }, player.prog.origin, {
     get on() {
       return hud.damageNumbers;
     },
@@ -1835,7 +1827,6 @@ async function boot() {
   const desk = (window as any).desktop as { quit(): void; toggleFullscreen(): void } | undefined;
   const menuSettings = (withLoadInto: boolean): TitleToggle[] => {
     const out: TitleToggle[] = [
-      { label: 'Music', value: () => (music.muted ? 'Off' : 'On'), next: () => (music.setMuted(!music.muted), music.muted ? 'Off' : 'On') },
       {
         label: 'Damage numbers',
         value: () => (hud.damageNumbers ? 'On' : 'Off'),
@@ -1972,6 +1963,7 @@ async function boot() {
   };
   const firstLine = (t: string) => (t.match(/^[^.!?]*[.!?]/)?.[0] ?? t).trim();
   player.equip.onGain = (inst) => {
+    if (performance.now() >= rewardsFrom) audio.play(itemSound(inst.def.kind));
     if (TEST_MODE || SANDBOX_MODE || performance.now() < rewardsFrom) return;
     const caption = rewardCaption(inst.def);
     if (!caption) return;
@@ -2236,8 +2228,6 @@ async function boot() {
     const dtMs = Math.max(0, Math.min(MAX_FRAME_MS, now - last));
     last = now;
     const dt = dtMs / 1000;
-    music.setZone(realm.mode === 'dungeon' || realm.mode === 'dark' || gravewood.trapped ? 'crypt' : 'village');
-    music.update(dt);
     // Pause the world while the title/pause overlay is up (never in tests).
     const overlayUp = (!TEST_MODE || SANDBOX_MODE) && (!started || pausedByUser);
     // Hit-stop is a brief slow-motion rather than a hard freeze.
@@ -2351,12 +2341,16 @@ async function boot() {
       bestiaryUI.update(dt);
       // Sailing HUD is updated below for swimming indoors as well.
     }
-    const riverNear = Math.max(0, 1 - Math.abs(player.pos.x - riverX(player.pos.z)) / 40) * (Math.abs(player.pos.z) < 420 ? 1 : 0);
-    const def = REGIONS[here];
-    const indoors = realm.mode === 'interior';
-    ambience.update(dt, def?.ambience ?? 'meadow', ts.night, wp, { river: indoors || Math.abs(player.pos.z - 6) < 45 ? 0 : riverNear * 0.7 }, realm.mode === 'dungeon' || realm.mode === 'dark', indoors);
-    const camRight = new THREE.Vector3().setFromMatrixColumn(r.camera.matrixWorld, 0);
-    ambience.local.update(dt, player.pos.x, player.pos.z, camRight.x, camRight.z, ts.night, ambience.master, realm.mode === 'overworld' && !ambience.muted);
+    sound.update(dt, {
+      camera: r.camera, mode: realm.mode, room: realm.interior?.kind, region: REGIONS[here], night: ts.night, hour: time.hour, weather: wp,
+      dust: desert?.storm ?? 0,
+      title: !started && !TEST_MODE, paused: overlayUp, film: filmPlaying(), dead: player.dead,
+      inTown: Math.hypot(player.pos.x, player.pos.z) < TOWN_R + 40,
+      camp: orcCamps.near(player.pos),
+      feast: festivals.sittingHere(player.pos),
+      raid: orcRaids.active || raids.state === 'waves' || gravewood.trapped,
+      boss: hud.bossUp,
+    });
     if (realm.interior) {
       realm.interior.setDaylight(1 - ts.night);
       if (!paused) updateSanctum(dt);
@@ -2508,7 +2502,7 @@ async function boot() {
     (window as any).__game = {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
-      THREE, r, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, ambience, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay

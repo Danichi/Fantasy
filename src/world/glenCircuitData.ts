@@ -35,15 +35,6 @@ export const GLEN_CIRCUIT: GlenLandmark[] = [
   },
 ];
 
-export interface LocalSound {
-  kind: 'crowd' | 'river' | 'fire';
-  x: number;
-  z: number;
-  radius: number;
-  gain: number;
-  daytime?: boolean;
-}
-
 /** Use-worn ground, shared by the terrain splat, grass and foot contacts. */
 export const GLEN_WEAR: [number, number, number][] = [
   [-42, 87, 8],
@@ -51,7 +42,8 @@ export const GLEN_WEAR: [number, number, number][] = [
   [-25, 5, 4],
 ];
 
-export const GLEN_SOUNDS: LocalSound[] = [
-  { kind: 'river', x: 96, z: 4, radius: 13, gain: 0.25 },
-  { kind: 'river', x: 64, z: 12, radius: 42, gain: 0.42 },
-];
+/** The spring and the mill race: heard when you are near them (audio/places.ts). */
+export const GLEN_SOUNDS = [
+  { bed: 'brook', at: { x: 96, z: 4 }, radius: 16, gain: 0.34 },
+  { bed: 'river', at: { x: 64, z: 12 }, radius: 42, gain: 0.42 },
+] as const;
