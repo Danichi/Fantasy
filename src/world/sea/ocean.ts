@@ -265,9 +265,15 @@ export class Ocean {
           float bands = smoothstep(0.55, 0.95, sin(depth * 5.0 - uTime * 1.6 + fn * 3.0) * 0.5 + 0.5);
           float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12);
           // Churned foam breaks up as it ages; the bow's crests carry a thin white lip.
-          float lace = fbm(vW.xz * 2.3 + vec2(uTime * 0.12, -uTime * 0.09)) * 0.7 + vnoise(vW.xz * 7.0) * 0.3;
-          float churned = smoothstep(1.02 - wk.r * 0.85, 1.12 - wk.r * 0.6, lace + wk.r * 0.42) * smoothstep(0.03, 0.3, wk.r);
-          float lip = smoothstep(0.3, 0.75, wk.g * (0.62 + lace * 0.8)) * 0.85;
+          float churned = 0.0, lip = 0.0;
+          if (wk.r + wk.g > 0.01) {
+            // (Lace: thin joined threads round open holes, not blobs.)
+            vec2 q = vW.xz + vec2(vnoise(vW.xz * 1.7 + uTime * 0.2), vnoise(vW.xz * 1.7 - uTime * 0.17 + 9.0)) * 0.5;
+            float web = max(1.0 - abs(vnoise(q * 2.1) * 2.0 - 1.0) * 1.5, 1.0 - abs(vnoise(q * 4.7 + 3.7) * 2.0 - 1.0) * 1.7);
+            float fizz = vnoise(vW.xz * 11.0 + uTime * 0.3);
+            churned = smoothstep(0.98 - wk.r * 0.95, 1.2 - wk.r * 0.75, web * 0.8 + fizz * 0.3) * smoothstep(0.02, 0.45, wk.r) * (0.5 + 0.5 * wk.r);
+            lip = smoothstep(0.62, 1.0, wk.g * (0.3 + web * 0.65 + fizz * 0.35)) * 0.62;
+          }
           float foam = clamp(caps * 0.85 + streak + shore * 0.75 + churned * 0.92 + lip, 0.0, 1.0) * mix(1.0, 0.5, smoothstep(300.0, 1500.0, viewDist));
           col = mix(col, vec3(0.94, 0.97, 1.0) * (1.0 - uDim * 0.4), foam);
 

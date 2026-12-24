@@ -56,7 +56,7 @@ class WakeField {
     for (const a of this.arms) {
       a.x += a.vx * h; a.z += a.vz * h; a.life -= h / 5.2;
       const slow = Math.exp(-h * 0.22); a.vx *= slow; a.vz *= slow;
-      if (a.life > 0) this.dab(this.ridge, a.x, a.z, 0.55 + (1 - a.life) * 0.5, a.k * a.life ** 1.3);
+      if (a.life > 0) this.dab(this.ridge, a.x, a.z, 0.42 + (1 - a.life) * 0.7, a.k * a.life ** 1.7);
     }
     this.arms = this.arms.filter((a) => a.life > 0);
     // Wipe the far edge of the square, or old foam would come round again on the other side.

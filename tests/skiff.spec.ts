@@ -108,3 +108,26 @@ test('hitting a quay at speed holes her; touching it does not', async ({ game })
   expect(r.crash).toBeLessThan(r.full * 0.97);
   expect(game.errors).toEqual([]);
 });
+
+test('capsized, she lies on her side within reach, and comes up again when righted', async ({ game }) => {
+  test.setTimeout(240_000 * SLOW);
+  await game.page.evaluate(hire);
+  const r = await game.page.evaluate(() => {
+    const w = window as any, g = w.__game, s = g.sailing, b = s.current, h = b.boat.hull;
+    w.__hold(['KeyW'], 30); w.__blow(0, 1, 8); w.__put(500, 200, 1.5, 3);
+    b.capsized = true; b.onEvent('capsize'); g.stepSim(900);
+    const P = g.player.pos, down = { heel: Math.abs(h.heel), y: h.pos.y, gap: Math.hypot(P.x - b.pos.x, P.z - b.pos.z), swimming: !s.current, offer: w.__offers('^Right the') };
+    w.__hold(['KeyE'], 4); g.stepSim(240);
+    return { down, up: Math.abs(h.heel), aboard: s.current === b, capsized: b.capsized };
+  });
+  expect(r.down.heel).toBeGreaterThan(1.3);
+  expect(r.down.heel).toBeLessThan(2.1);
+  expect(Math.abs(r.down.y)).toBeLessThan(1.5);
+  expect(r.down.gap).toBeLessThan(8);
+  expect(r.down.swimming).toBe(true);
+  expect(r.down.offer).toBe(true);
+  expect(r.capsized).toBe(false);
+  expect(r.up).toBeLessThan(0.4);
+  expect(r.aboard).toBe(true);
+  expect(game.errors).toEqual([]);
+});

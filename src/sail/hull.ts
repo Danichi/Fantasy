@@ -176,7 +176,29 @@ export class Hull {
     this.read();
   }
 
+  /** Over: she lies on her side, half under, sail flat on the water, going nowhere much, till someone hauls on the board. */
+  private wallow(h: number, env: Surroundings) {
+    const yaw = this.yaw, f = F.set(0, 0, 1).applyQuaternion(this.quat);
+    env.current(this.pos.x, this.pos.z, CUR); env.water(this.pos.x, this.pos.z, W); env.wind(this.pos.x, this.pos.z, AIRV);
+    const s = 1 - Math.exp(-2.2 * h), side = Math.sign(this.heel) || 1;
+    // (Swimmers aren't carried by the currents, so she hardly is either: they must be able to reach her.)
+    this.vel.x += (CUR.x * 0.1 + W.vx * 0.6 - this.vel.x) * s; this.vel.z += (CUR.z * 0.1 + W.vz * 0.6 - this.vel.z) * s;
+    this.vel.y += ((W.y - 0.08 - this.pos.y) * 14 - (this.vel.y - W.vy) * 5) * h;
+    this.pos.addScaledVector(this.vel, h);
+    // Roll to just past flat, and level out fore and aft along the sea.
+    this.spin.addScaledVector(f, ((side * 1.66 - this.heel) * 7 - this.spin.dot(f) * 3.6) * h);
+    SP.set(Math.cos(yaw), 0, -Math.sin(yaw));
+    this.spin.addScaledVector(SP, ((f.y - (-W.nx * Math.sin(yaw) - W.nz * Math.cos(yaw)) * 0.7) * 8 - this.spin.dot(SP) * 4) * h);
+    this.spin.y *= Math.exp(-1.5 * h);
+    const a = this.spin.length() * h;
+    if (a > 1e-9) this.quat.premultiply(Q.setFromAxisAngle(SP.copy(this.spin).normalize(), a)).normalize();
+    this.fill += (0 - this.fill) * Math.min(1, h * 3); this.boomRate = 0; this.planing = this.surf = 0; this.afloat = 1;
+    this.hiked += (0 - this.hiked) * Math.min(1, h * 3); this.airSpeed = Math.hypot(AIRV.x, AIRV.z);
+    this.roll();
+  }
+
   private sub(h: number, helm: Helm, env: Surroundings) {
+    if (this.capsized) return this.wallow(h, env);
     const S = this.spec, T = this.tune, m = S.mass * (1 + this.flooded * 1.4);
     const fwd = F.set(0, 0, 1).applyQuaternion(this.quat), up = U.set(0, 1, 0).applyQuaternion(this.quat);
     // Level heading and its left hand: hydrodynamics act along the water.
@@ -226,7 +248,7 @@ export class Hull {
     const u = rvx * hx + rvz * hz, s = rvx * lx + rvz * lz, au = Math.abs(u);
     const tilt = Math.abs(this.heel);
     const hump = (S.hump * Math.exp(-(((au - S.humpAt) / S.humpWide) ** 2))) * Math.sign(u);
-    const drag = (S.dragA * u + S.dragB * u * au + hump) * (1 + 1.6 * tilt * tilt + this.flooded * 2.5) * (u < 0 ? 2.2 : 1) * (this.capsized ? 8 : 1);
+    const drag = (S.dragA * u + S.dragB * u * au + hump) * (1 + 1.6 * tilt * tilt + this.flooded * 2.5) * (u < 0 ? 2.2 : 1);
     const inWater = Math.min(1, wet * 1.6);
     push(0, 0, 0, -hx * drag * m * inWater, 0, -hz * drag * m * inWater);
     const grip = clamp(-(S.grip * s + 3.2 * s * Math.abs(s)) * T.grip, -14, 14) * m * inWater;
@@ -235,7 +257,7 @@ export class Hull {
     // The tiller asks for a rate of turn; her way through the water grants it.
     const bite = clamp(0.2 + au / 4.6, 0.2, 1.12) * (u < -0.2 ? -1 : 1);
     let ask = -helm.tiller * S.turn * T.turn * bite;
-    if (helm.steady && !this.capsized) {
+    if (helm.steady) {
       if (Math.abs(helm.tiller) > 0.12 || this.holding || au < 0.4) this.keepYaw = null;
       else if (this.keepYaw === null) { if (Math.abs(this.spin.y) < 0.12) this.keepYaw = yaw; }
       if (this.keepYaw !== null) ask = clamp(wrap(this.keepYaw - yaw) * 1.5, -0.3, 0.3);
@@ -248,7 +270,7 @@ export class Hull {
     push(0, 0, 0, -hx * brake * Math.sign(u), 0, -hz * brake * Math.sign(u));
 
     // ---- oar ----
-    if (helm.oar && !this.capsized) {
+    if (helm.oar) {
       const want = helm.oar > 0 ? 2.3 : -1.2, pull = clamp((want - u) * 0.6, -0.75, 0.75);
       if (helm.oar > 0 ? pull > 0 : pull < 0) push(0, 0, 0, hx * pull * m * T.pull, 0, hz * pull * m * T.pull);
     }
@@ -263,7 +285,6 @@ export class Hull {
     this.swingBoom(h, helm, side, air);
     const up2 = clamp(helm.sail / 0.25, 0, 1), rate = up2 > this.hoist ? 0.55 : 0.9;
     this.hoist += clamp(up2 - this.hoist, -rate * h, rate * h);
-    if (this.capsized) this.hoist = Math.max(0, this.hoist - h);
     const tackSide = Math.sign(this.boom) || side;
     // Wind angle measured on the side the boom is on; past dead astern it's sailing by the lee.
     const gamma = tackSide === side ? this.airAngle : 2 * Math.PI - this.airAngle;
@@ -290,19 +311,14 @@ export class Hull {
     push(0, 0, 0, wx, 0, wz);
 
     // ---- the crew's weight, to windward ----
-    const lean = this.capsized ? 0 : 0.32 * smooth(1.5, 5, air) * this.hoist + helm.hike * 0.68;
+    const lean = 0.32 * smooth(1.5, 5, air) * this.hoist + helm.hike * 0.68;
     this.hiked += (lean - this.hiked) * Math.min(1, h * 3.2);
     const w = R.set(-side * S.reach * this.hiked, 0, 0).applyQuaternion(this.quat);
     push(w.x, 0, w.z, 0, 0, 0);
     torque.x += -w.z * -S.crew * 9.81; torque.z += w.x * -S.crew * 9.81;
-    // Over she goes: once down, she lies on her side till someone hauls on the board.
-    if (this.capsized) {
-      const want = 1.75 * (Math.sign(this.heel) || 1), ir = m * (S.gyrRoll * S.beam) ** 2;
-      torque.addScaledVector(fwd, ((want - this.heel) * 9 - this.spin.dot(fwd) * 4) * ir);
-    }
 
     // Assisted, she's stiffer the further she goes.
-    if (this.guard && !this.capsized) {
+    if (this.guard) {
       const over = Math.max(0, Math.abs(this.heel) - 0.5), ir = m * (S.gyrRoll * S.beam) ** 2 * 1.7;
       torque.addScaledVector(fwd, -Math.sign(this.heel) * over * 60 * ir * this.guard);
     }
