@@ -117,6 +117,44 @@ function sunwheelGeo() {
   return g;
 }
 
+function dry(x: number, z: number, slope = 0.82) {
+  if (!onMap(x, z)) return false;
+  const w = waterSurfaceAt(x, z);
+  if (w !== null && w > heightAt(x, z) - 0.2) return false;
+  return normalAt(x, z).y > slope;
+}
+/** The nearest dry, level spot to a point (searching outward), or null. */
+function dryNear(x: number, z: number, reach: number, slope = 0.86) {
+  if (dry(x, z, slope)) return [x, z] as [number, number];
+  for (let r = 8; r <= reach; r += 8)
+    for (let i = 0; i < 16; i++) {
+      const a = (i / 16) * Math.PI * 2 + r * 0.1,
+        px = x + Math.cos(a) * r,
+        pz = z + Math.sin(a) * r;
+      if (dry(px, pz, slope)) return [px, pz] as [number, number];
+    }
+  return null;
+}
+/** Walk the far country before anyone arrives, a few milliseconds at a time: the lie of
+ * the land is remembered once looked up, and arriving mustn't wait on it. */
+export async function surveyDark() {
+  const spots: [number, number, number][] = [...SCARS.map((s) => [s.x, s.z, Math.max(120, s.r)] as [number, number, number]), ...Object.values(REGIONS).flatMap((reg) => reg.landmarks).filter((l) => mirrorKind(l.id, l.kind)).map((l) => [l.x, l.z, 160] as [number, number, number])];
+  let t = performance.now();
+  for (const [x, z, reach] of spots)
+    for (let r = 0; r <= reach; r += 8) {
+      let found = false;
+      for (let i = 0; i < (r ? 16 : 1) && !found; i++) {
+        const a = (i / 16) * Math.PI * 2 + r * 0.1;
+        found = dry(x + Math.cos(a) * r, z + Math.sin(a) * r, 0.8);
+      }
+      if (found) break;
+      if (performance.now() - t > 4) {
+        await new Promise((ok) => setTimeout(ok, 8));
+        t = performance.now();
+      }
+    }
+}
+
 export class DarkWorld {
   readonly group = new THREE.Group();
   readonly actions: Interactable[] = [];
@@ -183,24 +221,6 @@ export class DarkWorld {
     return this.memorySpots.get(id) ?? null;
   }
 
-  private dry(x: number, z: number, slope = 0.82) {
-    if (!onMap(x, z)) return false;
-    const w = waterSurfaceAt(x, z);
-    if (w !== null && w > heightAt(x, z) - 0.2) return false;
-    return normalAt(x, z).y > slope;
-  }
-  /** The nearest dry, level spot to a point (searching outward), or null. */
-  private dryNear(x: number, z: number, reach: number, slope = 0.86) {
-    if (this.dry(x, z, slope)) return [x, z] as [number, number];
-    for (let r = 8; r <= reach; r += 8)
-      for (let i = 0; i < 16; i++) {
-        const a = (i / 16) * Math.PI * 2 + r * 0.1,
-          px = x + Math.cos(a) * r,
-          pz = z + Math.sin(a) * r;
-        if (this.dry(px, pz, slope)) return [px, pz] as [number, number];
-      }
-    return null;
-  }
   private nearNode(x: number, z: number, r: number) {
     return this.nodes.some((n) => Math.hypot(n.pos.x - x, n.pos.z - z) < r);
   }
@@ -239,7 +259,7 @@ export class DarkWorld {
     }
     // The seven scars: a floor of fused glass, a ring of leaning stones, a memory on a plinth.
     for (const s of SCARS) {
-      const spot = this.dryNear(s.x, s.z, Math.max(120, s.r), 0.8) ?? [s.x, s.z];
+      const spot = dryNear(s.x, s.z, Math.max(120, s.r), 0.8) ?? [s.x, s.z];
       const [cx, cz] = spot;
       const R = Math.min(46, s.r * 0.4);
       this.scar(s.id, cx, cz, R);
@@ -266,7 +286,7 @@ export class DarkWorld {
       const k = kind!;
       const size = k === 'palace' ? 50 : k === 'tree' ? 30 : l.kind === 'city' || l.kind === 'capital' ? 34 : l.kind === 'castle' ? 22 : 26;
       if (seenAt.some(([x, z, r]) => Math.hypot(x - l.x, z - l.z) < r + size)) continue;
-      const spot = this.dryNear(l.x, l.z, 160, 0.8);
+      const spot = dryNear(l.x, l.z, 160, 0.8);
       if (!spot) continue;
       const [x, z] = spot;
       seenAt.push([x, z, k === 'palace' ? 320 : k === 'tree' ? 220 : size + 30]);
@@ -365,7 +385,7 @@ export class DarkWorld {
         const x = (i + hash(i, j, 12)) * C,
           z = (j + hash(i, j, 13)) * C;
         if (h <= 0.9 || Math.hypot(x - p.x, z - p.z) > R) continue;
-        if (this.dry(x, z, 0.85) && !this.onSite(x, z) && !this.nearNode(x, z, 8) && gravewoodClaims(x, z) < 0.3) {
+        if (dry(x, z, 0.85) && !this.onSite(x, z) && !this.nearNode(x, z, 8) && gravewoodClaims(x, z) < 0.3) {
           const n = 1 + Math.floor(hash(i, j, 16) * 4);
           for (let g = 0; g < n; g++) graves.push(new THREE.Vector3(x + (hash(i, j, 20 + g) - 0.5) * 8, 0, z + (hash(i, j, 30 + g) - 0.5) * 8));
         }
@@ -400,7 +420,7 @@ export class DarkWorld {
         const x = (i + 0.15 + hash(i, j, 41) * 0.7) * RC,
           z = (j + 0.15 + hash(i, j, 42) * 0.7) * RC;
         const kind: RuinKind = RUIN_KINDS[Math.floor(hash(i, j, 43) * RUIN_KINDS.length)];
-        if (!this.dry(x, z, 0.88) || this.nearNode(x, z, 30) || Math.hypot(x + 340, z - 330) < 190 || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
+        if (!dry(x, z, 0.88) || this.nearNode(x, z, 30) || Math.hypot(x + 340, z - 330) < 190 || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
         const seed = Math.floor(hash(i, j, 44) * 1e6);
         this.sites.push({
           key,
@@ -442,7 +462,7 @@ export class DarkWorld {
         const key = `${i},${j}`;
         const x = (i + 0.2 + hash(i, j, 61) * 0.6) * CC,
           z = (j + 0.2 + hash(i, j, 62) * 0.6) * CC;
-        if (Math.hypot(x - p.x, z - p.z) > 320 || !this.dry(x, z, 0.85) || this.nearNode(x, z, 15)) continue;
+        if (Math.hypot(x - p.x, z - p.z) > 320 || !dry(x, z, 0.85) || this.nearNode(x, z, 15)) continue;
         caches.add(key);
         if (!this.caches.has(key)) this.addCache(key, x, z);
       }
@@ -456,7 +476,7 @@ export class DarkWorld {
         if (this.packs.has(key) || this.cleared.has(key)) continue;
         const x = (i + 0.2 + hash(i, j, 81) * 0.6) * PC,
           z = (j + 0.2 + hash(i, j, 82) * 0.6) * PC;
-        if (!this.dry(x, z, 0.8) || this.nearNode(x, z, 28)) continue;
+        if (!dry(x, z, 0.8) || this.nearNode(x, z, 28)) continue;
         this.packs.set(key, { key, x, z, foes: [] });
       }
   }

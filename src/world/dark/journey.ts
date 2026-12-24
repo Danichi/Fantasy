@@ -17,7 +17,7 @@ import { DarkAir } from '../../render/darkAir';
 import { Crossing } from '../../render/crossing';
 import { DarkScenery } from './scenery';
 import { Tether, type DarkFlags } from './tether';
-import { DarkWorld, type DarkWorldDeps } from './world';
+import { DarkWorld, type DarkWorldDeps, surveyDark } from './world';
 import { DarkView } from './view';
 
 interface Hooks {
@@ -86,7 +86,12 @@ export class DarkJourney {
   }
   /** Make the Dark ready behind the scenes: a hand on a Sunwheel is warning enough. */
   prepare() {
-    return (this.scenery ??= new DarkScenery(this.h.r));
+    if (!this.scenery) {
+      this.scenery = new DarkScenery(this.h.r);
+      void surveyDark();
+      void this.scenery.water.prepare(this.h.player.pos);
+    }
+    return this.scenery;
   }
   get active() {
     return this.h.realm.mode === 'dark' && !!this.tether.run;

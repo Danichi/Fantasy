@@ -194,7 +194,7 @@ export class DarkWater {
           const m = this.build(ci + i, cj + j);
           this.tiles.set(key, m);
           if (m) this.group.add(m);
-          if (performance.now() - t0 > budget) return;
+          if (performance.now() - t0 > budget) return false;
         }
     if (this.tiles.size > (2 * R + 1) ** 2 * 2)
       for (const [key, m] of this.tiles) {
@@ -203,6 +203,12 @@ export class DarkWater {
         if (m) (m.removeFromParent(), m.geometry.dispose());
         this.tiles.delete(key);
       }
+    return true;
+  }
+  /** The same ahead of time, a little at once. */
+  async prepare(at: THREE.Vector3) {
+    const p = at.clone();
+    for (let i = 0; i < 400 && !this.stream(p, 4); i++) await new Promise((ok) => setTimeout(ok, 8));
   }
   /** Build everything near a point now (arriving). */
   warm(at: THREE.Vector3) {
