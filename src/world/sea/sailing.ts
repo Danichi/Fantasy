@@ -823,14 +823,15 @@ export class Sailing {
       : h.planing > 0.6 ? 'Planing!' : s.surge > 0.12 ? 'Surfing!' : head ? 'Head to wind - bear away' : !set ? (h.speed > 1 ? 'Gliding' : h.big ? 'Sails furled' : 'Sail down')
       : !h.big && Math.abs(h.heel) > 0.42 && h.hiked < 0.7 ? 'Heeling hard - lean out' : s.boat.gust > 0.5 ? 'A puff!' : h.fill > 0.75 ? POINT_NAMES(s.offWind) : h.big ? 'Sails shaking' : 'Sail shaking';
     const canvas = s.hull === 'rowboat' || !h.big || s.anchored ? '' : s.boat.setting ? (s.boat.going > 0 ? 'Making sail' : 'Taking in sail') : h.hoist < 0.05 ? '' : s.reefed ? 'Reefed down' : h.hoist > 0.95 ? 'All sail set' : h.hoist > 0.6 ? 'Most sail set' : h.hoist > 0.35 ? 'Half sail' : 'Easy sail';
-    return { boom: h.boom, fill: h.fill, hoist: s.hull === 'rowboat' ? 0 : h.hoist, gust: s.boat.gust, doing, canvas, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat.gust > 0.5 && h.fill > 0.75), masts: s.boat.plan ? s.boat.plan.masts.map((m) => m.z / s.length) : undefined, ship: s.hull !== 'skiff', showHints: s.anchored || this.skiffHints > 0 };
+    return { boom: h.boom, fill: h.fill, hoist: s.hull === 'rowboat' ? 0 : h.hoist, gust: s.boat.gust, doing, canvas, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat.gust > 0.5 && h.fill > 0.75), masts: s.boat.plan ? s.boat.plan.masts.map((m) => m.z / s.length) : undefined, ship: s.hull !== 'skiff', showHints: s.anchored || !!this.station || this.skiffHints > 0 };
   }
   private skiffHints = 25;
   private helmHints() {
     if (this.atHelm && this.current?.hull === 'skiff')
       return `${this.key('forward')} haul / harden sail · ${this.key('back')} ease / drop / back · ${this.key('left')}/${this.key('right')} steer · ${this.key('sprint')} lean out · ${this.key('seaRow')} row · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef · ${this.key('seaOrders')} ship & navigation`;
     if (!this.atHelm)
-      return `${this.key('interact')} interact with helm, ladder or berth · ${this.key('seaOrders')} ship & navigation · Mouse look`;
+      return this.station ? `${this.key('forward')} haul sail up · ${this.key('back')} take it in · ${this.key('seaReef')} reef · ${this.key('interact')} let go`
+        : `${this.key('interact')} at the wheel, ropes, capstan or pump · ${this.key('seaOrders')} ship & navigation`;
     return `${this.key('forward')}/${this.key('back')} ${this.current?.hull === 'rowboat' ? 'row / stop' : 'more / less sail'} · ${this.key('left')}/${this.key('right')} steer · ${this.key('interact')} helm / dock · ${this.key('seaOrders')} ship & navigation${this.current?.hull === 'rowboat' ? '' : ` · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef`}${this.current?.stats.guns ? ' · LMB fire the battery you face' : ''}`;
   }
   private warning(s: Ship) {
@@ -1372,13 +1373,14 @@ export class Sailing {
     this.station = { i, beat: 0, pull: 0, v: { pos: new THREE.Vector3(), yaw: 0, speed: 0, stand: true, grip: { hands: [new THREE.Vector3(), new THREE.Vector3()], bend: 0.1 } } };
     this.player.vehicle = this.station.v; this.player.lock = null;
     if (this.current) this.atStation(this.current);
-    this.hooks.toast(`On the ropes: ${this.key('forward')} hauls sail up, ${this.key('back')} takes it in, ${this.key('interact')} lets go.`);
+    this.hooks.toast(`On the ropes: ${this.key('forward')} hauls sail up, ${this.key('back')} takes it in, ${this.key('seaReef')} reefs, ${this.key('interact')} lets go.`);
   }
   private letGo() { if (!this.station) return; this.station = null; if (!this.atHelm) this.player.vehicle = null; const s = this.current; if (s && !s.small) this.player.teleport(this.player.pos.clone()); }
   private workStation(dt: number, ship: Ship) {
     const st = this.station!, inp = this.input, c = this.ctl;
     if (ship.sunk || this.autopilot?.ship === ship || inp.held('left') || inp.held('right') || inp.wasPressed('jump')) return this.letGo();
     const pull = inp.uiMode ? 0 : (inp.held('forward') ? 1 : 0) - (inp.held('back') ? 1 : 0);
+    if (!inp.uiMode && inp.wasPressed('seaReef')) { c.reef = !c.reef; this.hooks.toast(c.reef ? 'Reefed down.' : 'Reefs shaken out.'); }
     if (pull > 0) c.sail = Math.min(1, c.sail + dt * 0.3); else if (pull < 0) c.sail = Math.max(0, c.sail - dt * 0.4);
     st.pull += (pull - st.pull) * Math.min(1, dt * 6); st.beat += dt * 4.2 * Math.abs(st.pull);
   }
