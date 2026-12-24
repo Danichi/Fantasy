@@ -817,7 +817,7 @@ export class Sailing {
     return `${this.key('forward')}/${this.key('back')}/${this.key('left')}/${this.key('right')} swim · ${this.key('sprint')} faster · ${this.key('swimUp')} rise · ${this.key('swimDown')} dive · ${this.key('interact')} ladder / climb · ${this.key('seaOrders')} settings`;
   }
   private skiffReadout(s: Ship) {
-    const h = s.boat.hull, k = this.skipper, set = h.hoist > 0.1, head = h.airAngle < s.near - 0.05 && h.hoist > 0.4;
+    const h = s.boat.hull, k = this.skipper, set = h.hoist > 0.1, head = s.offWind < (s.near - 0.05) * 180 / Math.PI && h.hoist > 0.4; // (by the true wind: the wind over a moving deck always draws ahead)
     const doing = k.tie && !k.tie.fast ? 'Warping in' : s.anchored ? (h.moored ? 'Tied up' : s.boat.aweigh > 0.02 && h.big ? 'Anchoring' : 'At anchor') : h.aground ? 'Aground'
       : h.big && s.boat.aweigh < 0.98 ? 'Weighing anchor' : s.boat.helm.oar < 0 ? 'Backing off' : this.ctl.row > 0 ? (h.big ? 'Under sweeps' : 'Rowing') : s.hull === 'rowboat' ? 'Resting on the oars'
       : h.planing > 0.6 ? 'Planing!' : s.surge > 0.12 ? 'Surfing!' : head ? 'Head to wind - bear away' : !set ? (h.speed > 1 ? 'Gliding' : h.big ? 'Sails furled' : 'Sail down')
