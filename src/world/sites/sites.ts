@@ -184,7 +184,7 @@ export class Sites {
   action(at: THREE.Vector3): SiteAction | null {
     let best: SiteAction | null = null, bd = Infinity;
     for (const b of this.built.values()) {
-      if (Math.hypot(b.site.x - at.x, b.site.z - at.z) > 90) continue;
+      if (Math.hypot(b.site.x - at.x, b.site.z - at.z) > 130) continue;
       for (const a of b.live.actions) {
         if (a.enabled && !a.enabled()) continue;
         const d = a.at.distanceTo(at);

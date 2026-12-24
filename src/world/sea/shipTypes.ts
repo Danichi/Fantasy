@@ -50,9 +50,9 @@ export const HULLS: Record<HullId, HullDef> = {
     crewMin: 0, crewMax: 1, cargo: 2, draft: 0.3, guns: 0, harpoons: 0, length: 3.4, beam: 1.5, deckY: 0.2, helmZ: -0.3, capsize: 1.15,
   },
   skiff: {
-    id: 'skiff', name: 'Skiff', model: 'skiff', desc: 'A one-sail dinghy: quick, twitchy, and honest. Tips if you’re careless.',
+    id: 'skiff', name: 'Skiff', model: 'skiff', desc: 'Five metres of clinker planking and one good sail. She lifts to every puff: lean out, and she flies.',
     level: 1, price: 180, rent: 25, deposit: 60, speed: 6, accel: 1.4, turn: 0.75, hull: 60, sails: 40, seaworthy: 1.1,
-    crewMin: 0, crewMax: 1, cargo: 4, draft: 0.5, guns: 0, harpoons: 0, length: 4.2, beam: 1.6, deckY: 0.35, helmZ: -1.3, capsize: 0.95,
+    crewMin: 0, crewMax: 1, cargo: 4, draft: 0.5, guns: 0, harpoons: 0, length: 5, beam: 1.9, deckY: 0.35, helmZ: -1.4, capsize: 0.95,
   },
   sloop: {
     id: 'sloop', name: 'Fishing Sloop', model: 'fishing', desc: 'Broad, stable and forgiving, with a net winch and a live-well. A first real boat.',

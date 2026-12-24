@@ -1,3 +1,4 @@
+import { CRAFT } from '../../../sail/shore';
 import * as THREE from 'three';
 import { AURELLE, BASIN_QUAY, BRIDGE_SPAN, LADDERS, LEVEL, localGround, toLocal, type P2 } from '../../portCity';
 import { buildShip } from '../../cityKit';
@@ -435,6 +436,7 @@ function jetty(m: Mason, a: P2, b: P2, w: number, h = 1.35, o: { rail?: boolean;
     const bents = Math.max(1, Math.round(L / 3.6));
     for (let i = 0; i <= bents; i++) { const x = Math.min(L - 0.2, Math.max(0.5, (i / bents) * L)); m.beam('timber', [x, h - 0.45, -w / 2 - 0.1], [x, h - 0.45, w / 2 + 0.1], 0.22, 0.26, 0xa08066); for (const s of [-1, 1]) { const tall = i % 2 ? 0.2 : 0.75 + r() * 0.5 + (i === bents ? (o.tall ?? 0) : 0); post(m, x, h, s * (w / 2 + 0.16), tall, 0.16 + r() * 0.03, 5.6, tall > 0.6); } if (i) m.beam('timber', [x, -1.4, -w / 2], [x, h - 0.6, w / 2], 0.13, 0.13, 0x6b5c48); }
     m.solid(L, 0.5, w, L / 2, h - 0.5, 0);
+    m.solid(L, h + 1, w + 0.45, L / 2, -1.6, 0); // (no sailing in among the piles)
     // Where it runs in under the quay, a cleated gangplank takes up the step.
     if (!afloat(...m.uv(0, 0))) {
       let x = 0; while (x < L && !afloat(...m.uv(x, 0))) x += 0.1;
@@ -501,13 +503,13 @@ const FLEET: [number, number, number, number, ('set' | 'furled' | 'bare' | null)
   // out in the basin
   [91, 98, -1.9, 9.2, 'set', 'nets'], [83, 112, 1.2, 5, null, 'nets'], [120, 66, 2.6, 8.4, 'set', 'pots'],
   // the eastern docks
-  [106.6, 118.6, -1.25, 11.5, 'furled', 'crates', 0x3b4f66], [124, 119.6, 1.74, 7, null, 'pots'], [128.4, 73.4, 1.4, 8, 'bare', 'nets'], [129.6, 82, -1.7, 6.4, null, 'nets'], [118.6, 51, NORTH, 7.4, 'furled', 'nets', 0x7a3a2c],
+  [106.6, 118.6, -1.25, 11.5, 'furled', 'crates', 0x3b4f66], [124, 119.6, 1.74, 7, null, 'pots'], [128.4, 73.4, 1.4, 8, 'bare', 'nets'], [129.6, 82, -1.7, 6.4, null, 'nets'],  // (the T-head at 121, 53 is kept clear for the hired skiff: portCity's SKIFF_STEPS)
   // by the market
   [74, 144, 1.9, 7.2, null, 'crates'], [98.4, 140, NORTH + 0.05, 8.4, 'furled', 'pots', 0x35584f],
 ];
 function moorings(y: PortYard) {
   const { m } = y;
-  FLEET.forEach(([u, v, yaw, L, sail, cargo, paint], i) => m.at(u, v, SEA + 0.18, yaw, () => { boat(m, L, { mast: !!sail, sail: sail ?? undefined, cargo, paint: paint ?? [undefined, 0x4a4a48, undefined, 0x56707a, undefined][i % 5], n: i + 40 }); }));
+  FLEET.forEach(([u, v, yaw, L, sail, cargo, paint], i) => m.at(u, v, SEA + 0.18, yaw, () => { boat(m, L, { mast: !!sail, sail: sail ?? undefined, cargo, paint: paint ?? [undefined, 0x4a4a48, undefined, 0x56707a, undefined][i % 5], n: i + 40 }); CRAFT.add(m.solid(L * 0.27, 1.5, L * 0.9, 0, -0.7, 0).handle); }));
   // Free-standing mooring poles with their lines.
   for (const [u, v, h] of [[44.6, 80, 1.6], [47, 68, 1.8], [58, 64.6, 1.5], [74, 58, 1.7], [38, 121, 1.4], [86.6, 126, 2], [101.6, 122, 2.2], [119, 122.6, 1.5], [122, 70, 1.6], [115, 47, 1.6], [72, 141, 1.5], [104.6, 136, 1.7], [60, 140.4, 1.4]] as const) post(m, u, 0, v, h, 0.17, 5.5);
 }

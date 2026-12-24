@@ -1,4 +1,7 @@
 import { HarbourLandings } from './landings';
+import { Skipper, type Seat } from '../../sail/skipper';
+import { WAKES } from '../../sail/wake';
+import { standAt } from '../../sail/shore';
 import { phaseState, restorePhase, type PhaseState } from './snapshot';
 import { ShipStores, type StoresSave } from './stores';
 import type { PirateSave } from './seaThreats';
@@ -16,7 +19,7 @@ import { heightAt } from '../terrainHeight';
 import { addDropGlow, bestRarity } from '../dropGlow';
 import { SEA_LEVEL } from '../worldMap';
 import { waterSurfaceAt } from '../waterLevel';
-import { AURELLE, HARBOUR_ROADS, LADDERS, PORT_BERTHS, PORT_LANDING, portOwnedBerth } from '../portCity';
+import { AURELLE, HARBOUR_ROADS, LADDERS, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, portOwnedBerth } from '../portCity';
 import { buildCharacter, type BuiltCharacter } from '../../npc/charBuilder';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
 import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
@@ -218,7 +221,13 @@ export class Sailing {
   serpent: SeaSerpent | null = null;
   sharks: Shark[] = [];
   private hud = new SailingHud();
-  private helm = { pos: new THREE.Vector3(), yaw: 0, speed: 0, stand: true };
+  private helm: { pos: THREE.Vector3; yaw: number; speed: number; stand: boolean; sit?: Seat } = { pos: new THREE.Vector3(), yaw: 0, speed: 0, stand: true };
+  /** small boats: the hands, the lines, the wake and the noise (src/sail) */
+  readonly skipper: Skipper;
+  /** may the boats be heard? (main wires it to the sound settings) */
+  audible = () => false;
+  /** a hired skiff handed back at her berth: she lies there till you've gone */
+  private handedBack: Ship | null = null;
   private ctl: ShipControls = NO_CONTROL();
   private reload: Record<number, number> = { [-1]: 0, [1]: 0 };
   private harpoonT = 0;
@@ -297,6 +306,7 @@ export class Sailing {
 
     this.voyages = new SeaVoyages(scene, id=>hooks.signal?.(id), hooks.toast, (gold,xp)=>{hooks.addGold(gold);this.addXp(xp);hooks.save();});
     this.gunnery = new Gunnery(scene, fx);
+    this.skipper = new Skipper(scene, fx, player, cam);
     this.bolts = new Bolts(scene);
     this.gunnery.onShipHit = (ship, section, dmg, by, kind) => {
       if (ship === this.current) {
@@ -603,9 +613,11 @@ export class Sailing {
     if (this.rental) return this.ships.get('rental')!;
     const def = HULLS[hull];
     const port = PORTS.find((p) => p.id === portId)!;
-    const [x, z, yaw] = portId === 'portAurelle' ? port.berths[port.berths.length - 1] : port.berths[0];
+    const [x, z, yaw] = portId === 'portAurelle' ? (hull === 'skiff' ? SKIFF_STEPS : port.berths[port.berths.length - 1]) : port.berths[0];
+    this.handedBack?.dispose();
+    this.handedBack = null;
     this.rental = { hull, until: (this.hooks.day() + 1) * 24 + 8, deposit: def.deposit, port: portId, x, z, yaw, sections: [def.hull, def.hull, def.hull], water: 0 };
-    const r: ShipRecord = { id: 'rental', hull, name: hull === 'rowboat' ? 'Hired Rowboat' : hull === 'skiff' ? 'Hired Skiff' : hull === 'sloop' ? 'Mira’s Sloop' : 'The Hired Cutter', fit: STOCK_FIT(), hullColor: 0x6a4a2a, trim: 0x2f7f86, sections: this.rental.sections, sails: def.sails, water: 0, x, z, yaw, port: portId };
+    const r: ShipRecord = { id: 'rental', hull, name: hull === 'rowboat' ? 'Hired Rowboat' : hull === 'skiff' ? 'Hired Skiff' : hull === 'sloop' ? 'Mira’s Sloop' : 'The Hired Cutter', fit: STOCK_FIT(), hullColor: hull === 'skiff' ? 0xe6dcc6 : 0x6a4a2a, trim: 0x2f7f86, sections: this.rental.sections, sails: def.sails, water: 0, x, z, yaw, port: portId };
     const ship = this.spawn(r);
     ship.owner = 'rental';
     return ship;
@@ -617,7 +629,8 @@ export class Sailing {
     const ship = this.ships.get('rental');
     if (ship) {
       if (this.current === ship) this.leaveShip(this.landingNear(ship) ?? PORTS[0].landing);
-      ship.dispose();
+      if (ship.boat?.hull.moored) { this.handedBack?.dispose(); this.handedBack = ship; }
+      else ship.dispose();
       this.ships.delete('rental');
     }
     if (refund) {
@@ -797,7 +810,17 @@ export class Sailing {
   private swimHints() {
     return `${this.key('forward')}/${this.key('back')}/${this.key('left')}/${this.key('right')} swim · ${this.key('sprint')} faster · ${this.key('swimUp')} rise · ${this.key('swimDown')} dive · ${this.key('interact')} ladder / climb · ${this.key('seaOrders')} settings`;
   }
+  private skiffReadout(s: Ship) {
+    const h = s.boat!.hull, k = this.skipper, head = h.airAngle < 0.6 && h.hoist > 0.4;
+    const doing = k.tie && !k.tie.fast ? 'Warping in' : s.anchored ? (h.moored ? 'Tied up' : 'At anchor') : h.aground ? 'Aground' : s.boat!.helm.oar < 0 ? 'Backing off' : this.ctl.row ? 'Rowing'
+      : h.planing > 0.6 ? 'Planing!' : s.surge > 0.12 ? 'Surfing!' : head ? 'Head to wind - bear away' : h.hoist < 0.1 ? (h.speed > 1 ? 'Gliding' : 'Sail down')
+      : Math.abs(h.heel) > 0.42 && h.hiked < 0.7 ? 'Heeling hard - lean out' : s.boat!.gust > 0.5 ? 'A puff!' : h.fill > 0.75 ? POINT_NAMES(s.offWind) : 'Sail shaking';
+    return { boom: h.boom, fill: h.fill, hoist: h.hoist, gust: s.boat!.gust, doing, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat!.gust > 0.5 && h.fill > 0.75), showHints: s.anchored || this.skiffHints > 0 };
+  }
+  private skiffHints = 25;
   private helmHints() {
+    if (this.atHelm && this.current?.boat)
+      return `${this.key('forward')} haul / harden sail · ${this.key('back')} ease / drop / back · ${this.key('left')}/${this.key('right')} steer · ${this.key('sprint')} lean out · ${this.key('seaRow')} row · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef · ${this.key('seaOrders')} ship & navigation`;
     if (!this.atHelm)
       return `${this.key('interact')} interact with helm, ladder or berth · ${this.key('seaOrders')} ship & navigation · Mouse look`;
     return `${this.key('forward')}/${this.key('back')} ${this.current?.hull === 'rowboat' ? 'row / stop' : 'more / less sail'} · ${this.key('left')}/${this.key('right')} steer · ${this.key('interact')} helm / dock · ${this.key('seaOrders')} ship & navigation${this.current?.hull === 'rowboat' ? '' : ` · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef`}${this.current?.stats.guns ? ' · LMB fire the battery you face' : ''}`;
@@ -808,6 +831,7 @@ export class Sailing {
     if (s.fire > 0.05) return 'Fire aboard — leave the helm and help the crew with the buckets.';
     if (s.grounded) return `Grounded — lower sail, turn toward deep water, or use ${this.key('seaOrders')} to push clear.`;
     if (this.stores.days(this.crew) < 1) return 'Provisions are running low. Resupply through P at the next harbour.';
+    if (s.boat) return s.stormExposure > 0.35 && !s.reefed ? `Too much wind - ${this.key('seaReef')} reef her down.` : '';
     if (s.anchored) return `Anchor down. ${this.key('forward')} gets under way; ${this.key('seaAnchor')} raises the anchor.`;
     if (s.sailSet > 0.1 && s.offWind < 32 && s.hull !== 'rowboat')
       return `Wind straight ahead. Steer left or right to fill the sail; ${this.key('seaRow')} rows small boats clear.`;
@@ -1142,6 +1166,7 @@ export class Sailing {
     }
   }
   private voyageFrom = new THREE.Vector3();
+  private wakeAt = new WeakMap<Ship, number>();
 
   takeHelm() {
     const ship = this.current;
@@ -1154,6 +1179,7 @@ export class Sailing {
     this.player.lock = null;
     this.hooks.signal?.('sea-helm');
     this.placeHelm();
+    if (ship.boat) { this.cam.yaw = ship.yaw; this.cam.pitch = 0.3; }
   }
 
   leaveHelm() {
@@ -1188,8 +1214,10 @@ export class Sailing {
     ship.windOverride = null;
     ship.lean = 0;
     ship.disableDeck();
+    this.skipper.left();
     this.current = null;
-    this.player.teleport(land.clone().setY(heightAt(land.x, land.z) + 0.4));
+    // (A jetty's deck stands over the water: `land` carries its height.)
+    this.player.teleport(land.clone().setY(Math.max(heightAt(land.x, land.z), land.y > SEA_LEVEL + 1.4 ? land.y : -99) + 0.4));
     // A voyage crew goes home; your own crew waits in port.
     this.crew = this.crew.filter((c) => c.hire !== 'voyage');
     for (const c of this.crew) if (c.status === 'aboard') c.status = 'ashore';
@@ -1198,16 +1226,18 @@ export class Sailing {
     this.hooks.save();
   }
 
-  /** Dock at a port: the ship takes a berth and you step onto the quay. */
-  dock(port: Port) {
+  /** Dock at a port: the ship takes a berth (or, tied up by hand, lies where she is) and you step onto the quay. */
+  dock(port: Port, land?: THREE.Vector3) {
     const ship = this.current;
     if (!ship) return;
-    const [x, z, yaw] = this.freeBerth(port);
-    ship.pos.set(x, 0, z);
-    ship.yaw = yaw;
-    ship.speed = 0;
-    ship.place();
-    ship.place();
+    if (!land) {
+      const [x, z, yaw] = this.freeBerth(port);
+      ship.pos.set(x, 0, z);
+      ship.yaw = yaw;
+      ship.speed = 0;
+      ship.place();
+      ship.place();
+    }
     const rec = this.records.find((r) => this.ships.get(r.id) === ship);
     if (rec) rec.port = port.id;
     this.voyages.dock(port.id,this.hooks.day());
@@ -1240,13 +1270,37 @@ export class Sailing {
       for (const c of this.crew) c.morale = Math.max(c.morale, 0.4);
       this.hooks.toast('In port the crew\'s anger cools. Shore leave and a hot meal.');
     }
-    this.leaveShip(port.landing);
-    if (ship.owner === 'rental' && this.rental) this.endRental(true);
+    this.leaveShip(land ?? port.landing);
+    if (ship.owner === 'rental' && this.rental && (!land || this.byHireBerth(ship))) this.endRental(true);
+  }
+
+  /** Lying where Mira's lads can take a hired boat back. */
+  private byHireBerth(ship: Ship) {
+    return !!this.rental && ship.owner === 'rental' && Math.hypot(ship.pos.x - this.rental.x, ship.pos.z - this.rental.z) < 40;
+  }
+  /** What E does in a small boat: throw a line, step ashore, or run her up a beach. */
+  private skiffShore(ship: Ship): { label: string; run: () => void } | null {
+    const k = this.skipper, port = this.portAt(ship.pos);
+    if (k.tie && !k.tie.fast) return null;
+    const lying = ship.anchored ? k.quayBy(ship, 3) : null;
+    if (lying) {
+      const c = Math.cos(ship.yaw), s = Math.sin(ship.yaw), mid = lying.ends[0].clone().add(lying.ends[1]).multiplyScalar(0.5);
+      const land = new THREE.Vector3(mid.x + c * lying.side * 0.7, 0, mid.z - s * lying.side * 0.7);
+      land.y = SEA_LEVEL + standAt(land.x, land.z);
+      return { label: this.byHireBerth(ship) ? 'Step ashore and hand her back' : 'Step ashore', run: () => (port ? this.dock(port, land) : this.leaveShip(land)) };
+    }
+    if (k.canThrow(ship)) return { label: 'Throw a line ashore', run: () => { k.throwLine(ship, this.ctl); } };
+    if (Math.abs(ship.speed) < 2) {
+      const land = this.landingNear(ship, 4);
+      if (land) return { label: 'Go ashore', run: () => this.leaveShip(land) };
+    }
+    return null;
   }
 
   /** The nearest dry land (or pier) within reach of the ship's side. */
-  private landingNear(ship: Ship) {
+  private landingNear(ship: Ship, reach = 14) {
     for (const r of [ship.beam / 2 + 2, ship.beam / 2 + 5, ship.beam / 2 + 9, ship.beam / 2 + 14]) {
+      if (r > ship.beam / 2 + reach) break;
       for (let k = 0; k < 24; k++) {
         const a = (k / 24) * Math.PI * 2;
         const x = ship.pos.x + Math.cos(a) * r, z = ship.pos.z + Math.sin(a) * r;
@@ -1261,8 +1315,17 @@ export class Sailing {
     return PORTS.find((port) => Math.hypot(p.x - port.zone.x, p.z - port.zone.z) < port.r) ?? null;
   }
 
-  private placeHelm() {
+  private placeHelm(dt = 0) {
     const ship = this.current!;
+    this.cam.chasing = !!ship.boat;
+    if (ship.boat) {
+      this.skipper.sit(dt, ship, this.helm);
+      this.cam.seafaring = true;
+      this.cam.motion = this.settings.cameraMotion;
+      this.skipper.view(ship, this.settings.cameraMotion);
+      return;
+    }
+    this.helm.sit = undefined;
     const local = ship.def.model === 'skiff' ? new THREE.Vector3(0, 0.05, ship.def.helmZ) : new THREE.Vector3(0, ship.def.deckY + 0.05, ship.def.helmZ);
     this.helm.pos.copy(ship.toWorld(local));
     this.helm.yaw = ship.yaw;
@@ -1352,17 +1415,20 @@ export class Sailing {
         label: () => {
           const s = self.current;
           if (!s) return '';
+          if (s.boat) return self.skiffShore(s)?.label ?? '';
           const port = self.portAt(s.pos);
           if (port && Math.abs(s.speed) < 2.5) return `Dock at ${port.name}`;
           return self.landingNear(s) && Math.abs(s.speed) < 2 ? 'Go ashore' : '';
         },
         enabled: () => {
           const s = self.current;
+          if (s?.boat) return self.atHelm && !!self.skiffShore(s);
           if (!s || Math.abs(s.speed) >= 2.5) return false;
           return !!self.portAt(s.pos) || !!self.landingNear(s);
         },
         action: () => {
           const s = self.current!;
+          if (s.boat) return self.skiffShore(s)?.run();
           const port = self.portAt(s.pos);
           if (port) return self.dock(port);
           const land = self.landingNear(s);
@@ -1527,8 +1593,22 @@ export class Sailing {
     // Ships nobody sails ride at anchor (only the near ones need updating).
     for (const s of this.ships.values()) {
       if (s === ship) continue;
-      if (Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) < 700) s.update(dt, { ...NO_CONTROL(), anchor: true }, { skill: 0, assisted: true });
+      if (Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) < 700) {
+        s.update(dt, { ...NO_CONTROL(), anchor: true }, { skill: 0, assisted: true });
+        if (s.boat) this.skipper.berthed(s);
+      }
     }
+    if (this.handedBack) {
+      const s = this.handedBack;
+      if (Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) > 160) { s.dispose(); this.handedBack = null; }
+      else { s.update(dt, { ...NO_CONTROL(), anchor: true }, { skill: 0, assisted: true }); this.skipper.berthed(s); }
+    }
+    // Everything under way near you leaves its mark on the water.
+    const eye = ship?.pos ?? this.player.pos;
+    for (const o of [ship?.boat ? null : ship, ...this.pirates.map((q) => q.ship), this.consort?.ship, this.regatta.race?.rival]) {
+      if (o && Math.hypot(o.pos.x - eye.x, o.pos.z - eye.z) < 45) this.wakeAt.set(o, Skipper.mark(o, (this.wakeAt.get(o) ?? 0) + Math.abs(o.speed) * dt));
+    }
+    WAKES.update(dt, eye.x, eye.z);
     if (ship) {
       ship.perks = this.shipPerks();
       for (let k = 0; k < 3; k++) this.plugT[k] = Math.max(0, this.plugT[k] - dt);
@@ -1541,7 +1621,8 @@ export class Sailing {
         const err = Math.atan2(Math.sin(ship.yaw - this.lashed), Math.cos(ship.yaw - this.lashed));
         this.ctl.rudder = Math.max(-1, Math.min(1, err * 3));
       }
-      ship.lean = this.atHelm && (ship.hull === 'skiff' || ship.hull === 'sloop') && this.input.held('sprint') ? 1 : 0;
+      if (!ship.boat) ship.lean = this.atHelm && ship.hull === 'sloop' && this.input.held('sprint') ? 1 : 0;
+      else if (!this.atHelm || this.input.uiMode) ship.lean = 0;
       if (this.windT > 0) {
         this.windT -= dt;
         if (this.windT <= 0) {
@@ -1563,7 +1644,8 @@ export class Sailing {
       void before;
       // The shipwright patches holes at sea.
       if (eff.repair > 0) for (let i = 0; i < 3; i++) ship.sections[i] = Math.min(ship.stats.hull, ship.sections[i] + eff.repair * dt * (ship.sections[i] < ship.stats.hull * 0.98 ? 1 : 0));
-      if (this.atHelm) this.placeHelm();
+      if (ship.boat) this.skipper.step(dt, ship, this.ctl);
+      if (this.atHelm) this.placeHelm(dt);
       else if (ship.onDeck(this.player.pos)) {
         // Whoever stands on the deck moves with it, exactly.
         this.player.carry(ship.carry(this.player.pos), ship.carryYaw());
@@ -1659,8 +1741,12 @@ export class Sailing {
     const c = this.ctl;
     const steer = (inp.held('right') ? 1 : 0) - (inp.held('left') ? 1 : 0);
     c.rudder += (steer - c.rudder) * Math.min(1, dt * (steer ? 3 : 2));
-    if (inp.held('forward')) { c.anchor=false; c.sail = Math.min(1, c.sail + dt * 0.9); }
-    if (inp.held('back')) c.sail = Math.max(0, c.sail - dt * 1.2);
+    if (ship.boat) this.skipper.hands(dt, ship, c, inp);
+    else {
+      if (inp.held('forward')) { c.anchor=false; c.sail = Math.min(1, c.sail + dt * 0.9); }
+      if (inp.held('back')) c.sail = Math.max(0, c.sail - dt * 1.2);
+      c.row = inp.held('seaRow') ? 1 : 0;
+    }
     if (inp.wasPressed('seaReef')) {
       c.reef = !c.reef;
       this.hooks.toast(c.reef ? 'Sails reefed: slower, steadier.' : 'Reefs shaken out.');
@@ -1679,7 +1765,6 @@ export class Sailing {
       if (inp.held('seaTrimIn')) c.sheet = Math.max(0, c.sheet - dt * 0.8);
       if (inp.held('seaTrimOut')) c.sheet = Math.min(1.5, c.sheet + dt * 0.8);
     } else c.sheet = null;
-    c.row = inp.held('seaRow') ? 1 : 0;
     if (inp.wasPressed('seaLash') && ship.def.model !== 'skiff') {
       // Lash the wheel and walk away: she holds this heading.
       this.leaveHelm();
@@ -2003,6 +2088,10 @@ export class Sailing {
       return;
     }
     if (e === 'rogue') return;
+    if (e === 'bump') {
+      if (mine && d && d > 1.5) this.hooks.toast(d > 3 ? 'She hits hard! Planking splinters.' : 'A hard knock. Come in slower: drop the sail early and let her glide.');
+      return;
+    }
     if (e === 'broach' && mine) {
       this.hooks.shake(1);
       this.hooks.toast('A sea breaks over the side and knocks her flat!');
@@ -3026,6 +3115,7 @@ export class Sailing {
 
   frame(dt: number) {
     const ship = this.current;
+    this.skipper.frame(dt, ship && !this.inCabin ? ship : null, this.audible());
     this.hud.setBreath(this.player.breath, this.player.underwater);
     if(this.player.swimming) return this.hud.swim(this.player.stamina/this.player.maxStamina,this.player.diveDepth,this.player.sprinting,!!this.lastShipNear(),this.swimHints());
     if (!ship || this.inCabin) return this.hud.hide();
@@ -3033,11 +3123,13 @@ export class Sailing {
     const w = { dir: SEA.windDir };
     const windYaw = Math.atan2(w.dir.x, w.dir.y);
     const lvl = seamanshipLevel(this.xp);
+    if (ship.boat && !ship.anchored) this.skiffHints = Math.max(0, this.skiffHints - dt);
     this.hud.update(dt, {
+      small: ship.boat ? this.skiffReadout(ship) : undefined,
       name: ship.name, hull: ship.def.name,
       rowboat:ship.hull==='rowboat', order:this.ctl.sail, advanced:this.settings.advanced, units:this.settings.units, travelMode:this.travelMode,
       modeLabel:this.travelMode==='rowing'?'At the oars':this.atHelm?'At the helm':'On deck',
-      destination:this.regatta.race?this.regatta.notes(ship).join(' · '):this.voyages.description(ship,!!this.hooks.wants?.('sea-course'))??this.navigationReadout(ship),
+      destination:this.regatta.race?this.regatta.notes(ship).join(' · '):this.voyages.description(ship,!!this.hooks.wants?.('sea-course'))??(ship.boat&&!ship.anchored&&!this.route.route&&!this.hooks.waypoint?.()?'':this.navigationReadout(ship)),
       warning:this.warning(ship), ammunition:SHOT_NAMES[this.shot], target:this.targetReadout(ship),
       tether:this.gunnery.tetheredTo(ship)?`Harpoon attached · ${Math.round(this.gunnery.tetheredTo(ship)!.len)} m · Hold ${this.key('offhand')} to reel · ${this.key('seaCut')} release`:'',
       hints:this.helmHints()+(ship.stats.harpoon?` · ${this.key('offhand')} harpoon / reel`:'')+(this.shotKinds().length>1?` · ${this.key('seaShot')} ammunition`:'')+(this.perks.windcaller?' · Y windcall':'')+(this.perks.fullPress?' · U full press':''),
@@ -3644,7 +3736,7 @@ export class Sailing {
         hull: d.rental.hull,
         name: 'Hired Boat',
         fit: STOCK_FIT(),
-        hullColor: 0x6a4a2a,
+        hullColor: d.rental.hull === 'skiff' ? 0xe6dcc6 : 0x6a4a2a,
         trim: 0x2f7f86,
         sections: d.rental.sections,
         sails: HULLS[d.rental.hull].sails,
@@ -3706,6 +3798,11 @@ export class Sailing {
     }
     this.player.vehicle = null;
     this.cam.extra = 0;
+    this.cam.seafaring = false;
+    this.skipper.left();
+    this.handedBack?.dispose();
+    this.handedBack = null;
+    WAKES.clear();
     for (const p of this.pirates) p.dispose();
     this.pirates = [];
     this.boarding = null;

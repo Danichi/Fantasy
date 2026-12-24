@@ -14,6 +14,11 @@ export class ThirdPersonCamera {
   extra = 0;
   seafaring = false;
   motion = 0.35;
+  /** under sail in a small boat: what to follow, which way she's heading, and how fast */
+  chase: { at: THREE.Vector3; yaw: number; moving: number; roll: number; fov: number } = { at: new THREE.Vector3(), yaw: 0, moving: 0, roll: 0, fov: 0 };
+  chasing = false;
+  private idle = 0;
+  private rolled = 0;
   private armLen = 4.8;
   private combatRoom = 0;
   private shoulder = 0.48;
@@ -57,8 +62,20 @@ export class ThirdPersonCamera {
       if (!this.lockTarget) this.distance = clamp(this.distance + inp.wheel * 0.35, 2.6, 7.2);
     }
 
+    const chase = this.seafaring && this.chasing ? this.chase : null;
+    if (chase) {
+      // Look about freely; leave the mouse alone and the view swings back in behind her.
+      this.idle = inp.mouseDX || inp.mouseDY ? 0 : this.idle + dt;
+      const pull = clamp((this.idle - 1.1) / 1.4, 0, 1) * clamp((chase.moving - 0.8) / 2, 0, 1);
+      if (pull > 0 && !this.lockTarget) {
+        this.yaw = dampAngle(this.yaw, chase.yaw, 1.9 * pull, dt);
+        this.pitch = damp(this.pitch, 0.17, 0.9 * pull, dt);
+      }
+      focus = chase.at;
+    }
+
     // Pivot trails the player slightly for weight, but never far.
-    const target = new THREE.Vector3(focus.x, focus.y + 1.55 + this.extra * 0.22, focus.z);
+    const target = new THREE.Vector3(focus.x, focus.y + (chase ? 1.5 : 1.55 + this.extra * 0.22), focus.z);
     this.pivot.x = damp(this.pivot.x, target.x, 16, dt);
     this.pivot.z = damp(this.pivot.z, target.z, 16, dt);
     this.pivot.y = damp(this.pivot.y, target.y, this.seafaring ? 3 + this.motion * 4 : 9, dt);
@@ -119,7 +136,10 @@ export class ThirdPersonCamera {
     this.camera.lookAt(look);
     if (s > 0) this.camera.rotateZ((valueNoise(this.time * 20, 3.3) - 0.5) * 0.06 * s);
 
-    this.fov = damp(this.fov, this.fovBase + (sprinting ? 5 : 0) - this.aim * 12, 4, dt);
+    this.rolled = damp(this.rolled, chase ? chase.roll : 0, 3, dt);
+    if (Math.abs(this.rolled) > 1e-4) this.camera.rotateZ(this.rolled);
+
+    this.fov = damp(this.fov, this.fovBase + (chase ? chase.fov : 0) + (sprinting ? 5 : 0) - this.aim * 12, 4, dt);
     if (Math.abs(this.camera.fov - this.fov) > 0.01) {
       this.camera.fov = this.fov;
       this.camera.updateProjectionMatrix();

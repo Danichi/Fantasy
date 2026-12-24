@@ -1,0 +1,197 @@
+import * as THREE from 'three';
+import RAPIER from '@dimforge/rapier3d-compat';
+import { physics, STATIC_ONLY } from '../physics/physics';
+import { heightAt } from '../world/terrainHeight';
+import { SEA_LEVEL } from '../world/worldMap';
+import { currentAt, SEA, windAt } from '../world/sea/seaState';
+import type { Ship, ShipControls } from '../world/sea/ship';
+import { Hull, SKIFF, HANDS_OFF, type Surroundings } from './hull';
+import { SkiffModel, type SkiffLook } from './skiffModel';
+import { standAt } from './shore';
+import { gustAt } from './breeze';
+import { swellAt } from './swell';
+
+// The skiff as one of the game's ships (docs/design/sailing.md §4): a Hull does the
+// moving, the Ship keeps the books (damage, water, saves, who sails her). Anything
+// that moves the Ship from outside (a berth, a race start, a save) is taken over by
+// the hull at its next step.
+
+const RAY = new RAPIER.Ray({ x: 0, y: 0, z: 0 }, { x: 1, y: 0, z: 0 });
+
+export interface Handling { skill: number; assisted: boolean; storm: number; thrown: number; kick: number; drift: number }
+
+export class Skiff {
+  readonly hull = new Hull(SKIFF);
+  model: SkiffModel;
+  readonly helm = HANDS_OFF();
+  /** the wind she feels (true, m/s), and the puff over her */
+  readonly wind = { x: 0, z: 0 };
+  gust = 0;
+  private seen = { x: NaN, z: NaN, yaw: 0, speed: 0, side: 0, heel: 0, pitch: 0, heave: 0, sail: 0, sheet: 0 };
+  private down = false; private falling = false;
+  private surfT = 0;
+  private env: Surroundings;
+  /** what she's just done, for whoever makes the splash and the noise */
+  told?: (e: string, strength: number, at: THREE.Vector3) => void;
+
+  constructor(private ship: Ship, look: SkiffLook) {
+    this.model = new SkiffModel(look);
+    this.env = {
+      wind: (_x, _z, out) => { out.x = this.wind.x; out.z = this.wind.z; },
+      water: (x, z, out) => { swellAt(x, z, out); },
+      current: (_x, _z, out) => { out.x = this.stream.x; out.z = this.stream.z; },
+      bed: (x, z) => heightAt(x, z) - SEA_LEVEL,
+      wall: (ax, ay, az, bx, _by, bz, out) => {
+        RAY.origin.x = ax; RAY.origin.y = ay + SEA_LEVEL; RAY.origin.z = az;
+        RAY.dir.x = bx - ax; RAY.dir.y = 0; RAY.dir.z = bz - az;
+        const hit = physics.world.castRayAndGetNormal(RAY, 1, true, undefined, STATIC_ONLY);
+        if (!hit || Math.abs(hit.normal.y) > 0.7 || (!hit.normal.x && !hit.normal.z)) return false;
+        const l = Math.hypot(hit.normal.x, hit.normal.z);
+        out.t = hit.timeOfImpact; out.nx = hit.normal.x / l; out.nz = hit.normal.z / l;
+        return true;
+      },
+    };
+    this.hull.on = (e, k, at) => this.happened(e, k, at);
+  }
+  private stream = { x: 0, z: 0 };
+
+  repaint(look: SkiffLook) {
+    this.model.dispose();
+    this.model = new SkiffModel(look);
+  }
+
+  private happened(e: string, k: number, at: THREE.Vector3) {
+    const s = this.ship, hp = s.stats.hull, local = at.clone().sub(this.hull.pos).applyQuaternion(this.hull.quat.clone().invert());
+    this.told?.(e, k, at);
+    if (e === 'tack') s.onEvent?.('tack', k > 0.45 ? 1 : 0);
+    else if (e === 'gybe') {
+      const crash = k > 1.7 && !this.helm.reef;
+      if (crash) s.sailHp = Math.max(0, s.sailHp - s.stats.sails * 0.07);
+      s.onEvent?.('jibe', crash ? 1 : 0);
+    } else if (e === 'irons') s.onEvent?.('irons');
+    else if (e === 'ground') {
+      s.damage(0, k * hp * 0.03 * s.perks.groundDmg);
+      s.onEvent?.('ground', k);
+    } else if (e === 'bump') {
+      // Kissing the quay does nothing; hitting it does.
+      if (k > 1.5) s.damage(s.sectionOf(local), (k - 1.5) * hp * 0.09);
+      s.onEvent?.('bump', k);
+    }
+  }
+
+  /** Take over whatever's been changed on the Ship since the last step. */
+  adopt() {
+    const s = this.ship, h = this.hull, o = this.seen, knock = s.takeKnock();
+    const moved = Math.abs(s.pos.x - o.x) + Math.abs(s.pos.z - o.z) > 1e-6 || o.x !== o.x, turned = s.yaw !== o.yaw;
+    if (moved || turned || s.heel !== o.heel || s.pitch !== o.pitch || s.heave !== o.heave) {
+      if (moved) {
+        h.pos.set(s.pos.x, s.heave, s.pos.z);
+        h.holding = h.moored = false;
+        h.lines.length = 0;
+        if (s.heave === o.heave) h.pos.y = s.heave = swellAt(s.pos.x, s.pos.z, WATER).y;
+      } else h.pos.y = s.heave;
+      h.quat.setFromEuler(E.set(-s.pitch, s.yaw, s.heel, 'YXZ'));
+      // (Put somewhere new she keeps her headway; a save brings back her drift, to starboard +, as well.)
+      const drift = s.side !== o.side ? s.side : 0;
+      if (turned || moved) { h.vel.set(Math.sin(s.yaw) * s.speed - Math.cos(s.yaw) * drift, h.vel.y, Math.cos(s.yaw) * s.speed + Math.sin(s.yaw) * drift); h.spin.set(0, 0, 0); }
+      h.yaw = s.yaw; h.heel = s.heel; if (turned || moved) h.side = drift;
+    }
+    if (s.speed !== o.speed) {
+      const d = s.speed - h.speed, fx = Math.sin(h.yaw), fz = Math.cos(h.yaw);
+      if (!moved && !turned) { h.vel.x += fx * d; h.vel.z += fz * d; }
+      if (!s.speed) h.vel.x = h.vel.z = 0;
+      h.speed = s.speed;
+    }
+    if (s.sailSet !== o.sail) h.hoist = Math.min(1, s.sailSet / 0.25);
+    if (s.sheet !== o.sheet) h.sheet = s.sheet;
+    if (knock) h.spin.addScaledVector(V.set(Math.sin(h.yaw), 0, Math.cos(h.yaw)), knock * 2.6);
+    h.capsized = s.capsized;
+    // Hauled upright again.
+    if (this.down && !s.capsized) { h.quat.setFromAxisAngle(UP, h.yaw); h.spin.set(0, 0, 0); h.vel.set(0, 0, 0); h.heel = h.pitch = 0; }
+    this.down = s.capsized;
+    this.note();
+  }
+  /** Write the hull's state back to the Ship, and remember it. */
+  private note() {
+    const s = this.ship, h = this.hull, o = this.seen;
+    s.pos.x = o.x = h.pos.x; s.pos.z = o.z = h.pos.z;
+    s.yaw = o.yaw = h.yaw; s.speed = o.speed = h.speed; s.heave = o.heave = h.pos.y;
+    s.heel = o.heel = h.heel; s.pitch = o.pitch = h.pitch; s.sheet = o.sheet = h.sheet;
+    o.sail = s.sailSet;
+    s.side = o.side = h.side; s.roll = 0;
+  }
+
+  update(dt: number, ctl: ShipControls, how: Handling) {
+    const s = this.ship, h = this.hull, pk = s.perks, m = this.helm;
+    this.adopt();
+    const w = s.windOverride ?? windAt(h.pos.x, h.pos.z);
+    this.wind.x = w.dir.x * w.speed; this.wind.z = w.dir.y * w.speed;
+    this.gust += (gustAt(h.pos.x, h.pos.z) - this.gust) * Math.min(1, dt * 3);
+    s.windSpeed = w.speed;
+    const cur = currentAt(h.pos.x, h.pos.z);
+    s.currentSpeed = Math.hypot(cur.x, cur.z) * pk.current; s.currentId = cur.id;
+    // A storm's surface water runs with the wind and takes her along.
+    this.stream.x = cur.x * pk.current + SEA.windDir.x * how.drift; this.stream.z = cur.z * pk.current + SEA.windDir.y * how.drift;
+
+    m.tiller = ctl.rudder; m.sail = s.capsized || ctl.anchor ? 0 : ctl.sail; m.reef = ctl.reef; m.anchor = ctl.anchor;
+    m.steady = how.assisted; m.sheet = how.assisted ? null : ctl.sheet;
+    m.press = ctl.press ?? (s.pressT > 0 ? 1 : 0.35); m.hike = s.lean;
+    m.oar = ctl.row;
+    // Left to herself too near the wind, an assisted boat falls off until the sail fills
+    // (onward through the wind, if she was already swinging that way).
+    let round = 1;
+    if (how.assisted && m.sail > 0.2 && !m.anchor && !s.capsized) {
+      const off = Math.atan2(Math.sin(h.yaw - Math.atan2(-w.dir.x, -w.dir.y)), Math.cos(h.yaw - Math.atan2(-w.dir.x, -w.dir.y)));
+      this.falling = Math.abs(off) < (this.falling ? 0.84 : 0.66);
+      if (this.falling && Math.abs(m.tiller) < 0.12) m.tiller = -(Math.sign(off + h.spin.y * 0.9) || 1) * 0.7;
+      if (this.falling && h.speed < 1.4) round = 2;
+    } else this.falling = false;
+    // Stuck head to wind with the sail up, a learner gets a stroke of the oar to bring her round.
+    if (how.assisted && !m.oar && m.sail > 0.2 && !m.anchor && h.airAngle < 0.62 && h.speed < 1.1) m.oar = 0.7;
+    const canvas = (0.35 + 0.65 * (s.sailHp / s.stats.sails)) * s.mastCap, T = h.tune;
+    T.drive = (s.stats.speed / s.def.speed) ** 2 * canvas * pk.sailDrive * (s.pressT > 0 ? 1.3 : 1);
+    T.grip = 1 / s.stats.leeway; T.turn = (s.stats.turn / s.def.turn) * pk.turn * (how.assisted ? 1.12 : 1) * round;
+    T.stiff = s.stats.seaworthy / s.def.seaworthy; T.surf = pk.surf; T.reef = pk.reefSpeed;
+    h.shove = how.kick; h.guard = how.assisted && how.thrown < 0.5 ? 1 : 0;
+    h.flooded = s.water; h.capsized = s.capsized;
+    if (m.anchor && !h.holding) {
+      h.holding = true; h.hold.copy(h.pos); h.holdYaw = h.yaw;
+      h.moored = this.alongside();
+    }
+    h.step(dt, m, this.env);
+
+    s.anchored = ctl.anchor; s.reefed = ctl.reef;
+    s.sailSet = h.hoist * Math.max(0.25, Math.min(1, ctl.sail));
+    s.offWind = Math.acos(Math.max(-1, Math.min(1, -(Math.sin(h.yaw) * w.dir.x + Math.cos(h.yaw) * w.dir.y)))) * 180 / Math.PI;
+    s.trim = h.hoist > 0.2 ? 0.25 + 0.75 * h.fill : 1;
+    s.yawRate = h.spin.y; s.grounded = h.aground;
+    // Running down the face of a sea.
+    const surfing = h.surf > 0.35 && h.speed > 3.2 && h.airAngle > 1.6;
+    s.surge = surfing ? Math.min(0.5, h.surf * 0.3) : 0;
+    this.surfT -= dt;
+    if (surfing && this.surfT <= 0 && s.surge > 0.15) { this.surfT = 14; this.told?.('surf', 1, h.pos); s.onEvent?.('surf', s.surge); }
+    // Gunwale under: she ships it green.
+    const dip = Math.abs(h.heel) - 0.62;
+    if (dip > 0 && !s.capsized) s.water = Math.min(1, s.water + dip * dt * (how.assisted ? 0.1 : 0.4));
+    if (!s.capsized && Math.abs(h.heel) > 1.16 * Math.min(1.2, pk.capsizeMargin) && !h.guard) {
+      s.capsized = h.capsized = this.down = true;
+      s.onEvent?.('capsize');
+    }
+    this.note();
+  }
+
+  /** Is there a quay, a pier or a beach beside her? */
+  alongside() {
+    const h = this.hull, c = Math.cos(h.yaw), n = Math.sin(h.yaw);
+    for (const s of [1, -1]) for (const r of [1.6, 2.6]) for (const z of [0, 1.6, -1.6]) if (standAt(h.pos.x + c * s * r + n * z, h.pos.z - n * s * r + c * z) > 0.1) return true;
+    return false;
+  }
+
+  place(dt: number) {
+    this.adopt();
+    this.model.update(dt, this.hull, this.helm, this.wind, this.hull.moored || this.hull.lines.length > 0);
+  }
+  dispose() { this.model.dispose(); }
+}
+const E = new THREE.Euler(), V = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
+const WATER = { y: 0, nx: 0, ny: 1, nz: 0, vx: 0, vy: 0, vz: 0 };

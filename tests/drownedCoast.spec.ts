@@ -33,7 +33,7 @@ const HELPERS = `
     g.input.release('KeyW');
     return left < 0.6;
   };
-  const wake = async (id, n) => { for (let i = 0; i < 80 && S.foesFor(id).filter((f) => f.alive).length < n; i++) { g.stepSim(4); await sleep(25); } return S.foesFor(id).filter((f) => f.alive); };
+  const wake = async (id, n) => { for (let i = 0; i < 80 && S.foesFor(id).filter((f) => f.alive).length < n; i++) { g.stepSim(4); await sleep(25); } for (let i = 0; i < 60 && S.foesFor(id).some((f) => f.alive && f.body.risen === false); i++) { g.stepSim(10); await sleep(10); } return S.foesFor(id).filter((f) => f.alive); };
   p.invulnerable = true; S.enabled = true;
 `;
 const run = <R,>(page: import('@playwright/test').Page, body: string): Promise<R> => page.evaluate(`(async () => { ${HELPERS} ${body} })()`) as Promise<R>;

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { regionAt, SEA_LEVEL } from '../worldMap';
 import { HARBOUR_ROADS } from '../portCity';
 import { ISLAND_PORTS } from './islandPortsData';
+import { BREEZE, driftBreeze, gustAt, gustFactor } from '../../sail/breeze';
 
 // The state of the sea (docs/design/boating.md §5–6): one set of Gerstner
 // waves that the ocean shader draws and the ships float on (so what you see
@@ -155,12 +156,13 @@ export function cellStormAt(x: number, z: number) {
 /** Wind at a point: direction it blows toward and speed (m/s), with gusts. */
 export function windAt(x: number, z: number, t = SEA.t) {
   const storm = Math.max(SEA.storm, cellStormAt(x, z));
-  const gust = 0.82 + 0.18 * Math.sin(t * 0.31 + x * 0.004) * Math.sin(t * 0.17 + z * 0.005) + 0.12 * Math.sin(t * 1.3 + x * 0.01);
+  // The puffs you can see on the water (sail/breeze.ts), with a little flutter in them.
+  const puff = gustAt(x, z), gust = gustFactor(puff) + 0.03 * Math.sin(t * 1.3 + x * 0.01);
   const base = 3 + SEA.wind * 9 + dangerAt(x, z) * 0.9;
   const speed = (base + storm * 12) * gust;
   // Storms veer the wind: it swings back and forth every half minute or so.
   const veer = storm * 0.6 * Math.sin(t * 0.21 + z * 0.002);
-  const a = Math.atan2(SEA.windDir.y, SEA.windDir.x) + veer;
+  const a = Math.atan2(SEA.windDir.y, SEA.windDir.x) + veer + (puff - 0.3) * 0.1;
   return { dir: new THREE.Vector2(Math.cos(a), Math.sin(a)), speed, gust };
 }
 
@@ -174,6 +176,7 @@ export function updateSea(dt: number, camera: THREE.Vector3, weather: { wind: nu
   // The prevailing wind wanders slowly (westerlies, mostly).
   const wa = Math.atan2(SEA.windDir.y, SEA.windDir.x) + Math.sin(SEA.t * 0.003) * 0.0004 * dt;
   SEA.windDir.set(Math.cos(wa), Math.sin(wa));
+  driftBreeze(dt, SEA.windDir.x, SEA.windDir.y, SEA.wind);
   const danger = dangerAt(camera.x, camera.z);
   SEA.danger += (danger - SEA.danger) * Math.min(1, dt * 0.5);
   // Storm cells: in wild water they form every few minutes ahead of the wind.
@@ -242,6 +245,6 @@ export function currentAt(x: number, z: number) {
   return out;
 }
 
-export interface SeaWeatherSave { time:number; wind:number; direction:[number,number]; amp:number; storm:number; danger:number; cells:StormCell[]; nextStorm:number; }
-export function saveSeaWeather():SeaWeatherSave { return {time:SEA.t,wind:SEA.wind,direction:SEA.windDir.toArray() as [number,number],amp:SEA.amp,storm:SEA.storm,danger:SEA.danger,cells:structuredClone(STORMS),nextStorm:stormClock}; }
-export function restoreSeaWeather(s?:SeaWeatherSave){SEA.t=s?.time??0;SEA.wind=s?.wind??.4;SEA.windDir.fromArray(s?.direction??[1,.3]).normalize();SEA.amp=s?.amp??1;SEA.storm=s?.storm??0;SEA.danger=s?.danger??0;STORMS.splice(0,STORMS.length,...(s?.cells??[]));stormClock=s?.nextStorm??60;}
+export interface SeaWeatherSave { time:number; wind:number; direction:[number,number]; amp:number; storm:number; danger:number; cells:StormCell[]; nextStorm:number; gust?:[number,number]; }
+export function saveSeaWeather():SeaWeatherSave { return {time:SEA.t,wind:SEA.wind,direction:SEA.windDir.toArray() as [number,number],amp:SEA.amp,storm:SEA.storm,danger:SEA.danger,cells:structuredClone(STORMS),nextStorm:stormClock,gust:[BREEZE.x,BREEZE.z]}; }
+export function restoreSeaWeather(s?:SeaWeatherSave){SEA.t=s?.time??0;SEA.wind=s?.wind??.4;SEA.windDir.fromArray(s?.direction??[1,.3]).normalize();SEA.amp=s?.amp??1;SEA.storm=s?.storm??0;SEA.danger=s?.danger??0;STORMS.splice(0,STORMS.length,...(s?.cells??[]));stormClock=s?.nextStorm??60;[BREEZE.x,BREEZE.z]=s?.gust??[0,0];}
