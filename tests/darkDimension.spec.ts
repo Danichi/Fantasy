@@ -192,7 +192,8 @@ test('Sunwheel crossings lay the Dark over the living land, keep health and teth
     const farWheel = g.wheels.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
     go(farWheel.pos.x + 3.2, farWheel.pos.z);
     g.stepSim(1);
-    const obstruction = g.physics.addBox(farWheel.pos.clone().add(new g.THREE.Vector3(0, 5, 0)), new g.THREE.Vector3(16, 5, 16));
+    // (reaching well below the wheel: the ground falls away from it)
+    const obstruction = g.physics.addBox(farWheel.pos.clone().add(new g.THREE.Vector3(0, 2, 0)), new g.THREE.Vector3(16, 10, 16));
     const refusedObstructed = !j.emerge(farWheel.id) && j.active && g.physics.veilUp;
     g.physics.removeStatic(obstruction);
     const crossed = j.emerge(farWheel.id),

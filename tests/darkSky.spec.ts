@@ -68,6 +68,20 @@ test('crossing fades one world into the other, the clock runs on in the Dark, an
     const env = g.r.scene.environment,
       realism = STYLE.realism.value;
     await j.prepare().ready;
+    // The living sky from high over the wheel, to hold the one you come home to against.
+    const look = () => {
+      const c = g.r.camera;
+      for (let i = 0; i < 6; i++) {
+        c.position.set(at.x, at.y + 40, at.z);
+        c.rotation.set(0.55, 0, 0);
+        c.updateMatrixWorld();
+        g.r.applyTime(0.25, g.time.state, g.weather.p);
+        g.r.render(0.25);
+      }
+      return sky();
+    };
+    const before = look();
+    g.cam.snapTo(p.pos);
     j.instant = false;
     const accepted = j.enter('glen'),
       pulling = { active: j.active, holding: c.holding, phase: c.phase },
@@ -98,10 +112,10 @@ test('crossing fades one world into the other, the clock runs on in the Dark, an
     }
     j.instant = true;
     const back = { active: j.active, dark: DARK.value, env: g.r.scene.environment === env || !!g.r.scene.environment, realism: STYLE.realism.value === realism, sky: g.r.sky?.mesh.visible ?? true, reflect: g.r.reflect, scenery: !j.scenery.group.parent };
-    frame();
-    const blue = sky();
-    return { accepted, pulling, twice, turned, there, day, night, home, back, blue };
+    const after = look();
+    return { accepted, pulling, twice, turned, there, day, night, home, back, before, after };
   });
+  await page.screenshot({ path: info.outputPath('back.png') });
   expect(r.accepted).toBe(true);
   // Asked to cross: still in the living world, held, and it can't be asked twice.
   expect(r.pulling).toEqual({ active: false, holding: true, phase: 1 });
@@ -122,7 +136,7 @@ test('crossing fades one world into the other, the clock runs on in the Dark, an
   expect(Math.max(...r.night.sky)).toBeLessThan(26);
   expect(r.home).toBe(true);
   expect(r.back).toEqual({ active: false, dark: 0, env: true, realism: true, sky: true, reflect: null, scenery: true });
-  expect(r.blue[2]).toBeGreaterThan(90);
+  // The same sky as before you went (its clouds have moved a little).
+  for (let i = 0; i < 3; i++) expect(Math.abs(r.after[i]! - r.before[i]!), `${r.before} -> ${r.after}`).toBeLessThan(30);
   expect(errors).toEqual([]);
-  await page.screenshot({ path: info.outputPath('back.png') });
 });
