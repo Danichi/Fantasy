@@ -1,4 +1,4 @@
-// The helm's instruments (docs/design/boating.md §5.9), in the navy-and-gold
+// The helm's instruments (docs/design/boating.md §5.9; the skiff's small dial: sailing.md §5), in the navy-and-gold
 // of the menus: the ship and the sea it's on, a compass rose with the wind,
 // speed and point of sail, the trim telltales, sail, hull sections and water
 // in the hold, the waves against what the hull can take, the guns, the crew.

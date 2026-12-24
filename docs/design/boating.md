@@ -1,5 +1,7 @@
 # Boats, Sailing and Seamanship (design plan v0.3)
 
+> **Being replaced hull by hull:** the skiff already sails by [sailing.md](sailing.md) (physics, helm, camera, docking). §5 below still describes the rowboat and the bigger ships.
+
 Current implementation: [v0.5 seafaring rebuild](seafaring-rework.md).
 
 Original plan, with Malachi's decisions folded in (2026-10-03). The first

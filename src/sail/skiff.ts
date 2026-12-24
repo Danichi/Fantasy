@@ -28,7 +28,7 @@ export class Skiff {
   readonly wind = { x: 0, z: 0 };
   gust = 0;
   private seen = { x: NaN, z: NaN, yaw: 0, speed: 0, heel: 0, pitch: 0, heave: 0, sail: 0, sheet: 0 };
-  private down = false;
+  private down = false; private falling = false;
   private surfT = 0;
   private env: Surroundings;
   /** what she's just done, for whoever makes the splash and the noise */
@@ -135,11 +135,20 @@ export class Skiff {
     m.steady = how.assisted; m.sheet = how.assisted ? null : ctl.sheet;
     m.press = ctl.press ?? (s.pressT > 0 ? 1 : 0.35); m.hike = s.lean;
     m.oar = ctl.row;
+    // Left to herself too near the wind, an assisted boat falls off until the sail fills
+    // (onward through the wind, if she was already swinging that way).
+    let round = 1;
+    if (how.assisted && m.sail > 0.2 && !m.anchor && !s.capsized) {
+      const off = Math.atan2(Math.sin(h.yaw - Math.atan2(-w.dir.x, -w.dir.y)), Math.cos(h.yaw - Math.atan2(-w.dir.x, -w.dir.y)));
+      this.falling = Math.abs(off) < (this.falling ? 0.84 : 0.66);
+      if (this.falling && Math.abs(m.tiller) < 0.12) m.tiller = -(Math.sign(off + h.spin.y * 0.9) || 1) * 0.7;
+      if (this.falling && h.speed < 1.4) round = 2;
+    } else this.falling = false;
     // Stuck head to wind with the sail up, a learner gets a stroke of the oar to bring her round.
     if (how.assisted && !m.oar && m.sail > 0.2 && !m.anchor && h.airAngle < 0.62 && h.speed < 1.1) m.oar = 0.7;
     const canvas = (0.35 + 0.65 * (s.sailHp / s.stats.sails)) * s.mastCap, T = h.tune;
     T.drive = (s.stats.speed / s.def.speed) ** 2 * canvas * pk.sailDrive * (s.pressT > 0 ? 1.3 : 1);
-    T.grip = 1 / s.stats.leeway; T.turn = (s.stats.turn / s.def.turn) * pk.turn * (how.assisted ? 1.12 : 1);
+    T.grip = 1 / s.stats.leeway; T.turn = (s.stats.turn / s.def.turn) * pk.turn * (how.assisted ? 1.12 : 1) * round;
     T.stiff = s.stats.seaworthy / s.def.seaworthy; T.surf = pk.surf; T.reef = pk.reefSpeed;
     h.shove = how.kick; h.guard = how.assisted && how.thrown < 0.5 ? 1 : 0;
     h.flooded = s.water; h.capsized = s.capsized;
