@@ -2,7 +2,7 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
 import { rockNoise } from '../landscape/geology';
-import { inCountry } from './country';
+import { inCountry, ROAD_END } from './country';
 import { inValley } from './layout.js';
 import { landAt, shoreline, siteAt, roadSide } from './environment';
 import { countrySoil, fieldIndex, grainAt, roadMask, fieldTime } from './fields';
@@ -108,7 +108,7 @@ export function margins(root: T.Group, film: { value: number }, fast: boolean) {
       if (land.shore > 15 && land.road > 15 && land.erosion < 0.12) continue;
       const water = shoreline(x, z),
         edge = water.distance;
-      const verge = x > 180 ? (x < 2530 ? Math.abs(roadSide(x, z)) : 100) : 4.25 + wayGap(x, z);
+      const verge = x > 180 && x < ROAD_END ? Math.abs(roadSide(x, z)) : 4.25 + wayGap(x, z);
       if (edge < -3 || verge < 4.65 || roadMask(fieldIndex(x, z)) > 0.29) continue;
       const [y, dx, dz] = countrySoil(x, z, surveyHeightAt);
       const rise = y - water.level,

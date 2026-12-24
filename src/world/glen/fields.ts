@@ -8,7 +8,7 @@ import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { ROAD_SPECS, ROAD_HALF } from '../roadData';
 import { TRAILS, WATERCOURSES, channelHalf } from '../landscape/layout';
-import { bounds as b, roadZ, channel, bankWidth } from './country';
+import { bounds as b, roadZ, channel, bankWidth, ROAD_END } from './country';
 
 export type Point = [number, number];
 type Plot = { edge: Point[]; grain: boolean; tone: number; orchard: boolean };
@@ -181,7 +181,7 @@ export function prepareFields() {
   pixels = g.getImageData(0, 0, b.w, b.h).data;
   // Store perpendicular distance in the unused tone channel under the main
   // road. This keeps wheel wear continuous on the curves and out of side lanes.
-  for (let x = 177; x < 2580; x++) {
+  for (let x = 177; x < ROAD_END; x++) {
     const middle = roadZ(x + 0.5),
       inv = 1 / Math.hypot(1, (roadZ(x + 1) - roadZ(x - 1)) * 0.5);
     for (let z = Math.floor(middle) - 10; z < middle + 11; z++) {

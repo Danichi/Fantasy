@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ISLANDS, THEMES, SITES, HUB_LINKS, wardsOf, islandAt, islandLandingWater, type IslandDef, type IslandRegion, type IslandSite } from './layout';
 import { heightAt } from '../terrainHeight';
 import { SEA_LEVEL } from '../worldMap';
+import { HARBOUR_ROADS, PORT_LANDING } from '../portCity';
 import { StaticBatch } from '../cityKit';
 import { buildHouse, type WorldMats } from '../buildings';
 import { physics } from '../../physics/physics';
@@ -864,7 +865,7 @@ export class Archipelagos {
     return p
       ? { id, name: p.def.name, zone: p.zone.clone(), landing: p.landing.clone() }
       : id === 'portAurelle'
-        ? { id, name: 'Port Aurelle', zone: new THREE.Vector3(3000, 0, 150), landing: new THREE.Vector3(2930, heightAt(2930, 150) + 0.3, 150) }
+        ? { id, name: 'Port Aurelle', zone: new THREE.Vector3(HARBOUR_ROADS[0], 0, HARBOUR_ROADS[1]), landing: new THREE.Vector3(PORT_LANDING[0], heightAt(...PORT_LANDING) + 0.3, PORT_LANDING[1]) }
         : null;
   }
   sail(from: string, to: string) {

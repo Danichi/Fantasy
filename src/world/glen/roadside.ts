@@ -12,7 +12,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../../core/math';
 import { surveyHeightAt as ground, heightAt } from '../terrainHeight';
-import { roadZ } from './country';
+import { roadZ, ROAD_END } from './country';
 import { countrySoil } from './fields';
 import { shoals } from './narrows';
 import { scan } from './masonry';
@@ -215,7 +215,7 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
     }
   }
   for (let j = 0; j < 200; j++) {
-    const x = 218 + rng() * 2215;
+    const x = 218 + rng() * 2178;
     if ((x > 535 && x < 873) || (x > 1330 && x < 1425) || (x > 1530 && x < 1580)) continue;
     const side = rng() < 0.5 ? 1 : -1;
     for (let k = 0; k < 6; k++) {
@@ -361,7 +361,7 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
     let n = 0;
     for (let j = 0; j < 610; j++) {
       const x = (i + r()) * 16;
-      if (x < 186 || x > 2530 || (x > 771 && x < 869) || (x > 1539 && x < 1573)) continue;
+      if (x < 186 || x > ROAD_END || (x > 771 && x < 869) || (x > 1539 && x < 1573)) continue;
       const m = (roadZ(x + 1) - roadZ(x - 1)) * 0.5;
       const bank = j % 5 < 3;
       const offset = ((r() > 0.5 ? -1 : 1) * (bank ? 3.46 + 1.57 * r() : r() * 3.86)) / Math.hypot(1, m);

@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import REGIONS from './data/regions.json';
 import { fbm, smoothstep } from '../core/math';
+import { inPortZone, localGround, portWeight, shoreAt, toLocal } from './portCity';
+import { chalkInland, inChalkBay } from './port/coast';
 
 // Macro world data from the painted world map (tools/build-worldmap.mjs):
 // one texel per 60 m cell over the whole 22.7 x 15.2 km map. CPU copies
@@ -74,6 +76,42 @@ function greenInlandShores(c: Uint8ClampedArray, w: number, h: number) {
     if (elev < 200) c[i * 4 + 1] = dist[i] <= REACH ? RELIEF.beach : RELIEF.shore;
   }
 }
+/**
+ * Port Aurelle's harbour was dug after the map was painted. Write the city's own
+ * land and water into the coarse cells, so regions, the far sea and the seabed
+ * agree with the ground (portCity.ts), and give the old site back to the country.
+ */
+function chartPort(c: Uint8ClampedArray, w: number, h: number) {
+  const port = REGIONS.regions.findIndex((r) => r.id === 'portAurelle'), country = REGIONS.regions.findIndex((r) => r.id === 'cresha');
+  const encode = (y: number) => Math.round(((y - ELEV_MIN) / (ELEV_MAX - ELEV_MIN)) * 255);
+  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
+    const k = (j * w + i) * 4;
+    const x = WORLD_X0 + (i + 0.5) * CELL, z = WORLD_Z0 + (j + 0.5) * CELL;
+    if (c[k] === port) c[k] = country;
+    if (portWeight(x, z) < 0.35) {
+      // The chalk coast across the bay follows its own line, not the paint's.
+      if (!inChalkBay(x, z) || Math.abs(chalkInland(x, z)) > 720) continue;
+      const land = chalkInland(x, z) > 0;
+      if (land === c[k + 2] >= encode(0.6)) continue;
+      c[k] = land ? country : 255;
+      c[k + 1] = land ? RELIEF.open : RELIEF.shelf;
+      c[k + 2] = encode(land ? 8 : -9);
+      c[k + 3] = 0;
+      continue;
+    }
+    const [u, v] = toLocal(x, z);
+    const wet = shoreAt(u, v).land < 0;
+    c[k] = wet ? 255 : port;
+    c[k + 1] = wet ? RELIEF.shelf : RELIEF.open;
+    c[k + 2] = encode(wet ? -7 : Math.max(4, localGround(u, v)));
+    c[k + 3] = 0;
+  }
+}
+/** Every correction to the painted map, in order (tools use this too). */
+export function correctMacro(c: Uint8ClampedArray, w: number, h: number) {
+  greenInlandShores(c, w, h);
+  chartPort(c, w, h);
+}
 export type ReliefId = (typeof RELIEF)[keyof typeof RELIEF];
 
 export const REGION_IDS: string[] = REGIONS.regions.map((r) => r.id);
@@ -106,7 +144,7 @@ export async function loadWorldMap() {
   // Mountainness rides in alpha on the CPU side (kept out of the PNG's alpha,
   // which the browser would premultiply into the other channels).
   for (let k = 0; k < macro.w * macro.h; k++) macro.data[k * 4 + 3] = mountain.data[k * 4];
-  greenInlandShores(macro.data, macro.w, macro.h);
+  correctMacro(macro.data, macro.w, macro.h);
   cells = macro.data;
   const img = { width: macro.w, height: macro.h };
   macroTex = new THREE.DataTexture(new Uint8Array(cells.buffer.slice(0)), img.width, img.height, THREE.RGBAFormat);
@@ -145,6 +183,8 @@ export function regionAt(x: number, z: number) {
   // Kettle Cove's shore and the foot of the Great Winch belong to the White Mountains (the map paints them as the woods' edge).
   if (x > 4200 && x < 4720 && z < -3880 && z > -4200) return 'whiteMountains';
   const r = cells[cellIndex(x, z)];
+  // Port Aurelle's quays and pier are finer than a map cell: anything you can stand on there is the city's.
+  if (r === 255 && inPortZone(x, z) && shoreAt(...toLocal(x, z)).d > -1) return 'portAurelle';
   return r === 255 ? 'ocean' : REGION_IDS[r];
 }
 

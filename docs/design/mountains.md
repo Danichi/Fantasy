@@ -121,7 +121,7 @@ story flag `knowsLamplighter`, and a note in the journal.
 | Places | `regions.json` | Frostpeak Citadel (+2486, −5609); the Deep Hold (−1924, −5668) |
 | Terrain | the macro map | Peaks to about 825 m; the White Mountains meet the sea in cliffs along x ≈ 5.0 to 5.9 km (no natural beach) |
 | The expedition | `quests/portQuests.ts` (`dwarf-expedition`) | Bruni's preparations, sailing day at 8:00, then "the mountains open in a later chapter" |
-| Dwarves in Port Aurelle | the Dwarven Quarter, Bruni, the forge | Exist; the capital has a dwarf envoy, Thrain Ironbrow |
+| Dwarves in Port Aurelle | Forgewater, Bruni, the forge | Exist; the capital has a dwarf envoy, Thrain Ironbrow |
 | Boating | `world/sea/*` | Ships, storms, the serpent, currents (the North Reach runs this way), docking at island harbours |
 | Weather | `world/weather.ts` | Snow and blizzard states exist |
 | From updates 1 to 3 | | The dwarf origin's homeland; mithril, star-iron and the Deep Forge for crafting; the dungeon kit for the delves |

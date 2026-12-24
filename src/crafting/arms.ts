@@ -88,12 +88,12 @@ export function setupArms(ctx: ArmsContext) {
   crafter.onLearn = (rs, how) => ctx.toast(`${how === 'book' ? 'Learned to make' : 'Discovered'}: ${rs.map((r) => ITEMS[r.out].name).join(', ')}`);
   stationHook.label = (kind) => `${VERB[kind as StationKind]} · ${STATION_NAMES[kind as StationKind]}`;
   stationHook.use = (kind, where, bonus) => craft.show(kind as StationKind, where, bonus);
-  // Port Aurelle's open forge in the Dwarven Quarter: a master's forge (better quality).
+  // Port Aurelle's open forge in Forgewater: a master's forge (better quality).
   const portForge: Interactable = {
     pos: forgeAt, radius: 2.6,
-    label: () => `${VERB.forge} · the Dwarven Quarter (a master’s forge)`,
+    label: () => `${VERB.forge} · Forgewater (a master’s forge)`,
     enabled: () => forgeAt.lengthSq() > 1,
-    action: () => craft.show('forge', 'the Dwarven Quarter forge', 0.5),
+    action: () => craft.show('forge', 'the Forgewater forge', 0.5),
   };
   // Elder Glen's open forge, under the eaves beside Fröst Forge: the Glen's
   // smithing station out on the street, where you can see it (and its glow).

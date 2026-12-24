@@ -1,25 +1,27 @@
 import * as THREE from 'three';
 import type { Sailing } from '../sea/sailing';
 import type { Player } from '../../player/player';
+import { AURELLE as PORT, at } from '../portCity';
 
 // The Iron Kettle (docs/design/mountains.md §3): Bruni's sail-and-boiler
 // brigantine runs between Port Aurelle and Kettle Cove. The voyage is sailed,
 // not skipped: you're aboard while Captain Hamm Copperbeard's crew sails her
-// (take the wheel if you like; let go and they carry on), north-east up the
-// coast on the boiler, through a squall, past the serpent's water (or a pirate
+// (take the wheel if you like; let go and they carry on), out past the pier
+// head, round the Aurelle Light and north-east up the coast on the boiler, through a squall, past the serpent's water (or a pirate
 // cutter, if the serpent is already dead), until the white peaks come up over
 // the bow. About six minutes; resting below decks skips to landfall.
 
-/** The course north: out of Port Aurelle, round the headland, into the bay under the mountains. */
+/** Where she berths at each end: at Port Aurelle, inside the pier near its head. */
+const AURELLE: [number, number, number] = [...at(141, -82), 0.32];
+/** The course north: off the pier, round the breakwater and the light, wide of the chalk cliffs, into the bay under the mountains. */
 export const KETTLE_NORTH: [number, number][] = [
-  [2990, 156], [3200, 120], [3700, -300], [5000, -1300], [6150, -1800], [6850, -2600], [6650, -3300], [6000, -3900], [5200, -4150], [4482, -4075],
+  at(141, -82), at(160, -28), at(212, 6), at(275, 0), at(340, -90), at(430, -240), at(560, -420),
+  [5000, -1720], [6150, -1720], [6850, -2600], [6650, -3300], [6000, -3900], [5200, -4150], [4482, -4075],
 ];
-/** Where she berths at each end. */
-const AURELLE: [number, number, number] = [2968, 156, Math.PI / 2];
 const COVE: [number, number, number] = [4482, -4068, Math.PI];
 /** Where you step ashore. */
 const COVE_LANDING = new THREE.Vector3(4480, 0, -3990);
-const AURELLE_LANDING = new THREE.Vector3(2930, 0, 150);
+const AURELLE_LANDING = new THREE.Vector3(PORT.kettle[0], 0, PORT.kettle[1]);
 /** metres a second on the boiler */
 const CRUISE = 22;
 

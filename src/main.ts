@@ -679,7 +679,7 @@ async function boot() {
   // Passage north on the Iron Kettle, any day (she sails home from Kettle Cove's quay).
   const kettleHours = () => time.hour >= 6 && time.hour < 20;
   realm.overworldInteractables.push({
-    pos: PORT_SPOTS.berth.clone().setY(1), radius: 5,
+    pos: PORT_SPOTS.kettle.clone().setY(heightAt(PORT_SPOTS.kettle.x, PORT_SPOTS.kettle.z)), radius: 5,
     label: () => (kettleHours() ? 'Book passage on the Iron Kettle to Kettle Cove (30g)' : 'The Iron Kettle sails between 6:00 and 20:00'),
     enabled: () => !sailing.aboard && !mtn.kettle.voyaging,
     action: () => {
@@ -1494,8 +1494,8 @@ async function boot() {
   }, {
     harvestFair: fairAt.clone().setY(heightAt(fairAt.x, fairAt.z)),
     lanterns: portV(riverX(40) - 8, 40),
-    blackMarket: portV(PORT_SPOTS.thievesDoor.x - 2.5, PORT_SPOTS.thievesDoor.z - 3),
-    harbourWeek: portV(PORT_SPOTS.fishMarket.x - 6, PORT_SPOTS.fishMarket.z - 5),
+    blackMarket: portV(PORT_SPOTS.thievesDoor.x - 12, PORT_SPOTS.thievesDoor.z - 6),
+    harbourWeek: portV(PORT_SPOTS.fishMarket.x + 6, PORT_SPOTS.fishMarket.z - 2),
     tourney: portV(CAPITAL_SPOTS.lists.x + 12, CAPITAL_SPOTS.lists.z),
     dawnVigil: portV(CHAPEL.x + 2.5, CHAPEL.z - 12),
     lists: listsAt.clone(),

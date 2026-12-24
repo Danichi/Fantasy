@@ -6,8 +6,9 @@ import { fbm, smoothstep, clamp } from '../core/math';
 import { macroHeight, macroElevAt, reliefAt, RELIEF, SEA_LEVEL, sandWeight, worldMapReady } from './worldMap';
 import { shapeDesert } from './desert/desertLayout';
 import { ROAD_POLYS, CREEK } from './roadData';
-import { cityHeight } from './portCity';
+import { cityHeight, PORT_ORIGIN } from './portCity';
 import { capitalHeight } from './capitalCity';
+import { shapeCoast } from './port/coast';
 import { islandPadHeight } from './sea/islandPortsData';
 import { shapeIslands } from './islands/layout';
 import { landscapeWaterAt, shapeLandscape } from './landscape/layout';
@@ -64,7 +65,7 @@ export function graveyardDist(x: number, z: number) {
 }
 export const BRIDGE = new THREE.Vector2(0, 12); // x filled in from the river below
 /** Port Aurelle (formerly Tremison): the great port city on the eastern coast. */
-export const PORT_AURELLE = new THREE.Vector2(2760, 150);
+export const PORT_AURELLE = new THREE.Vector2(...PORT_ORIGIN);
 /** Authored Elder Glen terrain blends into the macro world between these radii. */
 export const LOCAL_R0 = 780, LOCAL_R1 = 1400;
 
@@ -190,9 +191,9 @@ function continentHeight(x: number, z: number) {
   h = discoveryCuts(x, z, h);
   // The Golden Expanse: real dune shapes on the sand, Ghagrabba's pad, the scavenger camps.
   if (x < -1800) h = shapeDesert(x, z, h, sandWeight(x, z));
-  // Port Aurelle stands on a levelled pad of terraces, quays and a causeway.
-  const city = cityHeight(x, z);
-  if (city) return countryBase(x,z,h) * (1 - city[1]) + city[0] * city[1];
+  // Port Aurelle: quays, terraces and two hills cut into the eastern shore.
+  const city = x > 3500 ? cityHeight(x, z) : null;
+  if (city) return shapeCoast(x, z, h * (1 - city[1]) + city[0] * city[1]);
   // The Royal Capital: a walled pad rising in terraces to the palace on Crown Hill.
   const cap = x < -3000 ? capitalHeight(x, z) : null;
   if (cap) return h * (1 - cap[1]) + cap[0] * cap[1];
@@ -211,7 +212,7 @@ function continentHeight(x: number, z: number) {
   }
   // The White Mountains' lower holds: Copperbrook, Stonegate, Frostpeak, the winch incline.
   if (x > 2200 && x < 4520 && z < -3940) h = mountainShape(x, z, h);
-  h = countryBase(x,z,h);
+  h = shapeCoast(x, z, countryBase(x,z,h));
   // Millbrook Brook cuts a small channel (the road crosses it on a bridge).
   if (x > 1500 && x < 1700 && z > -450 && z < 450) {
     const d = polyDist(x, z, CREEK_LINES);

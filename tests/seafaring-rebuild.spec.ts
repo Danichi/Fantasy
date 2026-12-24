@@ -348,8 +348,11 @@ test('charted routes remain in water and nearest swept contact wins', async ({ g
     const { chartRoute } = await import('/src/world/sea/navigation.ts' as string),
       { heightAt } = await import('/src/world/terrainHeight.ts' as string),
       { SEA_LEVEL } = await import('/src/world/worldMap.ts' as string);
-    const from = new T.Vector3(3050, 0, 200),
-      to = new T.Vector3(3500, 0, -200),
+    // From the hire berth inside the basin, out round the breakwater and the light.
+    const { PORT_BERTHS, at } = await import('/src/world/portCity.ts' as string);
+    const [bx, bz] = PORT_BERTHS[PORT_BERTHS.length - 1], [nx, nz] = at(420, -640);
+    const from = new T.Vector3(bx, 0, bz),
+      to = new T.Vector3(nx, 0, nz),
       route = chartRoute(from, to, 0.3, 'Coast');
     let safe = !!route;
     if (route)
@@ -600,15 +603,16 @@ test('the compact sailing HUD leaves boarding prompts visible and restores land 
       g.hud.prompt('Dock at Port Aurelle');
     });
     await page.waitForTimeout(100);
-    const r = await page.evaluate(() => {
+    const r = await page.evaluate(async () => {
       const g = (window as any).__game,
         s = g.sailing;
+      const { PORT_LANDING } = await import('/src/world/portCity.ts' as string);
       const hud = document.querySelector('.sea-hud')!.getBoundingClientRect(),
         prompt = document.querySelector('.prompt')!.getBoundingClientRect();
       const hidden = getComputedStyle(document.querySelector('.loadout-wrap')!).display;
       const inside = hud.left >= 0 && hud.right <= innerWidth && hud.bottom <= innerHeight;
       const clear = prompt.bottom < hud.top;
-      s.leaveShip(new g.THREE.Vector3(2938, 2, 196));
+      s.leaveShip(new g.THREE.Vector3(PORT_LANDING[0], 2.4, PORT_LANDING[1]));
       s.frame(1);
       return { hidden, inside, clear, land: getComputedStyle(document.querySelector('.loadout-wrap')!).display };
     });

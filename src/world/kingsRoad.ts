@@ -13,6 +13,7 @@ import { mulberry32 } from '../core/math';
 import { GRASS_MASKS } from './groundWindow';
 import type { FX } from '../fx/particles';
 import { CREEK, CREEK_BRIDGE } from './roadData';
+import { AURELLE } from './portCity';
 import { sunwheelTexture } from './glenLandmarks';
 import { StaticBatch } from './cityKit';
 
@@ -22,7 +23,7 @@ export const WAYSTONES: { id: string; name: string; pos: THREE.Vector3; /** cove
   { id: 'millbrook', name: 'Millbrook', pos: new THREE.Vector3(600, 0, 104) },
   { id: 'rest', name: "The Wayfarer's Rest", pos: new THREE.Vector3(1404, 0, 70) },
   { id: 'gull', name: 'Gull Ridge', pos: new THREE.Vector3(2226, 0, 96) },
-  { id: 'aurelle', name: 'Port Aurelle (Causeway)', pos: new THREE.Vector3(2548, 0, 168) },
+  { id: 'aurelle', name: 'Port Aurelle (Kingsgate)', pos: new THREE.Vector3(AURELLE.waystone[0], 0, AURELLE.waystone[1]) },
 ];
 
 // The King's Road between Elder Glen and Port Aurelle (World Expansion
@@ -30,7 +31,8 @@ export const WAYSTONES: { id: string; name: string; pos: THREE.Vector3; /** cove
 // the Wayfarer's Rest waystation (inn, stables, paddock, travelling
 // merchant), the Lantern Camp where an adventuring party rests, the bandit
 // hideout on Hollow Ridge, and the Gull Ridge overlook with the first view of
-// the sea and Port Aurelle's towers.
+// the sea. Just past it the coast road takes over and turns north for Port
+// Aurelle (port/coast.ts).
 
 export const MILLBROOK = new THREE.Vector3(640, 0, 70);
 export const CHAPEL = new THREE.Vector3(668, 0, 184);

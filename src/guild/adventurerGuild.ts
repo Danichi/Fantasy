@@ -8,6 +8,7 @@ import { ITEMS } from '../items/itemDefs';
 import { HALLS, makeContract, seeded, type ContractKind, type HallId } from './contracts';
 import { EXAMS, NAMED_KINDS, RANKS, rankIndex, type GuildRank } from './ranks';
 import { WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H } from '../world/worldMap';
+import { AURELLE } from '../world/portCity';
 
 export type { GuildRank } from './ranks';
 export type { HallId } from './contracts';
@@ -102,7 +103,7 @@ export interface HuntMark {
   glyph?: string;
 }
 
-const HALL_POS: Record<HallId, [number, number]> = { glen: [25, -18], port: [2746, 256], capital: [-3625, -1036] };
+const HALL_POS: Record<HallId, [number, number]> = { glen: [25, -18], port: AURELLE.guildHall, capital: [-3625, -1036] };
 const BOARD_SIZE = 8;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);

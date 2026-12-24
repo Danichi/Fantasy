@@ -1,7 +1,8 @@
-import { heightAt, riverX, roadDist, streetDist, TOWN_R, PORT_AURELLE, WORLD_SIZE, QUARRY_PIT } from '../terrainHeight';
+import { heightAt, riverX, roadDist, streetDist, TOWN_R, WORLD_SIZE, QUARRY_PIT } from '../terrainHeight';
 import { reliefAt, regionAt, sandWeight, RELIEF, SEA_LEVEL } from '../worldMap';
 import { fbm, smoothstep } from '../../core/math';
 import { crownSitePoint, roadPoint } from '../roadData';
+import { cityGround } from '../port/limits';
 
 // What grows where (herbalism content): every gatherable plant's habits —
 // regrowth, yield, night-only flowers, rarity, thorns — and the habitat
@@ -141,7 +142,6 @@ export function forestDensity(x: number, z: number, h = heightAt(x, z)) {
 
 /** Places nothing grows: towns, streets, the port, the capital, Ghagrabba, the road villages. */
 const KEEP_OUT: [number, number, number][] = [
-  [PORT_AURELLE.x, PORT_AURELLE.y, 180],
   [-3446, -1060, 330], // the Royal Capital
   [640, 70, 45], [668, 184, 30], [1385, 92, 55], [1072, 46, 30], // Millbrook, the chapel, the Wayfarer's Rest, the Lantern Camp
 ];
@@ -155,6 +155,7 @@ CROWN_KEEP_OUT.push([...roadPoint('capital', 420, -20), 14]);
 
 export function keptOut(x: number, z: number) {
   if (Math.hypot(x, z) < TOWN_R + 10) return true;
+  if (cityGround(x, z)) return true; // Port Aurelle
   for (const [cx, cz, r] of KEEP_OUT) if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
   for (const [cx, cz, r] of CROWN_KEEP_OUT) if ((x - cx) ** 2 + (z - cz) ** 2 < r * r) return true;
   if (Math.abs(x + 5830) < 460 && Math.abs(z - 700) < 420) return true; // Ghagrabba's walls

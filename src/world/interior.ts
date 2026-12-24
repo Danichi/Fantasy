@@ -6,6 +6,7 @@ import { worldUV, type WorldMats } from './buildings';
 import type { Door, InteriorKind } from './doors';
 import type { Interactable } from '../dungeon/instance';
 import { sunwheelTexture } from './glenLandmarks';
+import { inPortZone } from './portCity';
 
 /** Raked sand for the Sandbox floor (a little grain and a few rake lines). */
 function sandTexture() {
@@ -1454,7 +1455,7 @@ export class Interior {
 
   /** Authored Aurelle rooms share building blocks, but have distinct plans and purposes. */
   private portRoom() {
-    if (this.kind !== 'cabin' && (this.door.pos.x < 2690 || this.door.pos.x > 3000)) return false;
+    if (this.kind !== 'cabin' && !inPortZone(this.door.pos.x, this.door.pos.z)) return false;
     const name = this.door.name ?? '',
       m = this.m,
       sm = sharedMats(),

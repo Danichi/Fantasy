@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { ROAD_SPECS, ROAD_HALF, COBBLE_ZONES, type P2, type RoadSpec } from './roadData';
-import { CITY_STREETS, MARKET } from './portCity';
+import { CITY_BOUNDS, LIGHTHOUSE, pavingAt } from './portCity';
 import { CAP_STREETS, CAP_SQUARES, CAP_CENTER } from './capitalCity';
 import { walkHeightAt as heightAt } from './landscape/surfaces';
 import { physics } from '../physics/physics';
@@ -14,7 +14,7 @@ import type { WorldMats } from './buildings';
 
 /** World rectangle covered by the road texture (Elder Glen to Port Aurelle and
  *  the closed branch gates), and its resolution. */
-export const ROAD_RECT = { x0: -1100, z0: -800, w: 4100, h: 1650 };
+export const ROAD_RECT = { x0: -1100, z0: -1780, w: 5700, h: 2630 };
 /** The west sheet: the Crown Road beyond its gate, the Royal Capital, its
  *  roads, and the Caravan Way toward the Golden Expanse. */
 export const ROAD_RECT_W = { x0: -4400, z0: -1400, w: 3300, h: 2100 };
@@ -86,9 +86,12 @@ function rasterise(sh: Sheet) {
     }
   };
   // (Only rasterise what can land in this sheet.)
-  if (rect.x0 + rect.w > CITY_BOUNDS_X0) {
-    street(CITY_STREETS, 5);
-    square(MARKET[0], MARKET[1], 24);
+  if (rect.x0 + rect.w > CITY_BOUNDS.x0) {
+    // Port Aurelle's own plan says what is flagged: streets, squares, courts, quays.
+    for (let z = CITY_BOUNDS.z0; z < CITY_BOUNDS.z1; z += RES) for (let x = CITY_BOUNDS.x0 - 160; x < LIGHTHOUSE[0] + 24; x += RES) {
+      const p = pavingAt(x + RES / 2, z + RES / 2);
+      if (p > 0) cobble(x + RES / 2, z + RES / 2, p);
+    }
   }
   if (rect.x0 < CAP_CENTER[0]) {
     street(CAP_STREETS.slice(0, 1), 6.5); // the Royal Avenue is wider
@@ -101,7 +104,6 @@ function rasterise(sh: Sheet) {
   tex.needsUpdate = true;
   return tex;
 }
-const CITY_BOUNDS_X0 = 2560;
 
 /** The road texture for Elder Glen to Port Aurelle. */
 export function buildRoadTexture() {
@@ -198,11 +200,11 @@ export function buildRoadFurniture(scene: THREE.Scene, m: WorldMats, talk: (who:
   const barriers = new Map<string, { bars: THREE.Object3D[]; collider: ReturnType<typeof physics.addBox>; half: number }>();
   const stoneMat = m.bridgeStone ?? m.stone;
 
-  // Milestones every 500 m of the King's Road, counting down to Port Aurelle.
-  const kr = road('kings');
-  const total = roadLength(kr);
+  // Milestones every 500 m of the King's Road and the coast road, counting down to Port Aurelle.
+  const kr = road('kings'), coast = road('coast');
+  const inland = roadLength(kr), total = inland + roadLength(coast);
   for (let s = 500; s < total - 150; s += 500) {
-    const p = pointAlong(kr, s);
+    const p = s < inland ? pointAlong(kr, s) : pointAlong(coast, s - inland);
     const side = new THREE.Vector2(-p.dir.y, p.dir.x);
     const x = p.x + side.x * 5.2, z = p.z + side.y * 5.2;
     const y = heightAt(x, z);
@@ -240,6 +242,7 @@ export function buildRoadFurniture(scene: THREE.Scene, m: WorldMats, talk: (who:
     [1046, 132, [['LANTERN CAMP', -0.1], ['PORT AURELLE', Math.PI / 2], ['ELDER GLEN', -Math.PI / 2]]],
     [1874, 150, [['HOLLOW RIDGE (DANGER)', -0.1], ['PORT AURELLE', Math.PI / 2]]],
     [2204, 160, [['GULL RIDGE OVERLOOK', -0.3]]],
+    [2432, 116, [['PORT AURELLE · COAST ROAD', 2.75], ['ELDER GLEN', -Math.PI / 2]]],
     [636, 104, [['CHAPEL OF THE DAWN', 0.2]]],
     [341, 74, [['OLD KING\'S ROAD MINE', Math.PI], ['ELDER GLEN', -Math.PI / 2 - 0.25], ['PORT AURELLE', Math.PI / 2 - 0.1]]],
     [551, 86, [['THE GRAVEWOOD (DANGER)', Math.PI], ['ELDER GLEN', -Math.PI / 2 - 0.1], ['PORT AURELLE', Math.PI / 2 - 0.1]]],

@@ -1,6 +1,6 @@
 import { shipMotion, restoreMotion } from './shipState';
 import { seaRandom } from './runtime';
-import { AURELLE, LIGHTHOUSE } from '../portCity';
+import { AURELLE, at } from '../portCity';
 import * as THREE from 'three';
 import { events } from '../../core/events';
 import { SEA_LEVEL } from '../worldMap';
@@ -11,7 +11,7 @@ import { STOCK_FIT, type HullId } from './shipTypes';
 // The Port Aurelle Regatta (docs/design/boating.md §11): three races against
 // Captain Marisol Quint, the harbour's champion, each in boats the regatta
 // provides so it's skill against skill. The Harbour Cup in skiffs round the
-// harbour; the Lighthouse Run in cutters out round the lighthouse; the Stream
+// harbour roads; the Lighthouse Run in cutters out round the lighthouse; the Stream
 // Race out into the Aurelle Stream and home. Round the buoys in order; the
 // first across the line wins.
 
@@ -19,11 +19,11 @@ export type CourseId = 'harbourCup' | 'lighthouseRun' | 'streamRace';
 interface Course { id: CourseId; name: string; hull: HullId; level: number; buoys: [number, number][]; start: [number, number]; rival: number; prize: number; xp: number; say: [string, string] }
 
 export const COURSES: Course[] = [
-  { id: 'harbourCup', name: 'The Harbour Cup', hull: 'skiff', level: 1, start: [3060, 260], buoys: [[3170, 110], [3330, -50], [3470, 150], [3320, 390], [3070, 270]], rival: 0.88, prize: 150, xp: 120,
+  { id: 'harbourCup', name: 'The Harbour Cup', hull: 'skiff', level: 1, start: at(240, 30), buoys: [at(335, -60), at(420, -190), at(480, 40), at(370, 170), at(245, 25)], rival: 0.88, prize: 150, xp: 120,
     say: ['"Skiffs, round the harbour buoys. I\'ve won it nine years running, sweetheart. Try to keep up."', '"Well! Beaten in my own harbour. The Lighthouse Run is a different thing, mind."'] },
-  { id: 'lighthouseRun', name: 'The Lighthouse Run', hull: 'cutter', level: 8, start: [3060, 260], buoys: [[LIGHTHOUSE[0]+70, LIGHTHOUSE[1]-120], [3300, -360], [3800, -120], [3700, 440], [3070, 270]], rival: 0.98, prize: 400, xp: 300,
+  { id: 'lighthouseRun', name: 'The Lighthouse Run', hull: 'cutter', level: 8, start: at(240, 30), buoys: [at(590, -330), at(600, -600), at(880, -460), at(700, 240), at(245, 25)], rival: 0.98, prize: 400, xp: 300,
     say: ['"Cutters, out round the light and the outer marks. The wind does what it likes out there."', '"Twice. You\'ve twice beaten me. Nobody\'s done that. The Stream Race, then, if you dare it."'] },
-  { id: 'streamRace', name: 'The Stream Race', hull: 'brigantine', level: 15, start: [3110, 300], buoys: [[3900, 620], [4550, 1050], [4300, 1650], [3600, 950], [3110, 310]], rival: 1.06, prize: 1000, xp: 700,
+  { id: 'streamRace', name: 'The Stream Race', hull: 'brigantine', level: 15, start: at(300, 40), buoys: [[4620, -480], [4760, 180], [4440, 560], [4300, -400], at(300, 20)], rival: 1.06, prize: 1000, xp: 700,
     say: ['"Brigantines, out to the Aurelle Stream and home. Open water. If the pirates come, you sail through them."', '"Three for three. Take my pennant, Captain. You\'ve earned the harbour\'s name, and mine."'] },
 ];
 

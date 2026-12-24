@@ -93,7 +93,7 @@ test('terrain dressing is seeded, protects complete footprints, uses three batch
       tall,
       bodies: P.physics.world.bodies.len() - start,
       budgets,
-      reserved: [nature.canPlace(0, 0, 10), nature.canPlace(-2842, -2931, 20), nature.canPlace(2760, 150, 20)],
+      reserved: [nature.canPlace(0, 0, 10), nature.canPlace(-2842, -2931, 20), nature.canPlace(...((await import('/src/world/portCity.ts' as string)).AURELLE.marketBoard as [number, number]), 20)],
     };
   });
   console.log('living terrain', r);

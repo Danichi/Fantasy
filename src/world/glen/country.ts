@@ -4,6 +4,8 @@ import { ROAD_SPECS } from '../roadData';
 import { valleyRiver } from './layout.js';
 const { abs, sin, cos, exp, max, min } = Math;
 export const eastRoad = ROAD_SPECS.find((s) => s.id === 'kings')!.pts;
+/** Where the King's Road hands over to the coast road and turns away north: roadZ means nothing east of here. */
+export const ROAD_END = eastRoad[eastRoad.length - 1][0];
 export const bounds = { x: -768, z: -768, w: 3456, h: 1408 };
 export function inCountry(x: number, z: number) {
   return x >= -768 && x < 2688 && z >= -768 && z < 640;

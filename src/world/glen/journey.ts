@@ -21,6 +21,7 @@ import { WorldTime } from '../worldTime';
 import { Weather } from '../weather';
 import { buildKingsRoad } from '../kingsRoad';
 import { buildPortAurelle } from '../portAurelle';
+import { PORT_ORIGIN } from '../portCity';
 import { River } from '../water';
 import { Ocean } from '../sea/ocean';
 import { Landscape } from '../landscape/landscape';
@@ -39,7 +40,7 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Millbrook crossing', 1530, 123, 2.5, 1580, 13, 125],
   ['Hollow Ridge', 1754, 5, 4, 1835, 42, 14],
   ['Gull Ridge', 2183, 163, 3.5, 2240, 49, 111],
-  ['The coast road', 2415, 148, 15, 2500, 8, 178],
+  ['The coast road', 2415, 148, 15, 2470, 14, 20],
   [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
   // The Glen's own country. Heights here are metres above the ground looked at.
   ['Under the Scar', -150, -206, 12, -290, 12, -378],
@@ -66,8 +67,14 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['The Walled Graveyard', 702, -594, 7, 700, 1, -558],
   ['Black Lyn', 576, -578, 2.2, 600, 1, -596],
   ['Barrow Hill and the Meadow Lane', -4, 214, 9, -30, 4, 330],
+  // On from Gull Ridge: the coast road north, and the city at the end of it.
+  ['The coast road north', 2452, -150, 9, 2470, 2, -330],
+  ['The bay below the hills', 3110, -1024, 12, 3240, 3, -1104],
+  ['The brow above Port Aurelle', PORT_ORIGIN[0] + 4, PORT_ORIGIN[1] + 246, 5, PORT_ORIGIN[0] + 10, 6, PORT_ORIGIN[1] - 10],
+  ['The Grand Exchange', PORT_ORIGIN[0] - 48, PORT_ORIGIN[1] + 8, 1.7, PORT_ORIGIN[0] + 40, 4, PORT_ORIGIN[1] - 4],
 ];
 const HOME = stops.findIndex((s) => s[0] === 'Under the Scar');
+const COAST = stops.length - 4;
 export async function journey() {
   const params = new URLSearchParams(location.search),
     clean = params.has('clean');
@@ -121,7 +128,7 @@ export async function journey() {
     const hour=Math.round(time.hour*60);
     const clock=String(Math.floor(hour/60)).padStart(2,'0')+':'+String(hour%60).padStart(2,'0');
     const label = route.querySelector('small')!;
-    label.textContent = (index >= HOME ? 'ELDER GLEN　' : 'KING’S ROAD　') + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
+    label.textContent = (index >= COAST ? 'COAST ROAD　' : index >= HOME ? 'ELDER GLEN　' : 'KING’S ROAD　') + String(index + 1).padStart(2, '0') + ' / ' + stops.length + '  •  ' + clock + '  •  ' + weather.forced;
   }
   // Optional settled conditions for visual review, without touching saves.
   if(params.has('settled'))for(let i=0;i<125;i++)weather.update(1,'cresha',time.hour);
@@ -294,8 +301,8 @@ export async function journey() {
     eye.z -= speed * (cos(yaw) * f + sin(yaw) * s);
     if (ground) slide?.(eye);
     eye.y += speed * (held('E') - held('Q'));
-    eye.x = T.MathUtils.clamp(eye.x, -850, 3070);
-    eye.z = T.MathUtils.clamp(eye.z, -730, 600);
+    eye.x = T.MathUtils.clamp(eye.x, -850, 4900);
+    eye.z = T.MathUtils.clamp(eye.z, -2100, 600);
     // Free flight can pass below bridges. Only walking snaps to the deck.
     const level=cameraWaterLevel(eye.x,eye.z);
     const floor = ground ? walkHeightAt(eye.x,eye.z)+1.71 : heightAt(eye.x,eye.z)+(level===null ? 1.71 : .25);

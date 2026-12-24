@@ -61,17 +61,20 @@ const MAX_REGROW = 130;
 const LEARN_AFTER = 5;
 const THORN_GLOVES = 'thornGloves', SICKLE = 'herbSickle', ALMANAC = 'herbAlmanac';
 
-/** Fixed patches along the King's Road (as they were before phase 4, plus new finds). */
+/** Fixed patches along the King's Road and the coast road (as they were before phase 4, plus new finds). */
 const ROADSIDE: [HerbId, number, number][] = [
   ['sungrass', 132, 18], ['wildmint', 151, 30], ['moongrass', 178, 8], ['sungrass', 290, 70],
   ['ironleaf', 480, 104], ['wildmint', 640, 118], ['moongrass', 790, 96], ['sungrass', 960, 136],
   ['ironleaf', 1130, 108], ['wildmint', 1300, 132], ['moongrass', 1470, 110], ['sungrass', 1620, 140],
   ['ironleaf', 1790, 124], ['wildmint', 1950, 162], ['moongrass', 2120, 138], ['sungrass', 2300, 166],
-  ['ironleaf', 2450, 136], ['wildmint', 2560, 164], ['brambleBerries', 560, 102], ['wildGarlic', 880, 138],
+  ['ironleaf', ...roadPoint('coast', 140, 8)], ['wildmint', ...roadPoint('coast', 420, -8)], ['brambleBerries', 560, 102], ['wildGarlic', 880, 138],
   ['brambleBerries', 1210, 104], ['silverthistle', 1560, 142], ['brambleBerries', 1880, 118], ['emberroot', 2250, 134],
   // The herbalist's roadside: yarrow, chamomile and marigold along the King's Road.
   ['yarrow', 420, 60], ['chamomile', 700, 122], ['marigold', 1010, 146], ['yarrow', 1500, 104],
   ['nettle', 1700, 112], ['chamomile', 2050, 168], ['yarrow', 2380, 134],
+  // Up the coast road to Port Aurelle.
+  ['sungrass', ...roadPoint('coast', 700, 9)], ['moongrass', ...roadPoint('coast', 1000, -9)], ['chamomile', ...roadPoint('coast', 1300, 8)],
+  ['ironleaf', ...roadPoint('coast', 1600, -9)], ['wildmint', ...roadPoint('coast', 1900, 9)],
 ];
 /** Patches along the Crown Road short of the checkpoint: [plant, metres along, metres to the left]. */
 const CROWNSIDE: [HerbId, number, number][] = [
