@@ -338,7 +338,7 @@ export class Skipper {
   frame(dt: number, ship: Ship | null, audible: boolean) {
     const b = ship?.boat ?? null, h = b?.hull ?? null, at = h ? P.set(h.pos.x, SEA_LEVEL + h.pos.y, h.pos.z) : P;
     this.air.update(dt, !!h && Math.hypot(b!.wind.x, b!.wind.z) > 1.5, at, b?.wind ?? { x: 0, z: 0 }, this.cam.camera.position);
-    this.sound.update(dt, h, audible);
+    this.sound.update(dt, h, audible, ship && h?.big ? { winding: ship.boat.winding, pumping: ship.boat.pumps, setting: ship.boat.setting, dropping: ship.boat.dropping } : undefined);
   }
   left() { this.tie = null; this.tieOf = null; }
 }

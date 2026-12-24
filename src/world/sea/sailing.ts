@@ -822,7 +822,7 @@ export class Sailing {
       : h.big && s.boat.aweigh < 0.98 ? 'Weighing anchor' : s.boat.helm.oar < 0 ? 'Backing off' : this.ctl.row > 0 ? (h.big ? 'Under sweeps' : 'Rowing') : s.hull === 'rowboat' ? 'Resting on the oars'
       : h.planing > 0.6 ? 'Planing!' : s.surge > 0.12 ? 'Surfing!' : head ? 'Head to wind - bear away' : !set ? (h.speed > 1 ? 'Gliding' : h.big ? 'Sails furled' : 'Sail down')
       : !h.big && Math.abs(h.heel) > 0.42 && h.hiked < 0.7 ? 'Heeling hard - lean out' : s.boat.gust > 0.5 ? 'A puff!' : h.fill > 0.75 ? POINT_NAMES(s.offWind) : h.big ? 'Sails shaking' : 'Sail shaking';
-    const canvas = s.hull === 'rowboat' || !h.big || s.anchored ? '' : s.boat.setting ? (this.ctl.sail > h.hoist ? 'Making sail' : 'Taking in sail') : h.hoist < 0.05 ? '' : s.reefed ? 'Reefed down' : h.hoist > 0.95 ? 'All sail set' : h.hoist > 0.6 ? 'Most sail set' : h.hoist > 0.35 ? 'Half sail' : 'Easy sail';
+    const canvas = s.hull === 'rowboat' || !h.big || s.anchored ? '' : s.boat.setting ? (s.boat.going > 0 ? 'Making sail' : 'Taking in sail') : h.hoist < 0.05 ? '' : s.reefed ? 'Reefed down' : h.hoist > 0.95 ? 'All sail set' : h.hoist > 0.6 ? 'Most sail set' : h.hoist > 0.35 ? 'Half sail' : 'Easy sail';
     return { boom: h.boom, fill: h.fill, hoist: s.hull === 'rowboat' ? 0 : h.hoist, gust: s.boat.gust, doing, canvas, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat.gust > 0.5 && h.fill > 0.75), masts: s.boat.plan ? s.boat.plan.masts.map((m) => m.z / s.length) : undefined, ship: s.hull !== 'skiff', showHints: s.anchored || this.skiffHints > 0 };
   }
   private skiffHints = 25;

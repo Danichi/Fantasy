@@ -120,8 +120,8 @@ export class Gunnery {
     }
     // Grape and chain carry short: they're for close work.
     const maxRange = shot === 'grape' ? 70 : shot === 'chain' ? 100 : 140;
-    // Elevation for the range on a flat arc (plus the ship's roll: fire on the up-roll).
-    const elev = 0.5 * Math.asin(Math.max(-1, Math.min(1, (Math.max(12, Math.min(maxRange, range)) * 9.8) / (BALL_SPEED * BALL_SPEED))));
+    // Laid for the range and for how high her guns stand: chain at the rigging, the rest between wind and water.
+    const reach = Math.max(12, Math.min(maxRange, range)), fly = reach / BALL_SPEED, mark = SEA_LEVEL + (shot === 'chain' ? 4 : shot === 'grape' ? 2 : 1.2);
     const beam = new THREE.Vector3(Math.cos(ship.yaw) * -side, 0, -Math.sin(ship.yaw) * -side).normalize();
     let aim = beam.clone();
     if (targetPos) {
@@ -135,7 +135,7 @@ export class Gunnery {
       const muzzle = ship.toWorld(ship.gunLocal(side, k).add(new THREE.Vector3(-side * 1.1, 0.05, 0)));
       const spread = (seaRandom() - 0.5) * spread0;
       const dir = aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
-      const vel = dir.multiplyScalar(BALL_SPEED * Math.cos(elev)).setY(BALL_SPEED * Math.sin(elev) + (seaRandom() - 0.5) * 1.5 * (opts.spread ?? 1));
+      const vel = dir.multiplyScalar(BALL_SPEED).setY((mark - muzzle.y) / fly + 4.9 * fly + (seaRandom() - 0.5) * 1.5 * (opts.spread ?? 1));
       vel.x += Math.sin(ship.yaw) * ship.speed;
       vel.z += Math.cos(ship.yaw) * ship.speed;
       this.spawn(ship, muzzle, vel, dmg, shot, k * 0.08);

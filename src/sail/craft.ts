@@ -150,7 +150,7 @@ export class Craft {
     m.oar = s.hull === 'rowboat' ? ctl.row || ctl.sail : ctl.row;
     if (s.hull === 'rowboat') m.sail = 0;
     this.capstan(dt, ctl);
-    if (Math.abs(h.hoist - this.wasSet) > 1e-4) this.canvas = 0.7; else this.canvas = Math.max(0, this.canvas - dt);
+    if (Math.abs(h.hoist - this.wasSet) > 1e-4) { this.canvas = 0.7; this.going = Math.sign(h.hoist - this.wasSet); } else this.canvas = Math.max(0, this.canvas - dt);
     this.wasSet = h.hoist;
     // Left to herself too near the wind, an assisted boat falls off until the sail fills
     // (onward through the wind, if she was already swinging that way).
@@ -208,11 +208,12 @@ export class Craft {
   /** the anchor: 0 on the bottom .. 1 catted home, how hard the capstan's turning, and whether it's still holding her */
   aweigh = 1; winding = 0; private sticking = false;
   /** how hard the pump's being worked, and whether sail's being set or taken in (canvas moving) */
-  pumps = 0; get setting() { return this.canvas > 0; }
+  pumps = 0; get setting() { return this.canvas > 0; } dropping = false; /** +1 going up, -1 coming in */ going = 1;
   private canvas = 0; private wasSet = 0;
   private capstan(dt: number, ctl: ShipControls) {
     const h = this.hull; if (!h.big) return;
     const down = ctl.anchor && !h.moored, was = this.aweigh, rate = down ? 0.8 : (0.55 / Math.sqrt(h.spec.length / 9)) * Math.max(0.5, h.tune.hands);
+    this.dropping = down && was > 0;
     this.aweigh = Math.max(0, Math.min(1, was + (down ? -rate : rate) * dt));
     // She lies to it until it breaks out of the ground.
     this.sticking = !ctl.anchor && h.holding && !h.moored && this.aweigh < 0.45;
