@@ -4,6 +4,8 @@ import { SEA_SHEET } from '../port/coast';
 import { worldHeightFn } from '../terrainHeight';
 import { macroTexture, SEA_LEVEL, WORLD_X0, WORLD_Z0, GW, GH } from '../worldMap';
 import { SKY } from '../../render/sky';
+import { BREEZE, GUST_CHART, GUST_SIZE, GUST_SPAN } from '../../sail/breeze';
+import { WAKES, WAKE_SPAN } from '../../sail/wake';
 import { BASE_WAVES, STORM_WAVES, SEA, waveHeight, type Wave } from './seaState';
 
 // The Grand Ocean (docs/ART-DIRECTION.md §2, docs/design/boating.md §5–6): one
@@ -87,6 +89,16 @@ function harbourSheet() {
   return harbourChart;
 }
 
+/** The puffs of wind, as the boats feel them (sail/breeze.ts). */
+function gustSheet() {
+  const t = new THREE.DataTexture(new Uint8Array(GUST_CHART), GUST_SIZE, GUST_SIZE, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.unpackAlignment = 1;
+  t.needsUpdate = true;
+  return t;
+}
+
 export class Ocean {
   readonly mesh: THREE.Mesh;
   private uniforms = {
@@ -103,6 +115,10 @@ export class Ocean {
     uStorm: { value: 0 },
     uHeight: { value: 1 },
     uWind: { value: new THREE.Vector3(1, 0, 0.4) },
+    tGust: { value: gustSheet() as THREE.Texture },
+    uGust: { value: new THREE.Vector2() },
+    tWake: { value: WAKES.texture as THREE.Texture },
+    uWake: { value: WAKES.centre },
     uDim: { value: 0 },
     uNight: { value: 0 },
   };
@@ -137,6 +153,7 @@ export class Ocean {
         }`,
       fragmentShader: /* glsl */ `
         uniform sampler2D tMacro, tHarbour; uniform vec4 uWorld, uHarbour; uniform vec3 uSunDir, uSky, uHorizon, uWind;
+        uniform sampler2D tGust, tWake; uniform vec2 uGust, uWake;
         uniform float uTime, uDim, uAmp, uStorm, uHeight, uNight;
         varying vec3 vW; varying vec3 vN; varying float vCalm; varying float vCrest;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -177,6 +194,20 @@ export class Ocean {
           vec2 r1 = ripple(vW.xz * 0.22 + wind * uTime * 0.55);
           vec2 r2 = ripple(vW.xz * 0.9 - vec2(-wind.y, wind.x) * uTime * 0.7 + wind * uTime * 0.9);
           vec2 slope = (r1 * 0.22 + r2 * 0.1) * (0.5 + windS * 0.9 + uStorm * 0.8) * (0.35 + 0.65 * near);
+          // A puff ruffles the water it stands on: a dark patch with a fine, quick chop, coming down the wind.
+          float puff = texture2D(tGust, (vW.xz - uGust) / ${GUST_SPAN.toFixed(1)}).r * (1.0 - smoothstep(500.0, 1300.0, viewDist));
+          slope *= 0.72 + puff * 1.15;
+          if (puff > 0.02 && viewDist < 160.0) slope += ripple(vW.xz * 2.6 + wind * uTime * 2.6) * 0.13 * puff * (1.0 - smoothstep(40.0, 160.0, viewDist));
+          // Boats' wakes: slick, churned water astern, and the two crests spreading from the bow.
+          vec2 wk = vec2(0.0);
+          float wakeNear = 1.0 - smoothstep(${(WAKE_SPAN * 0.36).toFixed(1)}, ${(WAKE_SPAN * 0.46).toFixed(1)}, max(abs(vW.x - uWake.x), abs(vW.z - uWake.y)));
+          if (wakeNear > 0.0) {
+            vec2 wuv = vW.xz / ${WAKE_SPAN.toFixed(3)};
+            wk = texture2D(tWake, wuv).rg * wakeNear;
+            float wx = texture2D(tWake, wuv + vec2(0.006, 0.0)).g - texture2D(tWake, wuv - vec2(0.006, 0.0)).g;
+            float wz = texture2D(tWake, wuv + vec2(0.0, 0.006)).g - texture2D(tWake, wuv - vec2(0.0, 0.006)).g;
+            slope = slope * (1.0 - 0.55 * wk.r) - vec2(wx, wz) * 0.75 * wakeNear;
+          }
           vec3 N = normalize(vN + vec3(slope.x, 0.0, slope.y));
           vec3 V = normalize(cameraPosition - vW);
           float NdV = max(dot(N, V), 0.0);
@@ -217,6 +248,8 @@ export class Ocean {
           // Sunset: a warm path across the water.
           col += vec3(1.0, 0.5, 0.2) * pow(max(dot(N, H), 0.0), 40.0) * 0.12 * smoothstep(0.25, 0.02, uSunDir.y) * sunUp;
           col *= 1.0 - uDim * 0.38;
+          col *= 1.0 - puff * 0.34 * (1.0 - uStorm);
+          col += vec3(0.02, 0.09, 0.085) * wk.r * (1.0 - uNight * 0.85);
 
           // ---- foam ----
           float fn = fbm(vW.xz * 0.45 + wind * uTime * 0.3);
@@ -231,7 +264,11 @@ export class Ocean {
           // Shore foam: bands that roll in over the shallows and break.
           float bands = smoothstep(0.55, 0.95, sin(depth * 5.0 - uTime * 1.6 + fn * 3.0) * 0.5 + 0.5);
           float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12);
-          float foam = clamp(caps * 0.85 + streak + shore * 0.75, 0.0, 1.0) * mix(1.0, 0.5, smoothstep(300.0, 1500.0, viewDist));
+          // Churned foam breaks up as it ages; the bow's crests carry a thin white lip.
+          float lace = fbm(vW.xz * 2.3 + vec2(uTime * 0.12, -uTime * 0.09)) * 0.7 + vnoise(vW.xz * 7.0) * 0.3;
+          float churned = smoothstep(1.02 - wk.r * 0.85, 1.12 - wk.r * 0.6, lace + wk.r * 0.42) * smoothstep(0.03, 0.3, wk.r);
+          float lip = smoothstep(0.3, 0.75, wk.g * (0.62 + lace * 0.8)) * 0.85;
+          float foam = clamp(caps * 0.85 + streak + shore * 0.75 + churned * 0.92 + lip, 0.0, 1.0) * mix(1.0, 0.5, smoothstep(300.0, 1500.0, viewDist));
           col = mix(col, vec3(0.94, 0.97, 1.0) * (1.0 - uDim * 0.4), foam);
 
           // Far water fades into the horizon haze.
@@ -267,6 +304,7 @@ export class Ocean {
     this.uniforms.uAmp.value = SEA.amp;
     this.uniforms.uStorm.value = SEA.storm;
     this.uniforms.uHeight.value = waveHeight();
+    this.uniforms.uGust.value.set(BREEZE.x, BREEZE.z);
     this.uniforms.uWind.value.set(SEA.windDir.x, SEA.wind, SEA.windDir.y);
     // Follow the camera, snapped so the grid doesn't swim.
     this.uniforms.uCenter.value.set(Math.round(camera.x / 2) * 2, Math.round(camera.z / 2) * 2);

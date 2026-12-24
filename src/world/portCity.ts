@@ -489,6 +489,8 @@ export const PORT_BERTHS: [number, number, number][] = [
   berth(122, -124, 0.32),
   berth(112, 96, 0.1),
 ];
+/** The hired skiff lies here, across the end of the little jetty below Mira's wharf, bow to the harbour mouth. */
+export const SKIFF_STEPS: [number, number, number] = berth(120.4, 53.1, -2.967);
 /** Berths first, then moorings spaced out in the roads beyond the breakwater. */
 export function portOwnedBerth(index: number): [number, number, number] {
   if (index < PORT_BERTHS.length - 1) return PORT_BERTHS[index];

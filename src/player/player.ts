@@ -1,3 +1,5 @@
+import type { Seat } from '../sail/skipper';
+import { seatHero } from '../sail/seat';
 import { AdventureTraversal } from './adventureTraversal';
 import { traversalSupport, resolveTraversalStep, uphillSpeed, WALKABLE_NORMAL } from './traversal';
 import { landscapeWaterAt } from '../world/landscape/layout';
@@ -340,7 +342,7 @@ export class Player {
   }
 
   /** a boat carrying the player (world/boats.ts) */
-  vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean } | null = null;
+  vehicle: { pos: THREE.Vector3; yaw: number; speed: number; stand?: boolean; sit?: Seat } | null = null;
   /** diving: metres below the surface, held breath 0..1, seconds a full breath lasts */
   diveDepth = 0;
   breath = 1;
@@ -1347,7 +1349,7 @@ export class Player {
     const root = this.char.root;
     root.position.lerpVectors(this.prevPos, this.pos, alpha);
     // In the saddle: the rider sits on the horse's back.
-    root.position.y += this.vehicle ? (this.vehicle.stand ? 0 : -0.32) : this.mounted && this.mountStats ? RIDE_HEIGHT : this.mounted ? -0.72 : 0;
+    root.position.y += this.vehicle ? (this.vehicle.stand || this.vehicle.sit ? 0 : -0.32) : this.mounted && this.mountStats ? RIDE_HEIGHT : this.mounted ? -0.72 : 0;
     // Getting on: start beside the horse's left flank and hop up into the saddle.
     let rideW = 1;
     if (this.mounted && this.mountStats && this.mountT < 1) {
@@ -1375,6 +1377,7 @@ export class Player {
     // turned the hero round every other step (the body shook back and forth).
     root.rotation.set(0, this.prevYaw + wrapAngle(this.yaw - this.prevYaw) * alpha, 0);
     const yawR = root.rotation.y;
+    if (this.vehicle?.sit) root.quaternion.copy(this.vehicle.sit.quat); // (a small boat heels, and the hero with it)
     this.idleClock += dt;
 
     // Action time at this exact frame.
@@ -1559,7 +1562,7 @@ export class Player {
       const hand = (side: number): HandPose => ({ grip: [side * reach, wing ? 1.5 : hanging ? 1.7 : 1.45, wing ? 0.25 : 0.42], dir: [0, 1, 0], normal: [0, 0, 1], pole: [side * 0.7, 1.0, 0.2], w: 1 });
       pose = { spinePitch: wing ? 0.15 : -0.1, headPitch: -0.18, legTuck: hanging ? 0.22 : wing ? 0.05 : 0.15, right: hand(-1), left: hand(1) };
     }
-    this.equip.setHandsVisible(!this.adventure.busy && !this.adventure.gliding);
+    this.equip.setHandsVisible(!this.adventure.busy && !this.adventure.gliding && !this.vehicle?.sit);
     this.drinkProp.show(this.equip, this.rig, a, at);
     this.rig.apply(pose);
     // Feet on the real ground (slopes, stairs), hips sinking into a long sprint stride or a pivot.
@@ -1572,7 +1575,8 @@ export class Player {
       const reachDrop = (anim.stride - 1) * 0.12 + 0.1 * pivot;
       this.rig.plantFeet((x, z) => this.probeGround(x, z), this.footW, reachDrop, this.footLock, dt);
     } else this.rig.releaseFeet();
-    if ((this.mounted && this.mountStats) || (this.vehicle && !this.vehicle.stand) || this.dismountFrom) this.ridePose(this.vehicle ? 1 : rideW);
+    if (this.vehicle?.sit) seatHero(this.char, this.vehicle.sit);
+    else if ((this.mounted && this.mountStats) || (this.vehicle && !this.vehicle.stand) || this.dismountFrom) this.ridePose(this.vehicle ? 1 : rideW);
 
   }
 

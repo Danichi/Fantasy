@@ -2024,6 +2024,7 @@ async function boot() {
   // ---- loop -----------------------------------------------------------------
   let hitStop = 0;
   let paused = false;
+  sailing.audible = () => sfx.enabled && !ambience.muted && !paused;
   let simSteps = 0;
   player.onHitStop = (s) => (hitStop = Math.max(hitStop, s));
   // ---- Creative mode (F8): fly in first person, set the time and the weather (ui/creative.ts) ----

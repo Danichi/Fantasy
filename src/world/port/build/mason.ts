@@ -466,7 +466,9 @@ export class Mason {
   // ---- solidity, lights, finish ------------------------------------------------------------
   /** A box collider standing on y (no mesh). */
   solid(w: number, h: number, d: number, x: number, y: number, z: number, yaw = 0) {
-    this.colliders.push(physics.addBox(this.world(x, y + h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.f.yaw + yaw, 0))));
+    const c = physics.addBox(this.world(x, y + h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.f.yaw + yaw, 0)));
+    this.colliders.push(c);
+    return c;
   }
   /** A sloped walkable plank between two edges' centres (stairs, ramps, bridge decks): no mesh. */
   ramp(a: V3, b: V3, width: number, thick = 0.4) {

@@ -1,5 +1,6 @@
 import { segmentBox } from './collision';
 import { rowboat } from '../boats';
+import { Skiff } from '../../sail/skiff';
 import { seaRandom, seaRuntime } from './runtime';
 import * as THREE from 'three';
 import RAPIER from '@dimforge/rapier3d-compat';
@@ -8,7 +9,7 @@ import { buildShip } from '../cityKit';
 import { heightAt } from '../terrainHeight';
 import { SEA_LEVEL } from '../worldMap';
 import { waveAt, windAt, waveHeight, SEA, cellStormAt, currentAt, STORM_WAVES, BASE_WAVES } from './seaState';
-import { HULLS, shipStats, type HullId, type Fit, type ShipStats, type HullDef } from './shipTypes';
+import { HULLS, shipStats, type HullId, type Fit, type ShipStats, type HullDef, type ModelKind } from './shipTypes';
 
 // A sailable ship (docs/design/boating.md §5–8): the wind drives it by its
 // point of sail and the trim of its sails; the waves it floats on pitch, roll
@@ -29,6 +30,8 @@ export interface ShipControls {
   anchor: boolean;
   /** oars (small boats): -1 back .. +1 ahead */
   row: number;
+  /** how hard she's driven: sheets hauled right in (the skiff), 0..1 */
+  press?: number;
 }
 export const NO_CONTROL = (): ShipControls => ({ rudder: 0, sail: 0, sheet: null, reef: false, anchor: false, row: 0 });
 
@@ -53,48 +56,6 @@ export function polar(deg: number, irons = 32) {
 export const idealSheet = (deg: number) => Math.max(0, Math.min(1, (deg - 25) / 155)) * 1.45;
 export const POINT_NAMES = (deg: number) => (deg < 32 ? 'In irons' : deg < 60 ? 'Close-hauled' : deg < 110 ? 'Beam reach' : deg < 150 ? 'Broad reach' : 'Running');
 
-/** A one-sail skiff: a small clinker hull, a mast and a triangular sail. */
-function buildSkiff(hull: number) {
-  const g = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: hull, roughness: 0.8 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.85 });
-  const shape = new THREE.Shape();
-  shape.moveTo(-0.8, 0.5);
-  shape.quadraticCurveTo(-0.82, -0.15, 0, -0.35);
-  shape.quadraticCurveTo(0.82, -0.15, 0.8, 0.5);
-  shape.lineTo(0.68, 0.5);
-  shape.quadraticCurveTo(0.68, -0.05, 0, -0.22);
-  shape.quadraticCurveTo(-0.68, -0.05, -0.68, 0.5);
-  const geo = new THREE.ExtrudeGeometry(shape, { depth: 4.2, bevelEnabled: false, steps: 10 });
-  const p = geo.attributes.position as THREE.BufferAttribute;
-  for (let i = 0; i < p.count; i++) {
-    const t = p.getZ(i) / 4.2;
-    const pinch = t > 0.7 ? 1 - Math.pow((t - 0.7) / 0.3, 1.5) * 0.92 : t < 0.08 ? 0.78 + t * 2.7 : 1;
-    p.setX(i, p.getX(i) * pinch);
-  }
-  geo.translate(0, 0, -2.1);
-  geo.computeVertexNormals();
-  const h = new THREE.Mesh(geo, wood);
-  const floor = new THREE.Mesh(new THREE.BoxGeometry(1.2, 0.05, 3.4), dark);
-  floor.position.y = -0.12;
-  const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.07, 4.6, 6), dark);
-  mast.position.set(0, 2.2, 0.7);
-  g.add(h, floor, mast);
-  // The sail and its boom swing about the mast.
-  const pivot = new THREE.Group();
-  pivot.position.set(0, 0, 0.7);
-  const cloth = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0, 4.4, 0), new THREE.Vector3(0, 0.5, 0), new THREE.Vector3(0, 0.5, -2.4)]);
-  cloth.computeVertexNormals();
-  const sail = new THREE.Mesh(cloth, new THREE.MeshStandardMaterial({ color: 0xf0e6cc, roughness: 0.95, side: THREE.DoubleSide }));
-  const boom = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 2.5, 6), dark);
-  boom.rotation.x = Math.PI / 2;
-  boom.position.set(0, 0.48, -1.2);
-  pivot.add(sail, boom);
-  g.add(pivot);
-  g.traverse((o) => (o as THREE.Mesh).isMesh && (((o as THREE.Mesh).castShadow = true), ((o as THREE.Mesh).receiveShadow = true)));
-  return { group: g, sails: [pivot] };
-}
-
 export class Ship {
   readonly def: HullDef;
   stats: ShipStats;
@@ -103,6 +64,9 @@ export class Ship {
   private cannons: THREE.Object3D[] = [];
   private oars: THREE.Object3D[] = [];
   private model: THREE.Object3D;
+  /** a skiff sails on real physics (src/sail); the bigger ships still ease to a formula */
+  readonly boat: Skiff | null = null;
+  private stepped = 0;
   name: string;
   owner: 'player' | 'rental' | 'pirate' | 'npc' = 'player';
 
@@ -154,7 +118,7 @@ export class Ship {
   fire = 0;
   mastCap = 1;
   /** events the owner reacts to */
-  onEvent?: (e: 'broach' | 'capsize' | 'ground' | 'lightning' | 'sinking' | 'sunk' | 'greenWater' | 'tack' | 'jibe' | 'irons' | 'surf' | 'rogue' | 'shallows', detail?: number) => void;
+  onEvent?: (e: 'broach' | 'capsize' | 'ground' | 'lightning' | 'sinking' | 'sunk' | 'greenWater' | 'tack' | 'jibe' | 'irons' | 'surf' | 'rogue' | 'shallows' | 'bump', detail?: number) => void;
   private prevWindSide = 0;
   private ironsT = 0;
   private ironsSaid = false;
@@ -178,13 +142,15 @@ export class Ship {
     this.name = opts.name;
     this.sections = [this.stats.hull, this.stats.hull, this.stats.hull];
     this.sailHp = this.stats.sails;
-    if (this.def.model === 'skiff') {
-      const s = this.hull === 'rowboat' ? { ...rowboat(), sails: [] } : buildSkiff(opts.hullColor ?? 0x9a6a3e);
+    if (hull === 'skiff') {
+      this.boat = new Skiff(this, { hull: opts.hullColor ?? 0xd8cfb8, trim: opts.trim ?? 0x2f7f86, sail: opts.sail, flag: opts.flag });
+      this.model = this.boat.model.group;
+    } else if (hull === 'rowboat') {
+      const s = rowboat();
       this.model = s.group;
-      this.sails = s.sails;
-      this.oars='oars' in s ? s.oars as THREE.Object3D[] : [];
+      this.oars = s.oars as THREE.Object3D[];
     } else {
-      const s = buildShip(this.def.model, opts.hullColor ?? 0x5a3a24, opts.trim ?? 0xc9a25a, { rigged: true, sail: opts.sail, flag: opts.flag });
+      const s = buildShip(this.def.model as Exclude<ModelKind, 'skiff'>, opts.hullColor ?? 0x5a3a24, opts.trim ?? 0xc9a25a, { rigged: true, sail: opts.sail, flag: opts.flag });
       this.model = s.group;
       this.sails = s.sails;
       this.oars='oars' in s ? s.oars as THREE.Object3D[] : [];
@@ -202,13 +168,15 @@ export class Ship {
   repaint(hullColor: number, trim: number, sail?: number, flag?: number) {
     this.group.remove(this.model);
     this.model.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); });
-    if (this.def.model === 'skiff') {
-      const s = this.hull === 'rowboat' ? { ...rowboat(), sails: [] } : buildSkiff(hullColor);
+    if (this.boat) {
+      this.boat.repaint({ hull: hullColor, trim, sail, flag });
+      this.model = this.boat.model.group;
+    } else if (this.hull === 'rowboat') {
+      const s = rowboat();
       this.model = s.group;
-      this.sails = s.sails;
-      this.oars='oars' in s ? s.oars as THREE.Object3D[] : [];
+      this.oars = s.oars as THREE.Object3D[];
     } else {
-      const s = buildShip(this.def.model, hullColor, trim, { rigged: true, sail, flag });
+      const s = buildShip(this.def.model as Exclude<ModelKind, 'skiff'>, hullColor, trim, { rigged: true, sail, flag });
       this.model = s.group;
       this.sails = s.sails;
       this.oars='oars' in s ? s.oars as THREE.Object3D[] : [];
@@ -281,6 +249,13 @@ export class Ship {
     return Math.abs(l.x) < this.beam * 0.5 + pad && Math.abs(l.z) < this.length * 0.5 + pad && l.y > -this.def.draft - 1 - pad && l.y < this.def.deckY + 2.5 + pad;
   }
 
+  /** a blow that rolls her, handed over to the hull that takes it */
+  takeKnock() {
+    const k = this.knock;
+    this.knock = 0;
+    return k;
+  }
+
   damage(section: number, amount: number) {
     if (this.sunk) return;
     this.sections[section] = Math.max(0, this.sections[section] - amount);
@@ -288,7 +263,9 @@ export class Ship {
 
   /** Every frame: wind, sails, waves, damage, water, and where the ship goes. */
   update(dt: number, ctl: ShipControls, opts: { skill: number; assisted: boolean }) {
+    this.stepped = dt;
     if (this.sunk) return this.sinking(dt);
+    if (this.boat) return this.sail(dt, ctl, opts);
     const L = this.length, B = this.beam;
     const heading = new THREE.Vector2(Math.sin(this.yaw), Math.cos(this.yaw));
     // (Right of the heading: turning right lowers the yaw.)
@@ -493,6 +470,48 @@ export class Ship {
       this.onEvent?.('capsize');
     }
 
+    this.upkeep(dt, localStorm);
+    this.place();
+  }
+
+  /** The skiff: what the sea and the storm are doing, and then the hull sails itself. */
+  private sail(dt: number, ctl: ShipControls, opts: { skill: number; assisted: boolean }) {
+    const boat = this.boat!, pk = this.perks, storm = Math.max(SEA.storm, cellStormAt(this.pos.x, this.pos.z));
+    this.pressT = Math.max(0, this.pressT - dt);
+    this.stormExposure += (storm - this.stormExposure) * Math.min(1, dt * 0.15);
+    const seen = this.stormExposure, sea = this.stats.seaworthy * (1 + opts.skill * 0.35), calm = 1 - opts.skill * 0.45;
+    this.thrown = (Math.max(0, waveHeight(SEA.amp, seen) - sea) / sea) * pk.thrown;
+    // Heavy seas buffet her head about: a slow wander you steer against.
+    const wander = Math.sin(SEA.t * 0.37 + this.pos.x * 0.01) * Math.sin(SEA.t * 0.23 + 1.7);
+    this.kick += (wander * (this.thrown * 0.35 + seen * 0.12) * calm * pk.kick - this.kick) * Math.min(1, dt * 3);
+    const drift = this.anchored ? 0 : seen * 2.2 + Math.min(1.5, this.thrown) * 1.4;
+    this.driftLog.x += SEA.windDir.x * drift * dt;
+    this.driftLog.y += SEA.windDir.y * drift * dt;
+    boat.update(dt, ctl, { skill: opts.skill, assisted: opts.assisted, storm: seen, thrown: this.thrown, kick: this.kick, drift });
+    this.broachT -= dt;
+    if (this.thrown > 0.35 && this.broachT <= 0 && !this.capsized) {
+      const big = seen > 0.3 ? STORM_WAVES[0] : BASE_WAVES[0], l = Math.hypot(big[0], big[1]);
+      const beamOn = 1 - Math.abs(Math.sin(this.yaw) * big[0] + Math.cos(this.yaw) * big[1]) / l;
+      if (beamOn > 0.7 && seaRandom() < dt * this.thrown * 0.6 * calm) {
+        this.broachT = 6;
+        this.knock = (seaRandom() < 0.5 ? -1 : 1) * Math.min(1.2, 0.5 + this.thrown * 0.5);
+        this.water = Math.min(1, this.water + 0.08 + this.thrown * 0.06);
+        this.damage(1, this.stats.hull * 0.06);
+        this.onEvent?.('broach', this.thrown);
+      }
+    }
+    // A leadsman's call: shoal water ahead.
+    this.shallowT -= dt;
+    if (this.shallowT <= 0 && !this.grounded && this.speed > 1.5 && SEA_LEVEL - heightAt(this.pos.x + Math.sin(this.yaw) * 27, this.pos.z + Math.cos(this.yaw) * 27) < this.def.draft + 0.4) {
+      this.shallowT = 25;
+      this.onEvent?.('shallows');
+    }
+    this.upkeep(dt, seen);
+    this.place();
+  }
+
+  /** What time and damage do to any ship: leaks and pumps, fire, lightning. */
+  private upkeep(dt: number, localStorm: number) {
     // ---- water in the hold ----
     const leaks = this.sections.reduce((a, h) => a + (1 - h / this.stats.hull), 0) * 0.018;
     const seas = this.thrown * 0.022 + (this.pitch < -0.22 && this.speed > 3 ? 0.03 : 0); // green water over the bow
@@ -528,7 +547,6 @@ export class Ship {
       }
     }
 
-    this.place();
   }
 
   /**
@@ -547,7 +565,11 @@ export class Ship {
       if (this.def.capsize) { this.capsized = true; this.sailSet = 0; }
       this.onEvent?.('broach', size);
     } else {
-      this.pitch = meet > 0 ? 0.5 : -0.4;
+      if (this.boat) {
+        // Thrown up its face (or pitched down its back) by the hull's own weight.
+        this.boat.hull.vel.y += 3;
+        this.boat.hull.spin.add(new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw)).multiplyScalar(meet > 0 ? -1.4 : 1.1));
+      } else this.pitch = meet > 0 ? 0.5 : -0.4;
       this.water = Math.min(1, this.water + 0.03);
       if (meet < 0) this.damage(2, this.stats.hull * 0.04);
     }
@@ -557,6 +579,15 @@ export class Ship {
 
   /** Put the model and the deck where the ship is. */
   place() {
+    if (this.boat) {
+      this.boat.place(this.stepped);
+      this.stepped = 0;
+      this.prevFrame.copy(this.frame);
+      this.group.position.set(this.pos.x, SEA_LEVEL + this.heave - this.water * 0.1, this.pos.z);
+      this.group.quaternion.copy(this.boat.hull.quat);
+      this.frame.compose(this.group.position, this.group.quaternion, this.group.scale);
+      return;
+    }
     for(const [i,o]of this.oars.entries()){const stroke=seaRuntime.time*(2.2+Math.abs(this.speed)*.4);o.rotation.y=Math.sin(stroke)*.5*(i?-1:1)*Math.min(1,Math.abs(this.speed));o.rotation.z=(Math.cos(stroke)*.25-.15)*(i?-1:1);}
     const capsizeRoll = this.capsized ? 1.9 : 0;
     this.prevFrame.copy(this.frame);
@@ -593,7 +624,8 @@ export class Ship {
     this.sinkT += dt;
     this.heave -= dt * (0.4 + this.sinkT * 0.05);
     this.pitch += dt * 0.04;
-    this.knock += dt * 0.03;
+    if (this.boat) this.heel += dt * 0.03;
+    else this.knock += dt * 0.03;
     this.place();
     if (this.sinkT > 28 && this.group.visible) {
       this.group.visible = false;
@@ -646,6 +678,7 @@ export class Ship {
 
   dispose() {
     this.disableDeck();
+    this.boat?.dispose();
     this.scene.remove(this.group);
   }
 }

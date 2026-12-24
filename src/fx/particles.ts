@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { overWater } from '../render/waterOptics';
 import { Q } from '../core/settings';
 
 // Pooled point-sprite particles simulated on the CPU, drawn in one call.
@@ -98,7 +99,7 @@ class Pool {
       blending,
       fog: true,
     });
-    this.points = new THREE.Points(this.geo, mat);
+    this.points = new THREE.Points(this.geo, overWater(mat)); // (spray shows against the sea)
     this.points.frustumCulled = false;
     this.points.renderOrder = 10;
   }

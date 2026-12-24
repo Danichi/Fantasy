@@ -1,3 +1,4 @@
+import { CRAFT } from '../../../sail/shore';
 import { AURELLE, CITY_QUAY, LADDERS, LEVEL, MOLE_LINE, PIER_HALF, PIER_LINE, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import { Mason, TINT, tone, type V3 } from './mason';
@@ -236,7 +237,7 @@ function shipping(y: PortYard) {
   const { m } = y, float = (g: ReturnType<typeof Mason.model>, x: number, z: number, yaw: number, o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
     y.place(g, x, SEA - 0.25, z, yaw); const p = x * 0.31 + z * 0.17, bob = o.bob ?? 0.1;
     y.moving.push((t) => { g.position.y = SEA - 0.25 + Math.sin(t * 0.8 + p) * bob; g.rotation.z = Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0); g.rotation.x = Math.sin(t * 0.5 + p * 2) * bob * 0.06; });
-    if (o.solid) m.solid(o.solid[0], o.solid[1], o.solid[2], x, -3.5, z, yaw);
+    if (o.solid) CRAFT.add(m.solid(o.solid[0], o.solid[1], o.solid[2], x, -3.5, z, yaw).handle);
   };
   const moored = Mason.model(m, 'Galleon', (n) => galleon(n, false)), brown = Mason.model(m, 'Galleon', (n) => galleon(n, false, 'brown')), sailing = Mason.model(m, 'Galleon under sail', (n) => galleon(n, true)), far = Mason.model(m, 'Schooner', schooner), boat = Mason.model(m, 'Lugger', (n) => lugger(n, false)), under = Mason.model(m, 'Lugger under sail', (n) => lugger(n, true));
   // Alongside the pier's outer length, the north docks, and in the stream.
@@ -247,8 +248,8 @@ function shipping(y: PortYard) {
   tall.forEach(([u, v, yaw, navy], i) => float(i === 0 ? moored : (navy ? moored : brown).clone(), u, v, yaw, { solid: [8.4, 8, 32] }));
   float(sailing, 465, -361, -1.36, { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
   for (const [u, v, yaw, k] of [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]] as const) { const g = far.clone(); g.scale.setScalar(k); float(g, u, v, yaw, { bob: 0.25, roll: 0.07 }); }
-  for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05 });
-  for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw);
+  for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05, solid: [2.7, 3.4, 8.2] });
+  for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw, { solid: [2.7, 3.4, 8.2] });
 }
 function goods(y: PortYard) {
   const { m } = y, r = seeded(64);

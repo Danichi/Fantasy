@@ -8,7 +8,15 @@ export function waterMaterial<M extends T.Material>(m: M): M {
   return m;
 }
 
-const layer = 27;
+// Spray, smoke and streaks of wind in front of the water: the composite takes
+// the water's own picture there, so they're drawn into that picture as well.
+const veils = new WeakSet<T.Material>();
+export function overWater<M extends T.Material>(m: M): M {
+  veils.add(m);
+  return m;
+}
+
+const layer = 27, veilLayer = 28;
 export class WaterOptics {
   readonly image = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthTexture: new T.DepthTexture(1, 1) });
   readonly uniforms = {
@@ -27,7 +35,7 @@ export class WaterOptics {
     const nodes: Array<[T.Object3D, number]> = [];
     const materials = new Map<T.Material, [boolean, T.Blending, T.Side]>();
     const mask = camera.layers.mask;
-    let sun: T.DirectionalLight | undefined;
+    let sun: T.DirectionalLight | undefined, veiled = false;
     scene.traverseVisible((o) => {
       if (!camera.layers.test(o.layers)) return;
       if ((o as T.Light).isLight) {
@@ -39,6 +47,10 @@ export class WaterOptics {
         o.layers.set(layer);
         const m = (o as T.Mesh).material as T.Material;
         if (!materials.has(m)) materials.set(m, [m.depthWrite, m.blending, m.side]);
+      } else if (veils.has((o as T.Mesh).material as T.Material)) {
+        nodes.push([o, o.layers.mask]);
+        o.layers.enable(veilLayer);
+        veiled = true;
       }
     });
     try {
@@ -53,7 +65,19 @@ export class WaterOptics {
       camera.layers.set(layer);
       r.setRenderTarget(this.image);
       r.clear();
-      if (materials.size) r.render(scene, camera);
+      if (materials.size) {
+        r.render(scene, camera);
+        if (veiled) {
+          const clear = r.autoClear, sky = scene.background, shadows = r.shadowMap.autoUpdate;
+          r.autoClear = r.shadowMap.autoUpdate = false;
+          scene.background = null;
+          camera.layers.set(veilLayer);
+          r.render(scene, camera);
+          r.autoClear = clear;
+          r.shadowMap.autoUpdate = shadows;
+          scene.background = sky;
+        }
+      }
       const shadow = sun?.shadow;
       const map = shadow?.map?.depthTexture;
       this.uniforms.sunVisibility.value = map?.compareFunction ? map : null;
