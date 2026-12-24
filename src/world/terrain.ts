@@ -1,3 +1,4 @@
+import { darkGround } from './dark/ground';
 import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
@@ -529,7 +530,7 @@ export class Terrain {
   get texturesReady() { return this.layers.ready; }
   // Check only the first draw of each linked program, including in production.
   private checkProgram: THREE.Mesh['onAfterRender'] = (renderer, _scene, _camera, _geometry, material) => {
-    if (this.usingSimpleGround) return;
+    if (this.usingSimpleGround || this.dark) return;
     const props = renderer.properties.get(material) as { currentProgram?: {program: WebGLProgram} };
     const program = props.currentProgram?.program;
     if (!program || this.checked.has(program)) return;
@@ -547,8 +548,9 @@ export class Terrain {
     this.farMat.dispose();
     const rect = this.farUniforms.uTileRect.value;
     this.mat = simpleGround(null, rect, TILE);
-    this.far.material = this.farMat = simpleGround(this.coverage, rect, TILE);
-    for (const t of this.tiles.values()) t.mesh.material = this.mat;
+    this.farMat = simpleGround(this.coverage, rect, TILE);
+    this.far.material = this.dark ? this.darkMats![1] : this.farMat;
+    for (const t of this.tiles.values()) t.mesh.material = this.near;
     this.layers.dispose();
   }
   private coverageX = Math.floor(WORLD_X0 / TILE);
@@ -679,9 +681,23 @@ export class Terrain {
     WET.value = w;
   }
 
+  /** The same land in the Dark (world/dark/ground.ts): its own ground is laid over every tile, near and far. */
+  setDark(on: boolean) {
+    if (on === this.dark) return;
+    if (on) this.darkMats ??= [darkGround(), darkGround({ coverage: this.coverage, rect: this.farUniforms.uTileRect.value })];
+    this.dark = on;
+    for (const t of this.tiles.values()) t.mesh.material = this.near;
+    this.far.material = on ? this.darkMats![1] : this.farMat;
+  }
+  private dark = false;
+  private darkMats: [THREE.Material, THREE.Material] | null = null;
+  private get near() {
+    return this.dark ? this.darkMats![0] : this.mat;
+  }
+
   private addTile(i: number, j: number) {
     const geos: (THREE.BufferGeometry | null)[] = [null, null, null, tileGeometry(i, j, TILE_LODS[3])];
-    const mesh = new THREE.Mesh(geos[3]!, this.mat);
+    const mesh = new THREE.Mesh(geos[3]!, this.near);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
     mesh.onAfterRender = this.checkProgram;
@@ -712,6 +728,7 @@ export class Terrain {
     this.far.geometry.dispose();
     this.mat.dispose();
     this.farMat.dispose();
+    for (const m of this.darkMats ?? []) m.dispose();
     this.layers.dispose();
     this.coverage.dispose();
     this.worker?.terminate();

@@ -6,11 +6,8 @@ import {airUniforms,densityGL} from './atmosphere';
 import { WaterOptics, waterGL } from './waterOptics';
 import * as THREE from 'three';
 
-/** How far into the Dark mirror the world looks (0..1; story/darkMirror.ts drives it). */
-/** `floor`: the least it can be (the explorable Dark holds it at 1 while you're in it). */
-export const DARK = { value: 0, floor: 0 };
-/** The explorable Dark's murk: far things sink into a red-black haze (0 or 1). */
-export const DARK_FOG = { value: 0 };
+/** How much of the picture belongs to the Dark (0..1): `render/darkAir.ts` lights it, the grade here steps aside for it. */
+export const DARK = { value: 0 };
 /**
  * The grounded look (docs/ART-DIRECTION.md): `real` blends the bright, washed
  * "wild" grade toward a cinematic one (deeper shade, warm highlights, grain);
@@ -197,7 +194,6 @@ const FINAL_FRAG = /* glsl */ `
   uniform sampler2D tAO; uniform float uAO;
   uniform vec2 uTexel;
   uniform float uDark;
-  uniform float uDarkFog;
   uniform sampler2D tShafts, tLum;
   uniform float uReal, uShafts, uAdapt;
   uniform vec3 uShaftColor;
@@ -356,26 +352,17 @@ const FINAL_FRAG = /* glsl */ `
     real = real * real * (3.0 - 2.0 * real) * 0.42 + real * 0.58;
     real += vec3(0.008, 0.011, 0.016) * (1.0 - smoothstep(0.0, 0.25, luma));
     col = mix(wild, real, uReal);
-    // The Dark mirror (story): the same world, drained and bruised, a red-black sky, ash on the air.
+    // The Dark (render/darkAir.ts): its sky and light are its own, so the grade only
+    // keeps out of the way. Blacks stay black, reds stay red, with a little more bite.
     if (uDark > 0.001) {
-      float ld = dot(col, vec3(0.2126, 0.7152, 0.0722));
-      vec3 dk = mix(vec3(ld) * vec3(0.62, 0.52, 0.78), col * vec3(0.55, 0.42, 0.7), 0.25);
-      if (sky) dk = mix(vec3(0.16, 0.03, 0.05), vec3(0.42, 0.08, 0.1), smoothstep(0.2, 0.9, vUv.y)) + ld * 0.08;
-      vec2 pxd = vUv / uTexel;
-      float ash = step(0.996, noise2(pxd / 3.0 + vec2(0.0, uTime * 40.0)));
-      dk += ash * vec3(0.5, 0.4, 0.45);
-      dk *= 0.92 + 0.08 * sin(uTime * 2.3 + noise2(pxd / 120.0) * 6.0);
-      // The explorable Dark: the land a shade darker, and far things sinking into a red-black murk.
-      if (uDarkFog > 0.0 && !sky) {
-        float murk = smoothstep(20.0, 230.0, dist);
-        dk = mix(dk, dk * 0.8, uDarkFog);
-        dk = mix(dk, vec3(0.2, 0.065, 0.1) + ld * 0.06, murk * 0.82 * uDarkFog);
-      }
+      float ld = dot(base, vec3(0.2126, 0.7152, 0.0722));
+      vec3 dk = max(mix(vec3(ld), base, 1.05), 0.0);
+      dk = mix(dk, dk * dk * (3.0 - 2.0 * dk), 0.22);
       col = mix(col, dk, uDark);
     }
     // Vignette, and a whisper of film grain in the grounded grade.
     vec2 q = vUv - 0.5;
-    col *= 1.0 - dot(q, q) * (0.2 + uReal * 0.35 + uDark * 1.1);
+    col *= 1.0 - dot(q, q) * (0.2 + uReal * 0.35 + uDark * 0.25);
     float grain = fract(sin(dot(gl_FragCoord.xy + fract(uTime * 7.31) * 97.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5;
     // Film grain belongs in display space. Applying it before gamma magnified
     // tiny variations into flashing specks in the darkest parts of the frame.
@@ -481,7 +468,7 @@ export class Post {
         uNear: { value: 0.1 }, uFar: { value: 900 }, uTime: { value: 0 },
         uExposure: { value: 1.0 }, uBloom: { value: 0.3 }, uHaze: { value: 0.00072 }, uClouds: { value: 0.85 }, uMist: { value: 0 }, uClear: { value: 0 },
         tAO: { value: null }, uAO: { value: 0.75 },
-        uTexel: { value: new THREE.Vector2(1, 1) }, uDark: DARK, uDarkFog: DARK_FOG,
+        uTexel: { value: new THREE.Vector2(1, 1) }, uDark: DARK,
         tShafts: { value: null }, tLum: { value: null }, uReal: GRADE.real, uShafts: { value: 0 }, uAdapt: GRADE.adapt,
         uShaftColor: { value: new THREE.Color(1, 0.85, 0.62) },
       },

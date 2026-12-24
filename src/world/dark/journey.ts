@@ -11,7 +11,8 @@ import type { FX } from '../../fx/particles';
 import type { DialogueUI } from '../../ui/dialogue';
 import type { SunwheelNetwork, WheelNode } from '../../story/sunwheel';
 import { PASSAGES, SCARS, onMap } from './land';
-import { DARK, DARK_FOG } from '../../render/post';
+import { DARK } from '../../render/post';
+import { DarkAir } from '../../render/darkAir';
 import { Tether, type DarkFlags } from './tether';
 import { DarkWorld, type DarkWorldDeps } from './world';
 import { DarkView } from './view';
@@ -34,10 +35,12 @@ interface Hooks {
   mapMode(open: boolean): void;
   /** what the Dark's world borrows from the living one (trees, levels, loot) */
   worldDeps: DarkWorldDeps;
-  /** show the land (and the water on it) while everything else living is hidden */
-  landVisible(on: boolean): void;
+  /** the land stays when everything living goes: it wears the Dark's own ground */
+  darkLand(on: boolean): void;
   /** a relit Lost Lantern stands near: a Wardlight, where the tether holds */
   wardlight(x: number, z: number): boolean;
+  /** the living world's hour (0..24) and how much of night it is (0..1) */
+  clock(): { hour: number; night: number };
   /** scene objects that stay in view in the Dark (you, the sky, the weather of particles) */
   keepVisible(): (THREE.Object3D | null | undefined)[];
 }
@@ -47,6 +50,7 @@ interface Hooks {
 export class DarkJourney {
   readonly tether: Tether;
   readonly view: DarkView;
+  readonly air = new DarkAir();
   world: DarkWorld | null = null;
   private livingProps = new THREE.Group();
   private extra: WheelNode[];
@@ -164,7 +168,7 @@ export class DarkJourney {
     }
     this.attune(n);
     this.warning = 0;
-    h.toast('The Dark: the world\'s shadow, under a red sky. Your tether is running. Sunwheels and relit lanterns hold it; new wheels and memories lengthen it.');
+    h.toast('The Dark: the world\'s shadow, under a crimson sky by day and a burning sun by night. Your tether is running. Sunwheels and relit lanterns hold it; new wheels and memories lengthen it.');
     this.sync();
     h.save();
     return true;
@@ -188,17 +192,10 @@ export class DarkJourney {
     // The ground where you'll stand (a reload can put you far from where the game loaded).
     h.prepareLiving(world.at(run.x, run.z));
     this.veilScene(world.group);
-    h.landVisible(true);
-    // The Dark's own light: a low, tired sun the colour of a bruise. (Time stands
-    // still for the living world while you're here; leaving hands the sky back.)
-    h.r.sun.intensity = 1.15;
-    h.r.sun.color.set(0xffb4a2);
-    h.r.hemi.intensity = 0.6;
-    h.r.hemi.color.set(0x8c6a82);
-    h.r.hemi.groundColor.set(0x2e1e26);
-    h.r.scene.environmentIntensity = 0.32;
-    DARK.floor = 1;
-    DARK_FOG.value = 1;
+    h.darkLand(true);
+    // The Dark's own sky, sun and air, at the living world's hour.
+    this.air.enter(h.r);
+    this.light(0);
     DARK.value = 1;
     this.world = world;
     let at = world.at(run.x, run.z, 0.4);
@@ -366,9 +363,10 @@ export class DarkJourney {
     this.world?.dispose();
     this.world = null;
     this.unveilScene();
+    this.h.darkLand(false);
     this.h.realm.leaveDark();
-    DARK.floor = 0;
-    DARK_FOG.value = 0;
+    this.air.leave(this.h.r);
+    DARK.value = 0;
     this.tether.end();
     this.h.player.clearCombatInput();
     this.h.player.act = null;
@@ -420,6 +418,11 @@ export class DarkJourney {
     }
     this.world.update(dt, this.h.player);
   }
+  /** Every frame spent there: the Dark keeps the living world's hours. */
+  light(dt: number) {
+    const t = this.h.clock();
+    this.air.apply(this.h.r, dt, t.hour, t.night);
+  }
   frame() {
     const run = this.active ? this.tether.run : null;
     this.view.update(run, this.tether.capacity, this.nodes(), this.h.flags, this.h.player.pos, this.h.player.dead, this.h.menuOpen(), !!run && this.h.wardlight(this.h.player.pos.x, this.h.player.pos.z));
@@ -464,8 +467,9 @@ export class DarkJourney {
       this.world = null;
       this.tether.end();
       this.unveilScene();
-      DARK.floor = 0;
-      DARK_FOG.value = 0;
+      this.h.darkLand(false);
+      this.air.leave(this.h.r);
+      DARK.value = 0;
     }
     this.view.toggleMap(false);
     this.anchor = null;

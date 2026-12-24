@@ -1383,7 +1383,8 @@ async function boot() {
         return [`${gold} gold`, ...got].join(', ');
       },
     },
-    landVisible: (on) => { terrain.group.visible = on; ocean.setVisible(on); river.mesh.visible = on; },
+    darkLand: (on) => { terrain.setDark(on); if (on) terrain.group.visible = true; },
+    clock: () => ({ hour: time.hour, night: time.state.night }),
     wardlight: (x, z) => lanterns.litNear(x, z, 7),
     keepVisible: () => [player.char.root, r.sky?.mesh, fx.drops.mesh],
     mapMode: open => {
@@ -2289,7 +2290,9 @@ async function boot() {
     ocean.update(dt, r.camera.position);
     // Time of day and weather drive the sky, light, water, grass and sound.
     const worldRunning = !SANDBOX_MODE && !darkJourney?.active && !(paused || overlayUp || mapUI.open || worldMap.open || questUI.open);
-    if (worldRunning) time.update(dt);
+    // (the Dark keeps the living world's hours: its clock runs on while you are there)
+    if (worldRunning || (darkJourney?.active && !SANDBOX_MODE && !paused && !overlayUp && !darkJourney.view.open && !dialogue.open)) time.update(dt);
+    if (darkJourney?.active) darkJourney.light(dt);
     const here = realm.mode === 'dungeon' ? 'cresha' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z);
     weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here, time.hour);
     const ts = time.state, wp = weather.p;

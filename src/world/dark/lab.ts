@@ -1,0 +1,65 @@
+import '../../render/stylize';
+import * as THREE from 'three';
+import { Renderer } from '../../render/renderer';
+import { DarkAir } from '../../render/darkAir';
+import { DARK } from '../../render/post';
+import { initCompressedGltf } from '../../core/gltf';
+import { physics } from '../../physics/physics';
+import { loadWorldMap } from '../worldMap';
+import { heightAt, initTerrainData, Terrain } from '../terrain';
+import { darkTexturesReady } from './surfaces';
+
+// The Dark by itself, for looking at (dark-lab.html): the real land, light and
+// air, without the rest of the game, so it opens in seconds. Dev server only.
+//   ?night=0..1  ?hour=0..24  ?bare (no land)
+const q = new URLSearchParams(location.search);
+const r = new Renderer(document.getElementById('game')!);
+initCompressedGltf(r.renderer);
+await physics.init();
+await loadWorldMap();
+initTerrainData();
+const terrain = new Terrain(r.scene, r.renderer);
+terrain.setDark(true);
+const air = new DarkAir();
+air.enter(r);
+DARK.value = 1;
+r.scene.add(r.camera);
+
+const lab = {
+  THREE, r, air, terrain, physics, heightAt, night: Number(q.get('night') ?? 0), hour: Number(q.get('hour') ?? 12),
+  /** things that want telling where the eye is */
+  updates: [] as ((dt: number, eye: THREE.Vector3) => void)[],
+  /** Stand at x, z, h metres up, look at a point; draw `n` frames. */
+  look(x: number, z: number, h: number, tx: number, tz: number, th: number, fov = 58, n = 3) {
+    const c = r.camera;
+    c.position.set(x, heightAt(x, z) + h, z);
+    c.fov = fov;
+    c.updateProjectionMatrix();
+    c.lookAt(tx, heightAt(tx, tz) + th, tz);
+    c.updateMatrixWorld();
+    const d = Math.hypot(tx - x, tz - z), k = Math.min(1, 26 / d), focus = new THREE.Vector3(x + (tx - x) * k, 0, z + (tz - z) * k);
+    focus.y = heightAt(focus.x, focus.z);
+    terrain.update(c.position, focus, 1000);
+    for (let i = 0; i < n; i++) {
+      air.apply(r, 0.016, lab.hour, lab.night);
+      for (const f of lab.updates) f(0.016, c.position);
+      r.followShadow(focus);
+      r.render(0.05);
+    }
+  },
+};
+(window as any).lab = lab;
+// The Dark's parts, each by name: ?with=wilds,gravewood,water,skyline
+const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D; ready?: Promise<unknown>; update?(dt: number, eye: THREE.Vector3): void } }>> = {
+  wilds: () => import('./wilds').then((m) => ({ make: () => new m.DarkWilds() })),
+  gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
+};
+for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {
+  const part = (await PARTS[name]!()).make();
+  await part.ready;
+  r.scene.add(part.group);
+  if (part.update) lab.updates.push((dt, eye) => part.update!(dt, eye));
+  (lab as any)[name] = part;
+}
+await darkTexturesReady();
+(window as any).__ready = true;
