@@ -8,7 +8,7 @@ import { events } from '../core/events';
 import { compressedGltf } from '../core/gltf';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { heightAt } from '../world/terrainHeight';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
 
@@ -144,7 +144,7 @@ export class SandGolem implements Target {
     if (this.state === 'stagger' || this.state === 'dying' || this.state === 'dormant' || this.state === 'rising') return;
     this.set('stagger');
     this.stunned = true;
-    sfx.rumble(1.2, 0.6);
+    audio.play('stone.move', { at: this.center });
   }
 
   takeHit(h: HitInfo) {
@@ -156,7 +156,7 @@ export class SandGolem implements Target {
     if (this.hp <= 0) return this.die();
     if (this.opts.sunfire && !this.enraged && this.hp < this.maxHp * 0.5) {
       this.enraged = true;
-      sfx.roar(1);
+      audio.play('huge.roar', { at: this.center, pitch: 0.75 });
       this.onPhase?.(2);
     }
   }
@@ -168,7 +168,7 @@ export class SandGolem implements Target {
     this.set('dying');
     targets.delete(this);
     events.emit('enemyDied', { at: this.center.clone(), enemyId: this.id, kind: this.kind });
-    sfx.rumble(4, 1);
+    audio.play('quake', { at: this.center });
     this.onDeath?.();
   }
 
@@ -187,7 +187,7 @@ export class SandGolem implements Target {
     if (this.state !== 'dormant' || !this.alive) return;
     this.set('rising');
     this.root.visible = true;
-    sfx.rumble(6, 1);
+    audio.play('quake', { at: this.center });
     targets.add(this);
     this.onWake?.();
   }
@@ -221,7 +221,7 @@ export class SandGolem implements Target {
           this.set('rising');
           this.root.visible = true;
           this.yaw = want;
-          sfx.rumble(6, 1);
+          audio.play('quake', { at: this.center });
           targets.add(this);
           this.onWake?.();
         }
@@ -234,7 +234,7 @@ export class SandGolem implements Target {
         if (Math.random() < dt * 20) this.sandBurst(this.position.clone().setY(g + 0.3), 6, 1.4);
         if (Math.random() < dt * 4) events.emit('bossSlam', { at: player.pos.clone() });
         if (t >= 1) {
-          sfx.roar(1);
+          audio.play('huge.roar', { at: this.center, pitch: 0.75 });
           this.lockable = true;
           this.set('idle');
           this.cooldown = 1.2;
@@ -285,7 +285,7 @@ export class SandGolem implements Target {
             const at = this.position.clone().add(new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw)).multiplyScalar(3.4 * Z)).setY(g);
             this.sandBurst(at.clone().setY(g + 0.2), 40, 2 * Z);
             events.emit('bossSlam', { at: at.clone() });
-            sfx.rumble(1.4, 0.9);
+            audio.play('quake', { at: this.center });
             this.hurtIfNear(player, at, 4.6 * Z, 46, 90);
             this.hitDone = true;
           }
@@ -355,7 +355,7 @@ export class SandGolem implements Target {
             this.scene.add(ring, pillar);
             this.strikes.push({ at, t: -k * 0.25, ring, pillar, hit: false });
           }
-          sfx.beam(0.5);
+          audio.play('fire.big', { at: this.center });
         }
         if (Math.random() < dt * 20) this.fx.add.spawn({ pos: this.center.clone().setY(this.center.y + 2 * Z), vel: new THREE.Vector3(0, 6, 0), spread: 1.5, count: 2, life: [0.4, 0.9], size: [0.3, 0.05], color: 0xfff0b0, color2: SUN, upBias: 2 });
         if (this.st > 2.2) {

@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { OrcWarlord, type BossSpec } from '../enemies/orc';
 import { OrcMob } from '../enemies/orcMob';
 import { events } from '../core/events';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import { crownAt } from '../world/crownRoad';
 import type { HitInfo } from '../combat/targets';
@@ -64,7 +64,7 @@ export class Varga implements BossBody {
       this.dress(o);
       this.blindSide(o);
       o.onRoar = () => {
-        sfx.roar(0.7);
+        audio.play('warlord.roar', { at: o.center });
         if (!this.warned) {
           this.warned = true;
           events.emit('bossSpeaks', { id: 'varga', line: '"Blood on the road!" Varga One-Eye roars, and her warband comes at you.' });
@@ -243,7 +243,7 @@ export class Varga implements BossBody {
         // The war-horn: more of the band up the road.
         if (!this.horned && f < 0.6) {
           this.horned = true;
-          sfx.horn(0.8);
+          audio.play('war.horn');
           const back = o.position.clone().sub(player.pos).setY(0).normalize().multiplyScalar(14).add(o.position);
           this.muster(3, back, 3);
         }

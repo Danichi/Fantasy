@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt } from './terrainHeight';
@@ -129,49 +130,6 @@ function plantMaterial(glows: boolean) {
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance *= vGlow * vColor.rgb;');
   };
   return mat;
-}
-
-let audioCtx: AudioContext | null = null;
-/** A soft rustle of leaves (synthesised, no sample file). */
-function rustle(bright = false) {
-  try {
-    audioCtx ??= new AudioContext();
-    const c = audioCtx;
-    if (c.state === 'suspended') void c.resume();
-    const t = c.currentTime + 0.01, dur = 0.32;
-    const buf = c.createBuffer(1, Math.ceil(c.sampleRate * dur), c.sampleRate);
-    const d = buf.getChannelData(0);
-    // Crackly noise: bursts of grains, like stems snapping and leaves brushing.
-    for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * (Math.random() < 0.25 ? 1 : 0.3);
-    const src = c.createBufferSource();
-    src.buffer = buf;
-    const bp = c.createBiquadFilter();
-    bp.type = 'bandpass';
-    bp.frequency.setValueAtTime(bright ? 5200 : 3200, t);
-    bp.frequency.exponentialRampToValueAtTime(1400, t + dur);
-    bp.Q.value = 0.8;
-    const g = c.createGain();
-    g.gain.setValueAtTime(0.0001, t);
-    g.gain.exponentialRampToValueAtTime(0.22, t + 0.03);
-    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-    src.connect(bp).connect(g).connect(c.destination);
-    src.start(t);
-    if (bright) {
-      // A little chime for a rare find.
-      for (const [f, at] of [[1568, 0.05], [2093, 0.13]] as const) {
-        const o = c.createOscillator(), og = c.createGain();
-        o.frequency.value = f;
-        og.gain.setValueAtTime(0.0001, t + at);
-        og.gain.exponentialRampToValueAtTime(0.06, t + at + 0.02);
-        og.gain.exponentialRampToValueAtTime(0.0001, t + at + 0.6);
-        o.connect(og).connect(c.destination);
-        o.start(t + at);
-        o.stop(t + at + 0.65);
-      }
-    }
-  } catch {
-    // no audio (headless, blocked): gathering works silently
-  }
 }
 
 export class Foraging {
@@ -332,7 +290,7 @@ export class Foraging {
     mesh.scale.setScalar(n.scale);
     this.scene.add(mesh);
     this.plucks.push({ mesh, from: n.pos.clone(), t: 0, yaw: n.yaw, scale: n.scale });
-    rustle(sparkle);
+    if (sparkle) audio.play('gem');
     if (!this.fx) return;
     const at = n.pos.clone().setY(n.pos.y + 0.25);
     const geo = this.geos.get(n.herb)!;

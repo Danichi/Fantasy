@@ -548,9 +548,11 @@ export class Player {
     this.diveHeld = input.held('jump');
     if (input.wasPressed('jump') && this.tryMantle()) {
       // A low, clear ledge: rise, then move onto it with collision checks.
+      events.emit('moved', { kind: 'vault' });
     } else if (input.wasPressed('jump') && this.grounded && (!this.act || (this.act.t >= this.act.def.cancel && !!(this.act.def.hit || this.act.def.roll)))) {
       if (this.act) this.endAction();
       this.vel.y = JUMP_V;
+      events.emit('moved', { kind: 'jump' });
       this.grounded = false;
       this.airTime = 0;
       this.airJumps = 0;
@@ -558,6 +560,7 @@ export class Player {
       // A class's field ability: a step off the wind itself.
       this.airJumps++;
       this.vel.y = JUMP_V * 0.9;
+      events.emit('moved', { kind: 'airjump' });
       this.onAirJump?.();
     }
     if (input.wasPressed('lockOn')) this.toggleLock(cam);
@@ -630,6 +633,7 @@ export class Player {
       this.vel.z = this.moveIntent.z * sp;
     }
     if (def.hit) events.emit('swing', { heavy: isHeavyMove(id) });
+    if (def.roll) events.emit('moved', { kind: def.roll.back ? 'backstep' : 'roll' });
     if (id === 'guardCounter') {
       this.sinceBlock = 9;
       events.emit('guardCounter', { at: this.center });
@@ -1862,7 +1866,7 @@ export class Player {
 /** Things rubbed on, tied on or hammered in rather than swallowed. */
 const NOT_DRUNK = new Set(['bladeOil', 'whetstone', 'lure', 'patch']);
 /** Swallowed (a potion, an elixir, a meal), so it takes a moment. */
-function isDrunk(def: import('../items/itemDefs').ItemDef) {
+export function isDrunk(def: import('../items/itemDefs').ItemDef) {
   const s = def.stats;
   return !!(s.heal || s.restoreMana || s.restoreStamina || s.waterBreathing || (def.buff && !NOT_DRUNK.has(def.buff.id)));
 }

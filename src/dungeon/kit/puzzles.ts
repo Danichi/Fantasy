@@ -1,3 +1,4 @@
+import { audio } from '../../audio/engine';
 import * as THREE from 'three';
 import { mulberry32 } from '../../core/math';
 import type { Player } from '../../player/player';
@@ -21,26 +22,8 @@ const SYMBOLS = ['sun', 'moon', 'star'] as const;
 const BELLS = ['low', 'middle', 'high'] as const;
 const PITCH = { low: 196, middle: 294, high: 440 };
 
-let actx: AudioContext | null = null;
-/** A struck bell: a few inharmonic partials dying away. */
-function bellTone(freq: number, delay = 0) {
-  try {
-    actx ??= new AudioContext();
-    const c = actx, t = c.currentTime + 0.02 + delay;
-    for (const [k, a] of [[1, 0.25], [2.4, 0.12], [3.9, 0.06]] as const) {
-      const o = c.createOscillator(), g = c.createGain();
-      o.frequency.value = freq * k;
-      g.gain.setValueAtTime(0.0001, t);
-      g.gain.exponentialRampToValueAtTime(a, t + 0.01);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 2.2 / k);
-      o.connect(g).connect(c.destination);
-      o.start(t);
-      o.stop(t + 2.4);
-    }
-  } catch {
-    // no audio (tests, a muted tab)
-  }
-}
+/** A struck bell of this pitch (Hz). */
+const bellTone = (freq: number, delay = 0) => audio.play('gong', { vol: 0.9, pitch: freq / 170, delay });
 
 function symbolTexture(sym: string, label = '') {
   const c = document.createElement('canvas');
@@ -163,6 +146,7 @@ export class PuzzleSet {
     if (this.solved) return;
     this.solved = true;
     this.c.hooks.mastery(40);
+    audio.play('sting.mystery');
     this.c.toast(msg);
     this.c.solve(this.id);
   }
@@ -468,6 +452,7 @@ export class PuzzleSet {
       enabled: () => !this.solved,
       action: () => {
         arm.rotation.z = 0.5;
+        audio.play('lever', { at: p });
         this.state = [1];
         this.solve('The lever groans over. Chains run in the walls; a seal releases.');
       },

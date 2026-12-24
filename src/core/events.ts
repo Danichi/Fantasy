@@ -34,6 +34,8 @@ export interface GameEvents {
   denCleared: { id: string; species: string };
   swing: { heavy: boolean };
   // ---- fluid combat (combat/flow.ts) ----
+  /** the hero left the ground, rolled, stepped back, or pulled up over a ledge */
+  moved: { kind: 'jump' | 'airjump' | 'roll' | 'backstep' | 'vault' };
   /** a named move began (the Sandbox's move feed, the move list) */
   combatMove: { id: string; name: string };
   /** the world hit back: a foe slammed into a wall, a fence broke, a foe was soaked or set alight */

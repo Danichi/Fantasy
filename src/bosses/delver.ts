@@ -6,7 +6,7 @@ import { creatureView } from '../creatures/view';
 import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -83,7 +83,7 @@ export class Delver extends Creature implements BossBody {
     this.foeOn = true;
     if (at) this.target.copy(at);
     this.setMode('under', 2.5);
-    sfx.rumble(2, 0.8);
+    audio.play('quake', { at: this.center });
   }
 
   private setMode(m: Mode, len = 1) {
@@ -97,10 +97,6 @@ export class Delver extends Creature implements BossBody {
   }
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
-  }
-  private vol(k = 0.6) {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, k * (1 - c.distanceTo(this.position) / 60)) : 0.3;
   }
 
   takeHit(h: HitInfo) {
@@ -165,7 +161,7 @@ export class Delver extends Creature implements BossBody {
           this.wish.copy(d.normalize()).multiplyScalar((this.heard > 0.6 ? 7 : 4.5) * quick);
         }
         if (Math.random() < dt * 10) this.dirt(this.position, 2, 0.8, 0.8);
-        if (Math.random() < dt * 1.5) sfx.rumble(0.6, this.vol(0.5));
+        if (Math.random() < dt * 1.5) audio.play('quake', { at: this.center, vol: 0.5 });
         // Close under a loud step (or it's been down long enough): up it comes.
         const under = this.position.distanceTo(player.pos) < 2.5;
         if (this.modeT > this.modeLen && ((under && this.heard > 0.2) || this.modeT > 9 / quick)) {
@@ -182,7 +178,7 @@ export class Delver extends Creature implements BossBody {
           this.yaw = face;
           this.setMode('burst', 1.3);
           this.stats.bursts++;
-          sfx.roar(this.vol(1));
+          audio.play('huge.roar', { at: this.center });
         }
         break;
       case 'burst':
@@ -209,7 +205,7 @@ export class Delver extends Creature implements BossBody {
           this.stats.dives++;
         } else if (this.slamCd <= 0 && dist < 5.5) {
           this.setMode('rear', 0.9 / quick);
-          sfx.roar(this.vol(0.9));
+          audio.play('huge.attack', { at: this.center });
         } else if (this.rakeCd <= 0 && dist < 4.6) {
           this.setMode('rake', 1.2 / quick);
         }
@@ -246,7 +242,7 @@ export class Delver extends Creature implements BossBody {
           this.stats.slams++;
           const at = this.position.clone().addScaledVector(this.forward, 2.2);
           this.dirt(at, 36, 3, 1.6);
-          sfx.rumble(0.8, this.vol(1));
+          audio.play('quake', { at: this.center });
           // The ground shakes round it: close in front is worst.
           const d = at.distanceTo(player.pos);
           if (d < 4.5) playerFoe(player).strike({ damage: this.damage * (d < 2.2 ? 1.5 : 0.8), from: at, parryable: false, poise: 80, knock: 7 });
@@ -312,7 +308,6 @@ export class Delver extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.roar(this.vol(1));
     this.look.dark(0);
     this.look.root.visible = true;
     this.look.root.position.y = this.position.y;

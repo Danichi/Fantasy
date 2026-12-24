@@ -5,7 +5,7 @@ import { Creature, type CreatureBase } from '../creature';
 import { BatVisual, type BatPose } from './visual';
 import { dampAngle, wrapAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import type { HitInfo } from '../../combat/targets';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
@@ -66,9 +66,6 @@ export class Bat extends Creature {
     this.modeLen = m === 'brace' ? Math.max(0.85, len, turnTime + 0.48) : len;
     if (m === 'brace') this.tell(this.modeLen);
   }
-  private volume(player: Player) {
-    return Math.max(0, 0.35 * (1 - player.pos.distanceTo(this.position) / 30));
-  }
 
   /** The whole flock nearby turns on you. */
   private alarm(player: Player) {
@@ -77,7 +74,7 @@ export class Bat extends Creature {
       b.angry = true;
       if (b.mode === 'roost' || b.mode === 'flutter') b.setMode('harass', 1 + Math.random());
     }
-    sfx.chitter(this.volume(player) + 0.1);
+    audio.play('bat.idle', { at: this.center });
   }
 
   protected think(dt: number, player: Player) {
@@ -100,7 +97,7 @@ export class Bat extends Creature {
     this.squeakT -= dt;
     if (this.squeakT <= 0 && this.mode !== 'roost') {
       this.squeakT = 2 + Math.random() * 5;
-      sfx.chitter(this.volume(player) * 0.6);
+      audio.play('bat.idle', { at: this.center, vol: 0.6 });
     }
     const g = this.groundAt(this.position.x, this.position.z);
     const fly = (target: THREE.Vector3, speed: number) => {
@@ -144,7 +141,6 @@ export class Bat extends Creature {
           this.bit = false;
           this.diveAim.copy(player.center).setY(player.center.y + 0.35);
           this.setMode('brace', 0.65);
-          sfx.chitter(this.volume(player) + 0.05);
         }
         break;
       }
@@ -213,12 +209,10 @@ export class Bat extends Creature {
     if (this.mode === 'grounded') return;
     this.vel.addScaledVector(h.dir, 3);
     this.setMode('hurt', 0.3);
-    sfx.chitter(0.25);
   }
 
   protected onDeath() {
     flock.delete(this);
-    sfx.chitter(0.3);
   }
 
   protected animate(dt: number) {

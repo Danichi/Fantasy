@@ -2,12 +2,11 @@ import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creatures/creature';
 import { OozeVisual } from '../creatures/ooze/visual';
-import { creatureView } from '../creatures/view';
 import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -178,10 +177,6 @@ export class MotherOoze extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 60)) : 0.3;
-  }
 
   private spawnLump(n = 1) {
     for (let i = 0; i < n && this.minions.filter((m) => m.alive).length < 6; i++) {
@@ -228,7 +223,7 @@ export class MotherOoze extends Creature implements BossBody {
     if (want > this.phase) {
       this.phase = want;
       this.spawnLump(3);
-      sfx.groan(this.volume() + 0.2);
+      audio.play('slime.move', { at: this.center, vol: 1.8, pitch: 0.5 });
     }
     this.look.dark += ((this.phase === 3 ? 1 : 0) - this.look.dark) * Math.min(1, dt * 2);
     const canSee = !player.dead && !ignoresPlayer(this);
@@ -321,7 +316,7 @@ export class MotherOoze extends Creature implements BossBody {
           this.stats.engulfed++;
           // Swallowed: stuck in her, the acid burning. A roll tears you free.
           playerFoe(player).strike({ damage: this.damage * 0.6, from: this.position.clone(), parryable: false, poise: 40, web: 3, poison: 8 });
-          sfx.groan(this.volume());
+          audio.play('slime.attack', { at: this.center, vol: 1.5, pitch: 0.5 });
         }
         if (this.modeT > this.modeLen) {
           this.look.setBulge(0);
@@ -369,7 +364,7 @@ export class MotherOoze extends Creature implements BossBody {
     mesh.position.copy(from);
     this.scene.add(mesh);
     this.globs.push({ mesh, vel, puddle: null, life: 0, tick: 0 });
-    sfx.hiss(this.volume() * 0.7);
+    audio.play('slime.attack', { at: this.center, pitch: 0.7 });
   }
 
   private updateGlobs(dt: number, player: Player) {
@@ -434,7 +429,6 @@ export class MotherOoze extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.groan(this.volume() + 0.3);
     // Her spawn lose their hold together and run to slime.
     for (const m of this.minions) if (m.alive) m.takeHit({ damage: 1e4, poise: 0, dir: new THREE.Vector3(0, 1, 0), at: m.center.clone(), crit: false, source: 'melee' });
   }

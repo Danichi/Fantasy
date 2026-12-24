@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { animateShape, bars, shapeModel, spikes, waveModel, TUMBLES, type Shape } from './skillShapes';
 import type { FX } from '../fx/particles';
@@ -504,6 +505,7 @@ export class SkillFx {
 
   /** Jagged bolt between two points. */
   lightning(a: THREE.Vector3, b: THREE.Vector3, style: Style, width = 1) {
+    audio.play('shock.hit', { at: b });
     const g = new THREE.Group();
     const core = solid(0xffffff, 1);
     const aura = glow(PALETTE[style].body, 0.75);

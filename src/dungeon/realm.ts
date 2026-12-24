@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { type DungeonProgress, type Interactable } from './instance';
 // ---- Dungeons Reborn (feat/dungeons): the kit's dungeons ----
@@ -311,6 +312,7 @@ export class Realm {
   async enterKit(def: KitDungeonDef, floor: number, at: 'entrance' | 'stairs') {
     if (this.busy) return;
     this.busy = true;
+    audio.play('door.stone');
     await this.hud.fade(true);
     this.instance?.dispose();
     this.instance = null;
@@ -505,6 +507,7 @@ export class Realm {
   async enterMine() {
     if (this.busy || this.mode !== 'overworld') return;
     this.busy = true;
+    audio.play('door.stone');
     await this.hud.fade(true);
     this.instance?.dispose();
     this.instance = null;
@@ -588,6 +591,7 @@ export class Realm {
   async enterInterior(door: Door, kind: InteriorKind, mats: WorldMats, lights?: LightLender, onInspect?: (label: string, text: string) => void) {
     if (this.busy || this.mode !== 'overworld') return;
     this.busy = true;
+    if (kind !== 'sandbox') audio.play('door.open');
     await this.hud.fade(true);
     this.overworld.clearEnemies();
     this.overworld.enemiesEnabled(false);
@@ -614,6 +618,7 @@ export class Realm {
   async leaveInterior() {
     if (this.busy || this.mode !== 'interior' || !this.interior) return;
     this.busy = true;
+    audio.play('door.close');
     await this.hud.fade(true);
     const it = this.interior;
     this.onInteriorLeave?.(it);

@@ -4,6 +4,7 @@
 // replies only appear once the speaker has had their whole say. While the
 // text is still typing, a click or key only finishes the sentence.
 
+import { audio } from '../audio/engine';
 import { portraitFor } from './art/portraits';
 
 /** The tone of a reply (shown as a little chip before it). */
@@ -117,6 +118,7 @@ export class DialogueUI {
   mood: { speaker: string; label: string; cls: string } | null = null;
 
   show(name: string, title: string, text: string, options: DialogueOption[]) {
+    audio.play('ui.page', { vol: 0.6 });
     this.speaker = name;
     const m = this.mood?.speaker === name ? this.mood : null;
     const face = portraitFor(name, title);

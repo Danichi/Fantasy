@@ -15,7 +15,7 @@ import { Animator } from '../player/animator';
 import { RigLayer } from '../player/rigLayer';
 import { armorPieces } from '../items/armorModels';
 import { buildSword, buildRoundShield } from '../items/weaponModels';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import { HumanoidBrain, ARCHETYPES, MOVESETS } from '../combat/ai';
@@ -286,7 +286,6 @@ export class Undead implements Target {
   private rig: RigLayer | null = null;
   private rise = 0; // 0 buried .. 1 out
   private pace: number;
-  private groanT = 2 + Math.random() * 6;
   private flash = 0;
   private mats: THREE.MeshStandardMaterial[] = [];
 
@@ -388,7 +387,7 @@ export class Undead implements Target {
     this.group.add(c.root);
     this.group.visible = true;
     // The grave splits open.
-    sfx.graveBurst();
+    audio.play('earth.cast', { at: this.center });
     this.fx.dust(this.position.clone(), 2);
     this.animate(0);
   }
@@ -481,20 +480,13 @@ export class Undead implements Target {
         this.lockable = true;
         targets.add(this);
         this.setState('chase');
-        if (this.kind === 'zombie') sfx.groan(0.4);
+        if (this.kind === 'zombie') audio.play('zombie.attack', { at: this.center });
       }
       this.syncVisual();
       this.animate(dt);
       return;
     }
 
-    const to = player.pos.clone().sub(this.position);
-    const dist = Math.hypot(to.x, to.z);
-
-    if (this.kind === 'zombie' && (this.groanT -= dt) <= 0) {
-      this.groanT = 4 + Math.random() * 7;
-      if (dist < 25) sfx.groan(0.28 * (1 - dist / 30));
-    }
 
     if (this.state === 'idle' || this.state === 'chase') {
       // The graveyard's dead always know where you are.

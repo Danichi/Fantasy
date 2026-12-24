@@ -7,7 +7,7 @@ import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -94,10 +94,6 @@ export class BrineMaw extends Creature implements BossBody {
   private get right() {
     return new THREE.Vector3(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 60)) : 0.3;
-  }
 
   /** Blows to its front glance off the crusher; reared, its belly is soft; on its back, everything lands. */
   takeHit(h: HitInfo) {
@@ -113,7 +109,6 @@ export class BrineMaw extends Creature implements BossBody {
       dmg *= this.phase === 3 ? 0.35 : 0.15;
       this.stats.guarded++;
       this.fx.add.spawn({ pos: h.at.clone(), spread: 0.3, count: 10, life: [0.15, 0.35], size: [0.06, 0.01], color: 0xfff2c8, color2: 0xff9a3a, gravity: 8, upBias: 0.6 });
-      sfx.chitter(this.volume() * 0.6);
     }
     this.hp -= dmg;
     if (!this.foeOn) this.wake();
@@ -129,7 +124,7 @@ export class BrineMaw extends Creature implements BossBody {
     this.setMode('flipped', this.phase === 3 ? 3.5 : 4.5);
     events.emit('bossSlam', { at: this.position.clone() });
     this.fx.dust(this.position.clone(), 3);
-    sfx.chitter(this.volume() + 0.2);
+    audio.play('spider.attack', { at: this.center, vol: 1.4, pitch: 0.6 });
   }
 
   /** Explicit challenges wake it without requiring a free opening hit. */
@@ -175,7 +170,7 @@ export class BrineMaw extends Creature implements BossBody {
     this.chitterT -= dt;
     if (this.chitterT <= 0 && this.foeOn) {
       this.chitterT = 1.5 + Math.random() * 3;
-      sfx.chitter(this.volume() * 0.5);
+      audio.play('spider.idle', { at: this.center, vol: 1.3, pitch: 0.6 });
     }
     const front = this.forward.dot(to.clone().normalize());
 
@@ -203,7 +198,7 @@ export class BrineMaw extends Creature implements BossBody {
         // Choose a move by range and what's open to it.
         if (this.phase >= 2 && this.frothCd <= 0 && dist < 7.5 && front > 0.7) {
           this.setMode('froth', 0.9);
-          sfx.hiss(this.volume() + 0.1);
+          audio.play('spider.attack', { at: this.center, vol: 1.4, pitch: 0.5 });
         } else if (this.rearCd <= 0 && dist < 6.5) {
           this.setMode('rear', this.phase === 3 ? 0.9 : 1.15);
           this.tip = 0;
@@ -277,7 +272,7 @@ export class BrineMaw extends Creature implements BossBody {
         break;
       case 'flipped':
         if (this.modeT > this.modeLen) {
-          sfx.chitter(this.volume() + 0.1);
+          audio.play('spider.idle', { at: this.center, vol: 1.3, pitch: 0.6 });
           this.setMode('scuttle', 0.8);
           this.atkCd = 0.6;
         }
@@ -325,7 +320,6 @@ export class BrineMaw extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.chitter(this.volume() + 0.2);
     crabDark(0);
   }
 

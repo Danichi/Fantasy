@@ -7,7 +7,7 @@ import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import type { HitInfo } from '../combat/targets';
 import type { Player } from '../player/player';
@@ -151,10 +151,6 @@ export class WhiteStag extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.04, 0.5 * (1 - c.distanceTo(this.position) / 60)) : 0.2;
-  }
 
   /** How far off it hears you, by how you move. */
   private hearing(player: Player) {
@@ -173,7 +169,7 @@ export class WhiteStag extends Creature implements BossBody {
   private claim() {
     this.claimed = true;
     this.setMode('leave', 3.5);
-    sfx.snort?.(this.volume());
+    audio.play('beast.idle', { at: this.center, vol: 1.6, pitch: 1.1 });
     events.emit('enemyDied', { at: this.center.clone(), enemyId: this.id, kind: this.kind, level: this.level });
   }
 
@@ -235,7 +231,7 @@ export class WhiteStag extends Creature implements BossBody {
         this.yaw = dampAngle(this.yaw, face, 3, dt);
         if (this.modeT > this.modeLen || (canHear && dist < this.hearing(player) * 0.6)) {
           this.setMode('bolt', 3 + Math.random() * 2);
-          sfx.snort?.(this.volume() + 0.1);
+          audio.play('beast.idle', { at: this.center, vol: 1.6, pitch: 1.1 });
         } else if (!canHear || dist > this.hearing(player) * 1.3) this.setMode('graze', 4);
         break;
       case 'bolt': {
@@ -250,7 +246,7 @@ export class WhiteStag extends Creature implements BossBody {
         this.wish.copy(this.forward).multiplyScalar(speed);
         if (this.hp <= 0) {
           this.setMode('atBay', 99);
-          sfx.snort?.(this.volume() + 0.2);
+          audio.play('beast.idle', { at: this.center, vol: 1.6, pitch: 1.1 });
         } else if (this.modeT > this.modeLen && (!chased || dist > 50)) this.setMode('alert', 2);
         else if (this.modeT > this.modeLen) this.modeT = 0;
         break;
@@ -271,7 +267,7 @@ export class WhiteStag extends Creature implements BossBody {
         if (this.modeT > this.modeLen) {
           this.setMode('charge', 1.3);
           this.hit = false;
-          sfx.snort?.(this.volume() + 0.25);
+          audio.play('beast.idle', { at: this.center, vol: 1.6, pitch: 1.1 });
         }
         break;
       case 'charge': {

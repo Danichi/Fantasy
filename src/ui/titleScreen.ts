@@ -12,6 +12,7 @@
 
 import './titleScreen.css';
 import { graphicsInto } from './graphicsMenu';
+import { soundInto } from './soundMenu';
 import { listSlots, createSlot } from '../save';
 import { ORIGINS } from '../origins/data';
 import { buildSavePicker } from './savePicker';
@@ -53,17 +54,17 @@ const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 
 /** The Settings panel's contents (title and pause screens). */
 export function settingsInto(body: HTMLElement, settings: TitleToggle[], restart: () => void) {
-  body.innerHTML = '<h2>Settings</h2><div class="ts-tabs"><button class="on">Graphics</button><button>Game</button></div><div class="gfx"></div><div class="ts-settings" hidden></div>';
-  const box = body.querySelector<HTMLElement>('.ts-settings')!, gfx = body.querySelector<HTMLElement>('.gfx')!;
+  body.innerHTML = '<h2>Settings</h2><div class="ts-tabs"><button class="on">Graphics</button><button>Sound</button><button>Game</button></div><div class="gfx"></div><div class="gfx snd" hidden></div><div class="ts-settings" hidden></div>';
+  const box = body.querySelector<HTMLElement>('.ts-settings')!, gfx = body.querySelector<HTMLElement>('.gfx')!, snd = body.querySelector<HTMLElement>('.snd')!;
   const tabs = [...body.querySelectorAll<HTMLButtonElement>('.ts-tabs button')];
   tabs.forEach((t, i) =>
     t.addEventListener('click', () => {
       tabs.forEach((x) => x.classList.toggle('on', x === t));
-      gfx.hidden = i !== 0;
-      box.hidden = i !== 1;
+      [gfx, snd, box].forEach((page, k) => (page.hidden = i !== k));
     }),
   );
   graphicsInto(gfx, restart);
+  soundInto(snd);
   for (const s of settings) {
     const b = document.createElement('button');
     b.className = 'ts-toggle';

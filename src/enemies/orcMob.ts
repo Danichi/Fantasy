@@ -19,7 +19,7 @@ import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import { HumanoidBrain, ARCHETYPES, MOVESETS } from '../combat/ai';
 import { OrcBow, buildWarHorn } from './orcArrows';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 
 // The ordinary orc. The body (enemies/orcBody.ts) stands on the hero's own
 // skeleton, so orcs walk, swing, flinch and fall with the hero's mocap, bent
@@ -243,6 +243,7 @@ export class OrcMob implements Target {
     this.notice = 1;
     this.lostT = 0;
     this.show('!', 1.3);
+    audio.play('orc.alert', { at: this.center });
   }
   private spot() {
     this.rouse();
@@ -509,7 +510,7 @@ export class OrcMob implements Target {
         this.hornBlown = true;
         this.duty!.onHorn?.(this);
         this.setState('chase');
-      } else if (this.st - dt <= 0.5 && this.st > 0.5) sfx.horn(clamp(0.75 - dist / 160, 0.1, 0.7));
+      } else if (this.st - dt <= 0.5 && this.st > 0.5) audio.play('war.horn', { at: this.center });
     } else if (this.getUp > 0) {
       this.getUp -= dt;
       this.stand(dt);

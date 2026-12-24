@@ -5,7 +5,7 @@ import { combat } from '../../combat/core';
 import { WOLF_BITE, WOLF_ALPHA_BITE, enemyAttackFrame, describeEnemyAttack, turnBeforeStrike, strikeSpeed } from '../../combat/enemyMotion';
 import { dampAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import type { HitInfo } from '../../combat/targets';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
@@ -128,10 +128,6 @@ export class Wolf extends Creature {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0, 0.45 * (1 - c.distanceTo(this.position) / 45)) : 0.2;
-  }
 
   /** The nearest thing worth biting. */
   private pickFoe(player: Player): Foe | null {
@@ -163,7 +159,7 @@ export class Wolf extends Creature {
     if (lead && lead.alive && !this.pack.howled) {
       this.pack.howled = true;
       lead.setMode('howl', 2.4);
-      sfx.howl(lead.volume() + 0.15);
+      audio.play('wolf.howl', { at: lead.center });
     }
   }
 
@@ -252,7 +248,7 @@ export class Wolf extends Creature {
         this.growlT -= dt;
         if (this.growlT <= 0) {
           this.growlT = 2 + Math.random() * 4;
-          sfx.growl(this.volume() * 0.7);
+          audio.play('wolf.alert', { at: this.center });
         }
         // My turn? Never more than two biting at once.
         const limit = foe.kind === 'player' ? this.pack.maxBiting : 1;
@@ -275,7 +271,6 @@ export class Wolf extends Creature {
         if (this.attackClock >= this.biteTiming.windup) {
           this.setMode('lunge', this.biteTiming.active);
           this.bit = false;
-          sfx.snarl(this.volume() * 0.9);
         }
         break;
       case 'lunge': {
@@ -291,7 +286,6 @@ export class Wolf extends Creature {
               this.vel.copy(this.forward).multiplyScalar(-4);
               this.setMode('hurt', 1.8);
               this.stunned = true;
-              sfx.yelp(0.4);
             },
           });
         }
@@ -335,7 +329,6 @@ export class Wolf extends Creature {
     if (player && (this.mode === 'roam' || this.mode === 'raid') && player.pos.distanceTo(this.position) < 30) this.rouse(playerFoe(player));
     if (h.crit || h.poise > 35) {
       this.setMode('hurt', 0.45);
-      sfx.yelp(this.volume());
     }
     // Badly hurt and not the leader: some break and run.
     if (!this.isLeader && this.hp < this.maxHp * 0.22 && Math.random() < 0.4) this.setMode('flee', 8);
@@ -343,7 +336,6 @@ export class Wolf extends Creature {
 
   protected onDeath() {
     combat.cancel(this);
-    sfx.yelp(this.volume() + 0.1);
     if (this.biting) { this.pack.biting = Math.max(0, this.pack.biting - 1); this.biting = false; }
     if (this.pack.leader === this) {
       // The leader is down: the pack loses its nerve.

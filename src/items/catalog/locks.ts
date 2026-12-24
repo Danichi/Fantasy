@@ -1,3 +1,4 @@
+import { audio } from '../../audio/engine';
 import type { Player } from '../../player/player';
 import { events } from '../../core/events';
 
@@ -101,6 +102,7 @@ export class Locks {
     const p = this.picks();
     if (!p.master && !p.plain) {
       if (this.canForce()) return this.doForce(id, onOpen);
+      audio.play('door.locked');
       this.toast('It is locked. Lockpicks would open it, or something heavy enough to break it.');
       return;
     }
@@ -146,6 +148,7 @@ export class Locks {
     const c = this.cur;
     if (!c) return 'out';
     const inZone = hit ?? Math.abs(c.at - c.zone[0]) <= c.zone[1];
+    audio.play(inZone ? 'lock.turn' : 'lock.fail', { vol: inZone ? 1 : 0.6 });
     if (inZone) {
       c.set++;
       if (c.set >= c.pins) {
@@ -175,6 +178,7 @@ export class Locks {
     this.take(c.master ? 'masterLockpicks' : 'lockpicks');
     const p = this.picks();
     if (!p.master && !p.plain) {
+      audio.play('lock.fail');
       this.toast('Your last pick snaps in the lock.');
       this.close();
       return 'out';

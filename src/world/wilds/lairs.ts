@@ -3,13 +3,12 @@ import { heightAt } from '../terrainHeight';
 import { road, pointAlong, distanceAlong } from '../roadNetwork';
 import { GRASS_MASKS } from '../groundWindow';
 import { events } from '../../core/events';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import { LairKit } from './lairKit';
 import { BeastBoss, type BeastBossDef } from '../../enemies/wilds/beastBoss';
 import { Rootwarden } from '../../enemies/wilds/rootwarden';
 import { WildBeast, type WildCtx } from '../../enemies/wilds/wildBeast';
 import { WILD_SPECS, ELITES, type WildSpec } from '../../enemies/wilds/wildSpecs';
-import { wildsSfx } from '../../enemies/wilds/wildsSfx';
 import { OrcWarlord, type BossSpec } from '../../enemies/orc';
 import { ULGRA_MOVES } from '../../enemies/warMoves';
 import { OrcMob } from '../../enemies/orcMob';
@@ -323,7 +322,7 @@ export const LAIRS: LairDef[] = [
         if (gone || c.disposed) return b.dispose();
         o = b;
         b.onRoar = () => {
-          sfx.roar(0.8);
+          audio.play('beast.roar', { at: b.center, vol: 1.3 });
           c.woke();
         };
       });
@@ -340,7 +339,7 @@ export const LAIRS: LairDef[] = [
           if (o.alive && o.awake && ((horn === 0 && f < 0.6) || (horn === 1 && f < 0.25))) {
             horn++;
             c.phase(horn);
-            wildsSfx.warHorn(0);
+            audio.play('war.horn');
             c.summonOrcs(2 + horn - 1);
           }
           if (!o.alive && (bodyKept += dt) > 3 && bodyKept - dt <= 3) o.releaseBody();
@@ -509,7 +508,7 @@ export class LairController {
     this.barShown = false;
     this.clearAdds();
     this.hooks.card(...this.def.victory);
-    sfx.beam(0.5);
+    audio.play('holy.cast', { vol: 1.4, pitch: 0.7 });
     for (const [id, n] of this.def.loot) this.hooks.give(id, n);
     this.hooks.gold(this.def.gold);
     events.emit('deed', { id: 'wilds:' + this.def.id, renown: this.def.renown, label: `Slew ${this.def.boss.split(',')[0]}` });
