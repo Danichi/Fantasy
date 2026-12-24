@@ -1,6 +1,6 @@
 import './reward.css';
 import type { Rarity } from '../items/itemDefs';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 
 // The "you got it" moment: when you gain a new weapon, a piece of good armour, a
 // key item or a new discipline, the world holds still, a painted burst of the
@@ -116,7 +116,7 @@ export class RewardUI {
     }
     (document.getElementById('ui') ?? document.body).appendChild(root);
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('on')));
-    sfx.itemGet(rar === 'legendary' || rar === 'epic' || rar === 'key' || rar === 'class');
+    audio.play(rar === 'legendary' || rar === 'epic' || rar === 'key' || rar === 'class' ? 'sting.done' : 'sting.find');
 
     const t0 = performance.now();
     let closed = false;

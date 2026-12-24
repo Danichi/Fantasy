@@ -1,3 +1,4 @@
+import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { registerDoor, type Door } from '../doors';
 import { buildHouse, worldUV, type WorldMats, type HouseSpec } from '../buildings';
@@ -84,6 +85,7 @@ export class Kit {
     coals.position.set(x, y + 0.1, z);
     this.scene.add(coals);
     this.fires.push({ pos: new THREE.Vector3(x, y + 0.35, z), mat, size, lit });
+    fireSound({ x, y, z }, size, lit);
     GRASS_MASKS.push({ x, z, r: 2.4 * size, amount: 0.9 });
   }
 

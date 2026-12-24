@@ -11,6 +11,7 @@ const MIME = {
   '.glb': 'model/gltf-binary', '.gltf': 'model/gltf+json', '.bin': 'application/octet-stream',
   '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp',
   '.hdr': 'application/octet-stream', '.wasm': 'application/wasm', '.woff2': 'font/woff2', '.svg': 'image/svg+xml', '.txt': 'text/plain',
+  '.ogg': 'audio/ogg', '.mp3': 'audio/mpeg', '.mp4': 'video/mp4', '.webm': 'video/webm',
 };
 
 // Let the game use the laptop's full GPU and never be throttled.
@@ -18,9 +19,12 @@ app.commandLine.appendSwitch('ignore-gpu-blocklist');
 app.commandLine.appendSwitch('force_high_performance_gpu');
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
+// Music on the title screen, before the first click.
+app.commandLine.appendSwitch('autoplay-policy', 'no-user-gesture-required');
 
+// (without `stream`, <audio> and <video> refuse every file: "Format error")
 protocol.registerSchemesAsPrivileged([
-  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true } },
+  { scheme: 'app', privileges: { standard: true, secure: true, supportFetchAPI: true, corsEnabled: true, stream: true } },
 ]);
 
 async function serve(req) {
@@ -31,7 +35,12 @@ async function serve(req) {
   if (!file.startsWith(DIST)) return new Response('forbidden', { status: 403 });
   try {
     const data = await fs.readFile(file);
-    return new Response(data, { headers: { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream' } });
+    const headers = { 'content-type': MIME[path.extname(file).toLowerCase()] ?? 'application/octet-stream', 'accept-ranges': 'bytes' };
+    // Music asks for parts of a file, to loop it or take it up again where it stopped.
+    const part = /^bytes=(\d+)-(\d*)$/.exec(req.headers.get('range') ?? '');
+    if (!part || +part[1] >= data.length) return new Response(data, { headers });
+    const from = +part[1], to = part[2] ? Math.min(+part[2], data.length - 1) : data.length - 1;
+    return new Response(data.subarray(from, to + 1), { status: 206, headers: { ...headers, 'content-range': `bytes ${from}-${to}/${data.length}` } });
   } catch {
     return new Response('not found', { status: 404, headers: { 'content-type': 'text/plain' } });
   }

@@ -5,7 +5,7 @@ import { Creature, type CreatureBase } from '../creature';
 import { BoarVisual, type BoarPose } from './visual';
 import { dampAngle } from '../../core/math';
 import { ignoresPlayer } from '../../origins/stealth';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import type { HitInfo } from '../../combat/targets';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
@@ -36,7 +36,6 @@ export class Boar extends Creature {
   private committed = false;
   private goreCd = 0;
   private goreHit = false;
-  private gruntT = 2 + Math.random() * 5;
   private dustT = 0;
   private size: number;
 
@@ -70,7 +69,7 @@ export class Boar extends Creature {
   private enrage(player: Player, spread = true) {
     if (!this.angry) {
       this.angry = true;
-      sfx.squeal(this.volume(player) * 0.8);
+      audio.play('boar.squeal', { at: this.center });
     }
     if (spread)
       for (const b of all)
@@ -78,9 +77,6 @@ export class Boar extends Creature {
     if (this.mode === 'graze' || this.mode === 'root' || this.mode === 'alert') this.setMode('paw', 0.55 + Math.random() * 0.3);
   }
 
-  private volume(player: Player) {
-    return Math.max(0, 0.5 * (1 - player.pos.distanceTo(this.position) / 35));
-  }
 
   protected think(dt: number, player: Player) {
     this.modeT += dt;
@@ -105,7 +101,7 @@ export class Boar extends Creature {
       case 'root': {
         if (!ignored && dist < 15) {
           this.setMode('alert', 1.1 + Math.random() * 0.5);
-          sfx.snort(this.volume(player));
+          audio.play('boar.idle', { at: this.center });
           break;
         }
         if (this.mode === 'root') {
@@ -130,11 +126,6 @@ export class Boar extends Creature {
         } else if (this.modeT > this.modeLen) {
           this.yaw = dampAngle(this.yaw, Math.atan2(to.x, to.z), 2.5, dt);
           this.wish.copy(this.forward).multiplyScalar(walk);
-        }
-        this.gruntT -= dt;
-        if (this.gruntT <= 0) {
-          this.gruntT = 4 + Math.random() * 8;
-          sfx.grunt(this.volume(player) * 0.7);
         }
         break;
       }
@@ -163,7 +154,7 @@ export class Boar extends Creature {
             this.chargeHit = false;
             this.committed = true;
             this.passedT = -1;
-            sfx.squeal(this.volume(player));
+            audio.play('boar.squeal', { at: this.center });
           }
         }
         break;
@@ -189,7 +180,7 @@ export class Boar extends Creature {
             damage: this.damage * 1.6, from: this.position.clone(), parryable: true, poise: 95, knock: 7.5,
             onParried: () => this.tumble(2.6),
           });
-          if (res === 'hit' || res === 'guardBroken') sfx.grunt(0.5);
+          if (res === 'hit' || res === 'guardBroken') audio.play('boar.attack', { at: this.center });
         }
         // Ran past: overrun a little, then skid.
         if (this.passedT < 0 && (this.chargeHit || (this.committed && this.forward.dot(toP.clone().normalize()) < 0.2)) && dist > 1.2) this.passedT = this.modeT;
@@ -197,7 +188,7 @@ export class Boar extends Creature {
         if (this.bumped && this.modeT > 0.3) {
           // Straight into a tree or a wall.
           this.fx.dust(this.snout(), 1.2);
-          sfx.grunt(this.volume(player) + 0.2);
+          audio.play('boar.attack', { at: this.center });
           this.tumble(1.8);
         } else if ((this.passedT >= 0 && this.modeT - this.passedT > 0.35) || this.modeT > this.modeLen) this.setMode('skid', 0.6);
         break;
@@ -266,7 +257,7 @@ export class Boar extends Creature {
     this.stunned = true;
     this.vel.copy(this.forward).multiplyScalar(-3);
     this.setMode('daze', seconds);
-    sfx.squeal(0.35);
+    audio.play('boar.squeal', { at: this.center });
   }
 
   protected onHurt(h: HitInfo) {
@@ -276,12 +267,10 @@ export class Boar extends Creature {
     // Heavy blows interrupt; a charge shrugs off light ones.
     if (h.crit || h.poise > (this.mode === 'charge' ? 70 : 28)) {
       this.setMode('hurt', 0.4);
-      if (Math.random() < 0.5) sfx.squeal(0.3);
     }
   }
 
   protected onDeath() {
-    sfx.squeal(0.45);
     all.delete(this);
   }
 

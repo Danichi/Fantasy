@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { heightAt, roadDist, TOWN_R } from './terrainHeight';
@@ -309,9 +310,11 @@ export class GatheringNodes {
       else {
         if (this.strikeT <= 0) {
           this.strikeT = 0.45;
+          audio.play(NODE_KINDS[w.node.kind].tool === 'pick' ? 'mine.hit' : 'chop.hit', { at: w.node.pos });
           this.onStrike?.(w.node.pos, NODE_KINDS[w.node.kind].tool);
         }
         if (w.t >= w.dur) {
+          audio.play(NODE_KINDS[w.node.kind].tool === 'pick' ? 'rock.fall' : 'tree.fall', { at: w.node.pos, vol: 0.5 });
           this.work = null;
           this.finish(w.node);
         }

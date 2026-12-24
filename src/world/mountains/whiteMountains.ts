@@ -1,3 +1,4 @@
+import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { buildHouse, worldUV, type WorldMats } from '../buildings';
 import { heightAt } from '../terrainHeight';
@@ -158,6 +159,7 @@ export class WhiteMountains {
     this.flames.push(flame);
     this.solid(x, gy + 0.6, z, 0.32, 0.6, 0.32);
     this.warmSpots.push({ x, z, r: 4 });
+    fireSound({ x, y: gy, z }, 0.6);
     if (prop) addProp({ kind: 'brazier', pos: new THREE.Vector3(x, gy, z), radius: 0.5 });
   }
   private firepit(x: number, z: number, y?: number) {
@@ -171,6 +173,7 @@ export class WhiteMountains {
     this.scene.add(flame);
     this.flames.push(flame);
     this.warmSpots.push({ x, z, r: 6 });
+    fireSound({ x, y: gy, z }, 1.4);
   }
   private banner(x: number, y: number, z: number, ry: number, mat: THREE.Material, h = 3.2) {
     this.add(new THREE.BoxGeometry(1.4, h, 0.05), mat, x, y - h / 2, z, ry);

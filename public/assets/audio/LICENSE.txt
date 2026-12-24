@@ -1,0 +1,106 @@
+Sound effects and ambience (sfx/, beds/)
+========================================
+Cut, layered and levelled by tools/audio/build.py from recordings their authors
+gave to the public domain (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/),
+published on OpenGameArt.org. Where an author offered several licences, CC0 is the one used.
+The wolf howls, owls, war horns, sea and waterfall were made from scratch.
+
+Aharabada: Man hurt sounds
+Aj_: Bird,cricket,frog and mosquito sounds
+Amarikah: Sack of Gold
+AntumDeluge: Apple Bite; Bat Screeches; Bear Growls; Bones 2; Gorilla Sounds; Tree Creaking; Undead Moans
+aquinn: Space Winds
+ArcadeParty: Zombie / Skeleton / Monster Voice Effects
+artisticdude: Freeze Spell; Goblins Sound Pack; RPG Sound Pack; Swishes Sound Pack; Zombies Sound Pack
+bart: Heartbeat sounds; Ice spells
+bonebrah: Dog Growl; Stone Door
+CaveboyTup: Wolf Monster Sound
+Colodical: SkeletonSFXShortPack
+congusbongus: Bones rattle
+Cough-E: Door Lock Sounds
+Darsycho: Big scary troll sounds; Zombie moans
+EmoPreben: Pain sounds by EmoPreben; Playersounds 1 - By Emopreben
+EZduzziteh: Explosions; Hurt Sound Effects
+HaelDB: Footsteps Leather, Cloth, Armor; Male Grunt/Yelling sounds; Spell sounds
+IgnasD: Ice breaking/shattering; Walking on snow sound
+iletzy: Ghostmonster sounds
+isaiah658: Ambient Bird Sounds
+JaggedStone: Loopable Dungeon Ambience; Magic Spell SFX
+jordan4ibanez: Mining sample
+Joth: 7 Assorted Sound Effects (Menu, Level Up); Chunky Explosion
+Kenney: 50 RPG sound effects; 51 UI sound effects (buttons, switches and clicks); 85 Short music jingles; Interface Sounds
+kheetor: tree chop fall thud
+Kresiek The Furry: AMB Morning Sounds (Perfect Loop); AMB Rain Loop 1
+Luke.RUSTLTD: wind1
+Musheran: Low Rumbling
+NenadSimic: Muffled Distant Explosion
+Ogrebane: Battle Sound Effects; Ghost; Rain in the Gutter Loop; Teleport Spell; Wood and Metal Sound Effects: Volume 2
+Oiboo: open chest SFX
+OwlishMedia: 202 More Sound Effects
+PagDev: Fireplace Sound loop
+pauliuw: Animal or beast sounds; Dog sounds; Forest bird sounds; Monster or beast sounds; Silent beast growls(4)
+PWL: Bell dings/chimes
+qubodup: 15 vocal male strain/hurt/pain/jump sounds; 20 Rustles of dry leaves; 3 dark magic spells; 35 wooden cracks/hits/destructions; 37 hits/punches; 4 Atmospheric ghostly loops; 42 Snow and Gravel Footsteps; 6 Short water splashes; Dog Snarl Grunt Grumble; Door Open, Door Close Set; Dripping water loop; Earth Element Magic Spell; Fantozzi's Footsteps (Grass/Sand & Stone); Ghost Monster Voice Moaning & Growling; Impact; Insect or alien scream; Insect or alien scream (short); Liquid Bottle Drink Set; Punch; Squeaky Rat; Swish - bamboo stick weapon swhoshes
+railkill: Mystery Sting
+RandomMind: Sea and river wave sounds
+Rango Mango: Solo Seagull Sound Effects
+rubberduck: 100 CC0 SFX; 100 CC0 SFX #2; 100 CC0 metal and wood SFX; 25 CC0 mud sfx; 30 CC0 SFX loops; 40 CC0 water / splash / slime SFX; 75 CC0 breaking / falling / hit sfx; 80 CC0 RPG SFX; 80 CC0 creature SFX; 80 CC0 creture SFX #2
+saturn91: Zomby sfx pack
+Some Weirdo: windy ambient noise
+Someoneman: Cure Magic
+Spring Spring: Opening and Closing a Map Sounds; Synthesized Fire Sound Effect
+StarNinjas: 10 Book Page Flips; 10 Impact/Shield Blocks; 16 Monster Growls; 20 Sword Sound Effects (Attacks and Clashes); 4 Metal Dings/Rings; 7 Eating Crunches; Cave In
+syncopika: Bird chirping sounds
+techiew: Ambient horror
+thebardofblasphemy: grunts of male death and pain
+themightyglider: Catching fire; Hammer on Anvil; Iron Door
+Thimras: Ocean splash
+Tim Rockk: orc voice
+TinyWorlds: 5 Hit Sounds + Dying
+trazzz123: CC0 Deep Monster Roar
+Vehicle: Fantasy Accessory SFX Library; Fantasy Sound Effects (Tinysized SFX); Fantasy Weapons and Apparel SFX Library
+VishwaJai: Blacksmith's Hammer
+Will Forster: Creaky Door Hinge Spooky
+William Hector: Horde War Drums loop
+Wolfgang_: Crickets Ambient Noise - loopable
+WuxiaScrub: Rain + Long Thunder
+Ylmir: Rain (loopable)
+Zane Little Music: Deep Bone Crack/Break SFX; Fleshy Bone Break/Snap SFX
+
+Music (music/)
+==============
+By Kevin MacLeod (incompetech.com)
+Licensed under Creative Commons: By Attribution 4.0
+http://creativecommons.org/licenses/by/4.0/
+Levelled, two of them shortened, and re-encoded for the game.
+
+- "Ascending the Vale" (title)
+- "Village Consort" (village1)
+- "Thatched Villagers" (village2)
+- "Pippin the Hunchback" (village3)
+- "Midnight Tale" (evening)
+- "The Britons" (tavern)
+- "Master of the Feast" (feast)
+- "Enchanted Journey" (road1)
+- "Angevin" (road2)
+- "Lord of the Land" (road3)
+- "Enchanted Valley" (forest)
+- "Night Vigil" (night1)
+- "Heart of Nowhere" (night2)
+- "On the Shore" (sea)
+- "Minstrel Guild" (city)
+- "Tabuk" (desert)
+- "The Snow Queen" (mountain)
+- "Lost Frontier" (cave)
+- "Oppressive Gloom" (crypt)
+- "The Pyre" (dark)
+- "Crusade" (camp)
+- "Five Armies" (fight1)
+- "Crossing the Chasm" (fight2)
+- "Death and Axes" (raid)
+- "Clash Defiant" (boss1)
+- "Corruption" (boss2)
+- "Discovery Hit" (victory)
+- "Past the Edge" (defeat)
+
+"Sonic Ladder" (ladder) by malachif2740

@@ -11,7 +11,7 @@ import { PORT_SECRETS } from './discoveries';
 import { events } from '../../core/events';
 import { ITEMS } from '../../items/itemDefs';
 import { FESTIVALS, isOpen } from '../calendar';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import type { DuelSpec } from '../../combat/duel';
 
 type Show = (text: string, opts: DialogueOption[]) => void;
@@ -250,7 +250,7 @@ export class PortLife {
       at(23, 90), // outside the Anchor on Wisteria Quay
       'Listen to the Anchor’s evening music',
       () => {
-        sfx.chime(0.1);
+        audio.play('gem');
         this.read(
           'The Anchor Holds',
           'A fiddler starts a tune the whole room knows. The whole bar joins the chorus. A sailor at the last table finally sings the missing verse.',
@@ -482,7 +482,7 @@ export class PortLife {
         [6, 12, 18].includes(h) &&
         this.near(AURELLE.bell, 200)
       )
-        sfx.harbourBell(0.12);
+        audio.play('bell.village');
       this.bellHour = h;
     }
     const lens = port.landmarks.get('lens') as THREE.Mesh;

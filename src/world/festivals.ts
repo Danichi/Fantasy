@@ -5,7 +5,7 @@ import { mulberry32 } from '../core/math';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { Undead, type UndeadKind } from '../enemies/undead';
 import { FISH } from './fishing';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { ITEMS } from '../items/itemDefs';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
@@ -152,6 +152,10 @@ export class Festivals {
   open(): FestivalDef[] {
     return FESTIVALS.filter((f) => this.isOn(f.id));
   }
+  /** Is a merry one going on right here? */
+  sittingHere(p: THREE.Vector3) {
+    return this.open().some((f) => f.id !== 'blackMarket' && f.id !== 'dawnVigil' && Math.hypot(this.at[f.id].x - p.x, this.at[f.id].z - p.z) < 45);
+  }
   upcoming(n = 6) {
     return upcoming(this.d.day(), this.d.hour(), n);
   }
@@ -285,8 +289,8 @@ export class Festivals {
     post.onBlow = (dmg) => {
       const frac = Math.min(1, dmg / (need * 1.5));
       if (this.puck) this.puck.userData.target = frac;
-      if (frac >= 1) sfx.clang('perfect', 0.7);
-      else sfx.impact('wood', true, 0.4);
+      if (frac >= 1) audio.play('sting.done');
+      else audio.play('hit.wood');
       this.d.toast(`Blow ${post.blows.length}: ${Math.round(dmg)}${frac >= 1 ? ' - the bell rings!' : ''}`);
       if (post.blows.length >= 3) this.endPost();
     };
@@ -508,7 +512,7 @@ export class Festivals {
     }
     v.wave++;
     v.lull = 6;
-    sfx.rumble(1.5, 0.7);
+    audio.play('quake', { vol: 0.7 });
     this.d.toast(`The dead rise around the chapel (${v.wave} of 3)!`);
   }
 

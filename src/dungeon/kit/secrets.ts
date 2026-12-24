@@ -1,3 +1,4 @@
+import { audio } from '../../audio/engine';
 import * as THREE from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { newTargetId, targets, type HitInfo, type Target } from '../../combat/targets';
@@ -179,6 +180,7 @@ export class SecretSet {
         action: () => {
           if (!s.revealed) {
             s.revealed = true;
+            audio.play('sting.mystery', { vol: 0.7 });
             lever.visible = true;
             c.toast('Behind the statue\'s shield, an iron lever.');
             return;

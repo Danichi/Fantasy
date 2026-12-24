@@ -6,7 +6,7 @@ import { events } from '../core/events';
 import { newTargetId, targets, type HitInfo, type Target } from '../combat/targets';
 import { buildCharacter, type BuiltCharacter, type Look } from '../npc/charBuilder';
 import { buildSword } from '../items/weaponModels';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { Undead } from './undead';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
@@ -107,7 +107,7 @@ export class CorruptedBrother implements Target {
     targets.add(this);
     this.set('idle');
     this.cool = 0.8;
-    sfx.roar(0.7);
+    audio.play('huge.roar', { at: this.center, pitch: 1.15 });
     this.fx.add.spawn({ pos: this.center.clone(), spread: 2.5, count: 60, life: [0.6, 1.4], size: [0.25, 0.04], color: 0xc070ff, color2: 0x200040, upBias: 1.2 });
   }
 
@@ -298,7 +298,7 @@ export class CorruptedBrother implements Target {
           this.hitDone = true;
           const n = this.phase2 ? 3 : 1;
           for (let k = 0; k < n; k++) this.spawnRing(k * 0.55);
-          sfx.rumble(1, 0.7);
+          audio.play('quake', { at: this.center });
           events.emit('bossSlam', { at: this.position.clone() });
         }
         if (this.st > 1.4) {
@@ -327,7 +327,7 @@ export class CorruptedBrother implements Target {
         if (this.st > 2.2) {
           this.onSummon?.(this.position.clone());
           this.spawnRing();
-          sfx.roar(1);
+          audio.play('huge.roar', { at: this.center, pitch: 1.1 });
           this.set('idle');
           this.cool = 0.6;
         }

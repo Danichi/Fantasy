@@ -5,7 +5,7 @@ import { events } from '../../core/events';
 import { heightAt } from '../../world/terrainHeight';
 import { targets, type HitInfo } from '../../combat/targets';
 import { WildBeast, type WildCtx } from './wildBeast';
-import { wildsSfx } from './wildsSfx';
+import { audio } from '../../audio/engine';
 import type { WildSpec, MoveId } from './wildSpecs';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
@@ -221,7 +221,7 @@ export class BeastBoss extends WildBeast {
           this.lanes.push({ from, dir });
         }
         this.play('howl', 0.2);
-        wildsSfx.chime(0, 0.5);
+        audio.play('ghost.attack', { at: this.center });
       } else {
         this.play('howl', 0.2);
       }
@@ -242,7 +242,7 @@ export class BeastBoss extends WildBeast {
     const w = this.windupTime(m);
     this.tell = Math.min(1, this.st / w);
     if (m === 'summon') {
-      if (this.st < dt * 1.5) wildsSfx.howl(dist, (this.spec.pitch ?? 1) * 0.7, 0.8);
+      if (this.st < dt * 1.5) audio.play('wolf.howl', { at: this.center, vol: 1.3, pitch: (this.spec.pitch ?? 1) * 0.8 });
       if (Math.random() < dt * 25) this.fx.add.spawn({ pos: this.center.clone().setY(this.center.y + 1), vel: new THREE.Vector3(0, 3, 0), spread: 2, count: 1, life: [0.6, 1.2], size: [0.25, 0.02], color: this.glowColor, color2: 0x101010, upBias: 1 });
       if (this.st > 1.8) {
         this.onSummon?.(this);
@@ -257,7 +257,7 @@ export class BeastBoss extends WildBeast {
     if (m === 'quake') {
       // Up, and down: a ring of earth bursts outward.
       events.emit('bossSlam', { at: p.clone() });
-      wildsSfx.charge(0, 0.3);
+      audio.play('beast.roar', { at: this.center, pitch: 0.8 });
       for (let k = 0; k < 24; k++) {
         const a = (k / 24) * Math.PI * 2;
         const q = p.clone().add(new THREE.Vector3(Math.sin(a) * 4, 0, Math.cos(a) * 4));
@@ -322,7 +322,7 @@ export class BeastBoss extends WildBeast {
       this.runners.push({ obj: holder, mixer, from: lane.from.clone(), dir: lane.dir.clone(), len: 36, t: 0, hit: false });
     }
     this.lanes = [];
-    wildsSfx.chime(0, 0.6);
+    audio.play('ghost.attack', { at: this.center, pitch: 0.8 });
   }
 
   private updateRunners(dt: number, player: Player) {

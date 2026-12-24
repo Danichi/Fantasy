@@ -12,7 +12,7 @@ import { clamp, mulberry32, smoothstep } from '../core/math';
 import { events } from '../core/events';
 import { Undead, preloadUndead, type UndeadKind } from '../enemies/undead';
 import { OrcWarlord, type BossSpec } from '../enemies/orc';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import type { WorldMats } from './buildings';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';
@@ -735,7 +735,7 @@ export class Gravewood {
     this.gateTarget = 0;
     this.gateCollider?.setEnabled(true);
     this.wall.visible = true;
-    sfx.gateSlam();
+    audio.play('gate.iron');
     events.emit('bossSlam', { at: world(0, -HZ) });
     // Everything the waves need loads while the player waits for the dead.
     void preloadUndead([ABOMINATION.model!], this.gpu);
@@ -750,7 +750,7 @@ export class Gravewood {
     // The dead rise one after another, not all at once.
     WAVES[i].forEach((kind, k) => this.spawnQueue.push({ kind, at: 0.4 + k * 1.6 }));
     this.hooks.card(i === LAST ? 'The Final Wave' : `Wave ${i + 1} of ${WAVES.length}`, WAVE_CARDS[i] ?? 'The dead rise');
-    sfx.rumble(3, 0.9);
+    audio.play('quake');
     if (i === LAST) this.bossPending = true;
   }
 
@@ -772,12 +772,12 @@ export class Gravewood {
       if (!this.trapped) return b.dispose(); // the player died while it loaded
       this.boss = b;
       b.onRoar = () => {
-        sfx.roar();
+        audio.play('huge.roar', { at: b.center });
         events.emit('bossSlam', { at: player.pos.clone() });
         this.hooks.card('The Stitched Abomination', 'Guardian of the Gravewood');
       };
       b.onDeath = () => this.victory();
-      sfx.rumble(3.4, 1);
+      audio.play('quake');
       this.hooks.toast('The earth splits open…');
       b.wake();
     });
@@ -801,7 +801,7 @@ export class Gravewood {
     this.scene.add(beam);
     this.beam = beam;
     this.beamT = 0;
-    sfx.beam();
+    audio.play('holy.cast', { vol: 1.6, pitch: 0.6 });
     this.hooks.card('The Curse Is Broken', 'The Gravewood falls silent');
   }
 
@@ -858,7 +858,7 @@ export class Gravewood {
         if (b && !this.bossAdds && b.alive && b.hp < b.maxHp * 0.5) {
           this.bossAdds = true;
           BOSS_ADDS.forEach((kind, k) => this.spawnQueue.push({ kind, at: this.t + 0.8 + k * 1.2 }));
-          sfx.rumble(2.5, 1);
+          audio.play('quake');
           this.hooks.toast('The Abomination howls — the graves split open around it!');
         }
         const minionsLeft = this.mobs.length + this.spawnQueue.length;
@@ -892,7 +892,7 @@ export class Gravewood {
         if (this.t > 3.5 && this.pedestalRise < 1) {
           const before = this.pedestalRise;
           this.pedestalRise = Math.min(1, this.pedestalRise + dt / 6);
-          if (before === 0) sfx.rumble(6.5, 1);
+          if (before === 0) audio.play('stone.move', { vol: 1.4 });
           if (Math.random() < dt * 3) events.emit('bossSlam', { at: player.pos.clone().add(new THREE.Vector3(0, 0, 6)) });
           if (Math.random() < dt * 18) {
             const p = world(BOSS_AT.x + (Math.random() - 0.5) * 5, BOSS_AT.y + (Math.random() - 0.5) * 5, 0.1);

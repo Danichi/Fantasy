@@ -1,3 +1,4 @@
+import { fireSound } from '../audio/places';
 import { waterMaterial } from '../render/waterOptics';
 import {wayboard} from './glen/wayboard';
 import {watchtower} from './glen/overlook';
@@ -107,6 +108,7 @@ export function buildKingsRoad(scene: THREE.Scene, m: WorldMats, fx: FX): KingsR
     light.position.set(x, y + 1.2, z);
     scene.add(light);
     fires.push({ pos: new THREE.Vector3(x, y + 0.35, z), light, night });
+    fireSound({ x, y, z }, 1, () => light.intensity > 0.2);
     GRASS_MASKS.push({ x, z, r: 2.2, amount: 0.9 });
   };
   const tent = (x: number, z: number, yaw: number, color: number) => {

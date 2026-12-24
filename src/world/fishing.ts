@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import { GEAR } from '../items/catalog/hooks';
 import * as THREE from 'three';
 import type { ItemDef } from '../items/itemDefs';
@@ -176,6 +177,7 @@ export class Fishing {
     this.spot = spot;
     this.phase = 'cast';
     this.t = 0;
+    audio.play('ui.leather');
     this.player.yaw = Math.atan2(spot.water.x - spot.pos.x, spot.water.z - spot.pos.z);
     this.rod.visible = true;
     this.onToggle?.(true);
@@ -190,6 +192,7 @@ export class Fishing {
     const spot = this.spot!;
     this.phase = 'wait';
     this.t = 0;
+    audio.play('fish.cast');
     // A good cast lands further out and bites sooner.
     const dist = 0.5 + this.power * 0.5;
     this.float.position.copy(this.player.pos).lerp(spot.water, dist).setY(spot.water.y + 0.04);
@@ -221,6 +224,7 @@ export class Fishing {
     const f = this.fish!;
     this.kg = +(f.size[0] + Math.pow(Math.random(), 1.6) * (f.size[1] - f.size[0])).toFixed(2);
     this.phase = 'reel';
+    audio.play('splash.big', { at: this.float.position, vol: 0.7 });
     this.progress = 0.15;
     this.tension = 0.2;
     this.t = 0;
@@ -269,6 +273,7 @@ export class Fishing {
         if (this.t > this.biteAt - 1.2 && this.t < this.biteAt) this.float.position.y -= Math.abs(Math.sin(this.t * 20)) * 0.04;
         if (this.t >= this.biteAt) {
           this.phase = 'bite';
+          audio.play('splash.small', { at: this.float.position });
           this.t = 0;
           this.render('A BITE! Press E!', this.spot.name);
         }

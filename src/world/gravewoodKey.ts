@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { ItemDef } from '../items/itemDefs';
 import { buildSword } from '../items/weaponModels';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import type { FX } from '../fx/particles';
 import type { Gravewood } from './gravewood';
 import type { Interactable } from '../dungeon/instance';
@@ -92,7 +92,7 @@ export class GravewoodKey {
         action: () => {
           if (!this.hooks.flags.gwScrollOpen) {
             this.hooks.flags.gwScrollOpen = true;
-            sfx.rumble(0.6, 0.4);
+            audio.play('door.stone', { vol: 0.7 });
             this.hooks.save();
             return;
           }
@@ -115,7 +115,7 @@ export class GravewoodKey {
           this.hooks.take('gravewoodKey', 1);
           this.hooks.flags.gwUnlocked = true;
           this.hooks.toast('The key turns with a sound like a bone snapping. Stone grinds under the earth.');
-          sfx.rumble(4, 1);
+          audio.play('quake');
           this.hooks.save();
         },
       } as Interactable,

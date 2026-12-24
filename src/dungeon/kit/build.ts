@@ -1,3 +1,5 @@
+import { fireSound } from '../../audio/places';
+import { audio } from '../../audio/engine';
 import { wildlifeScale } from '../../combat/tiers';
 import { hash01, type PlanSource } from '../plans';
 import type { Target } from '../../combat/targets';
@@ -676,6 +678,7 @@ export class KitInstance {
       rt.col = null;
     }
     if (rt.d.kind !== 'arena' && !this.progress.doors.includes(id)) this.progress.doors.push(id);
+    if (!quiet || rt.d.kind === 'arena') audio.play(rt.d.kind === 'locked' || rt.d.kind === 'arena' ? 'gate.iron' : 'door.stone', { at: rt.pos });
     if (!quiet) {
       if (rt.d.kind === 'locked') this.hooks.toast('The portcullis grinds upward.');
       if (rt.d.kind === 'sealed') this.hooks.toast('Stone grinds on stone. The sealed door sinks into the floor.');
@@ -689,6 +692,7 @@ export class KitInstance {
     const rt = this.doors.find((d) => d.d.id === id);
     if (!rt || !rt.open) return;
     rt.open = false;
+    audio.play('gate.iron', { at: rt.pos });
     const vertical = rt.d.dir === 'e' || rt.d.dir === 'w';
     rt.col = this.box(rt.pos.clone().setY(this.origin.y + 1.6), vertical ? V(0.25, 1.6, DOOR_W / 2) : V(DOOR_W / 2, 1.6, 0.25));
   }
@@ -863,6 +867,7 @@ export class KitInstance {
   private openChest(ch: (typeof this.chests)[number], forced = false) {
     ch.open = true;
     this.progress.chests.push(ch.id);
+    audio.play('chest.open', { at: ch.pos });
     const at = ch.pos.clone().setY(0.9);
     this.fx.add.spawn({ pos: at, spread: 2, count: 30, life: [0.4, 0.9], size: [0.08, 0.01], color: 0xfff0b0, color2: 0xffb030, upBias: 1.4, drag: 2 });
     const got = rollChest(this.def.loot, ch.tier, this.hooks.perks().lootMul, ch.item);
@@ -943,6 +948,7 @@ export class KitInstance {
         this.batch(room).addObject(leg);
       }
     }
+    this.hushes.push(fireSound(pos, kind === 'brazier' ? 0.6 : kind === 'sconce' ? 0.18 : 0.04));
     this.flames.push({ pos: pos.clone(), sprite, room, power, kind, phase: Math.random() * 10, color: new THREE.Color(cold ? this.theme.cold : this.theme.warm), base });
   }
 
@@ -1288,7 +1294,9 @@ export class KitInstance {
     this.boss?.present(alpha, dt, player);
   }
 
+  private hushes: (() => void)[] = [];
   dispose() {
+    for (const hush of this.hushes) hush();
     if (this.disposed) return;
     this.disposed = true;
     this.boss?.dispose();

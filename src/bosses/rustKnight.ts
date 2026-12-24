@@ -1,12 +1,11 @@
 import { combat, type AttackKind } from '../combat/core';
 import * as THREE from 'three';
 import { Creature, type CreatureBase } from '../creatures/creature';
-import { creatureView } from '../creatures/view';
 import { playerFoe } from '../creatures/foes';
 import { damp, dampAngle, smoothstep } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import { getArmourKit, type PartName } from '../enemies/armourKit';
 import { buildSword, buildKiteShield } from '../items/weaponModels';
@@ -258,10 +257,6 @@ export class RustKnight extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private volume() {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, 0.6 * (1 - c.distanceTo(this.position) / 60)) : 0.3;
-  }
   /** Its shield is up toward you. */
   private get guarding() {
     return this.hasShield && (this.mode === 'advance' || this.mode === 'charge' || this.mode === 'windSweep');
@@ -271,7 +266,7 @@ export class RustKnight extends Creature implements BossBody {
     this.guard = 0;
     this.stats.guardBreaks++;
     this.setMode('stagger', 2.2);
-    sfx.gateSlam(this.volume() * 0.6);
+    audio.play('gate.iron', { at: this.center, vol: 0.6 });
   }
 
   takeHit(h: HitInfo) {
@@ -301,7 +296,7 @@ export class RustKnight extends Creature implements BossBody {
     this.foeOn = true;
     if (this.mode === 'kneel' || this.mode === 'home') {
       this.setMode('rise', 2.2);
-      sfx.gateSlam(this.volume() * 0.4);
+      audio.play('gate.iron', { at: this.center, vol: 0.4 });
     }
   }
 
@@ -367,7 +362,7 @@ export class RustKnight extends Creature implements BossBody {
         this.yaw = dampAngle(this.yaw, face, 5, dt);
         if (this.modeT > this.modeLen) {
           this.setMode('sweep', 0.42 / quick);
-          sfx.groan(this.volume() * 0.3);
+          audio.play('zombie.attack', { at: this.center, pitch: 0.7 });
         }
         break;
       case 'sweep':
@@ -415,7 +410,7 @@ export class RustKnight extends Creature implements BossBody {
           events.emit('bossSlam', { at });
           this.fx.dust(at, 3);
           this.fx.add.spawn({ pos: at.clone().setY(at.y + 0.2), spread: 3, count: 34, life: [0.4, 0.9], size: [0.12, 0.02], color: 0x8a6a4a, color2: 0x3a2a1a, gravity: 7, upBias: 1.3 });
-          sfx.gateSlam(this.volume() + 0.2);
+          audio.play('gate.iron', { at: this.center });
           if (player.pos.distanceTo(at) < 4.5 && canSee) playerFoe(player).strike({ damage: this.damage * 1.5, from: at, parryable: false, poise: 130, knock: 7 });
         }
         break;
@@ -460,7 +455,7 @@ export class RustKnight extends Creature implements BossBody {
           this.shield.scale.multiplyScalar(S);
           this.scene.add(this.shield);
           this.thrown = { obj: this.shield, vel: new THREE.Vector3(Math.cos(this.yaw) * 5, 5, -Math.sin(this.yaw) * 5), spin: new THREE.Vector3(3, 6, 2) };
-          sfx.gateSlam(this.volume() * 0.5);
+          audio.play('guard.metal', { at: this.center });
         }
         if (this.modeT > this.modeLen) this.endAttack(0.4);
         break;
@@ -607,7 +602,7 @@ export class RustKnight extends Creature implements BossBody {
       p.spin.set((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
     }
     this.fx.add.spawn({ pos: this.center, spread: 3, count: 40, life: [0.5, 1.2], size: [0.1, 0.01], color: 0xb8dcff, color2: 0x3a6cff, upBias: 0.6, drag: 1.5 });
-    sfx.gateSlam(this.volume() + 0.2);
+    audio.play('gate.iron', { at: this.center });
   }
 
   dispose() {

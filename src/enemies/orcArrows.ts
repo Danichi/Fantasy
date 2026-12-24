@@ -1,7 +1,7 @@
+import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { buildArrow, buildBow } from '../items/weaponModels';
 import { segmentPointDistance, smoothstep } from '../core/math';
-import { events } from '../core/events';
 import { physics } from '../physics/physics';
 import { describeEnemyAttack } from '../combat/enemyMotion';
 import type { ProcPose, RigLayer } from '../player/rigLayer';
@@ -65,7 +65,7 @@ export class OrcBow {
       this.scene.add(mesh);
       this.flying.push({ mesh, pos: from, vel, life: 2.6 });
       this.damage = damage;
-      if (dist < 45) events.emit('swing', { heavy: false });
+      audio.play('bow.loose', { at: from });
     }
     if (this.t >= DRAW + 0.45) {
       this.t = -1;
@@ -89,12 +89,14 @@ export class OrcBow {
       if (!player.dead && Math.min(segmentPointDistance(pa, pb, a.pos), segmentPointDistance(pa, pb, prev.clone().lerp(a.pos, 0.5))) < 0.38) {
         const res = player.receiveAttack({ damage: this.damage, from: prev.clone(), parryable: true, poise: 25, projectile: true });
         if (res === 'blocked' || res === 'guardBroken') this.fx.sparks(a.pos.clone());
+        if (res === 'hit') audio.play('arrow.flesh');
         if (res !== 'dodged') { a.life = 0; continue; }
       }
       const hit = physics.castRay(prev, a.vel.clone().normalize(), a.vel.length() * dt);
       if (hit !== null) {
         a.mesh.position.copy(prev).addScaledVector(a.vel.clone().normalize(), hit - 0.25);
         a.vel.set(0, 0, 0);
+        audio.play('arrow.world', { at: a.mesh.position });
         a.life = 6; // stands in whatever it struck
       }
     }

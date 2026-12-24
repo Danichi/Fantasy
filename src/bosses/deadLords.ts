@@ -8,7 +8,7 @@ import { playerFoe } from '../creatures/foes';
 import { dampAngle } from '../core/math';
 import { events } from '../core/events';
 import { ignoresPlayer } from '../origins/stealth';
-import { sfx } from '../audio/sfx';
+import { audio } from '../audio/engine';
 import { heightAt } from '../world/terrainHeight';
 import { Undead } from '../enemies/undead';
 import type { HitInfo } from '../combat/targets';
@@ -105,10 +105,6 @@ export class DeadLord extends Creature implements BossBody {
   private get forward() {
     return new THREE.Vector3(Math.sin(this.yaw), 0, Math.cos(this.yaw));
   }
-  private vol(k = 0.6) {
-    const c = creatureView.camera;
-    return c ? Math.max(0.05, k * (1 - c.distanceTo(this.position) / 60)) : 0.3;
-  }
 
   takeHit(h: HitInfo) {
     if (!this.alive || this.mode === 'fade') return;
@@ -186,7 +182,7 @@ export class DeadLord extends Creature implements BossBody {
         if (this.callCd <= 0 && v !== 'wraith') {
           this.setMode('call', 2.4);
           this.stats.calls++;
-          sfx.groan(this.vol(0.8));
+          audio.play('ghost.attack', { at: this.center, pitch: 0.7 });
         } else if (v === 'wraith' && this.fadeCd <= 0 && (dist > 10 || Math.random() < dt * 0.5)) {
           this.setMode('fade', 0.8);
           this.stats.fades++;
@@ -248,7 +244,7 @@ export class DeadLord extends Creature implements BossBody {
           const hit = this.position.clone().addScaledVector(this.forward, 1.8);
           if (hit.distanceTo(player.pos) < 2.2 && canSee) playerFoe(player).strike({ damage: this.damage * 1.6, from: this.position.clone(), parryable: false, poise: 80, knock: 5 });
           this.fx.add.spawn({ pos: hit.setY(heightAt(hit.x, hit.z) + 0.1), spread: 0.6, count: 14, life: [0.3, 0.6], size: [0.1, 0.02], color: 0x6a5a4a, color2: 0x2a2018, gravity: 6, upBias: 1 });
-          sfx.rumble(0.4, this.vol(0.6));
+          audio.play('hit.ground', { at: this.center });
         }
         if (this.modeT > this.modeLen) {
           this.chopCd = 6 + Math.random() * 3;
@@ -329,8 +325,8 @@ export class DeadLord extends Creature implements BossBody {
     const len = v === 'drowned' ? 2.2 : v === 'revenant' ? (this.stats.specials % 2 === 0 ? 1.2 : 3.2) : 2.0;
     this.setMode('special', len);
     this.struck = false;
-    if (v === 'wraith') sfx.howl(this.vol(0.8));
-    else sfx.groan(this.vol(0.6));
+    if (v === 'wraith') audio.play('ghost.attack', { at: this.center });
+    else audio.play('zombie.attack', { at: this.center, pitch: 0.7 });
   }
 
   private special(dt: number, player: Player, dist: number, to: THREE.Vector3, canSee: boolean) {
@@ -423,7 +419,7 @@ export class DeadLord extends Creature implements BossBody {
   }
 
   protected onDeath() {
-    sfx.groan(this.vol(1));
+    audio.play('ghost.die', { at: this.center, pitch: 0.8 });
     this.look.dark(0);
     this.look.root.visible = true;
     for (const u of this.risen) if (u.alive) u.takeHit({ damage: 1e4, poise: 0, dir: new THREE.Vector3(0, 1, 0), at: u.center.clone(), crit: false, source: 'spell' });

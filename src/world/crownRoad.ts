@@ -1,3 +1,4 @@
+import { fireSound } from '../audio/places';
 import * as THREE from 'three';
 import { stationHook } from './interior';
 import { registerDoor, type Door } from './doors';
@@ -138,6 +139,7 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     coals.position.set(x, y + 0.1, z);
     scene.add(coals);
     fires.push({ pos: new THREE.Vector3(x, y + 0.35, z), mat, size });
+    fireSound({ x, y, z }, size);
     GRASS_MASKS.push({ x, z, r: 2.4 * size, amount: 0.9 });
   };
   const tent = (x: number, z: number, yaw: number, mat: THREE.Material, s = 1) => {

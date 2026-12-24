@@ -16,7 +16,7 @@ import type { Interactable } from '../../dungeon/instance';
 import type { Player } from '../../player/player';
 import type { FX } from '../../fx/particles';
 import { events } from '../../core/events';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import { mulberry32 } from '../../core/math';
 import { worldUV, type WorldMats } from '../buildings';
 import { GRASS_MASKS } from '../groundWindow';
@@ -704,6 +704,10 @@ export class OrcCamps {
     const s = this.since(id);
     return s === Infinity || (id !== 'court' && s > RETURN);
   }
+  /** Within earshot of a camp that still holds. */
+  near(p: T.Vector3) {
+    return this.camps.some((c) => hypot(p.x - c.at.x, p.z - c.at.z) < c.wall + 32 && this.standing(c.at.id));
+  }
   /** Camps still standing, the court among them. */
   get strength() {
     return this.camps.filter((c) => this.standing(c.at.id)).length;
@@ -715,6 +719,7 @@ export class OrcCamps {
     const id = c.at.id;
     if (this.holds(c)) return this.hooks.toast('Chained shut, and its owners are standing round it. Break the camp first.');
     this.hooks.flags['orcs:loot:' + id] = true;
+    audio.play('chest.open', { at: c.chest.pos });
     this.fx.add.spawn({ pos: c.chest.pos, spread: 1.6, count: 26, life: [0.4, 0.9], size: [0.08, 0.01], color: 0xfff0b0, color2: 0xffb030, upBias: 1.4, drag: 2 });
     const got = this.hooks.loot(BANDS[id].chest, BANDS[id].gold);
     if (got) this.hooks.toast('War chest: ' + got);
@@ -778,7 +783,7 @@ export class OrcCamps {
   private shout(c: Camp, by: OrcMob) {
     if (!c.roused) {
       c.roused = true;
-      sfx.roar(max(0.1, 0.5 - by.position.distanceTo(this.eye) / 80));
+      audio.play('orc.alert', { at: by.center, vol: 1.3 });
     }
     for (const o of c.orcs) if (o !== by && o.position.distanceTo(by.position) < 15) o.alert(0.35 + 0.5 * Math.random());
     if (c.at.id === 'court') this.openGate();

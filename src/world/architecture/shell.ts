@@ -1,3 +1,4 @@
+import { audio } from '../../audio/engine';
 import { covering } from './roofing';
 import * as T from 'three';
 import { Kit, V, pi, oak, dark, honey, gold, iron } from './kit';
@@ -50,6 +51,7 @@ function door(k: Kit, z: number, width: number, open: boolean, baseY = 0) {
         if (!entry.open) entry.angle = (entry.base ? -1 : 1) * side * 1.61;
         entry.open = !entry.open;
       }
+      audio.play(pair[0].open ? 'door.open' : 'door.close', { at: eye });
       return '';
     },
   );

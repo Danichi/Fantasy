@@ -1,3 +1,4 @@
+import { audio } from '../audio/engine';
 import './art/themes.css';
 import './art/uikit.css';
 // The adventurer's book: one window for every menu. Four tabs across the top
@@ -138,8 +139,11 @@ export class MenuBook {
     const hid = cur ? cur.tab.subs.map((s) => (s.hidden?.() ? 1 : 0)).join('') : '';
     const key = cur ? `${cur.tab.id}/${cur.sub.id}/${hid}` : '';
     if (key === this.shown) return;
+    // (show() blanks `shown` as it turns a page)
+    const was = document.body.classList.contains('book-open');
     this.shown = key;
     const showing = !!cur;
+    if (showing || was) audio.play(!showing ? 'ui.bookclose' : was ? 'ui.page' : cur!.tab.id === 'map' ? 'ui.map' : 'ui.book');
     this.frame.classList.toggle('hidden', !showing);
     this.ornate.classList.toggle('hidden', !showing);
     this.veil.classList.toggle('hidden', !showing || !!cur?.sub.see);

@@ -1,3 +1,4 @@
+import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { compressedGltf } from '../../core/gltf';
@@ -6,7 +7,7 @@ import { physics } from '../../physics/physics';
 import { heightAt, roadDist } from '../terrainHeight';
 import { sandWeight } from '../worldMap';
 import { WAYSTONES } from '../kingsRoad';
-import { sfx } from '../../audio/sfx';
+import { audio } from '../../audio/engine';
 import { SUNSPIRE, SUNSPIRE_HALF, SUNSPIRE_GATE_Z, SCAV_CAMPS, CAMP_INFO, WEST_GATE, SUNKEN_GATE, sunspirePad, sunspireY, campFloor, panAt } from './desertLayout';
 import { MODEL, cellWorld, streetCells, worldCell, cellTop, cityDoors } from './cityGrid';
 import { registerDoor, type Door } from '../doors';
@@ -409,6 +410,7 @@ export class GoldenExpanse {
       b.group.position.copy(p);
       this.cityDressing.add(b.group);
       this.fires.push({ at: p.clone().setY(p.y + 1.25), flame: b.flame });
+      fireSound(p, 0.5);
     }
     for (let k = 0; k < 6; k++) {
       const p = at(222 + k * 4, k % 2 ? 106 : 124);
@@ -449,6 +451,7 @@ export class GoldenExpanse {
       fire.group.position.set(cx, y, cz);
       g.add(fire.group);
       this.fires.push({ at: new THREE.Vector3(cx, y + 0.5, cz), flame: fire.flame });
+      fireSound({ x: cx, y, z: cz });
       if (k === 4) {
         // The Hulks: wrecked sand-skiffs, half buried.
         for (let w = 0; w < 3; w++) {
@@ -641,7 +644,7 @@ export class GoldenExpanse {
       if (!this.boss && d < 260) {
         this.boss = new SandShark(SAWTOOTH_BASIN.clone().setY(heightAt(SAWTOOTH_BASIN.x, SAWTOOTH_BASIN.z)), this.scene, this.fx, { boss: true, scale: 2.4, hp: 1400, damage: 34, name: 'Old Sawtooth', kind: 'sawtooth' });
         this.boss.onAggro = () => {
-          sfx.roar(0.9);
+          audio.play('huge.roar', { pitch: 0.75 });
           this.hooks.card('Old Sawtooth', 'The oldest hunter in the sand');
         };
       }
@@ -728,7 +731,7 @@ export class GoldenExpanse {
     this.stormLeft = seconds;
     this.stormNext = 260 + Math.random() * 420;
     this.hooks.toast('The horizon turns brown. A sandstorm is coming — find shelter or keep your head down.');
-    sfx.rumble(3, 0.5);
+    audio.play('explosion.far', { pitch: 0.5 });
   }
 
   /** After the sky is applied: the storm swallows the view. */
