@@ -27,7 +27,7 @@ import { SEA_LEVEL } from '../worldMap';
 import { waterSurfaceAt } from '../waterLevel';
 import { AURELLE, HARBOUR_ROADS, LADDERS, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, portOwnedBerth } from '../portCity';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
-import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
+import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, the, type HullId, type Fit } from './shipTypes';
 import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, type StormCell } from './seaState';
 import { seaPerks, canBuy, type SeaPerks } from './seamanship';
 import { FISH, type FishingSpot } from '../fishing';
@@ -336,7 +336,7 @@ export class Sailing {
     this.gunnery.onRake = (ship, by) => {
       if (by === this.current && (seaRuntime.time * 1000) - this.rakeSaid > 8000) {
         this.rakeSaid = (seaRuntime.time * 1000);
-        this.hooks.toast(`Raked her! The shot runs the length of the ${ship.name}.`);
+        this.hooks.toast(`Raked her! The shot runs the length of ${the(ship.name)}.`);
         this.addXp(10);
       }
     };
@@ -1149,7 +1149,7 @@ export class Sailing {
       ship.enableDeck();
       ship.clearView(false);
       if (!ship.onDeck(this.player.pos) && !ship.onPlank(this.player.pos, -0.5)) this.player.teleport(ship.toWorld(ship.spot(0.9, ship.def.helmZ + 0.4, 0.3)));
-      this.hooks.toast(`Aboard the ${ship.name}. The wheel is at the stern.`);
+      this.hooks.toast(`Aboard ${the(ship.name)}. The wheel is at the stern.`);
     }
     this.lastPos.copy(ship.pos);
     this.voyageFrom.copy(ship.pos);
@@ -1466,7 +1466,7 @@ export class Sailing {
     if (e === 'holed') { const h = ship.wounds!.holes[i]; if (mine && h && h.y < 0.25 && h.cost > ship.stats.hull * 0.04 && seaRuntime.time - this.holedSaid > 12) { this.holedSaid = seaRuntime.time; this.hooks.toast(`Holed at the waterline, ${h.side > 0 ? 'left' : 'right'} side! She\'s taking water.`); } return; }
     if (e === 'patched') { this.noise('hammer', at, 1); return; }
     if (e === 'creak') { this.noise('crack', at, 0.45); chips(10, 1); if (mine) this.hooks.toast(`The ${mast} is badly wounded. Ease the sail, or she\'ll lose it.`); return; }
-    if (e === 'falls') { this.noise('crack', at, 1); chips(50, 3); if (mine) { this.hooks.shake(0.6); this.hooks.toast(`The ${mast} is going! Stand clear!`); } else if (this.pirates.some((p) => p.ship === ship)) { this.hooks.toast(`Down comes the ${ship.name}\'s ${mast}!`); this.addXp(20); this.cheer(0.03); this.cheerT = 3; } return; }
+    if (e === 'falls') { this.noise('crack', at, 1); chips(50, 3); if (mine) { this.hooks.shake(0.6); this.hooks.toast(`The ${mast} is going! Stand clear!`); } else if (this.pirates.some((p) => p.ship === ship)) { this.hooks.toast(`Down comes ${the(ship.name)}\'s ${mast}!`); this.addXp(20); this.cheer(0.03); this.cheerT = 3; } return; }
     if (e === 'over') {
       this.noise('crash', at, 1); if (mine) { this.hooks.shake(0.9); this.hooks.toast(`The ${mast} is over the side and dragging. Cut it away!`); }
       const p = at.clone().setY(SEA_LEVEL + 0.3), out = new THREE.Vector3(Math.cos(ship.yaw), 0, -Math.sin(ship.yaw)).multiplyScalar(ship.wounds!.masts[i].side);
@@ -1577,7 +1577,7 @@ export class Sailing {
     this.interactables.push(
       {
         pos: boardPos, radius: 7,
-        label: () => { const s = nearShip(); return s ? (s.capsized ? `Right the ${s.name}` : `Board the ${s.name}`) : ''; },
+        label: () => { const s = nearShip(); return s ? (s.capsized ? `Right ${the(s.name)}` : `Board ${the(s.name)}`) : ''; },
         enabled: () => !!nearShip(),
         action: () => {
           const s = nearShip();
@@ -1628,7 +1628,7 @@ export class Sailing {
       },
       {
         pos: wreckPos, radius: 7,
-        label: () => { const w = self.nearWreck(); return w ? `Search the wreck of the ${w.name}` : ''; },
+        label: () => { const w = self.nearWreck(); return w ? `Search the wreck of ${the(w.name)}` : ''; },
         enabled: () => !!self.nearWreck(),
         action: () => {
           const w = self.nearWreck();
@@ -1636,7 +1636,7 @@ export class Sailing {
           w.searched = true;
           if (w.gold) self.hooks.addGold(w.gold);
           for (const [id, n] of w.items) self.hooks.give(id, n);
-          self.hooks.toast(`In the drowned hold of the ${w.name}: ${w.gold} gold${w.items.length ? ' and more' : ''}.`);
+          self.hooks.toast(`In the drowned hold of ${the(w.name)}: ${w.gold} gold${w.items.length ? ' and more' : ''}.`);
           self.hooks.save();
         },
       },
@@ -1656,19 +1656,19 @@ export class Sailing {
       },
       {
         pos: plunderPos, radius: 18,
-        label: () => (self.plunderBy ? `Decide the fate of the ${self.plunderBy.ship.name}` : ''),
+        label: () => (self.plunderBy ? `Decide the fate of ${the(self.plunderBy.ship.name)}` : ''),
         enabled: () => !!self.plunderBy,
         action: () => { if (self.plunderBy) self.parley(self.plunderBy); },
       },
       {
         pos: boardEnemyPos, radius: 16,
-        label: () => { const pr = self.boardable(); return pr ? `Grapple and board the ${pr.ship.name}!` : ''; },
+        label: () => { const pr = self.boardable(); return pr ? `Grapple and board ${the(pr.ship.name)}!` : ''; },
         enabled: () => !!self.boardable(),
         action: () => { const pr = self.boardable(); if (pr) self.boardEnemy(pr); },
       },
       {
         pos: returnPos, radius: 6,
-        label: () => (self.boarding && self.current && !self.current.onDeck(self.player.pos) && self.boarding.ship.onDeck(self.player.pos) ? `Back aboard the ${self.current.name}` : ''),
+        label: () => (self.boarding && self.current && !self.current.onDeck(self.player.pos) && self.boarding.ship.onDeck(self.player.pos) ? `Back aboard ${the(self.current.name)}` : ''),
         enabled: () => !!self.boarding && !!self.current && self.boarding.ship.onDeck(self.player.pos),
         action: () => { const c = self.current; if (c) self.player.teleport(c.toWorld(c.spot(0.5, 0, 0.3))); },
       },
@@ -1814,7 +1814,7 @@ export class Sailing {
       for (let k = 0; k < 3; k++) this.plugT[k] = Math.max(0, this.plugT[k] - dt);
       this.crewMood(ship);
       if (this.atHelm && !this.input.uiMode) this.readHelm(dt, ship);
-      else if(this.atHelm)this.ctl.rudder=0;
+      else if(this.atHelm){this.ctl.rudder=0;this.laying=false;}
       else if (this.autopilot?.ship === ship) this.steerCharter(dt, ship);
       else if (this.lashed !== null) {
         // The lashed wheel: she holds the heading you left her on.
@@ -1871,7 +1871,7 @@ export class Sailing {
           ship.speed *= 0.3;
           this.ramT = 3;
           this.hooks.shake(0.9);
-          this.hooks.toast(`You ram the ${pr.ship.name} in the ${SECTION_NAMES[sec]}!`);
+          this.hooks.toast(`You ram ${the(pr.ship.name)} in the ${SECTION_NAMES[sec]}!`);
           this.addXp(15);
         }
       }
@@ -2034,7 +2034,7 @@ export class Sailing {
           const pr = new PirateShip(this.scene, this.fx, this.bolts, at, danger);
           pr.ship.onEvent = (e) => { if (e === 'sinking') this.pirateSunk(pr); };
           this.pirates.push(pr);
-          this.hooks.toast(lookout > 1.2 ? `Your lookout cries: "Sail ho! Black sails, the ${pr.ship.name}!"` : 'A ship with black sails is closing on you!');
+          this.hooks.toast(lookout > 1.2 ? `Your lookout cries: "Sail ho! Black sails, ${the(pr.ship.name)}!"` : 'A ship with black sails is closing on you!');
         }
       }
     }
@@ -2147,7 +2147,7 @@ export class Sailing {
       if (pr === this.boarding && pr.won) {
         pr.state = 'taken';
         this.plunderBy = pr;
-        this.hooks.toast(`The ${pr.ship.name} is yours! Her last defender falls. Decide her fate (E).`);
+        this.hooks.toast(`${the(pr.ship.name, 'T')} is yours! Her last defender falls. Decide her fate (E).`);
         this.addXp(Math.round(80 + pr.danger * 40), 'took a ship by boarding');
       }
     }
@@ -2259,18 +2259,18 @@ export class Sailing {
       this.crewOverboard(0.35);
       if (!this.atHelm && ship.onDeck(this.player.pos) && seaRandom() < 0.35) this.washOverboard(ship);
     } else if (e === 'capsize' && mine) {
-      this.hooks.toast(`The ${ship.name} capsizes! Swim to her and right her.`);
+      this.hooks.toast(`${the(ship.name, 'T')} capsizes! Swim to her and right her.`);
       this.washOverboard(ship);
     } else if (e === 'ground' && mine) {
       this.hooks.shake(0.6);
-      this.hooks.toast(`Aground! The ${ship.name}'s bow grinds on the bottom.`);
+      this.hooks.toast(`Aground! ${the(ship.name, 'T')}'s bow grinds on the bottom.`);
     } else if (e === 'lightning' && mine) {
       this.hooks.shake(0.7);
       this.hooks.toast('Lightning strikes the mast! The sails burn.');
     } else if (e === 'greenWater' && mine && !this.atHelm && ship.onDeck(this.player.pos) && seaRandom() < 0.2) {
       this.hooks.toast('Green water sweeps the deck!');
     } else if (e === 'sinking') {
-      if (mine) this.hooks.toast(`The ${ship.name} is going down! Abandon ship!`);
+      if (mine) this.hooks.toast(`${the(ship.name, 'T')} is going down! Abandon ship!`);
       if (ship.owner === 'player' || ship.owner === 'rental') this.lose(ship);
     }
     void d;
@@ -2304,7 +2304,7 @@ export class Sailing {
         this.records = this.records.filter((r) => r !== rec);
         this.ships.delete(rec.id);
         this.addWreck(ship, Math.round(HULLS[ship.hull].price * 0.1), []);
-        this.hooks.toast(`The ${ship.name} is lost for good. Her wreck lies where she sank.`);
+        this.hooks.toast(`${the(ship.name, 'T')} is lost for good. Her wreck lies where she sank.`);
       }
     }
     this.hooks.save();
@@ -2400,7 +2400,7 @@ export class Sailing {
       this.plunderBy = pr;
     } else pr.defend(ship);
     this.player.teleport(pr.ship.toWorld(pr.ship.spot(0.5, 0, 0.3)));
-    this.hooks.toast(pr.state === 'taken' ? `You board the ${pr.ship.name}. Her crew throw down their arms.` : `Over the rail! ${pr.captain} and the crew of the ${pr.ship.name} stand to meet you.`);
+    this.hooks.toast(pr.state === 'taken' ? `You board ${the(pr.ship.name)}. Her crew throw down their arms.` : `Over the rail! ${pr.captain} and the crew of ${the(pr.ship.name)} stand to meet you.`);
   }
 
   private endBoarding() {
@@ -2435,7 +2435,7 @@ export class Sailing {
         this.hooks.give('healthPotion', 2);
         if (pr.danger > 2.5) this.hooks.give('greaterHealthPotion', 1);
         this.addXp(Math.round(60 + pr.danger * 40), 'a pirate taken');
-        this.hooks.toast(`You take ${pr.bounty} gold and her stores, put her crew in the boats and fire her magazine. The ${pr.ship.name} goes down.`);
+        this.hooks.toast(`You take ${pr.bounty} gold and her stores, put her crew in the boats and fire her magazine. ${the(pr.ship.name, 'T')} goes down.`);
         pr.ship.sunk = true;
         this.addWreck(pr.ship, Math.round(pr.bounty / 4), []);
         finish();
@@ -2447,7 +2447,7 @@ export class Sailing {
       run: () => {
         this.hooks.addGold(ransom);
         this.addXp(Math.round(40 + pr.danger * 30), 'a pirate ransomed');
-        this.hooks.toast(`${pr.captain} pays ${ransom}g in Crown silver and the ${pr.ship.name} limps away, chastened.`);
+        this.hooks.toast(`${pr.captain} pays ${ransom}g in Crown silver and ${the(pr.ship.name)} limps away, chastened.`);
         pr.state = 'flee';
         pr.release();
         if (pr.ship.hasDeck) pr.ship.disableDeck();
@@ -2464,7 +2464,7 @@ export class Sailing {
         },
       });
     }
-    this.hooks.talk(pr.captain, pr.ship.name, pr.state === 'taken' ? `"Mercy, Captain. The ship is yours. Do with her what you will."` : `"We strike! We strike!" The ${pr.ship.name}'s colours come down.`, [...opts, { label: 'Not yet.', run: () => this.hooks.close() }]);
+    this.hooks.talk(pr.captain, pr.ship.name, pr.state === 'taken' ? `"Mercy, Captain. The ship is yours. Do with her what you will."` : `"We strike! We strike!" ${the(pr.ship.name, 'T')}'s colours come down.`, [...opts, { label: 'Not yet.', run: () => this.hooks.close() }]);
   }
 
   /** A captured ship joins your fleet: her prize crew sails her home to a berth. */
@@ -2571,7 +2571,7 @@ export class Sailing {
       if (b === null && (sl === null || !n)) return null;
       return { label: `${g.name}: ${b !== null ? `buy ${b}g` : '—'} / ${sl !== null ? `sell ${sl}g` : 'no market'}${n ? ` · ${n} aboard` : ''}`, run: () => this.goodMenu(portId, ship, g.id, show, back) };
     }).filter((x): x is { label: string; run: () => void } => !!x);
-    show(`The ${ship.name}'s hold: ${this.holdUsed(ship)} of ${ship.stats.cargo}. What's made here is cheap; what's wanted here is dear.`, [...opts, { label: 'Done.', run: back }]);
+    show(`${the(ship.name, 'T')}'s hold: ${this.holdUsed(ship)} of ${ship.stats.cargo}. What's made here is cheap; what's wanted here is dear.`, [...opts, { label: 'Done.', run: back }]);
   }
 
   private goodMenu(portId: string, ship: Ship, good: string, show: (t: string, o: { label: string; run: () => void }[]) => void, back: () => void) {
@@ -2636,7 +2636,7 @@ export class Sailing {
           if (!sh) return show(`The cargo goes aboard here: you need a ship in the harbour with room for ${c.n}.`, [{ label: 'Back.', run: back }]);
           const hold = this.holdOf(sh);
           hold[c.good!] = (hold[c.good!] ?? 0) + c.n!;
-          this.hooks.toast(`${c.n} ${GOOD[c.good!].name} loaded into the ${sh.name}, bound for ${this.portName(c.to)}.`);
+          this.hooks.toast(`${c.n} ${GOOD[c.good!].name} loaded into ${the(sh.name)}, bound for ${this.portName(c.to)}.`);
         } else this.hooks.toast(`Sealed letters for ${this.portName(c.to)}. The Guild pays half again if they're early.`);
         this.contracts.push(c);
         this.hooks.save();
@@ -2807,7 +2807,7 @@ export class Sailing {
       return;
     }
     const r = this.buy(c.hull, c.colour);
-    this.hooks.toast(`Your new ${HULLS[c.hull].name}, the ${r.name}, slides down the slipway to cheers! She's waiting at a berth in Port Aurelle.`);
+    this.hooks.toast(`Your new ${HULLS[c.hull].name}, ${the(r.name)}, slides down the slipway to cheers! She's waiting at a berth in Port Aurelle.`);
     this.hooks.save();
   }
 
@@ -2827,7 +2827,7 @@ export class Sailing {
       this.hooks.save();
       this.paintMenu(r, ship, show, back);
     };
-    show(`The ${r.name}. What'll it be?`, [
+    show(`${the(r.name, 'T')}. What'll it be?`, [
       { label: 'Hull paint', run: () => show('Her hull?', [...HULL_COLOURS.map(([name, hc, tc]) => ({ label: name, run: () => { if (pay()) { r.hullColor = hc; r.trim = tc; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
       { label: 'Sail colour', run: () => show('Her canvas?', [...SAILS.map(([name, c]) => ({ label: name, run: () => { if (pay()) { r.sail = c; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
       { label: 'Pennant', run: () => show('Her pennant?', [...FLAGS.map(([name, c]) => ({ label: name, run: () => { if (pay()) { r.flag = c; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
@@ -3062,7 +3062,7 @@ export class Sailing {
       const sh = this.ships.get(r.id);
       if (sh && !sh.sunk) out.push({ x: sh.pos.x, z: sh.pos.z, kind: 'ship', label: r.name });
     }
-    for (const w of this.wrecks) if (!w.searched || this.perks.starReckoning) out.push({ x: w.x, z: w.z, kind: 'wreck', label: `Wreck of the ${w.name}` });
+    for (const w of this.wrecks) if (!w.searched || this.perks.starReckoning) out.push({ x: w.x, z: w.z, kind: 'wreck', label: `Wreck of ${the(w.name)}` });
     for (const id of this.lit) { const l = this.lighthouses.get(id); if (l) out.push({ x: l.pos.x, z: l.pos.z, kind: 'light', label: `${this.portName(id)} light` }); }
     if (this.perks.weatherEye) for (const c of STORMS) out.push({ x: c.x, z: c.z, kind: 'storm', label: 'Storm' });
     for (const c of this.contracts) { const p = PORTS.find((x) => x.id === c.to); if (p) out.push({ x: p.zone.x, z: p.zone.z, kind: 'dest', label: this.contractLabel(c) }); }
@@ -3411,7 +3411,7 @@ export class Sailing {
                   this.hooks.addGold(-d.price);
                   const r = this.buy(h, i);
                   this.hooks.close();
-                  this.hooks.toast(`The ${r.name} is yours! She's at a berth off the quay. Walk out along the pier and board her (E).`);
+                  this.hooks.toast(`${the(r.name, 'T')} is yours! She's at a berth off the quay. Walk out along the pier and board her (E).`);
                   this.hooks.save();
                 },
               })));
@@ -3480,7 +3480,7 @@ export class Sailing {
               j.s.fire = 0;
               this.syncRecord(j.s);
               this.hooks.close();
-              this.hooks.toast(`The ${j.r.name} is sound again.`);
+              this.hooks.toast(`${the(j.r.name, 'T')} is sound again.`);
               this.hooks.save();
             },
           })), { label: 'Back.', run: back }]);
@@ -3493,7 +3493,7 @@ export class Sailing {
   private upgradeMenu(r: ShipRecord, ship: Ship, show: (t: string, o: { label: string; run: () => void }[]) => void, back: () => void) {
     const hullIdx = HULL_ORDER.indexOf(r.hull);
     const lines = SLOTS.map((slot) => `${UPGRADES[slot].label}: ${UPGRADES[slot].tiers[r.fit[slot]].name}`).join(' · ');
-    show(`The ${r.name}. ${lines}`, [
+    show(`${the(r.name, 'T')}. ${lines}`, [
       ...SLOTS.map((slot) => {
         const next = UPGRADES[slot].tiers[r.fit[slot] + 1];
         if (!next) return null;
@@ -3509,7 +3509,7 @@ export class Sailing {
             r.fit = { ...r.fit, [slot]: r.fit[slot] + 1 } as Fit;
             ship.refit(r.fit);
             this.syncRecord(ship);
-            this.hooks.toast(`${next.name} fitted to the ${r.name}. ${next.desc}`);
+            this.hooks.toast(`${next.name} fitted to ${the(r.name)}. ${next.desc}`);
             this.hooks.save();
             this.upgradeMenu(r, ship, show, back);
           },
@@ -3556,7 +3556,7 @@ export class Sailing {
       if (!sh || sh === this.current) continue;
       const fee = Math.round(40 + Math.hypot(sh.pos.x - port.zone.x, sh.pos.z - port.zone.z) / 25);
       out.push({
-        label: `Send a crew to sail the ${r.name} here — ${fee}g`,
+        label: `Send a crew to sail ${the(r.name)} here — ${fee}g`,
         run: () => {
           if (this.hooks.gold() < fee) return show('They won\'t row out for less.', [{ label: 'Back.', run: back }]);
           this.hooks.addGold(-fee);
@@ -3568,7 +3568,7 @@ export class Sailing {
           r.port = port.id;
           this.syncRecord(sh);
           this.hooks.close();
-          this.hooks.toast(`The ${r.name} is berthed at ${port.name}.`);
+          this.hooks.toast(`${the(r.name, 'T')} is berthed at ${port.name}.`);
         },
       });
     }
@@ -3577,8 +3577,8 @@ export class Sailing {
       if (!sh || sh === this.current) continue;
       const value = Math.round(HULLS[r.hull].price * 0.55 * sh.hullFrac);
       out.push({
-        label: `Sell the ${r.name} — ${value}g`,
-        run: () => show(`Sell the ${r.name} for ${value}g? She won't come back.`, [
+        label: `Sell ${the(r.name)} — ${value}g`,
+        run: () => show(`Sell ${the(r.name)} for ${value}g? She won't come back.`, [
           { label: 'Sell her.', run: () => { this.hooks.addGold(value); sh.dispose(); this.ships.delete(r.id); this.records = this.records.filter((x) => x !== r); this.hooks.close(); this.hooks.save(); } },
           { label: 'No.', run: back },
         ]),

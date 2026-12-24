@@ -51,7 +51,7 @@ export function restoreMotion(s: Ship, m?: ShipMotion) {
     if (Number.isFinite(n)) s[key] = n;
   }
   if (m.wounds) s.wounds?.load(m.wounds);
-  else if (m.mastCap && m.mastCap < 1) s.wounds?.shake(0, 150);
+  else if (m.mastCap && m.mastCap < 1 && s.wounds) s.wounds.masts[0].hp = 0.3;
   s.sailSet = Math.max(0, Math.min(1, s.sailSet));
   s.anchored = !!m.anchored;
   s.reefed = !!m.reefed;

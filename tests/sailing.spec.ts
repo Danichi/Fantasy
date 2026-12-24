@@ -196,12 +196,19 @@ test('broadsides hit, pirates grapple and board, and the harpoon finds a sea ser
     for (let i = 0; i < 40 && !pr.grappled; i++) await wait(250);
     await wait(1500);
     out.boarding = { grappled: pr.grappled, boarders: pr.boarders.length, onDeck: pr.boarders.filter((b: { position: unknown }) => gal.onDeck(b.position)).length };
-    // A sea serpent: the harpoon lays onto it when it's near the line of sight.
-    const sp = sl.spawnSerpent(gal.pos.clone().add(new T.Vector3(0, 0, 40)), 3);
-    const hp0 = sp.hp;
-    await wait(400); // under way, so there's a course to lead
-    sl.gunnery.harpoon(gal, new T.Vector3(0, 0, 1), true, { pos: sp.pos, vel: sp.vel });
-    await wait(2000);
+    // A sea serpent: the harpoon lays onto it when it's near the line of sight. Cast off
+    // from the pirate first; and a serpent turns, so about one throw in twelve goes by her.
+    pr.grappled = false; pr.update = () => {}; pr.ship.pos.set(9000, 0, 9000);
+    let sp: any, hp0 = 0;
+    for (let i = 0; i < 3 && !(sp?.hp < hp0); i++) {
+      sp?.dispose?.();
+      gal.pos.set(4200, 0, 200); gal.yaw = 0;
+      sp = sl.spawnSerpent(gal.pos.clone().add(new T.Vector3(0, 0, 40)), 3);
+      hp0 = sp.hp;
+      await wait(400); // under way, so there's a course to lead
+      sl.gunnery.harpoon(gal, new T.Vector3(0, 0, 1), true, { pos: sp.pos, vel: sp.vel });
+      await wait(2000);
+    }
     out.serpent = { hp0, hp: sp.hp };
     return out;
   }, SLOW);

@@ -33,6 +33,8 @@ test('hold to lay the guns, let go to fire: the shot goes where you look, holes 
     out.holes = p.wounds.holes.map((h: any) => ({ side: h.side, y: h.y, z: h.z })); out.hull = p.hullFrac; out.mine = w.__ship.hullFrac;
     // Again at once: not loaded.
     g.input.press('Mouse0'); g.stepSim(2); g.input.release('Mouse0'); g.stepSim(2); out.again = s.gunnery.flying;
+    // Opening a menu while you aim is no order to fire.
+    s.reload[1] = 0; w.__lay(); g.input.press('Mouse0'); w.__aim(0.6, 12); g.input.uiMode = true; g.input.releaseAll(); g.stepSim(3); g.input.uiMode = false; g.stepSim(3); out.menu = s.gunnery.flying;
     // Look ahead: nothing bears.
     s.reload[1] = 0; g.cam.yaw = 0; g.cam.update(0.1, g.player.pos, false); g.input.press('Mouse0'); g.stepSim(3); g.input.release('Mouse0'); g.stepSim(2); out.ahead = s.gunnery.flying;
     // The holes she has let the sea in; patched, they all but stop.
@@ -51,6 +53,7 @@ test('hold to lay the guns, let go to fire: the shot goes where you look, holes 
   expect(r.hull).toBeLessThan(1);
   expect(r.mine).toBe(1);
   expect(r.again).toBe(0);
+  expect(r.menu).toBe(0);
   expect(r.ahead).toBe(0);
   expect(r.leak).toBeGreaterThan(0.003);
   expect(r.water).toBeGreaterThan(0);
@@ -70,12 +73,15 @@ test('a mast goes over the side, drags her round, is cut away and jury rigged; a
     W.shake(0, 1e4, -1); out.falling = W.masts[0].state; g.stepSim(300); out.over = W.masts[0].state; out.lies = pole.quaternion.angleTo(new T.Quaternion()); out.tow = W.tow; out.left = W.sailing;
     s.ctl.sail = 1; g.stepSim(600); const yaw = c.yaw; out.swung = Math.abs(yaw) + 0;
     const kept = shipMotion(c); W.heal(); out.healed = W.masts[0].state; restoreMotion(c, structuredClone(kept)); out.back = W.masts[0].state;
+    // A save from before masts could fall, with a sprung one: hurt, and still standing.
+    const old = { ...structuredClone(kept), mastCap: 0.6 }; delete old.wounds; W.heal(); restoreMotion(c, old); out.sprung = [W.masts[0].state, W.masts[0].hp < 0.5]; restoreMotion(c, structuredClone(kept));
     s.leaveHelm(); stand({ kind: 'cut', mast: 0 }); const cut = offer(/Cut away the foremast/); out.offered = !!cut; cut?.action(); out.at = !!g.player.vehicle; g.stepSim(60); out.half = W.masts[0].state; g.stepSim(420); out.cut = W.masts[0].state; out.free = !g.player.vehicle; out.adrift = pole.parent !== c.boat.rig.group;
     w.__foe.ship.pos.set(9000, 0, 9000); stand({ kind: 'jury', mast: 0 }); offer(/Rig a spare spar/)?.action(); g.stepSim(800); out.jury = W.masts[0].state; out.some = W.sailing;
     c.repairAll(); g.stepSim(10); out.sound = [W.masts[0].state, W.sailing, pole.parent === c.boat.rig.group, pole.quaternion.angleTo(new T.Quaternion())];
     return out;
   });
   expect(r).toMatchObject({ falling: 'falling', over: 'over', healed: 'up', back: 'over', offered: true, at: true, half: 'over', cut: 'gone', free: true, adrift: true, jury: 'jury' });
+  expect(r.sprung).toEqual(['up', true]);
   expect(r.lies).toBeGreaterThan(1.4);
   expect(Math.abs(r.tow)).toBeGreaterThan(0.4);
   expect(r.left).toBeLessThan(0.7);
