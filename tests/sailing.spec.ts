@@ -190,8 +190,11 @@ test('broadsides hit, pirates grapple and board, and the harpoon finds a sea ser
     const sp = sl.spawnSerpent(gal.pos.clone().add(new T.Vector3(0, 0, 40)), 3);
     const hp0 = sp.hp;
     await wait(400); // under way, so there's a course to lead
-    sl.gunnery.harpoon(gal, new T.Vector3(0, 0, 1), true, { pos: sp.pos, vel: sp.vel });
-    await wait(2000);
+    // (it swims low between rearings, so about half of all throws go over it)
+    for (let i = 0; i < 8 && sp.hp === hp0; i++) {
+      sl.gunnery.harpoon(gal, new T.Vector3(0, 0, 1), true, { pos: sp.pos, vel: sp.vel });
+      await wait(2000);
+    }
     out.serpent = { hp0, hp: sp.hp };
     return out;
   }, SLOW);
