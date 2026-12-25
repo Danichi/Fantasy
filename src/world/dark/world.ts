@@ -18,6 +18,8 @@ import type { Tether } from './tether';
 import { DarkScenery } from './scenery';
 import { wheelBronze } from './masonry/stone';
 import { gravewoodClaims } from './gravewoodDark';
+import { GLEN_FIRE } from './glenDark';
+import { GLEN_PACKS, glenClaims } from './landform/glenLand';
 import { RuinKit, ruin, mirror, ruinMats, weathered, RUIN_KINDS, RUIN_R, type Ruin, type MirrorKind, type RuinKind } from './ruins';
 
 // The explorable Dark (the old Gravewood mirror, everywhere): the same land in
@@ -90,6 +92,8 @@ function mirrorKind(id: string, kind: string): MirrorKind | null {
   return null;
 }
 
+/** Elder Glen's is no heap of ruins but a place of its own (glenDark.ts): only its words and its fire are kept here. */
+const GLEN = { x: -30, z: -10, r: 40, seen: 'Elder Glen, in the Dark: a walled city on the river, older than the village by an age. The granaries are full. Nobody has lived here, on this side, for a very long time.' };
 const MIRROR_TEXT: Record<MirrorKind, (name: string) => string> = {
   town: (n) => `${n}, in the Dark: ash where the houses stand, and graves where the square is. Nobody has lived here, on this side, for a very long time.`,
   harbour: (n) => `${n}, in the Dark. The sea here is black and still, and the hulls on the shore are older than any ship you know.`,
@@ -263,7 +267,8 @@ export class DarkWorld {
       const spot = dryNear(s.x, s.z, Math.max(120, s.r), 0.8) ?? [s.x, s.z];
       const [cx, cz] = spot;
       const R = Math.min(46, s.r * 0.4);
-      this.scar(s.id, cx, cz, R);
+      if (glenClaims(cx, cz) > 0.5) this.orb(s.id, cx, cz); // (the First Wound is a crater of its own)
+      else this.scar(s.id, cx, cz, R);
       const p = this.at(cx, cz);
       this.memorySpots.set(s.id, p);
       this.actions.push({
@@ -287,6 +292,17 @@ export class DarkWorld {
       const k = kind!;
       const size = k === 'palace' ? 50 : k === 'tree' ? 30 : l.kind === 'city' || l.kind === 'capital' ? 34 : l.kind === 'castle' ? 22 : 26;
       if (seenAt.some(([x, z, r]) => Math.hypot(x - l.x, z - l.z) < r + size)) continue;
+      if (l.id === 'elderGlen') {
+        const fire = this.at(GLEN_FIRE.x, GLEN_FIRE.z, 1), [title, text] = MIRROR_STONE.town, pos = this.at(GLEN_FIRE.x + 4, GLEN_FIRE.z - 3.4);
+        this.mirrors.push({
+          key: 'mirror:' + l.id, x: GLEN.x, z: GLEN.z, r: GLEN.r,
+          build: () => ({ group: new THREE.Group(), boxes: [], fires: [fire] }),
+          seen: { flag: 'dark:seen:' + l.id, text: GLEN.seen },
+          stone: { pos, radius: 3.2, level: 4, label: () => `Read • ${title}`, enabled: () => true, action: () => { this.tether.flags['dark:read:town'] = true; this.d.read(title, text); } },
+        });
+        seenAt.push([l.x, l.z, size + 30]);
+        continue;
+      }
       const spot = dryNear(l.x, l.z, 160, 0.8);
       if (!spot) continue;
       const [x, z] = spot;
@@ -354,6 +370,9 @@ export class DarkWorld {
     physics.dark(() => {
       for (const b of built.boxes) this.solids.push(markClimbable(physics.addBox(b.c, b.h, b.q)));
     });
+    this.orb(id, cx, cz);
+  }
+  private orb(id: string, cx: number, cz: number) {
     const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.65, 1), this.echo);
     this.geos.push(orb.geometry);
     orb.position.set(cx, heightAt(cx, cz) + 1.6, cz);
@@ -421,7 +440,7 @@ export class DarkWorld {
         const x = (i + 0.15 + hash(i, j, 41) * 0.7) * RC,
           z = (j + 0.15 + hash(i, j, 42) * 0.7) * RC;
         const kind: RuinKind = RUIN_KINDS[Math.floor(hash(i, j, 43) * RUIN_KINDS.length)];
-        if (!dry(x, z, 0.88) || this.nearNode(x, z, 30) || Math.hypot(x + 340, z - 330) < 190 || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
+        if (!dry(x, z, 0.88) || glenClaims(x, z) > 0 || this.nearNode(x, z, 30) || Math.hypot(x + 340, z - 330) < 190 || this.mirrors.some((m) => Math.hypot(m.x - x, m.z - z) < m.r + 40)) continue;
         const seed = Math.floor(hash(i, j, 44) * 1e6);
         this.sites.push({
           key,
@@ -463,7 +482,7 @@ export class DarkWorld {
         const key = `${i},${j}`;
         const x = (i + 0.2 + hash(i, j, 61) * 0.6) * CC,
           z = (j + 0.2 + hash(i, j, 62) * 0.6) * CC;
-        if (Math.hypot(x - p.x, z - p.z) > 320 || !dry(x, z, 0.85) || this.nearNode(x, z, 15)) continue;
+        if (Math.hypot(x - p.x, z - p.z) > 320 || !dry(x, z, 0.85) || glenClaims(x, z) > 0 || this.nearNode(x, z, 15)) continue;
         caches.add(key);
         if (!this.caches.has(key)) this.addCache(key, x, z);
       }
@@ -477,9 +496,13 @@ export class DarkWorld {
         if (this.packs.has(key) || this.cleared.has(key)) continue;
         const x = (i + 0.2 + hash(i, j, 81) * 0.6) * PC,
           z = (j + 0.2 + hash(i, j, 82) * 0.6) * PC;
-        if (!dry(x, z, 0.8) || this.nearNode(x, z, 28)) continue;
+        if (!dry(x, z, 0.8) || glenClaims(x, z) > 0 || this.nearNode(x, z, 28)) continue;
         this.packs.set(key, { key, x, z, foes: [] });
       }
+    GLEN_PACKS.forEach(([x, z], i) => {
+      const key = `pack:glen${i}`;
+      if (Math.hypot(x - p.x, z - p.z) < 260 && !this.packs.has(key) && !this.cleared.has(key)) this.packs.set(key, { key, x, z, foes: [] });
+    });
   }
 
   private unbuild(s: Site) {

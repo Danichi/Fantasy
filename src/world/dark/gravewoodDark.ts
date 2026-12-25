@@ -2,12 +2,14 @@ import * as THREE from 'three';
 import { physics } from '../../physics/physics';
 import { GRAVEWOOD } from '../terrainHeight';
 import { darkHeightAt as heightAt } from './landform';
-import { DARK_HOLE, DARK_PLACES } from './ground';
+import { DARK_HOLE, treadGround } from './ground';
 import { landClaims, SHAFT_HOLE, shaftBrink } from './landform';
 import { LAND_PARTS } from './landform/works';
 import { drift, marker, mound, pillar, rubble, tower, wall } from './masonry/build';
-import { Mason, noise3, type P3, type Solid } from './masonry/mason';
-import { ashDrift, courtStone, oldBronze, SHAFT, SHAFT_DOWN, shaftFire, shaftLight } from './masonry/stone';
+import { layParts, Stones, type Built, type Part } from './masonry/place';
+import { greatWheel, pilgrimRoad, shield, spear } from './masonry/relics';
+import { Mason, noise3, type P3 } from './masonry/mason';
+import { SHAFT, SHAFT_DOWN, shaftFire, shaftLight } from './masonry/stone';
 
 // What the Gravewood is in the Dark. Where the living world has a graveyard in
 // a wood, here is what the graves were dug through: the Court of the Sunwheel,
@@ -53,19 +55,6 @@ export function gravewoodClaims(x: number, z: number) {
   return Math.max(k, fade(segDist(x, z, BRIDGE[0]!, BRIDGE[1]!), 5, 3));
 }
 
-type Mat = 'stone' | 'ash' | 'bronze';
-interface Chunk {
-  name: string;
-  mat: Mat;
-  geo: THREE.BufferGeometry;
-  /** hidden beyond this (m from its edge) */
-  far: number;
-  shadow: boolean;
-}
-interface Built {
-  chunks: Chunk[];
-  solids: Solid[];
-}
 let built: Promise<Built> | null = null;
 /** What you stand on inside the shaft: the stair as one smooth slope (broken where treads are gone), the wall and the floor. */
 function shaftSolid(): [Float32Array, Uint32Array] {
@@ -92,31 +81,12 @@ function shaftSolid(): [Float32Array, Uint32Array] {
 
 /** Lay every stone, a structure at a time so no frame is held long. Done once; every visit shares it. */
 export function buildGravewoodDark() {
-  return (built ??= (async () => {
-    const chunks: Chunk[] = [], solids: Solid[] = [];
-    for (const [i, part] of [...PARTS, ...LAND_PARTS].entries()) {
-      const s = new Mason(700 + i * 37), a = new Mason(900 + i * 37), b = new Mason(1100 + i * 37);
-      s.keepOff = [SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 1.9];
-      part.lay(s, a, b);
-      for (const [m, mat] of [[s, 'stone'], [a, 'ash'], [b, 'bronze']] as const) {
-        solids.push(...m.solids);
-        if (m.buf.nv) chunks.push({ name: `${part.name}-${mat}`, mat, geo: m.take(), far: mat === 'stone' ? part.far ?? 700 : 160, shadow: mat !== 'ash' && part.shadow !== false });
-      }
-      await new Promise((r) => setTimeout(r, 0));
-    }
-    return { chunks, solids };
-  })());
+  return (built ??= layParts([...PARTS, ...LAND_PARTS], 700, [SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 1.9]));
 }
 
 const G = (x: number, z: number) => heightAt(x, z);
 const FLOOR = () => G(WHEEL[0], WHEEL[1]);
 
-interface Part {
-  name: string;
-  far?: number;
-  shadow?: boolean;
-  lay(s: Mason, ash: Mason, bronze: Mason): void;
-}
 const PARTS: Part[] = [
   // ---- The dais: three worn round steps, the wheel's own sign laid in the paving ----
   {
@@ -376,31 +346,7 @@ const PARTS: Part[] = [
   {
     name: 'road',
     lay(s, ash) {
-      const curve = new THREE.CatmullRomCurve3(ROAD.map(([x, z]) => V(x, 0, z))), L = curve.getLength(), t = V(0, 0, 0), p = V(0, 0, 0);
-      for (let d = 0; d < L; d += s.rnd(1.35, 1.75)) {
-        const u = d / L;
-        curve.getPointAt(u, p);
-        curve.getTangentAt(u, t);
-        const wide = 1.9 * (1 - u * 0.35), n = s.r() < 0.55 ? 2 : 1;
-        for (let k = 0; k < n; k++) {
-          if (s.r() < 0.08 + u * 0.2) continue;
-          const o = (n === 2 ? (k ? 0.5 : -0.5) * wide * 1.02 : 0) + s.rnd(-0.22, 0.22), x = p.x - t.z * o, z = p.z + t.x * o;
-          s.tide = s.r() < 0.12 ? 60 : -10;
-          s.slab([x, G(x, z) + s.rnd(0.07, 0.13), z], (n === 2 ? 0.58 : 1.02) * wide * s.rnd(0.85, 1.05), s.rnd(0.66, 0.9), Math.atan2(t.x, t.z) + s.rnd(-0.18, 0.18) , 0.42, { tint: s.tide > 0 ? 1.7 : s.rnd(0.7, 0.92), tilt: 0.03, lie: [(G(x + 0.8, z) - G(x - 0.8, z)) / 1.6, (G(x, z + 0.8) - G(x, z - 0.8)) / 1.6] });
-        }
-        if (s.r() < 0.75) { const side = s.r() < 0.5 ? -1 : 1, o = side * s.rnd(1.9, 3.1), x = p.x - t.z * o, z = p.z + t.x * o; rubble(s, x, z, 0.9, 5, 0.42, 0, { solid: false }); }
-      }
-      // Marker stones, first on one hand, then on the other, all turned to the path and the sun behind you.
-      let i = 0;
-      for (let d = 7; d < L; d += 15.5, i++) {
-        curve.getPointAt(d / L, p);
-        curve.getTangentAt(d / L, t);
-        const side = i % 2 ? -1 : 1, x = p.x - t.z * side * 3.5, z = p.z + t.x * side * 3.5;
-        // (its face looks back down the road at whoever is walking it)
-        marker(s, x, z, Math.atan2(-t.x, -t.z) + side * -0.45 + Math.PI * (i % 3 === 2 ? 1 : 0), s.rnd(2.1, 2.7), s.rnd(1.35, 1.6), { lean: i === 3 ? 0.22 : undefined });
-        rubble(s, x + 0.8, z + 0.5, 1.6, 12, 0.55, 0.1, { solid: false });
-        mound(ash, x, z, 1.9, 1.3, 0.3, s.r() * 3);
-      }
+      pilgrimRoad(s, ash, ROAD);
     },
   },
   // ---- The great wheel, toppled, and the row that led to it ----
@@ -410,30 +356,9 @@ const PARTS: Part[] = [
       const [x, z] = FALLEN, R = 11, y = G(x, z), turn = 0.55;
       // Its axle lies back 24 degrees and it stands a third sunk in the slope.
       const f = new THREE.Matrix4().compose(V(x, y + 6.1, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.42, turn, 0.18, 'YXZ')), V(1, 1, 1));
-      s.frame = f;
       s.tide = y + 2.3;
-      const n = 30;
-      for (const [r0, r1, h, off] of [[R - 2.3, R - 1.05, 1.25, 0], [R - 1.03, R, 1.12, 0.5]] as const) for (let i = 0; i < n; i++) for (const half of [0, 1]) {
-        if ((r1 === R && (i === 7 || i === 8 || (i === 21 && half))) || (r1 !== R && i === 8 && half)) continue;
-        const a0 = ((i + off) / n) * Math.PI * 2 + 0.002, a1 = ((i + 1 + off) / n) * Math.PI * 2 - 0.002, c: P3[] = [], rr = r1 + s.rnd(-0.08, 0.08);
-        for (let k = 0; k < 8; k++) { const a = k & 1 ? a1 : a0, r = k & 4 ? rr : r0; c.push([Math.cos(a) * r, (half ? 0.01 : -h) + (k & 2 ? h - 0.01 : 0), Math.sin(a) * r]); }
-        s.hexa(c, { rough: 0.07, bevel: 0.07, chip: 0.28 });
-      }
-      for (let i = 0; i < 8; i++) {
-        s.frame = f.clone().multiply(new THREE.Matrix4().makeRotationY((i * Math.PI) / 4 + 0.12));
-        const cuts = i === 2 ? [2.6, 4.7] : [2.6, 4.4, 6.5, R - 2.2];
-        for (let k = 0; k + 1 < cuts.length; k++) s.stone([(cuts[k]! + cuts[k + 1]!) / 2, 0, 0], [cuts[k + 1]! - cuts[k]! - 0.015, 1.3, 1.35], E(0, 0, 0), { rough: 0.05, bevel: 0.07, chip: 0.25, skew: 0.012 });
-      }
-      s.frame = f;
-      s.lathe([[2.75, -0.95], [2.75, 0.85], [2.62, 0.98], [0, 0.98]], 40, new THREE.Matrix4(), { wobble: 0.03 });
-      s.lathe([[2.75, 0.95], [2.75, -0.85], [2.62, -0.98], [0, -0.98]].map(([r, h]) => [r!, -h!] as [number, number]), 40, new THREE.Matrix4().makeRotationX(Math.PI), { wobble: 0.03 });
-      s.sunwheel(new THREE.Matrix4().makeTranslation(0, 0.98, 0), 2.25, 0.2);
-      s.sunwheel(new THREE.Matrix4().compose(V(0, -0.98, 0), new THREE.Quaternion().setFromEuler(E(Math.PI, 0, 0)), V(1, 1, 1)), 2.25, 0.2);
-      s.frame = null;
+      greatWheel(s, f, R, { gone: (i, outer, half) => (outer ? i === 7 || i === 8 || (i === 21 && !!half) : i === 8 && !!half), short: (i) => i === 2, ground: y });
       const q = new THREE.Quaternion().setFromRotationMatrix(f);
-      for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, p = V(Math.cos(a) * (R - 1.1), 0, Math.sin(a) * (R - 1.1)).applyMatrix4(f); if (p.y > y - 2) s.solid([p.x, p.y, p.z], [1.15, 1.2, 2.15], q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a))); }
-      { const p = V(0, 0, 0).applyMatrix4(f); s.solid([p.x, p.y, p.z], [2.4, 1, 2.4], q); }
-      for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2 + 0.12, p = V(Math.cos(a) * 5.6, 0, -Math.sin(a) * 5.6).applyMatrix4(f); s.solid([p.x, p.y, p.z], [3, 0.65, 0.66], q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), a))); }
       const ax = V(1, 0, 0).applyQuaternion(q);
       for (const [k, r, m, b, h] of [[-9.5, 4, 60, 1.6, 1.3], [9, 4, 56, 1.5, 1.2], [0, 5, 60, 1.2, 0.7]] as const) rubble(s, x + ax.x * k, z + ax.z * k, r, m, b, h, { stretch: 1.2, dir: turn });
       mound(ash, x + ax.x * -7, z + ax.z * -7, 8, 5, 1.7, -turn);
@@ -442,20 +367,9 @@ const PARTS: Part[] = [
       // The row that walks away from it toward the court.
       for (let i = 0; i < 9; i++) { const t = i / 8, mx = x + 14 + t * 34, mz = z + 6 + t * 46 + Math.sin(t * 3) * 3; if (G(mx, mz) > 2.6) marker(s, mx, mz, 0.9 + s.rnd(-0.1, 0.1), 3.4 - t * 1.5, 1.7 - t * 0.5, { lean: s.rnd(-0.14, 0.06), sink: 0.5 }); }
       // Bronze in the ash: shields and a spear longer than anyone could carry.
-      const shield = (dx: number, dz: number, r: number, tilt: number, dir: number, sink: number) => {
-        const px = x + dx, pz = z + dz, m = new THREE.Matrix4().compose(V(px, G(px, pz) - sink, pz), new THREE.Quaternion().setFromEuler(new THREE.Euler(tilt, dir, 0, 'YXZ')), V(1, 1, 1)), prof: [number, number][] = [];
-        for (let i = 0; i <= 8; i++) { const u = 1 - i / 8; prof.push([r * u, r * 0.27 * (1 - u ** 3.2)]); }
-        bronze.lathe(prof, 48, m, { wobble: 0.015 });
-        bronze.lathe([[r * 1.05, -0.03], [r * 1.06, 0.05], [r * 0.99, 0.09], [r * 0.93, 0.06], [r * 0.93, 0.0]], 48, m);
-        const old = bronze.frame;
-        bronze.sunwheel(m.clone().multiply(new THREE.Matrix4().makeTranslation(0, r * 0.262, 0)), r * 0.46, 0.05, { tint: 1.1 });
-        bronze.frame = old;
-        mound(ash, px + Math.cos(dir) * r * 0.4, pz + r * 0.7, r * 1.2, r * 0.6, 0.35, dir);
-        s.solid([px, G(px, pz) + 0.1, pz], [r * 0.6, r * 0.24, r * 0.6]);
-      };
-      shield(-3, 17, 2.3, 0.42, 0.5, 0.15);
-      shield(-9.5, 20, 1.3, -0.3, 1.4, 0.1);
-      shield(3, 22, 1.5, 0.5, 2.6, 0.25);
+      shield(bronze, ash, s, x + -3, z + 17, 2.3, 0.42, 0.5, 0.15);
+      shield(bronze, ash, s, x + -9.5, z + 20, 1.3, -0.3, 1.4, 0.1);
+      shield(bronze, ash, s, x + 3, z + 22, 1.5, 0.5, 2.6, 0.25);
       { const px = x - 8.5, pz = z + 14; spear(bronze, V(px, G(px, pz) + 0.12, pz), E(0.1, 0.5, Math.PI / 2 - 0.07), 7.5, 2.6); }
     },
   },
@@ -538,11 +452,6 @@ const PARTS: Part[] = [
   },
 ];
 
-function spear(m: Mason, at: THREE.Vector3, rot: THREE.Euler, len: number, k = 1) {
-  const f = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromEuler(rot), V(1, 1, 1));
-  m.lathe([[0.022 * k, 0], [0.028 * k, len * 0.2], [0.046 * k, len * 0.205], [0.046 * k, len * 0.225], [0.026 * k, len * 0.23], [0.024 * k, len * 0.8], [0.045 * k, len * 0.81], [0.05 * k, len * 0.83], [0.02 * k, len * 0.85]], 10, f);
-  m.lathe([[0.02 * k, len * 0.84], [0.075 * k, len * 0.885], [0.0, len]], 6, f.clone().multiply(new THREE.Matrix4().makeScale(1, 1, 0.35)));
-}
 function ironRing(m: Mason, p: THREE.Vector3, a: number) {
   const f = new THREE.Matrix4().compose(V(p.x, p.y - 0.18, p.z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2, 0, 0)), V(1, 1, 1)).premultiply(new THREE.Matrix4().identity());
   const turn = new THREE.Matrix4().makeRotationY(-a + Math.PI / 2), t = new THREE.Matrix4().makeTranslation(p.x, p.y - 0.18, p.z);
@@ -572,65 +481,36 @@ function winch(s: Mason, b: Mason, x: number, z: number, turn: number) {
   s.solid([x, y + 0.8, z], [0.95, 0.9, 1.6], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), turn));
 }
 
-let mats: Record<Mat, THREE.Material> | null = null;
-
 /** What the Gravewood is in the Dark: the ruined court of the Sunwheel. */
 export class GravewoodDark {
   readonly group = new THREE.Group();
   readonly ready: Promise<void>;
-  private solids: ReturnType<typeof physics.addBox>[] = [];
-  private parts: { mesh: THREE.Mesh; far: number }[] = [];
+  private stones: Stones;
+  private shaft: ReturnType<typeof physics.addTrimesh> | null = null;
   private light: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
   private fire: ReturnType<typeof shaftFire> | null = null;
-  private built: Built | null = null;
-  private here = false;
   constructor() {
     this.group.name = 'gravewood-dark';
-    this.ready = buildGravewoodDark().then((b) => {
-      this.built = b;
-      this.raise(b);
-      if (this.here) this.stand();
-    });
+    this.stones = new Stones(this.group, buildGravewoodDark());
+    this.ready = this.stones.ready.then(() => this.kindle());
   }
   /** You are in the Dark: its stones are solid, and the shaft is open. */
   warm() {
-    this.here = true;
     // (the ground is open over the shaft: its walls, stair and floor can't be late)
-    if (!this.solids.length) physics.dark(() => this.solids.push(physics.addTrimesh(...shaftSolid())));
-    if (this.solids.length < 2) this.stand();
+    if (!this.shaft) physics.dark(() => (this.shaft = physics.addTrimesh(...shaftSolid())));
+    this.stones.warm();
+    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 5.7);
+    treadGround('gravewood', [[CX, CZ, 33, 0.95], [SHAFT_AT[0], SHAFT_AT[1], 17, 0.9], [FALLEN[0] + 6, FALLEN[1] + 8, 27, 0.8], [GATE[0], GATE[1] - 9, 13, 0.7]]);
   }
   /** You have left it. The stones stay laid; nothing of them is solid. */
   leave() {
-    this.here = false;
-    for (const c of this.solids) physics.removeStatic(c);
-    this.solids = [];
+    this.stones.leave();
+    if (this.shaft) physics.removeStatic(this.shaft);
+    this.shaft = null;
     DARK_HOLE.value.set(0, 0, 0);
-    for (let i = 0; i < 4; i++) DARK_PLACES.value[i]!.set(0, 0, 0.001, 0);
+    treadGround('gravewood', []);
   }
-  private stand() {
-    if (!this.built) return;
-    const b = this.built;
-    physics.dark(() => {
-      for (const s of b.solids) this.solids.push(physics.addBox(s.c, s.h, s.q));
-    });
-    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 5.7);
-    const P = DARK_PLACES.value;
-    P[0]!.set(CX, CZ, 33, 0.95);
-    P[1]!.set(SHAFT_AT[0], SHAFT_AT[1], 17, 0.9);
-    P[2]!.set(FALLEN[0] + 6, FALLEN[1] + 8, 27, 0.8);
-    P[3]!.set(GATE[0], GATE[1] - 9, 13, 0.7);
-  }
-  private raise(b: Built) {
-    mats ??= { stone: courtStone(), ash: ashDrift(), bronze: oldBronze() };
-    for (const c of b.chunks) {
-      const mesh = new THREE.Mesh(c.geo, mats[c.mat]);
-      mesh.name = c.name;
-      mesh.castShadow = c.shadow;
-      mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
-      this.group.add(mesh);
-      this.parts.push({ mesh, far: c.far });
-    }
+  private kindle() {
     // The light at the bottom: a boiling floor of it, and thinner sheets of its breath above.
     const g = new THREE.BufferGeometry(), pos: number[] = [], dim: number[] = [], idx: number[] = [], S = 40;
     for (const [h, a] of [[0.14, 1], [3, 0.42], [6.5, 0.2], [10.5, 0.09]] as const) { const o = pos.length / 3; pos.push(0, h, 0); dim.push(a); for (let i = 0; i < S; i++) { const t = (i / S) * Math.PI * 2; pos.push(Math.cos(t) * SHAFT_R, h, Math.sin(t) * SHAFT_R); dim.push(a); idx.push(o, o + 1 + ((i + 1) % S), o + 1 + i); } }
@@ -647,10 +527,7 @@ export class GravewoodDark {
     this.group.add(this.fire);
   }
   update(dt: number, eye: THREE.Vector3) {
-    for (const p of this.parts) {
-      const s = p.mesh.geometry.boundingSphere!;
-      p.mesh.visible = s.center.distanceTo(eye) - s.radius < p.far;
-    }
+    this.stones.update(eye);
     if (this.light) {
       this.light.material.uniforms.t!.value += dt;
       this.fire!.material.uniforms.t!.value += dt;

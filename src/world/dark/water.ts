@@ -182,6 +182,9 @@ export class DarkWater {
     g.computeBoundingBox();
     const m = new THREE.Mesh(g, this.mat);
     m.renderOrder = 2;
+    // (a lake and a stream above it can share a square: most of what's here is what mirrors)
+    const wet = level.filter((l) => !Number.isNaN(l)).sort();
+    m.userData.level = wet[wet.length >> 1];
     return m;
   }
   private stream(eye: THREE.Vector3, budget: number) {
@@ -226,7 +229,7 @@ export class DarkWater {
       const s = m?.geometry.boundingSphere;
       if (!s || !PROJ.intersectsSphere(s)) continue;
       const b = m!.geometry.boundingBox!, d = b.distanceToPoint(camera.position);
-      if (d < best && d < MIRROR_REACH && camera.position.y > b.min.y) (best = d), (level = (b.min.y + b.max.y) / 2);
+      if (d < best && d < MIRROR_REACH && camera.position.y > b.min.y) (best = d), (level = m!.userData.level);
     }
     if (level === null && camera.position.y < 40 && macroElevAt(camera.position.x, camera.position.z) < 8 && camera.position.y > SEA_LEVEL) {
       const e = camera.position, f = camera.getWorldDirection(new THREE.Vector3());

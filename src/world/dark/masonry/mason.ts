@@ -115,6 +115,8 @@ export class Mason {
   readonly r: () => number;
   readonly solids: Solid[] = [];
   buf = new Buf();
+  /** the same stones as plain blocks, for when they are a long way off */
+  far = new Buf();
   /** world height of the tide line on what's being laid */
   tide = -10;
   /** base colour multiplier of what's being laid */
@@ -134,6 +136,11 @@ export class Mason {
     this.buf = new Buf();
     return g;
   }
+  takeFar() {
+    const g = this.far.geometry();
+    this.far = new Buf();
+    return g;
+  }
   rnd(a: number, b: number) {
     return a + (b - a) * this.r();
   }
@@ -150,8 +157,33 @@ export class Mason {
     if (look.rough) this.roughBlock(look);
     else this.plainBlock(look);
   }
+  /** The block in X8 as twelve triangles. */
+  private farBlock(col: number[]) {
+    const b = this.far;
+    b.room(24, 36);
+    let cx = 0, cy = 0, cz = 0;
+    for (let i = 0; i < 8; i++) { cx += X8[i * 3]! / 8; cy += X8[i * 3 + 1]! / 8; cz += X8[i * 3 + 2]! / 8; }
+    for (let a = 0; a < 3; a++) for (let s = 0; s < 2; s++) {
+      const o = s << a, e1 = 1 << ((a + 1) % 3), e2 = 1 << ((a + 2) % 3), q = [o, o | e1, o | e1 | e2, o | e2], at = b.nv;
+      const g = (i: number, v: THREE.Vector3) => v.set(X8[i * 3]!, X8[i * 3 + 1]!, X8[i * 3 + 2]!);
+      g(q[0]!, v0); g(q[2]!, v1); g(q[1]!, v2); g(q[3]!, v3);
+      const mx = (v0.x + v1.x + v2.x + v3.x) / 4 - cx, my = (v0.y + v1.y + v2.y + v3.y) / 4 - cy, mz = (v0.z + v1.z + v2.z + v3.z) / 4 - cz;
+      nn.crossVectors(v1.sub(v0), v3.sub(v2)).normalize();
+      const flip = nn.x * mx + nn.y * my + nn.z * mz < 0;
+      if (flip) nn.negate();
+      for (const i of q) {
+        const v = b.nv++;
+        for (let k = 0; k < 3; k++) b.pos[v * 3 + k] = X8[i * 3 + k]!;
+        b.nor[v * 4] = nn.x * 127; b.nor[v * 4 + 1] = nn.y * 127; b.nor[v * 4 + 2] = nn.z * 127;
+        b.col.set(col, v * 4);
+      }
+      b.idx.set(flip ? [at, at + 2, at + 1, at, at + 3, at + 2] : [at, at + 1, at + 2, at, at + 2, at + 3], b.ni);
+      b.ni += 6;
+    }
+  }
   private plainBlock(look: BlockLook) {
     const b = this.buf, bevel = look.bevel ?? 0.03, chip = look.chip ?? 0.08, col = this.colour(look.tint ?? 1);
+    this.farBlock(col);
     b.room(24, 132);
     let cx = 0, cy = 0, cz = 0;
     for (let i = 0; i < 8; i++) { cx += X8[i * 3]! / 8; cy += X8[i * 3 + 1]! / 8; cz += X8[i * 3 + 2]! / 8; }
@@ -202,6 +234,7 @@ export class Mason {
   }
   private roughBlock(look: BlockLook) {
     const b = this.buf, bevel = look.bevel ?? 0.05, amp = look.rough!, chip = look.chip ?? 0.25, col = this.colour(look.tint ?? 1);
+    this.farBlock(col);
     b.room(98, 576);
     const len = (i: number, j: number) => Math.hypot(X8[i * 3]! - X8[j * 3]!, X8[i * 3 + 1]! - X8[j * 3 + 1]!, X8[i * 3 + 2]! - X8[j * 3 + 2]!);
     for (let a = 0; a < 3; a++) {
@@ -332,7 +365,12 @@ export class Mason {
 
   /** Turned stone or metal: a profile of [radius, height] swept round Y of the matrix. */
   lathe(profile: [number, number][], segs: number, m: THREE.Matrix4, look: { tint?: number; arc?: [number, number]; wobble?: number } = {}) {
-    const b = this.buf, col = this.colour(look.tint ?? 1), [a0, a1] = look.arc ?? [0, Math.PI * 2];
+    const col = this.colour(look.tint ?? 1);
+    this.turned(this.buf, col, profile, segs, m, look);
+    this.turned(this.far, col, profile, Math.max(8, segs >> 1), m, look);
+  }
+  private turned(b: Buf, col: number[], profile: [number, number][], segs: number, m: THREE.Matrix4, look: { arc?: [number, number]; wobble?: number }) {
+    const [a0, a1] = look.arc ?? [0, Math.PI * 2];
     const M = this.frame ? this.frame.clone().multiply(m) : m, nm = new THREE.Matrix3().getNormalMatrix(M), det = M.determinant() < 0;
     b.room((profile.length - 1) * 2 * (segs + 1), (profile.length - 1) * segs * 6);
     for (let p = 0; p + 1 < profile.length; p++) {
@@ -409,7 +447,16 @@ export class Mason {
     if (this.frame) v0.applyMatrix4(this.frame);
     const fan: number[] = [];
     for (let s = 0; s < S; s += 2) fan.push(0, 1 + s, 1 + ((s + 1) % S), 1 + ((s + 2) % S));
-    this.skin(n, fan.concat(q), v0.x, v0.y, v0.z, this.colour(look.tint ?? 1));
+    const col = this.colour(look.tint ?? 1);
+    this.skin(n, fan.concat(q), v0.x, v0.y, v0.z, col);
+    // (far off: its top and its edge)
+    const fine = this.buf, few: number[] = [];
+    for (let s = 0; s < S; s += 2) few.push(0, 15 + s, 15 + ((s + 1) % S), 15 + ((s + 2) % S));
+    for (let s = 0; s < S; s++) few.push(43 + s, 43 + ((s + 1) % S), 29 + ((s + 1) % S), 29 + s);
+    this.buf = this.far;
+    this.buf.room(n, few.length * 1.5);
+    this.skin(n, few, v0.x, v0.y, v0.z, col);
+    this.buf = fine;
   }
 
   /** A limb: rounded sections swept along points, each [x, y, z, halfWidth, halfHeight]. `side` is the width's direction. */
@@ -428,7 +475,7 @@ export class Mason {
       cx += p[0] / pts.length; cy += p[1] / pts.length; cz += p[2] / pts.length;
     });
     // Each ring of quads faces away from its own middle, so a bent limb is still right way out.
-    const b = this.buf, col = this.colour(look.tint ?? 1), base = b.nv;
+    const b = this.buf, col = this.colour(look.tint ?? 1), base = b.nv, from = b.ni;
     put(v3.set(...(pts[0]!.slice(0, 3) as P3)));
     put(v3.set(...(pts[pts.length - 1]!.slice(0, 3) as P3)));
     b.room(n, (pts.length - 1) * S * 6 + S * 6);
@@ -456,6 +503,11 @@ export class Mason {
       b.col.set(col, v * 4);
     }
     b.nv += n;
+    const f = this.far, at = f.nv, more = b.ni - from;
+    f.room(n, more);
+    f.pos.set(b.pos.subarray(base * 3, b.nv * 3), at * 3); f.nor.set(b.nor.subarray(base * 4, b.nv * 4), at * 4); f.col.set(b.col.subarray(base * 4, b.nv * 4), at * 4);
+    for (let i = 0; i < more; i++) f.idx[f.ni + i] = b.idx[from + i]! - base + at;
+    f.nv += n; f.ni += more;
   }
 
   /** Something solid to walk into. */

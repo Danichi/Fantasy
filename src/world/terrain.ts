@@ -1,5 +1,5 @@
 import { darkGround } from './dark/ground';
-import { darkHeightAt, darkTileData, darkTiles, SUNK } from './dark/landform';
+import { darkHeightAt, darkTileData, darkTiles, darkWaterAt, SUNK } from './dark/landform';
 import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
@@ -687,7 +687,7 @@ export class Terrain {
     if (on === this.dark) return;
     if (on) this.darkMats ??= [darkGround(), darkGround({ coverage: this.coverage, rect: this.farUniforms.uTileRect.value })];
     this.dark = on;
-    setDarkGround(on ? darkHeightAt : null);
+    setDarkGround(on ? darkHeightAt : null, on ? darkWaterAt : null);
     for (const t of this.tiles.values()) {
       t.mesh.material = this.near;
       if (!this.reshaped.has(tileKey(t.i, t.j))) continue;
@@ -709,15 +709,16 @@ export class Terrain {
       yield;
     }
   }
-  private reshapedTiles: Map<number, (THREE.BufferGeometry | null)[]> | null = null;
+  private reshapedTiles: Map<number, [THREE.BufferGeometry | null]> | null = null;
   private get reshaped() {
-    return (this.reshapedTiles ??= new Map(darkTiles().map(([i, j]) => [tileKey(i, j), [null, null, null, null]])));
+    return (this.reshapedTiles ??= new Map(darkTiles().map(([i, j]) => [tileKey(i, j), [null]])));
   }
   /** A tile's mesh at its present detail, in this world or the other. */
   private shape(t: TerrainTile, dark = this.dark) {
-    const own = dark ? this.reshaped.get(tileKey(t.i, t.j)) : undefined, seg = TILE_LODS[t.lod]!;
-    if (own) return (own[t.lod] ??= tileGeometry(t.i, t.j, seg, darkTileData(t.i, t.j), darkHeightAt));
-    return (t.geos[t.lod] ??= tileGeometry(t.i, t.j, seg, tileData(t.i, t.j), livingHeightAt));
+    const own = dark ? this.reshaped.get(tileKey(t.i, t.j)) : undefined;
+    // (at full detail whatever the distance: where the land steps up behind a wall, a coarser sheet would come through it)
+    if (own) return (own[0] ??= tileGeometry(t.i, t.j, TILE_SEG, darkTileData(t.i, t.j), darkHeightAt));
+    return (t.geos[t.lod] ??= tileGeometry(t.i, t.j, TILE_LODS[t.lod]!, tileData(t.i, t.j), livingHeightAt));
   }
   private dark = false;
   private darkMats: [THREE.Material, THREE.Material] | null = null;

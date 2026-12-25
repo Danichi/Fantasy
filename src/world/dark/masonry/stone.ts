@@ -55,6 +55,15 @@ export function ashDrift() {
   return darkSurface({ scan: 'gravel', tile: 3.1, tint: new THREE.Color(0.085, 0.078, 0.076), tint2: new THREE.Color(0.135, 0.121, 0.114), bump: 0.8, rough: 0.98, mat: { vertexColors: true } });
 }
 
+/** Grain, turned to stone where it lay. */
+export function stoneGrain() {
+  return darkSurface({
+    scan: 'gravel', tile: 0.62, tint: new THREE.Color(0.27, 0.205, 0.135), tint2: new THREE.Color(0.17, 0.135, 0.10), bump: 1.5, rough: 0.8,
+    extra: `{ float g=dN(vDW*vec3(34.,48.,34.)); col*=.62+.7*g; float ash=smoothstep(.75,.98,dn.y)*smoothstep(.5,.66,dF(vDW*1.3)); col=mix(col,vec3(.12,.108,.102),ash*.7); }`,
+    mat: { vertexColors: true },
+  });
+}
+
 /** Bronze a long age in the ash: green crust, brown where it was handled. */
 export function oldBronze() {
   return darkSurface({

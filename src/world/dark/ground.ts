@@ -10,6 +10,15 @@ import { darkGL, darkTex, SCANS } from './surfaces';
 
 /** Places the ground is told about: x, z, radius, how trodden (0 wild .. 1 swept bare). */
 export const DARK_PLACES = { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, 0, 0.001, 0)) };
+const trodden = new Map<string, [number, number, number, number][]>();
+/** What a place asks of the ground round it (as above). The ground heeds the six nearest you. */
+export function treadGround(place: string, spots: [number, number, number, number][]) {
+  trodden.set(place, spots);
+}
+export function nearestTrodden(eye: THREE.Vector3) {
+  const all = [...trodden.values()].flat().map((s) => [Math.hypot(s[0] - eye.x, s[1] - eye.z) - s[2], s] as const).sort((a, b) => a[0] - b[0]);
+  DARK_PLACES.value.forEach((v, i) => { const s = all[i]?.[1]; if (s) v.set(...s); else v.set(0, 0, 0.001, 0); });
+}
 /** A round hole in the land (a shaft goes down there): x, z, radius. */
 export const DARK_HOLE = { value: new THREE.Vector3(0, 0, 0) };
 

@@ -315,8 +315,11 @@ export function setGroundOverride(fn: typeof groundOverride) {
 
 /** In the Dark a few places are not shaped like the living land (dark/landform). */
 let darkGround: ((x: number, z: number) => number) | null = null;
-export function setDarkGround(fn: typeof darkGround) {
+/** and what water it has of its own (null: only the living world's) */
+export let darkWater: ((x: number, z: number) => number | null) | null = null;
+export function setDarkGround(fn: typeof darkGround, water: typeof darkWater = null) {
   darkGround = fn;
+  darkWater = water;
 }
 
 export function heightAt(x: number, z: number) {

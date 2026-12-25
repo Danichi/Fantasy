@@ -5,7 +5,7 @@ import { forestBaseHeight } from './terrainHeight';
 import { CREEK } from './roadData';
 import { segment } from './landscape/layout';
 import { landscapeWaterAt } from './landscape/layout';
-import { heightAt, riverX, RIVER_LEVEL, DROWNED_MERE } from './terrainHeight';
+import { darkWater, heightAt, riverX, RIVER_LEVEL, DROWNED_MERE } from './terrainHeight';
 import { macroElevAt, SEA_LEVEL } from './worldMap';
 import { coastWater } from './port/coast';
 
@@ -14,6 +14,8 @@ import { coastWater } from './port/coast';
 
 /** Water surface height at a point, or null if there is no water. */
 export function waterSurfaceAt(x: number, z: number): number | null {
+  const only = darkWater?.(x, z) ?? null; // (the Dark has a lake or two of its own)
+  if (only !== null) return only;
   const ground = heightAt(x, z);
   if (inValley(x,z)) return ground < 0 ? 0 : null;
   const forest = forestWaterAt(x,z,forestBaseHeight);

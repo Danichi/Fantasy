@@ -8,6 +8,7 @@ import { physics } from '../../physics/physics';
 import { loadWorldMap } from '../worldMap';
 import { heightAt, initTerrainData, Terrain } from '../terrain';
 import { GRAVEWOOD } from '../terrainHeight';
+import { nearestTrodden } from './ground';
 import { darkTexturesReady } from './surfaces';
 
 // The Dark by itself, for looking at (dark-lab.html): the real land, light and
@@ -76,6 +77,7 @@ const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D;
     })),
   skyline: () => import('./skyline').then((m) => ({ make: () => new m.DarkSkyline() })),
   land: () => import('./landform/rock').then((m) => ({ make: () => new m.LandRock() })),
+  glen: () => import('./glenDark').then((m) => ({ make: () => new m.GlenDark() })),
   gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
 };
 for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {
@@ -86,5 +88,6 @@ for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {
   if (part.update) lab.updates.push((dt, eye) => part.update!(dt, eye));
   (lab as any)[name] = part;
 }
+lab.updates.push((_, eye) => nearestTrodden(eye));
 await darkTexturesReady();
 (window as any).__ready = true;
