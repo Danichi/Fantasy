@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { settle } from './settled';
 import { beforeView } from './view';
 
 // A camp, a mill or a tomb is a dozen or more materials, so a dozen or more
@@ -11,13 +12,15 @@ import { beforeView } from './view';
 // there then, and made again if anything there has moved, come or gone. What
 // glows, is see-through or has its own shader is still drawn by itself.
 
+const AFAR = ', from afar';
 /** Metres from the edge of a place, and how much nearer it must be to turn back. */
 const FAR = 380, BACK = 350;
 /** Out of the camera's sight without touching `visible`, which belongs to the game. */
 const ASIDE = 30;
 
 interface Place {
-  root: T.Object3D;
+  /** one group, or odd pieces that stand near each other */
+  roots: T.Object3D[];
   box: T.Box3;
   far: T.Mesh | null;
   aside: T.Mesh[];
@@ -60,9 +63,9 @@ function plain(m: T.Mesh) {
 }
 
 /** Changes when a mesh of the place moves, comes, goes or takes another look. */
-function markOf(root: T.Object3D) {
+function markOf(roots: T.Object3D[]) {
   let sum = 0;
-  root.traverseVisible((o) => {
+  for (const root of roots) root.traverseVisible((o) => {
     const m = o as T.Mesh, e = o.matrixWorld.elements;
     if (m.isMesh) sum = sum * 1.0000001 + m.id * 1.31 + ((m.material as unknown as { id?: number }).id ?? 0) * 2.17 + e[12] * 3.7 + e[13] * 5.3 + e[14] * 7.9 + e[0] * 11.3 + e[5] * 13.1 + e[2] * 17.9 + e[6] * 19.7;
   });
@@ -72,7 +75,7 @@ function markOf(root: T.Object3D) {
 function build(p: Place) {
   const shapes: T.BufferGeometry[] = [], colour = new T.Color(), v = new T.Vector3();
   p.aside = [];
-  p.root.traverseVisible((o) => {
+  for (const root of p.roots) root.traverseVisible((o) => {
     const m = o as T.Mesh;
     if (!m.isMesh || !plain(m)) return;
     const a = m.material as T.MeshStandardMaterial, tone = a.map ? average(a.map) : WHITE, g = m.geometry;
@@ -100,10 +103,13 @@ function build(p: Place) {
   }
   if (shapes.length < 3) return void (p.aside = []);
   p.far = new T.Mesh(mergeGeometries(shapes)!, material());
-  p.far.name = (p.root.name || 'A place') + ', from afar';
+  p.far.name = (p.roots[0].name || 'A place') + AFAR;
   p.far.visible = false;
-  p.root.parent!.add(p.far);
+  p.far.raycast = () => {};
+  scene!.add(p.far);
+  settle(p.far);
 }
+let scene: T.Object3D | null = null;
 const WHITE = new T.Color(1, 1, 1);
 let shared: T.MeshStandardMaterial | null = null;
 const material = () => (shared ??= new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.92, side: T.DoubleSide }));
@@ -117,8 +123,19 @@ function show(p: Place, on: boolean) {
 /** Every building, camp and ruin that stands by itself in the world: neither a town nor a few odd pieces, and nothing that walks. */
 export function farPlaces(world: T.Object3D) {
   const size = new T.Vector3();
+  scene = world;
+  const odd = new Map<string, T.Object3D[]>();
   for (const o of [...world.children]) {
-    if ((o as T.Mesh).isMesh || (o as T.Light).isLight || places.some((p) => p.root === o)) continue;
+    if ((o as T.Light).isLight || o.name.endsWith(AFAR)) continue;
+    if ((o as T.Mesh).isMesh) {
+      if (o.children.length || !plain(o as T.Mesh)) continue;
+      const b = new T.Box3().setFromObject(o), c = b.getCenter(new T.Vector3());
+      if (b.getSize(size).length() > 150) continue;
+      const cell = Math.floor(c.x / 120) + ',' + Math.floor(c.z / 120);
+      if (!odd.has(cell)) odd.set(cell, []);
+      odd.get(cell)!.push(o);
+      continue;
+    }
     let solid = 0, walks = false;
     o.traverse((c) => {
       if ((c as T.SkinnedMesh).isSkinnedMesh) walks = true;
@@ -126,21 +143,22 @@ export function farPlaces(world: T.Object3D) {
     });
     if (walks || solid < 6) continue;
     const across = new T.Box3().setFromObject(o).getSize(size).length();
-    if (across > 5 && across < 190) farPlace(o);
+    if (across > 5 && across < 190) farPlace([o]);
   }
+  for (const l of odd.values()) if (l.length > 3) farPlace(l);
 }
 
-/** Draw `root` as one mesh from afar. */
-export function farPlace(root: T.Object3D) {
-  root.updateMatrixWorld(true);
-  const box = new T.Box3().setFromObject(root);
+/** Draw these as one mesh from afar. */
+function farPlace(roots: T.Object3D[]) {
+  const box = new T.Box3();
+  for (const o of roots) o.updateMatrixWorld(true), box.expandByObject(o);
   if (box.isEmpty()) return;
   // (its points are read again whenever the far mesh is made: render/settled.ts)
-  root.traverse((o) => {
+  for (const root of roots) root.traverse((o) => {
     const m = o as T.Mesh;
     if (m.isMesh && plain(m)) m.geometry.userData.keep = true;
   });
-  places.push({ root, box, far: null, aside: [], mark: NaN, times: 0, on: false });
+  places.push({ roots, box, far: null, aside: [], mark: NaN, times: 0, on: false });
 }
 
 beforeView((eye) => {
@@ -148,16 +166,16 @@ beforeView((eye) => {
   let made = 0;
   for (let i = 0; i < places.length; i++) {
     const p = places[i];
-    if (!p.root.parent || p.times > 6) {
+    if (p.times > 6 || !p.roots.some((o) => o.parent)) {
       if (p.far) p.far.removeFromParent(), p.far.geometry.dispose();
       for (const m of p.aside) m.layers.set(0);
       places.splice(i--, 1);
       continue;
     }
-    const far = p.root.visible && p.box.distanceToPoint(eye) > (p.on ? BACK : FAR);
+    const far = p.roots.some((o) => o.visible && o.parent) && p.box.distanceToPoint(eye) > (p.on ? BACK : FAR);
     // (one place a frame is looked over for changes)
     if (far && ((!p.on && !made) || (p.on && turn % places.length === i))) {
-      const mark = markOf(p.root);
+      const mark = markOf(p.roots);
       if (mark !== p.mark) {
         show(p, false);
         build(p);

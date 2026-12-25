@@ -34,7 +34,11 @@ export function forestFloor(root: T.Group, fast: boolean) {
   }
   // One crowd for the whole floor: plain versions beyond a few steps, and nothing behind the walker.
   const crowd = new Scatter('Forest floor plots', PLOT, 0), white = new T.Color(1, 1, 1);
-  models.forEach((geometry, id) => crowd.kind(id, { name: 'Glen understory', material: id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, reach: 999, shadowFrom: 9, tiers: id === 7 ? [{ geometry }] : [{ geometry: [2, 3, 6, 8, 9].includes(id) ? sparser(geometry, 3) : thinned(geometry, 0.3) }, { geometry, within: 13 }] }));
+  models.forEach((geometry, id) => {
+    // (one leaf in three, or six, and larger; the solid ones simply plainer)
+    const less = (n: number) => ([2, 3, 6, 8, 9].includes(id) ? sparser(geometry, n) : thinned(geometry, 0.9 / n));
+    crowd.kind(id, { name: 'Glen understory', material: id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, reach: 999, shadowFrom: 9, tiers: id === 7 ? [{ geometry }] : [{ geometry: less(6) }, { geometry: less(3), within: 27 }, { geometry, within: 13 }] });
+  });
   root.add(crowd.build().group);
   const plots = new Map<string, Block | null>();
   function grow(i: number, j: number) {
