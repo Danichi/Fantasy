@@ -1,6 +1,7 @@
 import { farPlaces } from './render/farPlaces';
 import { settle } from './render/settled';
 import { cameraWaterLevel } from './world/waterLevel';
+import { forgetSurvey } from './world/glen/environment';
 import { services as valleyServices, safeResume } from './world/glen/district';
 import { inValley } from './world/glen/layout.js';
 import { TraversalView } from './player/traversalView';
@@ -2445,6 +2446,7 @@ async function boot() {
   mark('shaders');
   // The towns and the country are built: plainer versions for far off, and no second copy of them in memory.
   farPlaces(r.scene);
+  forgetSurvey();
   for (const o of r.scene.children) if (SETTLED.has(o.name)) settle(o);
   last = performance.now();
   requestAnimationFrame(frame);

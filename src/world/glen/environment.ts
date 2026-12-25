@@ -78,6 +78,8 @@ function survey(i: number, j: number) {
   };
 }
 const cells: Array<ReturnType<typeof survey> | undefined> = new Array(columns * rows);
+/** Placing the country asks for nearly every cell; playing in it only for those near by, which are then worked out again. */
+export const forgetSurvey = () => void cells.fill(undefined);
 export function landCell(i: number, j: number) {
   const id = j * columns + i;
   return cells[id] ?? (cells[id] = survey(i, j));
