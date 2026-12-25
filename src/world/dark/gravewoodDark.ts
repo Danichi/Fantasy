@@ -24,8 +24,8 @@ const WHEEL: [number, number] = [X(0), Z(1.5)];
 const SHAFT_AT: [number, number] = [SHAFT_HOLE.x, SHAFT_HOLE.z], SHAFT_R = SHAFT_HOLE.r, SHAFT_DEEP = SHAFT_HOLE.deep;
 // The stair down its wall: from the gap in the parapet, turning north about. A
 // few treads are gone: the first gap takes a jump, the others a long step.
-const STEPS = 112, STAIR_A = 0.95, STAIR_TURN = (Math.PI * 2 * 1.32) / STEPS, TREAD = 1.95;
-const stepGone = (i: number) => (i > 30 && i < 34) || i === 57 || i === 71;
+const STEPS = 116, STAIR_A = 0.95, STAIR_TURN = (Math.PI * 2 * 1.32) / 112, TREAD = 1.95;
+const stepGone = (i: number) => i === 31 || i === 57 || i === 71;
 const stepTop = (i: number) => shaftBrink() - 0.2 - i * 0.232;
 /** kerb (layer 0) and parapet (layer 1) stones that went over the edge: the gap is the way in */
 const KERB = 34, kerbGone = (i: number, l: number) => (l === 1 ? [2, 3, 4, 5, 11, 19, 20, 27] : [3, 4]).includes(i);

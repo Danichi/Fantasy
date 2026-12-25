@@ -62,6 +62,19 @@ which is then kept. Death skips the crossing. Tests cross at once
   slabs with marker stones, a round shaft with a violet light at the bottom,
   and a giant stone wheel toppled among the trees. Pale stone above, black
   below, as if a tide had stood in it.
+- **The shaft.** There is a way down it. Step through the gap in its kerb and a
+  stair winds once and a third round the wall, 27 m to the bottom. Three
+  treads are gone on the way: jump. The violet fire at the foot is only a spark from
+  the brink; the light on the walls becomes firelight as you go down. There is
+  nothing to find there yet.
+- **The Weeping Terraces** (south, behind the graves). Seven tiers of
+  flowstone climb the hill, hung in curtains. A violet light falls down the
+  cleft in the middle of them. Black buttresses with sunwheels stand against
+  the cliffs, and two broken aqueducts reach for each other over the top. A
+  stair climbs every tier of the west side, left and right by turns, to the top.
+- **The canyon** (west, under the scarp). Red beds, two storeys of mesa, a rift
+  with violet at the bottom of it. A path marked with cairns goes in at the
+  south end, down the east wall to the floor, and out at the north end.
 - **Wild ruins.** About one in two 300 m cells holds one: a broken round keep,
   a colonnade, a great arch over nothing, a fallen giant whose face was cut
   away, a huddle of burned shacks round a violet fire, an obelisk, a toppled
@@ -143,11 +156,25 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
   on entry and shown again on the way out.
 - `dark/world.ts`: the Dark's streaming (graves every 24 m, sites every 30 m),
   the wheels, scars, mirrors, ruins, caches, packs, fires and ash.
+- **Land of its own** (`dark/landform/`): where the Dark's ground differs from
+  the living land. A `Strip` is a line across the map with a profile (height
+  and cragginess, per metre along it); it gives both the height at any point
+  and a mesh with overhangs. `darkHeightAt` is the living height with the
+  strips laid over it. The land's tiles that a strip or the shaft touches are
+  made again for the Dark, with a hole where the strip's own rock
+  (`landform/rock.ts`) takes over, and swapped in by `terrain.setDark`.
+  `heightAt` answers for whichever world you're in; `livingHeightAt` never
+  changes. All of it is made ready a few milliseconds at a time from the first
+  touch of a Sunwheel. Keep all land above -30: below that the game thinks you
+  fell out of the world.
+- **The forest's makes** (`dark/wilds.ts`): each kind of tree or stone has up
+  to four, finest first. Near the end of one's reach the next is let in grain
+  by grain, so nothing pops.
 - `dark/surfaces.ts`: what everything is made of. Scanned stone, bark and grit
   sampled from three sides in world space, with lichen, the pale-over-black
   tide line and the violet veins, so no two stones match.
 - `dark-lab.html` (dev server only): the Dark without the game round it, open in
-  seconds. `?with=wilds,gravewood,water,skyline`, `?night=0..1`, `?hour=0..24`;
+  seconds. `?with=wilds,gravewood,land,water,skyline`, `?night=0..1`, `?hour=0..24`;
   `lab.look(x, z, h, tx, tz, th, fov)` in the console stands you somewhere.
 - `dark/ruins.ts`: the ruin kit. Every ruin is built in world coordinates,
   each piece grounded where it stands, and merged into one mesh per material.
@@ -161,4 +188,5 @@ crossing (the land shown, the veil up, the grading at full, the dead forest),
 walking, damage, pausing, an obstructed exit, emerging, a scar's knight and
 memory, travel far across the map, saving, reloading, exhaustion, death and
 cleanup. `tests/darkSky.spec.ts` covers the clock, the sky's two faces and the
-crossing itself.
+crossing itself. `tests/gravewoodDark.spec.ts` walks a real player down the shaft
+and back, through the canyon and up the terraces.

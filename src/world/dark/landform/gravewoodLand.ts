@@ -28,12 +28,33 @@ const TOPS = [[1.5, 4.6, 8.4, 13.6, 17.4, 23, 27.5], [1.8, 9.2, 12.4, 21.6, 25, 
 const east = (u: number) => smooth(2.3, 4.8, off(u));
 /** flowstone hangs in lobes, with a crease where two meet */
 const lobe = (u: number, i: number) => { const w = 7.5 + (i * 3.7) % 5, t = u + wave(u / 19, i + 70) * 6 + i * 4.1; return Math.abs(Math.sin((t / w) * Math.PI)) ** 0.7 * (2.1 + wave(u / 17, i + 80) * 1.1); };
-export const tierFoot = (u: number, i: number) => mix(FEET[0][i]!, FEET[1][i]!, east(u)) + (i ? wave(u / 15, i + 3) * 3.1 + 1.6 : 0.8 + wave(u / 9, 2) * 0.8) - lobe(u, i) * (i ? 1.25 : 0.5) + cleft(u, i) * (i ? 5.5 + i * 0.8 : 1);
+const footing = (u: number, i: number) => mix(FEET[0][i]!, FEET[1][i]!, east(u)) + (i ? wave(u / 15, i + 3) * 3.1 + 1.6 : 0.8 + wave(u / 9, 2) * 0.8) - lobe(u, i) * (i ? 1.25 : 0.5) + cleft(u, i) * (i ? 5.5 + i * 0.8 : 1);
 export const tierTop = (u: number, i: number, len: number) => mix(0.3, 1, stand(u, len)) * (mix(TOPS[0][i]!, TOPS[1][i]!, east(u)) + (i > 1 ? wave(u / 21, i + 60) * 1.5 : 0)) + 1.6;
-/** Each tier is easy to climb somewhere: a stair, one side and then the other. */
-export const tierStair = (i: number) => FALL_U + (i % 2 ? 1 : -1) * (19 + ((i * 5) % 9));
 export const STAIR_W = 2.3;
-const stairAt = (u: number, i: number) => 1 - smooth(STAIR_W, STAIR_W + 1, Math.abs(u - tierStair(i)));
+/** The way up: a stair on every tier of the west side, left and right by turns; and one on the east, to a ledge beside the fall. [tier, from the fall] */
+export const STAIRS: readonly [number, number][] = [[0, -14], [1, -25], [2, -13], [3, -24], [4, -12], [5, -23], [6, -12], [1, 24]];
+/** A stair: it starts at `from`, out in front of its tier, and has climbed it by `to`. */
+export interface Flight { tier: number; u: number; from: number; to: number }
+const flights: Flight[] = [];
+export function flight(n: number): Flight {
+  if (!flights[n]) {
+    const [i, off] = STAIRS[n]!, u = FALL_U + off, len = FALL_U * 2, foot = tierFoot(u, i), run = Math.max(1.9, (tierTop(u, i, len) - (i ? tierTop(u, i - 1, len) + 0.25 : 1.4)) * 1.42), room = i ? foot - tierFoot(u, i - 1) - 4.6 : 1.4;
+    const from = foot - Math.max(0, Math.min(run * 0.42, room));
+    flights[n] = { tier: i, u, from, to: from + run };
+  }
+  return flights[n]!;
+}
+/** The foot of a tier. Behind the head of a stair on the one below, it stands back in a bay: somewhere to arrive. */
+export function tierFoot(u: number, i: number): number {
+  let d = footing(u, i);
+  STAIRS.forEach(([j, off], n) => {
+    if (j >= i) return;
+    const bay = 1 - smooth(STAIR_W + 2, STAIR_W + 7.5, Math.abs(u - FALL_U - off));
+    // (and what stands behind the bay gives way too)
+    if (bay > 0) d = Math.max(d, mix(d, j === i - 1 ? flight(n).to + 3.6 : tierFoot(u, i - 1) + 5.5, bay));
+  });
+  return d;
+}
 
 const TERRACES: StripSpec = {
   name: 'terraces',
@@ -44,7 +65,7 @@ const TERRACES: StripSpec = {
     k.push([0, y0, 0]);
     let below = y0;
     for (let i = 0; i < TIERS; i++) {
-      const d = tierFoot(u, i), y = Math.max(below + 0.4, tierTop(u, i, len), i > 3 ? g(d) + 0.6 : 0), h = y - below, s = stairAt(u, i), c = (1 - s) * smooth(0.5, 2.5, h), run = mix(1.9, Math.max(1.9, h * 1.55), s);
+      const face = tierFoot(u, i), y = Math.max(below + 0.4, tierTop(u, i, len), i > 3 ? g(face) + 0.6 : 0), h = y - below, way = STAIRS.findIndex(([j, off]) => j === i && Math.abs(u - FALL_U - off) < STAIR_W + 1), f = way < 0 ? null : flight(way), s = f ? 1 - smooth(STAIR_W, STAIR_W + 1, Math.abs(u - f.u)) : 0, c = (1 - s) * smooth(0.5, 2.5, h), d = f ? mix(face, f.from, s) : face, run = f ? mix(1.9, f.to - f.from, s) : 1.9;
       k.push([d, below, c], [d + run * mix(0.16, 0.33, s), below + h * mix(0.62, 0.33, s), c], [d + run * mix(0.45, 0.67, s), below + h * mix(0.9, 0.67, s), c * 0.9], [d + run, y, 0.12 * (1 - s)]);
       below = y + (i < TIERS - 1 ? 0.25 : 0);
     }

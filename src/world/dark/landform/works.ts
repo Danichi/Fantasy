@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rubble } from '../masonry/build';
 import { Mason, noise3, type P3 } from '../masonry/mason';
 import { darkHeightAt } from './index';
-import { lands, STAIR_W, tierFoot, tierStair, tierTop, TIERS, FALL_U, pathOut, PATH_W } from './gravewoodLand';
+import { lands, STAIR_W, tierFoot, flight, tierTop, STAIRS, FALL_U, pathOut, PATH_W } from './gravewoodLand';
 
 // What was built on the Gravewood's own landforms, before the flowstone ran
 // over it: retaining walls, two great buttresses with the wheel on them,
@@ -117,8 +117,8 @@ function aqueduct(s: Mason, a: [number, number], b: [number, number], top: numbe
 }
 
 /** Worn steps up one tier. */
-function stair(s: Mason, i: number) {
-  const land = lands().terraces, u = tierStair(i), d0 = tierFoot(u, i) - 0.2, end = lands().terraces.length;
+function stair(s: Mason, n: number) {
+  const land = lands().terraces, { tier: i, u, from } = flight(n), d0 = from - 0.2, end = lands().terraces.length;
   const y0 = land.point(u, d0 - 0.3).y, y1 = tierTop(u, i, end);
   let d = d0;
   s.tide = y0 - 10;
@@ -150,7 +150,7 @@ export const LAND_PARTS: LandPart[] = [
       facing(s, 4, FALL_U - 50, FALL_U - 30, (t) => 0.55 + Math.sin(t * Math.PI) * 0.4);
     },
   },
-  { name: 'terrace-stairs', far: 260, lay(s) { for (let i = 0; i < TIERS; i++) stair(s, i); } },
+  { name: 'terrace-stairs', far: 260, lay(s) { STAIRS.forEach((_, n) => stair(s, n)); } },
   {
     name: 'aqueducts', far: 1200,
     lay(s) {
@@ -164,7 +164,7 @@ export const LAND_PARTS: LandPart[] = [
     name: 'terrace-fallen', far: 200,
     lay(s) {
       const land = lands().terraces;
-      for (const [u, d, r, n, big, heap] of [[-36, -1, 5, 44, 1.5, 0.5], [30, -1.5, 5, 40, 1.4, 0.5], [-15, 12, 4, 30, 1.3, 0.4], [20, 22, 4, 26, 1.4, 0.3], [-24, 30, 4, 26, 1.2, 0.3], [-14, 50, 5, 34, 1.6, 0.5], [11, 55, 5, 34, 1.6, 0.4], [48, 6, 5, 30, 1.2, 0.3], [-52, 5, 5, 30, 1.2, 0.3]] as const) { const p = land.point(FALL_U + u, d); rubble(s, p.x, p.z, r, n, big, heap, { solid: d > 0 }); }
+      for (const [u, d, r, n, big, heap] of [[-36, -1, 5, 44, 1.5, 0.5], [30, -1.5, 5, 40, 1.4, 0.5], [-39, 14, 4, 30, 1.3, 0.4], [10, 21, 4, 26, 1.4, 0.3], [-36, 31, 4, 26, 1.2, 0.3], [-33, 51, 5, 34, 1.6, 0.5], [11, 55, 5, 34, 1.6, 0.4], [48, 6, 5, 30, 1.2, 0.3], [-52, 5, 5, 30, 1.2, 0.3]] as const) { const p = land.point(FALL_U + u, d); rubble(s, p.x, p.z, r, n, big, heap, { solid: d > 0 }); }
     },
   },
   {
