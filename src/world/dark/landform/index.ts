@@ -3,7 +3,7 @@ import { lands } from './gravewoodLand';
 import { noise3 } from '../masonry/mason';
 import type { Strip } from './strip';
 import { GLEN_BOX, glenClaims, glenShape, glenWater, inBox, WOUND_BOX, type Box } from './glenLand';
-import { AURELLE_BOX, aurelleClaims, aurelleShape, aurelleStrips, aurelleWater, own } from './aurelleLand';
+import { AURELLE_BOX, aurelleClaims, aurelleShape, aurelleStrips, aurelleWater, MID, own } from './aurelleLand';
 
 // How high the ground is in the Dark. It is the living land's own nearly
 // everywhere; here and there (gravewoodLand.ts, glenLand.ts, aurelleLand.ts) it is something else, and
@@ -90,6 +90,11 @@ export function darkTiles() {
   add(h.x - h.r - 3, h.z - h.r - 3, h.x + h.r + 3, h.z + h.r + 3);
   return out;
 }
+/** Whether a reshaped tile may be drawn coarser from afar: only where no wall steps up out of it. */
+export function smoothTile(i: number, j: number) {
+  const x = i * TILE, z = j * TILE, dx = Math.max(x - MID.x, 0, MID.x - x - TILE), dz = Math.max(z - MID.z, 0, MID.z - z - TILE);
+  return inBox(AURELLE_BOX, x + TILE / 2, z + TILE / 2) && Math.hypot(dx, dz) > 262;
+}
 export function darkTileData(i: number, j: number) {
   const key = tileKey(i, j);
   let d = dark.get(key);
@@ -105,7 +110,7 @@ export function darkTileData(i: number, j: number) {
       const at = s.sample(x, z);
       if (!at) continue;
       // (near its border the rock meets the land; further in, the land sinks far below it)
-      d[b * TILE_N + a] = at.edge < 3.2 ? at.y - at.edge * 0.4 : SUNK;
+      d[b * TILE_N + a] = at.edge < 3.2 ? at.y - 0.04 - Math.max(0, at.edge - 1.9) * 0.9 : SUNK;
     }
   }
   dark.set(key, d);

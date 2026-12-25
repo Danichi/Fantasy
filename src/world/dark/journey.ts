@@ -91,10 +91,14 @@ export class DarkJourney {
   /** Make the Dark ready behind the scenes: a hand on a Sunwheel is warning enough. */
   prepare() {
     if (!this.scenery) {
-      this.scenery = new DarkScenery(this.h.r);
+      this.scenery = new DarkScenery(this.h.r, this.h.player.pos);
       void surveyDark();
       this.h.readyDarkLand();
       void this.scenery.water.prepare(this.h.player.pos);
+    }
+    if (!this.scenery.aurelle) {
+      this.scenery.reach(this.h.player.pos);
+      if (this.scenery.aurelle && !this.active) this.h.readyDarkLand();
     }
     return this.scenery;
   }

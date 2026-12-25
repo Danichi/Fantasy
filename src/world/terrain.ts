@@ -1,5 +1,5 @@
 import { darkGround } from './dark/ground';
-import { darkFarHeight, darkHeightAt, darkTileData, darkTiles, darkWaterAt, SUNK } from './dark/landform';
+import { darkFarHeight, darkHeightAt, darkTileData, darkTiles, darkWaterAt, smoothTile, SUNK } from './dark/landform';
 import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
@@ -622,10 +622,12 @@ export class Terrain {
     }
   }
 
+  private centre: [number, number] = [0, 0];
   /** Stream tiles, pick detail by distance and keep collision around the player. */
   update(camera: THREE.Vector3, player: THREE.Vector3, budget = 2) {
     if (this.needsFallback) this.useSimpleGround();
     const ci = Math.floor(camera.x / TILE), cj = Math.floor(camera.z / TILE);
+    this.centre = [ci, cj];
     // Ask the worker for heights one ring beyond the meshes, nearest first.
     if (this.worker) {
       const want: [number, number, number][] = [];
@@ -725,7 +727,9 @@ export class Terrain {
   private farDark: THREE.BufferGeometry | null = null;
   /** The tiles the Dark shapes for itself, made ready ahead of time a piece per step. */
   *prepareDark() {
-    for (const [i, j] of darkTiles()) {
+    // (those round you; the rest as you come to them)
+    const [ci, cj] = this.centre, near = (i: number, j: number) => Math.max(Math.abs(i - ci), Math.abs(j - cj));
+    for (const [i, j] of darkTiles().filter(([i, j]) => near(i, j) <= RING + 1).sort((a, b) => near(...a) - near(...b))) {
       darkTileData(i, j);
       yield;
       const t = this.tiles.get(tileKey(i, j));
@@ -733,15 +737,18 @@ export class Terrain {
       yield;
     }
   }
-  private reshapedTiles: Map<number, [THREE.BufferGeometry | null]> | null = null;
+  private reshapedTiles: Map<number, (THREE.BufferGeometry | null)[]> | null = null;
   private get reshaped() {
-    return (this.reshapedTiles ??= new Map(darkTiles().map(([i, j]) => [tileKey(i, j), [null]])));
+    return (this.reshapedTiles ??= new Map(darkTiles().map(([i, j]) => [tileKey(i, j), [null, null, null, null]])));
   }
   /** A tile's mesh at its present detail, in this world or the other. */
   private shape(t: TerrainTile, dark = this.dark) {
     const own = dark ? this.reshaped.get(tileKey(t.i, t.j)) : undefined;
     // (at full detail whatever the distance: where the land steps up behind a wall, a coarser sheet would come through it)
-    if (own) return (own[0] ??= tileGeometry(t.i, t.j, TILE_SEG, darkTileData(t.i, t.j), darkHeightAt));
+    if (own) {
+      const lod = smoothTile(t.i, t.j) ? t.lod : 0;
+      return (own[lod] ??= tileGeometry(t.i, t.j, TILE_LODS[lod]!, darkTileData(t.i, t.j), darkHeightAt));
+    }
     return (t.geos[t.lod] ??= tileGeometry(t.i, t.j, TILE_LODS[t.lod]!, tileData(t.i, t.j), livingHeightAt));
   }
   private dark = false;

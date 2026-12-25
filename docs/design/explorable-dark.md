@@ -1,8 +1,8 @@
 # The explorable Dark
 
 Rebuilt 2026-12-24 (new sky, land, forest, water and crossing; the Gravewood
-built out first, then Elder Glen on 2026-12-25). The Dark is the world's shadow: **the same land, in the same
-place**, crimson by day and black by night. The mechanics are as before:
+built out first, then Elder Glen and Port Aurelle on 2026-12-25). The Dark is the world's shadow: **the same
+land, in the same place, as it lay 4,000 years ago**, crimson by day and black by night. The mechanics are as before:
 crossing at any Sunwheel, the tether, emerging at other wheels, the seven
 memories, the chart, and saving and resuming a run.
 
@@ -99,6 +99,22 @@ which is then kept. Death skips the crossing. Tests cross at once
   it. A gap in the rim and a line of slabs lead to the island, ringed with
   leaning splinters, where the memory is. A row of marker stones comes to it
   from another great wheel, toppled among bronze shields.
+- **The dry harbour** (Port Aurelle). The sea drew back from here for a hundred
+  years, and in its bed they dug a harbour for the day it returned: five quays
+  stepping down 60 m in a half ring, a cracked mud floor, and across the mouth
+  a sea wall with two towers and a gate. The sea came back. The gate was never
+  opened, and the water stands black against the far side, higher than you are.
+  You arrive at the Forgotten Sea Gate's wheel; a road leads to the **sun gate**
+  at the head of the great stair. The sun swings across the sky with the hours,
+  and at dawn and dusk it hangs in line with the stair, in a bite taken out of
+  the tableland behind. On the quays are houses, store-towers, cranes, a long porch, and
+  bollards worn by ropes that were never tied to them. On the floor: a paved
+  way between the **lamplighters**, hooded giants with bowls for a light, a
+  rift crossed by a slab bridge, three hulls older than the harbour, and the
+  bones of something longer than any of them. Water gets through in one place
+  where the head of the wall has gone, and down the joint of the gate, into a
+  black pool among fins of upturned rock. A long stair climbs the back of the
+  wall to its top, and the open sea.
 - **Wild ruins.** About one in two 300 m cells holds one: a broken round keep,
   a colonnade, a great arch over nothing, a fallen giant whose face was cut
   away, a huddle of burned shacks round a violet fire, an obelisk, a toppled
@@ -195,15 +211,21 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
   (`landform/rock.ts`) takes over, and swapped in by `terrain.setDark`.
   `heightAt` answers for whichever world you're in; `livingHeightAt` never
   changes. All of it is made ready a few milliseconds at a time from the first
-  touch of a Sunwheel. Keep all land above -30: below that the game thinks you
-  fell out of the world.
+  touch of a Sunwheel. In the Dark you can go down to -80 before
+  the game thinks you fell out of the world (-30 in the living world).
   Elder Glen's terraces and crater (`landform/glenLand.ts`) are simpler: the
   same tiles with other heights. The ground can only step up over two metres,
   so every step is hidden inside a wall wide enough to walk on. The crater's
   lake is water the living world doesn't have; `waterSurfaceAt` asks for it.
+  Aurelle's (`landform/aurelleLand.ts`) is both: reshaped tiles for the quays
+  and the floor, strips for the cliffs and the rift. It is told in its own
+  coordinates (`world(s, t)`: along the great stair and across it;
+  `round(r, a)`: round the middle). `darkWaterAt` can also say "dry here",
+  whatever the living sea does. It is only made when you come within 1.5 km.
 - **Masonry** (`dark/masonry/`): `Mason` lays single stones; `build.ts` and
   `city.ts` make walls, towers, ramparts, stairs, granaries and houses of them;
-  `relics.ts` has the great wheels, shields and pilgrims' roads. A place is a
+  `relics.ts` has the great wheels, shields and pilgrims' roads; `harbour.ts`
+  the hulls, lamplighters, chains, piers, cranes and bones. A place is a
   list of parts (`place.ts`), each laid twice at once: worn stones for near,
   and the same as plain blocks (a sixth of the triangles) beyond 38 m.
 - **The forest's makes** (`dark/wilds.ts`): each kind of tree or stone has up
@@ -213,7 +235,7 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
   sampled from three sides in world space, with lichen, the pale-over-black
   tide line and the violet veins, so no two stones match.
 - `dark-lab.html` (dev server only): the Dark without the game round it, open in
-  seconds. `?with=wilds,gravewood,glen,land,water,skyline`, `?night=0..1`, `?hour=0..24`;
+  seconds. `?with=wilds,gravewood,glen,land,aurelle,aurelleLand,water,skyline`, `?at=aurelle`, `?night=0..1`, `?hour=0..24`;
   `lab.look(x, z, h, tx, tz, th, fov)` in the console stands you somewhere.
 - `dark/ruins.ts`: the ruin kit. Every ruin is built in world coordinates,
   each piece grounded where it stands, and merged into one mesh per material.
@@ -229,4 +251,6 @@ memory, travel far across the map, saving, reloading, exhaustion, death and
 cleanup. `tests/darkSky.spec.ts` covers the clock, the sky's two faces and the
 crossing itself. `tests/gravewoodDark.spec.ts` walks a real player down the shaft
 and back, through the canyon and up the terraces; `tests/elderGlenDark.spec.ts`
-does the same for the city, the wheat and the crater.
+does the same for the city, the wheat and the crater, and
+`tests/aurelleDark.spec.ts` for the harbour, from its rim to its floor and the
+top of the sea wall.

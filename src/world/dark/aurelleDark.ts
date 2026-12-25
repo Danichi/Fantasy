@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AIR_FLOOR } from '../../render/darkAir';
 import { darkHeightAt as heightAt } from './landform';
-import { breached, edge, FLOOR, FROM, MID, MOUTH, QUAYS, rim, round, SEA, SUNWARD, TO, WALK, WALL, world } from './landform/aurelleLand';
+import { breached, CUTTING, edge, FLOOR, FROM, MID, MOUTH, QUAYS, rim, round, SEA, SUNWARD, TO, WALK, WALL, world } from './landform/aurelleLand';
 import { mix, smooth } from './landform/strip';
 import { LeakWater } from './leak';
 import { DRY_BED, treadGround } from './ground';
@@ -228,7 +228,22 @@ add('rim-colossi', (s) => {
   }
 }, { far: 1000 });
 // From the Sunwheel down to the harbour's edge, and round its rim.
-add('road-in', (s, ash) => pilgrimRoad(s, ash, [[3708, -1066], [3728, -1086], [3752, -1108], [3782, -1132], [3812, -1160], [3842, -1190], round(262, -66), round(240, -68)], 19), { far: 260 });
+add('road-in', (s, ash) => pilgrimRoad(s, ash, [...CUTTING, round(240, -68)], 19), { far: 260 });
+add('cutting', (s, ash) => {
+  // Whoever cut it through set their mark either side of the way, at both its ends.
+  for (const [i, h] of [[1, 9.5], [5, 13]] as const) {
+    const [x, z] = CUTTING[i]!, [u, w] = CUTTING[i + 1]!, turn = Math.atan2(u - x, w - z);
+    for (const k of [-1, 1]) {
+      const px = x + Math.cos(turn) * k * 5.4, pz = z - Math.sin(turn) * k * 5.4, y = G(px, pz) - 0.6, whole = (k > 0) === (i > 1);
+      framed(s, [px, y, pz], turn, () => {
+        tower(s, { x: 0, z: 0, y: 0, foot: [1.9, 1.7], head: [1.4, 1.25], h, tide: y + 3.5, course: 0.86, len: 1.6, band: whole ? h * 0.68 : undefined, crown: whole, top: whole ? undefined : (sd, q) => h * (0.42 + 0.3 * noise3(q * 2 + sd, i, 3)) });
+        s.sunwheel(new THREE.Matrix4().compose(V(0, 3.1, -1.72), new THREE.Quaternion().setFromEuler(E(-Math.PI / 2 - 0.05, 0, 0)), V(1, 1, 1)), 0.95, 0.1, { field: true });
+      });
+      if (!whole) rubble(s, px + Math.sin(turn) * 3, pz + Math.cos(turn) * 3, 2.6, 26, 1.1, 0.4);
+      mound(ash, px - Math.sin(turn) * 3, pz - Math.cos(turn) * 3, 3, 1.8, 0.5, turn);
+    }
+  }
+}, { far: 700 });
 add('rim-road', (s, ash) => pilgrimRoad(s, ash, [round(232, -66), round(236, -52), round(236, -40), round(236, -24), round(238, -10), world(HEAD + 16, 0)], 26), { far: 260 });
 
 // ---- The floor ----

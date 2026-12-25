@@ -1,3 +1,4 @@
+import { livingHeightAt } from '../../terrainHeight';
 import { noise3 } from '../masonry/mason';
 import { mix, smooth, Strip, wave, type Knot, type StripSpec } from './strip';
 import type { Box } from './glenLand';
@@ -86,11 +87,11 @@ function tableland(x: number, z: number, r: number, a: number) {
 const crag = (x: number, z: number, k: number) => Math.abs(noise3(x / k, 5.3, z / k) * 2 - 1);
 
 /** The land in here is all its own; within `FADE` of the edges it becomes the living land's. */
-export const AURELLE_BOX: Box = { x0: 3746, x1: 4690, z0: -1846, z1: -700 };
-const FADE = 105;
+export const AURELLE_BOX: Box = { x0: 3696, x1: 4690, z0: -1846, z1: -700 };
+const OWNED: Box = { ...AURELLE_BOX, x0: 3746 }, FADE = 105;
 /** 0 the living land .. 1 none of it left */
 export function own(x: number, z: number) {
-  const b = AURELLE_BOX, w = wave(x / 60, 12) * 9 + wave(z / 60, 13) * 9;
+  const b = OWNED, w = wave(x / 60, 12) * 9 + wave(z / 60, 13) * 9;
   return smooth(4, FADE, Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z) + w * smooth(0, 40, Math.min(x - b.x0, b.x1 - x, z - b.z0, b.z1 - z)));
 }
 
@@ -104,7 +105,32 @@ function floor(x: number, z: number, s: number, t: number) {
   return y;
 }
 
+/** The cutting: the way in from the Sunwheel goes through the ridge, not over it. */
+export const CUTTING: [number, number][] = [[3705.5, -1064.6], [3728, -1082], [3756, -1104], [3790, -1134], [3826, -1168], [3866, -1197], [3904, -1211]];
+/** How far a spot is from the middle of it, and how far along (m). */
+export function cutAt(x: number, z: number): [number, number] {
+  if (x < 3672 || x > 3940 || z > -1028 || z < -1250) return [1e4, 0];
+  let best = 1e4, along = 0, L = 0;
+  for (let i = 1; i < CUTTING.length; i++) {
+    const [ax, az] = CUTTING[i - 1]!, [bx, bz] = CUTTING[i]!, dx = bx - ax, dz = bz - az, l = Math.hypot(dx, dz), k = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (l * l))), d = Math.hypot(x - ax - dx * k, z - az - dz * k);
+    if (d < best) { best = d; along = L + k * l; }
+    L += l;
+  }
+  return [best, along];
+}
+const cutBase = (u: number) => mix(20.6, QUAYS[0], smooth(20, 190, u));
+/** (Roughly: its walls are rock of their own, below. This is what the land comes to at the two ends of them, and from afar.) */
+function cutThrough(x: number, z: number, y: number) {
+  const [d, u] = cutAt(x, z);
+  if (d > 26) return y;
+  const base = cutBase(u), e = d - 5.6 - noise3(x / 17, 2, z / 17) * 1.5;
+  return Math.min(e < 0 ? base : y, base + 60 * smooth(0, 21, e) ** 1.4);
+}
+
 export function aurelleShape(x: number, z: number, living: () => number) {
+  return cutThrough(x, z, shaped(x, z, living));
+}
+function shaped(x: number, z: number, living: () => number) {
   const w = own(x, z);
   if (w <= 0) return living();
   const [s, t] = local(x, z), r = Math.hypot(s, t), a = Math.atan2(t, s) / D, R = rim(a);
@@ -192,6 +218,34 @@ function cliff(name: string, a0: number, a1: number, seed: number): StripSpec {
   };
 }
 
+// ---- The cutting ----
+const CUT_SPEC: StripSpec = {
+  name: 'aurelle-cut', line: CUTTING, land: (x, z) => aurelleShape(x, z, () => livingHeightAt(x, z)),
+  profile(u, _len, at) {
+    const top = (d: number) => { const [x, z] = at(d); return shaped(x, z, () => livingHeightAt(x, z)); }, base = cutBase(u) + wave(u / 13, 121) * 0.25;
+    const side = (q: 1 | -1): Knot[] => {
+      const w = (n: number, k: number, by: number) => wave(u / n, 130 + k + q * 5) * by, half = 4.9 + w(15, 1, 1.5) + w(5, 2, 0.7), H = Math.max(0.2, top(q * 16) - base), c = smooth(2, 9, H), b1 = 0.34 + w(13, 3, 0.1), b2 = 0.7 + w(17, 4, 0.1), l1 = 1.6 + w(9, 5, 1.4), l2 = 2 + w(12, 6, 1.6);
+      let d = half;
+      const k: Knot[] = [[d * 0.3, base, 0], [d * 0.7, base + 0.05, 0], [d, base + 0.5 * c, c]];
+      k.push([(d += 1.1), base + H * b1 * 0.8, c], [(d += 0.8), base + H * b1, 0.3 * c], [(d += Math.max(0.6, l1)), base + H * b1 + 0.6 * c, c]);
+      k.push([(d += 1.3), base + H * b2 * 0.95, c], [(d += 0.8), base + H * b2, 0.3 * c], [(d += Math.max(0.6, l2)), base + H * b2 + 0.8 * c, c]);
+      k.push([(d += 1.5), top(q * d) - 0.6 * c, 0.5 * c], [(d += 2.5), top(q * d), 0.1 * c], ...[0.25, 0.5, 0.75, 1].map((f): Knot => { const e = mix(d, 29, f); return [e, top(q * e), 0]; }));
+      return k;
+    };
+    const left = side(-1).map(([d, y, c]): Knot => [-d, y, c]).reverse(), right = side(1);
+    // (how craggy a stretch is, is told at the knot it starts from: on the left they run the other way)
+    for (let i = 0; i < left.length - 1; i++) left[i]![2] = left[i + 1]![2];
+    left[left.length - 1]![2] = 0;
+    return [...left, ...right];
+  },
+  // Beds lying nearly level, some proud and some eaten back, and split from top to bottom.
+  carve(x, y, z, c, u, d) {
+    const q = d < 0 ? 1 : -1, bed = noise3(4, y * 0.42 + noise3(u / 23, 1, 7) * 4, 8), split = Math.abs(noise3(u * 0.13, y * 0.03, q * 9) * 2 - 1), bulk = noise3(u * 0.07, y * 0.09, q * 3) - 0.5, chip = noise3(x * 0.9, y * 1.1, z * 0.9) - 0.5;
+    return [q * ((bed - 0.45) * 2.3 + bulk * 3 - smooth(0.16, 0, split) * 2.1 + chip * 0.8) * c, chip * 0.4 * c];
+  },
+  paint(u, _d, y, c) { return [smooth(0.62, 0.85, noise3(u * 0.11, y * 0.09, 77)) * 0.35 * c, 0, 0, smooth(0.45, 0.7, noise3(3, y * 0.21, 5)) * 0.5 * c]; },
+};
+
 // ---- The rift in the floor ----
 /** It goes under the way down the middle; and it is where the leak ends up. [s, t] */
 export const RIFT: [number, number][] = [[-104, 82], [-97, 60], [-86, 41], [-70, 19], [-52, 4], [-34, -13], [-12, -22], [10, -38], [31, -45], [52, -66], [66, -72]];
@@ -210,7 +264,7 @@ const RIFT_SPEC: StripSpec = {
 };
 
 let strips: Strip[] | null = null;
-export const aurelleStrips = () => (strips ??= [new Strip(cliff('aurelle-west', -MOUTH + 1, FROM + 4, 200)), new Strip(cliff('aurelle-north', TO - 4, MOUTH - 1, 230)), new Strip(RIFT_SPEC)]);
+export const aurelleStrips = () => (strips ??= [new Strip(cliff('aurelle-west', -MOUTH + 1, FROM + 4, 200)), new Strip(cliff('aurelle-north', TO - 4, MOUTH - 1, 230)), new Strip(RIFT_SPEC), new Strip(CUT_SPEC)]);
 
 /** Rock fins: beds turned up on edge and left leaning. x, z, half its length, height, half its thickness, which way it points, and how far down it starts. */
 export interface Fin { x: number; z: number; long: number; high: number; thick: number; yaw: number; y: number }
@@ -229,6 +283,7 @@ export function fins(): Fin[] {
 /** Whatever is this near the basin belongs to it; the dead forest may have the rest. */
 export function aurelleClaims(x: number, z: number) {
   if (!inAurelle(x, z)) return 0;
+  if (cutAt(x, z)[0] < 17) return 1;
   const [s, t] = local(x, z), r = Math.hypot(s, t), a = Math.atan2(t, s) / D, out = r - rim(a);
   if (out < 15 || (Math.abs(a) > MOUTH - 14 && out < 46)) return 1;
   return out < 60 ? 1 - smooth(15, 60, out) * noise3(x * 0.11, 1, z * 0.11) * 1.6 : 0;
