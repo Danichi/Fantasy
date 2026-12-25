@@ -346,6 +346,8 @@ add('lower-ends', (s, ash) => {
 
 // ---- The country round it ----
 add('east-road', (s, ash) => pilgrimRoad(s, ash, [[234, 57], [216, 50], [196, 42], [176, 35], [156, 27], [136, 19], [120, 14], [106, AXIS]], 17), { far: 260 });
+// (from the Sunwheel on the east bank down to the bridge)
+add('bank-path', (s, ash) => pilgrimRoad(s, ash, [[124.5, -7], [120, 1], [113, 8], [107, AXIS - 0.5]], 60), { far: 220 });
 add('field-lane', (s, ash) => pilgrimRoad(s, ash, [[6, SOUTH[0] + 2], [6, 60], [6, 70], [6, 80]], 30), { far: 220 });
 add('toppled-wheel', (s, ash, bronze) => {
   const [x, z] = GREAT_WHEEL, R = 12.5, y = G(x, z), turn = -2.45, f = new THREE.Matrix4().compose(V(x, y + 7.4, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(Math.PI / 2 - 0.38, turn, -0.12, 'YXZ')), V(1, 1, 1));

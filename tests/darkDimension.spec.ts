@@ -295,7 +295,8 @@ test('Sunwheel crossings lay the Dark over the living land, keep health and teth
   expect(first.look!.land).toBe(true);
   expect(first.look!.veil).toBe(true);
   expect(first.look!.dark).toBe(1);
-  expect(first.look!.trees).toBeGreaterThan(50);
+  // (fewer than there were: a city stands on the other bank)
+  expect(first.look!.trees).toBeGreaterThan(35);
   expect(first.ray).not.toBeNull();
   expect(first.damaged!.hp).toBeGreaterThan(0);
   expect(first.damaged!.tether).toBeGreaterThan(2);
