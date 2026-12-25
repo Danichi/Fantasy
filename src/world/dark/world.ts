@@ -634,7 +634,8 @@ export class DarkWorld {
     if (Math.random() < dt * 46) {
       const a = Math.random() * Math.PI * 2,
         rr = Math.random() * 30;
-      this.fx.add.spawn({ pos: new THREE.Vector3(p.x + Math.cos(a) * rr, p.y + 6 + Math.random() * 6, p.z + Math.sin(a) * rr), vel: new THREE.Vector3(0.3, -0.6, 0.1), spread: 1, count: 1, life: [3, 5], size: [0.07, 0.03], color: 0x5a5560, color2: 0x1a1820, gravity: 0.1 });
+      // (flakes, not lights: nothing up there may pass for a star)
+      this.fx.alpha.spawn({ pos: new THREE.Vector3(p.x + Math.cos(a) * rr, p.y + 6 + Math.random() * 6, p.z + Math.sin(a) * rr), vel: new THREE.Vector3(0.3, -0.6, 0.1), spread: 1, count: 1, life: [3, 5], size: [0.07, 0.04], color: 0x1c1413, alpha: 0.7, gravity: 0.1 });
     }
     if (Math.random() < dt * 3) {
       const a = Math.random() * Math.PI * 2,

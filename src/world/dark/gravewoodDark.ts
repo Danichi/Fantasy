@@ -315,7 +315,7 @@ const PARTS: Part[] = [
   },
   // ---- The round shaft ----
   {
-    name: 'shaft',
+    name: 'shaft', far: 170,
     lay(s, ash, bronze) {
       const [x, z] = SHAFT_AT, R = SHAFT_R, y = shaftBrink();
       s.tide = y - 2.4;
@@ -633,7 +633,7 @@ export class GravewoodDark {
     }
     // The light at the bottom: a boiling floor of it, and thinner sheets of its breath above.
     const g = new THREE.BufferGeometry(), pos: number[] = [], dim: number[] = [], idx: number[] = [], S = 40;
-    for (const [h, a] of [[0.4, 1], [3, 0.42], [6.5, 0.2], [10.5, 0.09]] as const) { const o = pos.length / 3; pos.push(0, h, 0); dim.push(a); for (let i = 0; i < S; i++) { const t = (i / S) * Math.PI * 2; pos.push(Math.cos(t) * SHAFT_R, h, Math.sin(t) * SHAFT_R); dim.push(a); idx.push(o, o + 1 + ((i + 1) % S), o + 1 + i); } }
+    for (const [h, a] of [[0.2, 1], [3, 0.42], [6.5, 0.2], [10.5, 0.09]] as const) { const o = pos.length / 3; pos.push(0, h, 0); dim.push(a); for (let i = 0; i < S; i++) { const t = (i / S) * Math.PI * 2; pos.push(Math.cos(t) * SHAFT_R, h, Math.sin(t) * SHAFT_R); dim.push(a); idx.push(o, o + 1 + ((i + 1) % S), o + 1 + i); } }
     g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute('dim', new THREE.Float32BufferAttribute(dim, 1));
     g.setIndex(idx);

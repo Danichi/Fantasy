@@ -15,7 +15,7 @@ test('the shaft, the canyon and the terraces can be walked, and the living land 
     p.invulnerable = true;
     g.worldFlags.gravewoodCleared = true;
     j.instant = true;
-    const spots = [[-299, 343], [-476, 200], [-318, 440]], heights = () => spots.map(([x, z]) => H.heightAt(x, z)), living = heights();
+    const spots = [[-299, 343], [-476, 200], [-335, 470]], heights = () => spots.map(([x, z]) => H.heightAt(x, z)), living = heights();
     const wheel = g.wheels.wheel.nodes().find((n: any) => n.id === 'gravewood');
     const by = wheel.pos.clone().add(new g.THREE.Vector3(2.6, 0, 2.4));
     by.y = H.heightAt(by.x, by.z) + 0.2;

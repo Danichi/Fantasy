@@ -68,8 +68,10 @@ vec2 dLichen(vec3 p){
 /** the violet that runs in the rock: thin wandering veins, few and far between */
 float dVein(vec3 p,float width){
   vec3 q=p+vec3(dN(p*.9),dN(p*.9+9.),dN(p*.9+17.))*1.3;
-  float v=abs(dN(q*.33)-.5)*2., gate=smoothstep(.60,.74,dN(p*.045+3.));
-  return smoothstep(width,0.,v)*gate*(.35+.65*dN(p*3.1+dkTime*.12));
+  // (jagged up close, wide here and closed there: a crack, not a wire)
+  q+=(vec3(dN(p*3.9),dN(p*3.9+5.),dN(p*3.9+11.))-.5)*.62+(vec3(dN(p*13.),dN(p*13.+5.),dN(p*13.+11.))-.5)*.16;
+  float v=abs(dN(q*.33)-.5)*2., gate=smoothstep(.60,.74,dN(p*.045+3.)), open=smoothstep(.34,.72,dN(p*.85+31.));
+  return smoothstep(width*(.25+1.5*open),0.,v)*gate*(.12+.88*open)*(.35+.65*dN(p*3.1+dkTime*.12));
 }`;
 
 export interface DarkSurface {

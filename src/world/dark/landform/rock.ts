@@ -160,7 +160,13 @@ function* cut(): Slices<Laid> {
   }
   for (const [name, list] of [['pool', poolBoulders(darkHeightAt)], ['canyon', canyonBoulders(darkHeightAt)]] as const) {
     yield;
-    out.meshes.push({ name: `${name}-boulders`, geo: boulders(list, 10), far: 240, shadow: true });
+    // (by the place they lie in, so only those near you are drawn)
+    const beds = new Map<string, Boulder[]>();
+    for (const b of list) { const k = `${Math.floor(b.x / 48)},${Math.floor(b.z / 48)}`; beds.set(k, [...(beds.get(k) ?? []), b]); }
+    for (const bed of beds.values()) {
+      yield;
+      out.meshes.push({ name: `${name}-boulders`, geo: boulders(bed, 8), far: 130, shadow: true });
+    }
     const low = boulders(list, 3);
     out.solid.push([low.attributes.position!.array as Float32Array, low.index!.array as Uint32Array]);
   }
