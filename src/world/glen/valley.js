@@ -2649,8 +2649,7 @@ export async function makeValley(renderer, fast) {
   // The root of each tuft sits on the exact triangle used by the landscape.
   // Progressive layers share the same positions across quality levels.
   const meadowGroup = new T.Group(),
-    sections = [16, 8, 8, 8, 16],
-;
+    sections = [16, 8, 8, 8, 16];
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
   const meadowUniforms = { uNoise: val(worldNoise()), snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex = trackGL + grassLightVertex + sheetGL + coastTintGL +
