@@ -3,10 +3,17 @@ import * as THREE from 'three';
 // Shared world noise (r: gusts / lushness, g: patches / dryness, b: fine grain).
 // Grass, terrain and flowers sample the same texture at the same world scale,
 // so blade colour and the ground under it always agree.
+//
+// The alpha channel is white noise, one value to a texel. Read half way between
+// texels it is value noise for the price of one texture read, where hashing the
+// four corners in a shader costs sixty sums (LATTICE_GLSL; the ground's shader
+// alone wants a dozen of them a pixel).
 
 function build() {
   const N = 256;
   const data = new Uint8Array(N * N * 4);
+  let seed = 90127;
+  const white = () => (seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >>> 16;
   const hash = (x: number, y: number) => {
     const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
     return s - Math.floor(s);
@@ -24,7 +31,7 @@ function build() {
       data[k] = (vn(x, y, 4, 1) * 0.6 + vn(x, y, 8, 2) * 0.3 + vn(x, y, 16, 3) * 0.1) * 255;
       data[k + 1] = (vn(x, y, 6, 7) * 0.7 + vn(x, y, 12, 8) * 0.3) * 255;
       data[k + 2] = vn(x, y, 32, 11) * 255;
-      data[k + 3] = 255;
+      data[k + 3] = white() & 255;
     }
   }
   const tex = new THREE.DataTexture(data, N, N);
@@ -35,6 +42,14 @@ function build() {
   tex.needsUpdate = true;
   return tex;
 }
+
+/** GLSL: `float latticeNoise(vec2 p)`, value noise with one cell to the unit. Wants `uniform sampler2D tNoise` (worldNoise). */
+export const LATTICE_GLSL = /* glsl */ `
+  float latticeNoise(vec2 p) {
+    vec2 i = floor(p), f = p - i;
+    return texture2D(tNoise, (i + f * f * (3. - 2. * f) + .5) * ${(1 / 256).toFixed(8)}, -.6).a;
+  }
+`;
 
 let cached: THREE.DataTexture | null = null;
 export function worldNoise() {

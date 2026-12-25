@@ -21,16 +21,16 @@ const onOff: [boolean, string][] = [[false, 'Off'], [true, 'On']];
 const PRESET: Record<Quality, [string, string]> = {
   verylow: ['Very low', 'Smoothest. Plain, short views, no grass or shadows.'],
   low: ['Low', 'Smooth on most laptops. Simple shadows and a little grass.'],
-  balanced: ['Balanced', 'Good looks at a good speed. Best place to start.'],
-  medium: ['High', 'Full grass and far views. Wants a gaming graphics card.'],
+  balanced: ['Balanced', 'Good looks at a good speed. Made for laptops.'],
+  medium: ['High', 'Full grass and far views. Wants a graphics card of its own.'],
   high: ['Ultra', 'Everything on. Wants a strong graphics card.'],
 };
 
 const SECTIONS: [string, Row[]][] = [
   ['Speed', [
-    row('resolution', 'Resolution', 'How sharp the world is drawn. Menus always stay sharp.', [[0.5, '50%'], [0.6, '60%'], [0.7, '70%'], [0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']], { cost: 2 }),
-    row('autoResolution', 'Automatic resolution', 'Lowers the resolution for a while when frames come too slowly.', onOff),
-    row('fpsTarget', 'Aim for', 'The frame rate automatic resolution tries to hold.', [[30, '30 fps'], [45, '45 fps'], [60, '60 fps'], [90, '90 fps'], [120, '120 fps']]),
+    row('resolution', 'Resolution', 'How large the world is drawn. Edge smoothing fills in the rest, and menus always stay sharp.', [[0.5, '50%'], [0.6, '60%'], [0.67, '67%'], [0.75, '75%'], [0.8, '80%'], [0.9, '90%'], [1, '100%'], [1.25, '125%'], [1.5, '150%'], [2, '200%']], { cost: 2 }),
+    row('autoResolution', 'Automatic resolution', 'Lowers the resolution for a while when frames come too slowly, then the dearest effects.', onOff),
+    row('fpsTarget', 'Aim for', 'The frame rate automatic resolution tries to hold.', [[30, '30 fps'], [40, '40 fps'], [45, '45 fps'], [60, '60 fps'], [90, '90 fps'], [120, '120 fps']]),
     row('fpsLimit', 'Frame rate limit', 'A steady lower rate can feel better than a jumpy high one, and runs cooler.', [[0, 'None'], [30, '30 fps'], [45, '45 fps'], [60, '60 fps'], [90, '90 fps'], [120, '120 fps']]),
     row('showFps', 'Show frame rate', 'A small counter at the top of the screen.', onOff),
   ]],
@@ -48,8 +48,8 @@ const SECTIONS: [string, Row[]][] = [
     row('antialias', 'Edge smoothing', '"Best" is a great deal slower than "Smooth".', [['off', 'Off'], ['smooth', 'Smooth'], ['best', 'Best']], { fx: true, cost: 2 }),
     row('ao', 'Corner shading', 'Soft dark where things meet.', onOff, { fx: true, cost: 1 }),
     row('bloom', 'Glow', 'Light spilling from fires and magic.', onOff, { fx: true, cost: 1 }),
-    row('sunRays', 'Sun rays', 'Shafts of light toward the sun.', onOff, { fx: true, cost: 1 }),
-    row('airLight', 'Light in the haze', 'Beams through mist and water.', onOff, { fx: true, cost: 1 }),
+    row('sunRays', 'Sun rays', 'Beams of sunlight past trees, roofs and arches, and the sun’s own glare.', onOff, { fx: true, cost: 1 }),
+    row('airLight', 'Light in the haze', 'Lamps that glow in the night air, finer beams and mist.', onOff, { fx: true, cost: 1 }),
   ]],
   ['Characters', [
     row('hero', 'Your hero’s model', '"Full" is him exactly as made. "Light" is a simpler copy that is much quicker to draw. Presets never change this.', [['light', 'Light'], ['full', 'Full']], { cost: 2 }),

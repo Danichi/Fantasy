@@ -40,7 +40,7 @@ import { loadWorldMap } from './world/worldMap';
 import { Input } from './core/input';
 import { Player, isDrunk } from './player/player';
 import { ThirdPersonCamera } from './player/camera';
-import { DEBUG, G, TEST_MODE, LEAN_TEST, onGraphics, Q, setGraphics, usePreset } from './core/settings';
+import { DEBUG, G, TEST_MODE, LEAN_TEST, onGraphics, Q, setGraphics, stepDown, usePreset } from './core/settings';
 import { fpsCounter } from './ui/graphicsMenu';
 import { setupLoadout } from './items/loadout';
 import { FX } from './fx/particles';
@@ -2076,8 +2076,11 @@ async function boot() {
   // There, draw only a few frames a second and let the simulation catch up
   // across long frames instead of slowing down.
   const CATCH_UP = LEAN_TEST;
-  const MAX_FRAME_MS = CATCH_UP ? 8000 : 100;
-  const MAX_STEPS = CATCH_UP ? 480 : 5;
+  // For everyone else the world keeps its own time down to 8 frames a second (below
+  // that it slows). If the steps themselves are what is slow, fewer are taken: catching
+  // up would only make the next frame later still.
+  const MAX_FRAME_MS = CATCH_UP ? 8000 : 125;
+  const MAX_STEPS = CATCH_UP ? 480 : 8;
   let lastDraw = -1e9;
   let fpsAcc = 0, fpsFrames = 0;
   const renderPos = new THREE.Vector3();
@@ -2259,12 +2262,13 @@ async function boot() {
     acc += simDt;
     let steps = 0;
     if (paused || overlayUp || mapUI.open || worldMap.open || darkJourney?.view.open || (darkJourney?.active && !darkReady) || filmPlaying() || rewardPlaying()) acc = 0;
-    while (acc >= STEP && steps < MAX_STEPS) {
+    const most = !CATCH_UP && perf.sim > 40 ? 4 : MAX_STEPS;
+    while (acc >= STEP && steps < most) {
       acc -= STEP;
       steps++;
       simStep();
     }
-    if (steps >= MAX_STEPS) acc = 0;
+    if (acc >= STEP) acc %= STEP; // (what could not be caught up is let go, but not the part of a step)
     const t1 = performance.now();
 
     const alpha = acc / STEP;
@@ -2418,8 +2422,11 @@ async function boot() {
     if (!titleScreen?.active) r.trackFrame(dtMs, now);
     showFps(dtMs);
     if (r.struggling > 9 && !toldSlow && !overlayUp) {
-      toldSlow = true;
-      hud.toast('Running slowly? Pause, then Settings, Graphics has lighter options.');
+      // (someone who has never touched the settings is moved to a lighter preset first)
+      const lighter = stepDown();
+      r.struggling = 0;
+      if (!lighter) toldSlow = true;
+      hud.toast(lighter ? 'Graphics turned down a step, to run smoothly. Settings, Graphics can change it back.' : 'Running slowly? Pause, then Settings, Graphics has lighter options.');
     }
 
     fpsAcc += dtMs;

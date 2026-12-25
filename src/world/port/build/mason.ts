@@ -470,6 +470,10 @@ export class Mason {
     this.colliders.push(c);
     return c;
   }
+  /** A lamp's flame is here: after dark it glows in the air and lights what is near (render/glow.ts). Not for things that move. */
+  flame(x: number, y: number, z: number) {
+    if (this.root.position.x === PORT_ORIGIN[0]) ((this.root.userData.lampSites ??= []) as THREE.Vector3[]).push(this.world(x, y, z));
+  }
   /** A sloped walkable plank between two edges' centres (stairs, ramps, bridge decks): no mesh. */
   ramp(a: V3, b: V3, width: number, thick = 0.4) {
     const A = this.world(...a), B = this.world(...b), d = B.clone().sub(A), len = d.length(), yaw = Math.atan2(d.x, d.z), pitch = -Math.asin(d.y / len), q = new THREE.Quaternion().setFromEuler(new THREE.Euler(pitch, yaw, 0, 'YXZ'));

@@ -3,7 +3,7 @@ import { G } from '../core/settings';
 import * as THREE from 'three';
 import { skyGL } from '../world/glen/air.js';
 
-const CLOUD_STEPS = { low: 7, medium: 13, high: 24 };
+const CLOUD_STEPS = { low: 8, medium: 16, high: 28 };
 export const SKY = {
   zenith: new THREE.Color('#618ac4'),
   horizon: new THREE.Color('#d6cdbb'),
@@ -11,6 +11,12 @@ export const SKY = {
   cloudLit: new THREE.Color('#ffffff'),
   cloudShade: new THREE.Color('#a9b9d2'),
 };
+
+const quad = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}';
+const layer = () => new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthBuffer: false });
+/** The way this pixel looks, from its place in the picture. */
+const lookGL = `uniform mat3 facing;uniform vec2 lens;varying vec2 vUv;
+vec3 lookAlong(vec2 uv){return normalize(facing*vec3((uv*2.-1.)*lens,-1.));}`;
 
 // One sky for the overworld, reflected light and the glass in the valley.
 export class Sky {
@@ -31,9 +37,67 @@ export class Sky {
     sun: { value: new THREE.Vector3() },
     moon: { value: new THREE.Vector3() },
     moonPhase: { value: 0 },
+    skyGrid: { value: new THREE.Vector3(1, 0, 0) },
+    /** the clouds as the player's camera sees them, already drawn (1), or not (0: another camera, which draws its own) */
+    ready: { value: 0 },
+    tClouds: { value: null as THREE.Texture | null },
+    screen: { value: new THREE.Vector2(1, 1) },
   };
+  // Marching through clouds is dear and clouds are soft and slow. The player's own
+  // picture of them is half as wide and high as the screen's, and a quarter of it
+  // is drawn anew each frame; the rest is last frame's, turned with the camera.
+  private slice = layer();
+  private whole = layer();
+  private before = layer();
+  private turn = 0;
+  private live = false;
+  private viewer: THREE.Camera | null = null;
+  private march: THREE.ShaderMaterial;
+  private gather: THREE.ShaderMaterial;
+  private flat = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  private flatScene = new THREE.Scene();
+  private flatCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  private wasFacing = new THREE.Matrix3();
   constructor(sunDir: THREE.Vector3) {
     this.uniforms.sun.value.copy(sunDir);
+    const paint = `vec4 heaven(vec3 d){
+        vec3 clearSky=firmament(d);
+        // Retain a hint of the original high cloud and its palette.
+        vec3 veil=sRGBTransferEOTF(vec4(atmosphere(d),1.)).rgb;
+        clearSky=mix(clearSky,veil,.17*(1.-night)*(1.-rain)*(1.-seaAir));
+        return cloudSky(d,clearSky);
+      }`;
+    const flat = { vertexShader: quad, depthTest: false, depthWrite: false };
+    const view = { facing: { value: new THREE.Matrix3() }, lens: { value: new THREE.Vector2(1, 1) } };
+    this.march = new THREE.ShaderMaterial({
+      ...flat,
+      uniforms: { ...this.uniforms, ...view, skyGrid: { value: new THREE.Vector3(2, 0, 0) }, eye: { value: new THREE.Vector3() }, grid: { value: new THREE.Vector2(1, 1) } },
+      fragmentShader: `${skyGL}
+      #define cameraPosition eye
+      uniform vec3 eye,sun,moon;uniform float moonPhase;uniform vec2 grid;
+      ${densityGL}${skyVolumeGL}${paint}${lookGL}
+      void main(){
+        // (each pixel here is one of the four in a square of the half-size picture)
+        gl_FragColor=heaven(lookAlong((floor(gl_FragCoord.xy)*2.+skyGrid.yz+.5)/grid));
+      }`,
+    });
+    this.gather = new THREE.ShaderMaterial({
+      ...flat,
+      uniforms: { ...view, slice: { value: null }, before: { value: null }, slot: { value: new THREE.Vector2() }, turned: { value: new THREE.Matrix3() }, valid: { value: 0 } },
+      fragmentShader: `${lookGL}
+      uniform sampler2D slice,before;uniform vec2 slot;uniform mat3 turned;uniform float valid;
+      void main(){
+        vec2 at=floor(gl_FragCoord.xy);
+        vec2 mine=at-2.*floor(at*.5)-slot;
+        if(dot(mine,mine)<.1){gl_FragColor=texelFetch(slice,ivec2(at*.5),0);return;}
+        vec3 d=turned*lookAlong(vUv);
+        vec2 uv=d.xy/max(.0001,-d.z)/lens*.5+.5;
+        if(valid>.5&&d.z<0.&&all(greaterThan(uv,vec2(.001)))&&all(lessThan(uv,vec2(.999))))gl_FragColor=textureLod(before, uv, 0.);
+        else gl_FragColor=textureLod(slice, ((at-slot)*.5+.5)/vec2(textureSize(slice,0)), 0.);
+      }`,
+    });
+    this.flat.frustumCulled = false;
+    this.flatScene.add(this.flat);
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
       side: THREE.BackSide,
@@ -52,6 +116,8 @@ export class Sky {
       uniform vec3 sun,moon;
       ${densityGL}
       ${skyVolumeGL}
+      ${paint}
+      uniform sampler2D tClouds;uniform float ready;uniform vec2 screen;
       // Beyond the playable hills, a pair of ridgelines against the northern sky.
       // Their angular position is fixed in the world, never attached to a camera turn.
       float ridgeNoise(float x){
@@ -93,11 +159,8 @@ export class Sky {
 
       void main(){
         vec3 d=normalize(dir);
-        vec3 clearSky=firmament(d);
-        // Retain a hint of the original high cloud and its palette.
-        vec3 veil=sRGBTransferEOTF(vec4(atmosphere(d),1.)).rgb;
-        clearSky=mix(clearSky,veil,.17*(1.-night)*(1.-rain)*(1.-seaAir));
-        vec3 col=cloudSky(d,clearSky);
+        vec4 seen=ready>.5?textureLod(tClouds, gl_FragCoord.xy/screen, 0.):heaven(d);
+        vec3 col=seen.rgb+seen.a*heavens(d);
         vec3 display=sRGBTransferOETF(vec4(max(col,vec3(0.)),1.)).rgb;
         gl_FragColor=sRGBTransferEOTF(vec4(highlands(display,d)+flash*.33,1.));
         #include <colorspace_fragment>
@@ -107,7 +170,16 @@ export class Sky {
     this.mesh = new THREE.Mesh(shell, mat);
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 1000;
-    this.capture.add(new THREE.Mesh(shell, mat));
+    const u = this.uniforms, away = new THREE.Mesh(shell, mat);
+    this.mesh.onBeforeRender = (r, _s, camera) => {
+      const into = r.getRenderTarget();
+      u.ready.value = +(this.live && camera === this.viewer);
+      if (into) u.screen.value.set(into.width, into.height);
+      else r.getDrawingBufferSize(u.screen.value);
+      mat.uniformsNeedUpdate = true;
+    };
+    away.onBeforeRender = () => void ((u.ready.value = 0), (mat.uniformsNeedUpdate = true));
+    this.capture.add(away);
   }
   /** Follow the graphics settings. */
   configure() {
@@ -159,6 +231,51 @@ export class Sky {
     u.rain.value = cloud;
     u.flash.value = flash;
     u.moonPhase.value = phase;
+  }
+  /** Start the clouds' picture afresh (the light has jumped, or the camera). */
+  cut() {
+    this.live = false;
+  }
+  /** Draw this frame's share of the clouds for the player's camera. `w` by `h`: the size the world will be drawn. */
+  prepare(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, w: number, h: number) {
+    if (!this.mesh.visible || !this.mesh.parent) return void (this.live = false);
+    const a = Math.max(1, Math.ceil(w / 4)), b = Math.max(1, Math.ceil(h / 4));
+    if (this.slice.width !== a || this.slice.height !== b) {
+      this.slice.setSize(a, b);
+      this.whole.setSize(a * 2, b * 2);
+      this.before.setSize(a * 2, b * 2);
+      this.live = false;
+    }
+    const m = this.march.uniforms, g = this.gather.uniforms;
+    m.facing.value.setFromMatrix4(camera.matrixWorld);
+    const tall = Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2) / camera.zoom;
+    m.lens.value.set(tall * camera.aspect, tall);
+    m.eye.value.copy(camera.position);
+    m.grid.value.set(a * 2, b * 2);
+    g.turned.value.copy(this.wasFacing).transpose();
+    // (a great turn in one frame is a cut)
+    const p = this.wasFacing.elements, q = m.facing.value.elements;
+    if (p[6] * q[6] + p[7] * q[7] + p[8] * q[8] < 0.75) this.live = false;
+    const t = (this.turn = (this.turn + 1) % 4);
+    g.slot.value.set(+(t === 1 || t === 2), +(t === 1 || t === 3));
+    m.skyGrid.value.set(2, g.slot.value.x, g.slot.value.y);
+    g.valid.value = +this.live;
+    g.slice.value = this.slice.texture;
+    g.before.value = this.before.texture;
+    const was = r.getRenderTarget(), tone = r.toneMapping;
+    r.toneMapping = THREE.NoToneMapping;
+    for (const [mat, into] of [[this.march, this.slice], [this.gather, this.whole]] as const) {
+      this.flat.material = mat;
+      r.setRenderTarget(into);
+      r.render(this.flatScene, this.flatCamera);
+    }
+    r.setRenderTarget(was);
+    r.toneMapping = tone;
+    this.uniforms.tClouds.value = this.whole.texture;
+    [this.whole, this.before] = [this.before, this.whole];
+    this.wasFacing.copy(m.facing.value);
+    this.viewer = camera;
+    this.live = true;
   }
   update(dt: number, camera: THREE.Camera) {
     this.air.airDrift.value += dt * this.speed;

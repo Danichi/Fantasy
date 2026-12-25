@@ -10,6 +10,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inCountry, sheetGL, coastTintGL } from './country';
 import { strandAt } from '../coast/land';
+import { GROUND_ORDER } from '../../render/view';
 import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
@@ -95,12 +96,15 @@ export async function makeValley(renderer, fast) {
       reflecting: val(false),
       hasMirror: val(false),
       sun: val(sun),
+      sunTone: val(new T.Color(1, 1, 1)),
+      skyTone: val(new T.Color(1, 1, 1)),
       clock: val(0),
       sky: val(tex('sky')),
       mat: val(new M()),
       depth: val(shadow.depthTexture),
       baking: val(false),
     };
+  const plainTone = new T.Color(1, 1, 1);
   // Shared air flow. Bands drift across the pasture and break into smaller eddies.
 
   const mats = {};
@@ -179,7 +183,7 @@ export async function makeValley(renderer, fast) {
         skyGL +
         `
  varying vec3 P,N,C;varying vec2 tc;
- uniform vec3 sun;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
+ uniform vec3 sun,sunTone,skyTone;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
  uniform sampler2D occlusion,depth,base,normalTex,dirt,stones,straw;
  #ifdef LAND
  ${apronGL}
@@ -281,8 +285,8 @@ export async function makeValley(renderer, fast) {
  #ifdef TREE
  sh=1.;direct=.42;col*=vec3(.66,.76,.69);
  #endif
- vec3 ambient=vec3(.697,.708,.753)*(.83+.25*n.y);
- col*=ambient+vec3(.98,.846,.606)*sh*direct;
+ vec3 ambient=vec3(.697,.708,.753)*skyTone*(.83+.25*n.y);
+ col*=ambient+vec3(.98,.846,.606)*sunTone*sh*direct;
  if(!inside)col*=mix(1.,.94,sh);
  #ifdef LEAF
  float face=abs(dot(n,sun));
@@ -582,7 +586,9 @@ export async function makeValley(renderer, fast) {
         tile.setIndex(indices);
         tile.boundingBox = bounds;
         tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
-        scene.add(new T.Mesh(tile, o.material));
+        const land = new T.Mesh(tile, o.material);
+        land.renderOrder = GROUND_ORDER; // (after what stands on it: render/view.ts)
+        scene.add(land);
       }
     return o;
   }
@@ -3311,6 +3317,10 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     common.night.value = fieldNight.value = night;
     common.rain.value = rain;
     common.sun.value.copy(light);
+    // The village is painted by its own light: warm it and cool its shade as the sun sinks.
+    const low = (1 - T.MathUtils.smoothstep(light.y, 0.2, 0.68)) * (1 - night);
+    common.sunTone.value.setRGB(1.07 + 0.2 * low, 1.03 - 0.05 * low, 0.98 - 0.36 * low);
+    common.skyTone.value.setRGB(0.9 - 0.2 * low, 0.94 - 0.17 * low, 1.0 - 0.07 * low).lerp(plainTone, night);
     if (!near) {
       meadow(player, dt);
       return;
