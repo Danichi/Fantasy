@@ -68,6 +68,19 @@ export class Renderer {
     this.scene.add(this.hemi);
 
     if (Q.post) this.post = new Post(r, Q.msaa ? 4 : 0);
+    // Shaders made ready ahead of time must be the ones the picture will use: a
+    // material is a different program for the screen than for the post chain's
+    // first picture, and without this every one of them was compiled twice.
+    const compile = r.compile.bind(r);
+    r.compile = (...what: Parameters<typeof compile>) => {
+      const was = r.getRenderTarget();
+      this.post?.aim();
+      try {
+        return compile(...what);
+      } finally {
+        r.setRenderTarget(was);
+      }
+    };
     this.resize();
     onGraphics((changed) => {
       if (changed.has('shadows')) this.configureShadow();

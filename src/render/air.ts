@@ -109,7 +109,7 @@ void main(){
   }
  }
  // Open sunlit air is only haze, and the haze is laid on already. A beam is light beside shade.
- sun*=mix(.3,1.,smoothstep(0.,.4,1.-sun/max(open,.00001)));
+ sun*=mix(.2,1.,smoothstep(0.,.4,1.-sun/max(open,.00001)));
  vec4 now=vec4(sun,mist*.009*valleyMist,z,lampAir(ray,dist,uCamPos,humid));
  vec4 last=previousVP*vec4(sky?ray*400.:wp-uCamPos,1.);
  vec2 uv=last.xy/max(.0001,last.w)*.5+.5;

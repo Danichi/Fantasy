@@ -600,6 +600,10 @@ export class Post {
     this.renderer.render(this.fsScene, this.camera);
   }
 
+  /** Point the renderer at the picture the world is drawn into (for compiling ahead). */
+  aim() {
+    this.renderer.setRenderTarget(this.scene);
+  }
   render(scene: THREE.Scene, camera: THREE.PerspectiveCamera, sunDir: THREE.Vector3, dt: number) {
     const R = this.renderer;
     if(this.lastOutdoors!==this.outdoors){this.invalidate();this.lastOutdoors=this.outdoors;}
