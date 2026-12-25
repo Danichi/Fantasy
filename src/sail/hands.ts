@@ -6,6 +6,7 @@ import type { Ship } from '../world/sea/ship';
 import { seaRandom } from '../world/sea/runtime';
 import { deckAt, halfAt, wayTo, type ShipPlan } from './plan';
 import { gripWith, type Grip } from './seat';
+import type { Hole } from './wounds';
 
 // The hands aboard (docs/design/sailing.md §7): whoever you've hired walks her decks
 // and does what the ship needs doing. When sail's being set they're on the ropes,
@@ -15,7 +16,7 @@ import { gripWith, type Grip } from './seat';
 type Clip = 'idle' | 'walk' | 'jog' | 'talk' | 'sit' | 'farm' | 'fix' | 'water' | 'arms' | 'crouch' | 'cheer';
 const CLIPS: Clip[] = ['idle', 'walk', 'jog', 'talk', 'sit', 'farm', 'fix', 'water', 'arms', 'crouch', 'cheer'];
 
-interface Job { key: string; at: THREE.Vector3; face: number; clip: Clip; urgent?: boolean; grip?: 'wheel' | 'rope' | 'bar' | 'pump'; n?: number }
+interface Job { key: string; at: THREE.Vector3; face: number; clip: Clip; urgent?: boolean; grip?: 'wheel' | 'rope' | 'bar' | 'pump'; n?: number; hole?: Hole; does?: 'cut' | 'jury' }
 interface Mate { c: CrewMember; b: BuiltCharacter; bone: { root: THREE.Object3D; bone(n: string): THREE.Object3D | undefined }; pos: THREE.Vector3; face: number; way: THREE.Vector3[]; job: Job | null; playing: Clip | ''; t: number; beat: number; grip: Grip }
 
 export interface ShipState {
@@ -23,7 +24,11 @@ export interface ShipState {
   steer: boolean;
   /** which side's guns want loading */
   loading: (-1 | 1)[];
-  leak: number; storm: number; cheering: boolean;
+  /** the enemy's about: no time for spare spars */
+  fighting: boolean;
+  /** how handy they are with a hammer (1 = plain deckhands) */
+  skill: number;
+  storm: number; cheering: boolean;
   /** lines going out on this side */
   lines: number;
 }
@@ -46,6 +51,8 @@ export class Hands {
       });
     });
   }
+  /** are there people to be seen doing it? (they take a moment to come aboard) */
+  get here() { return this.mates.length > 0; }
   /** how many are hauling, heaving round or pumping (for the noise, and the look of it) */
   get busy() { return this.mates.filter((m) => m.job?.grip && !m.way.length).length; }
   get helmsman() { return this.mates.find((m) => m.job?.grip === 'wheel')?.c.name ?? null; }
@@ -58,7 +65,13 @@ export class Hands {
     if (s.steer) out.push({ key: 'wheel', at: V(p.wheel[0], p.wheel[1], p.wheel[2] - 0.62), face: 0, clip: 'idle', grip: 'wheel', urgent: true });
     if (ship.fire > 0) for (let k = 0; k < 3; k++) { const z = p.gate + 1.6 - k * 1.5; out.push({ key: 'fire' + k, at: this.lane(p, k % 2 ? 1 : -1, z), face: k % 2 ? -Math.PI / 2 : Math.PI / 2, clip: 'water', urgent: true }); }
     if (ship.water > 0.05) for (const e of [1, -1]) out.push({ key: 'pump' + e, at: V(p.pump[0], p.pump[1], p.pump[2] + e * 1.12), face: e > 0 ? Math.PI : 0, clip: 'idle', grip: 'pump', n: e, urgent: true });
-    if (s.leak >= 0) { const z = [p.L * 0.3, 0, -p.L * 0.28][s.leak]; out.push({ key: 'leak', at: this.lane(p, 1, z, 0.55), face: Math.PI / 2, clip: 'fix', urgent: true }); }
+    const w = ship.wounds;
+    if (w) {
+      w.masts.forEach((m, i) => { if (m.state === 'over') for (const o of [0, 0.75]) { const at = w.foot(i, V()); at.z -= o; out.push({ key: `cut${i}${o ? 1 : 0}`, at, face: -m.side * Math.PI / 2, clip: 'fix', urgent: true, n: i, does: 'cut' }); } });
+      // The worst of the holes first: whatever's letting in the most.
+      for (const hole of w.open.sort((a, b) => b.wet * b.cost - a.wet * a.cost).slice(0, 4)) out.push({ key: `hole${hole.z}${hole.side}`, at: w.berth(hole, V()), face: hole.side * Math.PI / 2, clip: 'fix', urgent: true, hole });
+      if (!s.fighting) w.masts.forEach((m, i) => { if (m.state === 'gone') out.push({ key: `jury${i}`, at: w.foot(i, V()), face: -m.side * Math.PI / 2, clip: 'fix', urgent: true, n: i, does: 'jury' }); });
+    }
     if (p.capstan && boat.winding > 0.05) for (let k = 0; k < 4; k++) out.push({ key: 'bar' + k, at: V(...p.capstan), face: 0, clip: 'walk', grip: 'bar', n: k, urgent: true });
     const setting = boat.setting && !ship.anchored;
     if (setting) p.pins.forEach((q, i) => { const m = p.masts.reduce((a, b) => (Math.abs(b.z - q[2]) < Math.abs(a.z - q[2]) ? b : a)), e = Math.sign(q[2] - m.z) || 1; for (const o of [0, 1]) out.push({ key: `rope${i}${o}`, at: V(q[0], q[1], q[2] + e * (0.55 + o * 0.72)), face: e > 0 ? Math.PI : 0, clip: 'idle', grip: 'rope', n: i, urgent: true }); });
@@ -116,6 +129,8 @@ export class Hands {
         m.face = turnTo(m.face, j.face, Math.min(1, dt * 7)); clip = j.clip; grip = !!j.grip;
         if (j.grip === 'bar') { const a = this.barYaw(j.n!), at = this.beside(j.n!); m.pos.copy(at); m.face = Math.atan2(Math.sin(a), -Math.cos(a)); clip = ship.boat.winding > 0.2 ? 'walk' : 'idle'; }
         if (j.grip === 'pump') pumping++;
+        // Hammers and axes.
+        const w = ship.wounds; if (w && j.hole) w.patch(j.hole, (dt * s.skill) / 11); else if (w && j.does === 'cut') w.cut(j.n!, (dt * s.skill) / 16); else if (w && j.does === 'jury') w.jury(j.n!, (dt * s.skill) / 40);
         if (j.key.startsWith('idle') && s.cheering) clip = 'cheer';
       }
       this.play(m, clip);

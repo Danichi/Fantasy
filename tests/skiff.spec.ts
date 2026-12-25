@@ -60,7 +60,7 @@ test('left head to wind she finds her own way out, and is shoved off a wall she 
     return { irons, off: x0 - b.pos.x, moved: Math.hypot(b.pos.x - 4217.8, b.pos.z + 1108), hull: b.sections.map((v: number) => v / (b.stats.hull)) };
   });
   expect(r.irons).toBeGreaterThan(1.8);
-  expect(r.moved).toBeGreaterThan(4);
+  expect(r.moved).toBeGreaterThan(3); // 3.5 to 6 m, as the waves catch her; a stuck boat stays put
   expect(Math.min(...r.hull)).toBeGreaterThan(0.15);
   expect(game.errors).toEqual([]);
 });

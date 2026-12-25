@@ -4,6 +4,9 @@
 
 export type HullId = 'rowboat' | 'skiff' | 'sloop' | 'cutter' | 'brigantine' | 'galleon';
 
+/** A ship's name in a sentence: "the Sea Wolf", whether or not she was christened with a The. */
+export const the = (name: string, t = 't') => t + 'he ' + name.replace(/^the /i, '');
+
 export interface HullDef {
   id: HullId;
   name: string;

@@ -7,11 +7,11 @@ import type { Ship } from './ship';
 import type { FX } from '../../fx/particles';
 import type { HitInfo } from '../../combat/targets';
 
-// Naval gunnery (docs/design/boating.md §9.1): broadsides from either beam,
-// auto-ranged and led onto the nearest enemy in the arc, in four kinds of
-// shot (round shot holes the hull, chain shreds the sails, grape sweeps the
-// decks, fire pots set her burning); swivel guns aimed freely from the rail;
-// raking fire down a ship's length hits half again as hard; and the harpoon, a
+// Naval gunnery (docs/design/sailing.md §8): guns that throw real shot, laid by
+// hand (sail/battery.ts) or by another captain's guess, in four kinds: round
+// shot holes the hull and breaks masts, chain shreds sails and rigging, grape
+// sweeps the decks, fire pots set her burning. A shot goes through canvas and
+// stops at timber. Raking fire down a ship's length hits half again as hard. And the harpoon, a
 // barbed line that bites deep into sea monsters and tethers them: a big one
 // then tows your ship until you reel it in or cut the line.
 
@@ -73,7 +73,19 @@ export interface Tether {
   strain: number;
 }
 
-const BALL_SPEED = 68, HARPOON_SPEED = 55;
+const BALL_SPEED = 68, HARPOON_SPEED = 55, G = 9.8;
+/** How fast each kind leaves the gun: the lighter and clumsier, the sooner it falls. */
+export const MUZZLE: Record<ShotKind, number> = { ball: BALL_SPEED, chain: 58, grape: 56, fire: 50, swivel: BALL_SPEED, harpoon: HARPOON_SPEED };
+/** Straight out from a side of her. */
+export const beamOf = (ship: Ship, side: number, out = new THREE.Vector3()) => out.set(-Math.cos(ship.yaw) * side, 0, Math.sin(ship.yaw) * side);
+/** The middle of a battery (her frame). */
+export const gunMid = (ship: Ship, side: -1 | 1) => ship.gunLocal(side, 0).lerp(ship.gunLocal(side, Math.max(0, ship.stats.guns - 1)), 0.5);
+/** The way to point a gun at `from` so its shot comes down at `to`, given the ship's own way on her; null if it won't reach. */
+export function solve(from: THREE.Vector3, to: THREE.Vector3, speed: number, way: THREE.Vector3) {
+  const v = new THREE.Vector3(); let t = from.distanceTo(to) / speed;
+  for (let i = 0; i < 6; i++) { v.subVectors(to, from).divideScalar(Math.max(0.02, t)).sub(way); v.y += 0.5 * G * t; const k = v.length() / speed; if (Math.abs(k - 1) < 0.002) break; t *= k; if (t > 6) return null; }
+  return v.normalize();
+}
 const SHOT_COLOR: Partial<Record<ShotKind, number>> = { chain: 0x4a4a52, grape: 0x6a6a70, fire: 0xff7a2a, swivel: 0x5a5a60 };
 
 export class Gunnery {
@@ -85,7 +97,7 @@ export class Gunnery {
   private harpoonGeo = new THREE.CylinderGeometry(0.04, 0.04, 1.6, 5).rotateX(Math.PI / 2);
   private harpoonMat = new THREE.MeshStandardMaterial({ color: 0x8a8a90, metalness: 0.8, roughness: 0.3 });
   /** a ship was hit (section, damage, who fired, what with) */
-  onShipHit?: (ship: Ship, section: number, dmg: number, by: Ship, kind: ShotKind) => void;
+  onShipHit?: (ship: Ship, section: number, dmg: number, by: Ship, kind: ShotKind, part: 'hull' | 'mast' | 'sail') => void;
   /** A projectile hit a monster part (practice telemetry). */
   onMonsterHit?: (part: SeaTarget) => void;
   /** a shot raked a ship down her length */
@@ -94,6 +106,9 @@ export class Gunnery {
   onCrewHit?: (ship: Ship, n: number, by: Ship) => void;
   /** a shot splashed or landed near the player (for shake and crew hits) */
   onImpact?: (at: THREE.Vector3, by: Ship) => void;
+  /** a gun went off / a shot struck something of hers / or the sea, for the ear */
+  onGun?: (ship: Ship, at: THREE.Vector3, k: number) => void;
+  onStrike?: (what: 'hull' | 'mast' | 'sail' | 'sea' | 'flesh', at: THREE.Vector3, ship: Ship | null) => void;
   /** a harpoon line took hold, or parted */
   onTether?: (t: Tether, event: 'hold' | 'snap') => void;
 
@@ -105,45 +120,47 @@ export class Gunnery {
   }
 
   /**
-   * Fire every gun on one side. `range` (m) sets the elevation; `targetPos`
-   * overrides the aim yaw toward a target within 35 degrees of the beam.
+   * Fire a side, gun by gun from the bow aft. `at` is exactly where the shot is
+   * wanted; or give a target and a range, and the gun captain leads it. `lay`
+   * is a direction already found (the guns you aim yourself); `guns` which of them.
    */
-  broadside(ship: Ship, side: -1 | 1, range = 55, targetPos?: THREE.Vector3, targetVel?: THREE.Vector3, opts: { shot?: ShotKind; dmg?: number; spread?: number } = {}) {
+  broadside(ship: Ship, side: -1 | 1, range = 55, targetPos?: THREE.Vector3, targetVel?: THREE.Vector3, opts: { shot?: ShotKind; dmg?: number; spread?: number; /** how high up her (m above the sea) */ high?: number; /** how far off he judges it (m, world) */ err?: THREE.Vector3; lay?: () => THREE.Vector3; guns?: number[]; /** until they're loaded again (s) */ wait?: number } = {}) {
     const n = ship.stats.guns;
     if (!n || ship.sunk || ship.capsized) return 0;
-    const shot = opts.shot ?? 'ball';
-    // A good gun captain leads a moving target (less the ship's own way).
-    if (targetPos) {
-      const rel = targetVel?.clone().sub(new THREE.Vector3(Math.sin(ship.yaw) * ship.speed, 0, Math.cos(ship.yaw) * ship.speed));
-      targetPos = leadPoint(ship.pos, targetPos, rel?.setY(0), BALL_SPEED * 0.97);
-      range = targetPos.distanceTo(ship.pos);
+    const shot = opts.shot ?? 'ball', speed = MUZZLE[shot], beam = beamOf(ship, side);
+    let lay = opts.lay;
+    if (!lay) {
+      // Chain at the rigging, the rest between wind and water.
+      const high = SEA_LEVEL + (opts.high ?? (shot === 'chain' ? 7 : shot === 'grape' ? 2 : 1)), at = targetPos ? targetPos.clone() : ship.pos.clone().addScaledVector(beam, range);
+      if (targetPos && targetVel) at.copy(leadPoint(ship.pos, targetPos, targetVel, speed * 0.97));
+      if (opts.err) at.add(opts.err);
+      const from = ship.toWorld(gunMid(ship, side)), way = new THREE.Vector3(Math.sin(ship.yaw), 0, Math.cos(ship.yaw)).multiplyScalar(ship.speed);
+      const dir = solve(from, at.setY(high), speed, way) ?? beam.clone().setY(0.16).normalize();
+      // (A gun only trains so far off her beam.)
+      const flat = Math.hypot(dir.x, dir.z), off = Math.atan2(dir.x * Math.sin(ship.yaw) + dir.z * Math.cos(ship.yaw), dir.x * beam.x + dir.z * beam.z), k = Math.max(-0.61, Math.min(0.61, off));
+      if (k !== off) dir.set((beam.x * Math.cos(k) + Math.sin(ship.yaw) * Math.sin(k)) * flat, dir.y, (beam.z * Math.cos(k) + Math.cos(ship.yaw) * Math.sin(k)) * flat);
+      lay = () => dir.clone();
     }
-    // Grape and chain carry short: they're for close work.
-    const maxRange = shot === 'grape' ? 70 : shot === 'chain' ? 100 : 140;
-    // Laid for the range and for how high her guns stand: chain at the rigging, the rest between wind and water.
-    const reach = Math.max(12, Math.min(maxRange, range)), fly = reach / BALL_SPEED, mark = SEA_LEVEL + (shot === 'chain' ? 4 : shot === 'grape' ? 2 : 1.2);
-    const beam = new THREE.Vector3(Math.cos(ship.yaw) * -side, 0, -Math.sin(ship.yaw) * -side).normalize();
-    let aim = beam.clone();
-    if (targetPos) {
-      const to = targetPos.clone().sub(ship.pos).setY(0).normalize();
-      if (to.dot(beam) > Math.cos((35 * Math.PI) / 180)) aim = to;
+    const dmg = 34 * ship.stats.calibre * (opts.dmg ?? 1), guns = opts.guns ?? Array.from({ length: n }, (_, k) => n - 1 - k), wait = opts.wait ?? Gunnery.reload(ship, 2), aim = lay;
+    guns.forEach((k, i) => { const go = () => this.shoot(ship, side, k, aim(), shot, dmg, opts.spread ?? 1, wait); if (i) this.pending.push({ t: i * 0.09 + seaRandom() * 0.03, ship, go }); else go(); });
+    return guns.length;
+  }
+  private pending: { t: number; ship: Ship; go: () => void }[] = [];
+
+  /** One gun goes off. `dir` is where its barrel points (world). */
+  shoot(ship: Ship, side: -1 | 1, k: number, dir: THREE.Vector3, shot: ShotKind, dmg: number, spread: number, wait: number) {
+    const light = !!ship.boat.plan?.guns.swivel || shot === 'swivel', muzzle = ship.toWorld(ship.gunLocal(side, k)).addScaledVector(dir, light ? 0.6 : 1.2);
+    const way = new THREE.Vector3(Math.sin(ship.yaw), 0, Math.cos(ship.yaw)).multiplyScalar(ship.speed), wide = (shot === 'grape' ? 0.11 : 0.03) * spread, tall = (shot === 'grape' ? 0.06 : 0.014) * spread, pellets = shot === 'grape' ? 4 : 1;
+    ship.boat.rig?.recoil(side, k, wait);
+    for (let i = 0; i < pellets; i++) {
+      const v = dir.clone().applyAxisAngle(UP, (seaRandom() - 0.5) * wide); v.y += (seaRandom() - 0.5) * tall;
+      this.spawn(ship, muzzle, v.normalize().multiplyScalar(MUZZLE[shot]).add(way), dmg / (pellets > 1 ? 3 : 1), shot);
     }
-    const spread0 = (shot === 'grape' ? 0.16 : 0.05) * (opts.spread ?? 1);
-    const dmg = 24 * ship.stats.calibre * (opts.dmg ?? 1);
-    ship.boat.rig?.recoil(side);
-    for (let k = 0; k < n; k++) {
-      const muzzle = ship.toWorld(ship.gunLocal(side, k).add(new THREE.Vector3(-side * 1.1, 0.05, 0)));
-      const spread = (seaRandom() - 0.5) * spread0;
-      const dir = aim.clone().applyAxisAngle(new THREE.Vector3(0, 1, 0), spread);
-      const vel = dir.multiplyScalar(BALL_SPEED).setY((mark - muzzle.y) / fly + 4.9 * fly + (seaRandom() - 0.5) * 1.5 * (opts.spread ?? 1));
-      vel.x += Math.sin(ship.yaw) * ship.speed;
-      vel.z += Math.cos(ship.yaw) * ship.speed;
-      this.spawn(ship, muzzle, vel, dmg, shot, k * 0.08);
-      // Muzzle flash and a bank of smoke.
-      this.fx.add.spawn({ pos: muzzle, vel: aim.clone().multiplyScalar(6), spread: 2, count: 10, life: [0.08, 0.2], size: [0.5, 0.1], color: 0xfff0b0, color2: 0xff6a10, drag: 6 });
-      this.fx.alpha.spawn({ pos: muzzle, vel: aim.clone().multiplyScalar(3), spread: 1.4, count: 8, life: [1.6, 3], size: [0.8, 2.6], color: 0xd8d4cc, alpha: 0.55, drag: 1.5, upBias: 0.3, jitter: 0.4 });
-    }
-    return n;
+    // Flame at the muzzle, then a bank of smoke that rolls out and goes off down the wind.
+    const w = ship.boat.wind, big = light ? 0.55 : 0.85 + ship.stats.calibre * 0.25, out = muzzle.clone().addScaledVector(dir, 0.6);
+    this.fx.add.spawn({ pos: out, vel: dir.clone().multiplyScalar(13), spread: 3, count: Math.round(18 * big), life: [0.07, 0.24], size: [1.3 * big, 0.2], color: 0xfff2c0, color2: 0xff6a10, drag: 7 });
+    this.fx.alpha.spawn({ pos: out, vel: dir.clone().multiplyScalar(11 * big).add(way).add(WIND.set(w.x * 0.3, 0.4, w.z * 0.3)), spread: 4.5, count: Math.round(16 * big), life: [1.6, 3.8], size: [1.5 * big, 4.6 * big], color: 0xf2f1ee, color2: 0xc9c9c9, alpha: 0.5, drag: 2.1, upBias: 0.3, jitter: 0.7 });
+    this.onGun?.(ship, muzzle, light ? 0.45 : Math.min(1.2, 0.6 + ship.stats.calibre * 0.35));
   }
 
   /** One swivel gun from the rail, aimed wherever you look (and laid onto a target near that line). */
@@ -161,6 +178,7 @@ export class Gunnery {
       vel = d.clone().setY(0).normalize().multiplyScalar(BALL_SPEED).setY((at.y - muzzle.y) / Math.max(0.05, t) + 4.9 * t);
     }
     this.spawn(ship, muzzle, vel, 16 * dmg, 'swivel');
+    ship.boat.rig?.recoil(side, 0, 2.4); this.onGun?.(ship, muzzle, 0.45);
     this.fx.add.spawn({ pos: muzzle, vel: flat.clone().multiplyScalar(5), spread: 1.2, count: 8, life: [0.06, 0.15], size: [0.35, 0.08], color: 0xfff0b0, color2: 0xff6a10, drag: 6 });
     this.fx.alpha.spawn({ pos: muzzle, spread: 0.8, count: 5, life: [1, 2], size: [0.5, 1.6], color: 0xd8d4cc, alpha: 0.5, drag: 1.5, upBias: 0.3 });
   }
@@ -205,6 +223,7 @@ export class Gunnery {
   }
 
   update(dt: number, ships: Ship[], monsters: SeaTarget[], foes: DeckFoe[] = []) {
+    for (const p of [...this.pending]) if ((p.t -= dt) <= 0) { this.pending.splice(this.pending.indexOf(p), 1); if (!p.ship.sunk) p.go(); }
     for (const s of this.shots) {
       if(s.delay && s.delay>0){s.delay-=dt;continue;}
       s.life -= dt;
@@ -225,37 +244,13 @@ export class Gunnery {
           if (s.kind === 'swivel') s.life = 0;
         }
       }
-      // Sweep the entire travelled segment, resolving the nearest contact first.
+      // Canvas in the way is holed and passed through; then the nearest thing that stops it.
+      if (s.life > 0 && s.kind !== 'harpoon') this.throughSails(s, prev, ships);
       const hit=this.trace(prev,s.pos,s.from,ships,monsters);
       if(hit && s.life>0){
         s.pos.copy(prev.clone().lerp(s.pos,hit.t));
-        if(hit.ship && s.kind==='harpoon')s.life=0;
-        else if(hit.ship){const ship=hit.ship;
-        const local = ship.toLocal(s.pos);
-        const high = local.y > ship.def.deckY + 2.6;
-        // Raking: a shot travelling down her length, bow to stern, does half as much again.
-        const d = s.vel.clone().setY(0).normalize();
-        const along = Math.abs(d.x * Math.sin(ship.yaw) + d.z * Math.cos(ship.yaw));
-        const rake = along > 0.85 ? 1.6 : 1;
-        if (rake > 1) this.onRake?.(ship, s.from);
-        const dmg = s.dmg * rake;
-        const sec = ship.sectionOf(local);
-        if (s.kind === 'chain') {
-          ship.sailHp = Math.max(0, ship.sailHp - dmg * 1.2);
-          ship.damage(sec, dmg * 0.25);
-        } else if (s.kind === 'grape' || s.kind === 'swivel') {
-          ship.damage(sec, dmg * 0.15);
-          this.onCrewHit?.(ship, s.kind === 'grape' ? 1 + Math.round(seaRandom() * rake) : 1, s.from);
-        } else if (s.kind === 'fire') {
-          ship.damage(sec, dmg * 0.5);
-          ship.fire = Math.min(1, ship.fire + 0.35);
-        } else if (high) ship.sailHp = Math.max(0, ship.sailHp - dmg * 0.8);
-        else ship.damage(sec, dmg);
-        if (!high || s.kind !== 'ball') this.onShipHit?.(ship, sec, dmg, s.from, s.kind);
-        this.fx.add.spawn({ pos: s.pos, spread: 5, count: 16, life: [0.2, 0.5], size: [0.12, 0.02], color: s.kind === 'fire' ? 0xffa040 : 0xffd090, color2: 0x8a4a1a, gravity: 9 });
-        this.fx.alpha.spawn({ pos: s.pos, spread: 2.5, count: 10, life: [0.5, 1.2], size: [0.15, 0.05], color: 0x6a4a2a, alpha: 0.9, gravity: 9 });
-        this.onImpact?.(s.pos, s.from);
-        s.life = 0;
+        if (hit.ship) {
+          if (s.kind === 'harpoon') s.life = 0; else this.strike(s, hit.ship, prev);
         } else if(hit.monster){const m=hit.monster;
           const k = s.kind === 'harpoon' ? 1 : s.kind === 'grape' ? 0.5 : s.kind === 'chain' ? 0.9 : s.kind === 'swivel' ? 0.7 : 0.8;
           m.hitBy(s.dmg * k, s.from.pos, s.kind);
@@ -267,8 +262,12 @@ export class Gunnery {
       }
       // The sea.
       if (s.life > 0 && s.pos.y < SEA_LEVEL + waveAt(s.pos.x, s.pos.z).y) {
-        this.fx.alpha.spawn({ pos: s.pos.clone().setY(SEA_LEVEL + 0.2), vel: new THREE.Vector3(0, 6, 0), spread: 2.5, count: 18, life: [0.5, 1.1], size: [0.35, 0.12], color: 0xeaf6fa, alpha: 0.8, gravity: 10 });
-        this.onImpact?.(s.pos, s.from);
+        // A column of water you can lay the next shot by.
+        const big = s.kind === 'grape' ? 0.45 : 1; this.fx.alpha.spawn({ pos: s.pos.clone().setY(s.pos.y + 0.2), vel: new THREE.Vector3(s.vel.x * 0.04, 9.5 * big, s.vel.z * 0.04), spread: 1.8 * big, count: Math.round(30 * big), life: [0.7, 1.7], size: [0.5 * big, 0.2], color: 0xffffff, color2: 0xdceef4, alpha: 0.85, gravity: 10, jitter: 0.35 });
+        this.onImpact?.(s.pos, s.from); this.onStrike?.('sea', s.pos, null);
+        // Just short, a ball ploughs on under and takes her between wind and water.
+        const on = s.pos.clone().addScaledVector(s.vel, 3.5 / s.vel.length()), low = s.kind === 'ball' && ships.find((q) => q !== s.from && !q.sunk && q.contacts(s.pos, on).some((c) => c.part === 'hull'));
+        if (low) { const from = s.pos.clone(), c = low.contacts(from, on).find((q) => q.part === 'hull')!; s.dmg *= 0.8; s.pos.copy(low.toWorld(c.at.clone())); this.strike(s, low, from); }
         s.life = 0;
       }
     }
@@ -280,9 +279,49 @@ export class Gunnery {
     this.updateTethers(dt);
   }
 
+  /** Round shot and chain go through sails, and leave them the worse for it. */
+  private throughSails(s: Shot, prev: THREE.Vector3, ships: Ship[]) {
+    for (const ship of ships) {
+      if (ship === s.from || ship.sunk || prev.distanceToSquared(ship.pos) > (ship.length + 40) ** 2) continue;
+      const all = ship.contacts(prev, s.pos), stop = all.findIndex((c) => c.part !== 'sail');
+      for (const c of stop < 0 ? all : all.slice(0, stop)) {
+        const at = ship.toWorld(c.at.clone()), side = (ship.toLocal(at.clone().add(s.vel)).x > c.at.x ? 1 : -1) as 1 | -1;
+        ship.sailHp = Math.max(0, ship.sailHp - s.dmg * (s.kind === 'chain' ? 1.2 : s.kind === 'grape' ? 0.35 : 0.4));
+        // Chain takes the rigging that holds the mast up along with it.
+        if (s.kind === 'chain') { ship.wounds?.shake(c.mast, s.dmg * 0.6, side); this.onShipHit?.(ship, 1, s.dmg, s.from, 'chain', 'sail'); }
+        this.fx.alpha.spawn({ pos: at, vel: s.vel.clone().multiplyScalar(0.06), spread: 1.6, count: 7, life: [0.8, 1.8], size: [0.16, 0.1], color: 0xeee2c4, alpha: 0.9, gravity: 1.2, drag: 1.5 });
+        this.onStrike?.('sail', at, ship);
+        if (s.kind === 'fire') { ship.fire = Math.min(1, ship.fire + 0.35); this.onShipHit?.(ship, 1, s.dmg, s.from, 'fire', 'sail'); s.life = 0; return; }
+        s.vel.multiplyScalar(s.kind === 'chain' ? 0.6 : 0.93);
+      }
+    }
+  }
+  /** A shot comes home: a spar, or her side. */
+  private strike(s: Shot, ship: Ship, prev: THREE.Vector3) {
+    const ahead = s.pos.clone().addScaledVector(s.vel, 0.004), c = ship.contacts(prev, ahead).find((q) => q.part !== 'sail'), local = c?.at ?? ship.toLocal(s.pos), sec = ship.sectionOf(local), mast = c?.part === 'mast';
+    // Raking: a shot travelling down her length, bow to stern, does half as much again.
+    const d = s.vel.clone().setY(0).normalize(), rake = Math.abs(d.x * Math.sin(ship.yaw) + d.z * Math.cos(ship.yaw)) > 0.85 ? 1.6 : 1;
+    if (rake > 1) this.onRake?.(ship, s.from);
+    const dmg = s.dmg * rake;
+    if (mast) ship.wounds?.shake(c!.mast, dmg * (s.kind === 'chain' ? 1.5 : s.kind === 'ball' ? 1 : 0.15), (ship.toLocal(s.pos.clone().add(d)).x > ship.toLocal(s.pos).x ? 1 : -1) as 1 | -1);
+    else if (s.kind === 'chain') ship.damage(sec, dmg * 0.25);
+    else if (s.kind === 'grape' || s.kind === 'swivel') ship.damage(sec, dmg * 0.15);
+    else ship.damage(sec, dmg * (s.kind === 'fire' ? 0.5 : 1), local);
+    if (s.kind === 'swivel' || (s.kind === 'grape' && seaRandom() < 0.6)) this.onCrewHit?.(ship, s.kind === 'grape' ? Math.ceil(seaRandom() * rake) : 1, s.from);
+    if (s.kind === 'fire') ship.fire = Math.min(1, ship.fire + 0.35);
+    this.onShipHit?.(ship, sec, dmg, s.from, s.kind, mast ? 'mast' : 'hull');
+    // Splinters fly back the way it came, and dust.
+    const out = d.multiplyScalar(-4).setY(2.5), small = s.kind === 'grape' ? 0.35 : 1;
+    this.fx.add.spawn({ pos: s.pos, spread: 5, count: Math.round(12 * small), life: [0.15, 0.4], size: [0.12, 0.02], color: s.kind === 'fire' ? 0xffa040 : 0xffd090, color2: 0x8a4a1a, gravity: 9 });
+    this.fx.alpha.spawn({ pos: s.pos, vel: out, spread: 5, count: Math.round(26 * small), life: [0.6, 1.5], size: [0.2, 0.08], color: 0xc99a62, color2: 0x6a4a2a, alpha: 1, gravity: 9 });
+    this.fx.alpha.spawn({ pos: s.pos, vel: out.clone().multiplyScalar(0.4), spread: 1.4, count: Math.round(8 * small), life: [0.8, 1.8], size: [0.5, 1.8], color: 0xb8a68c, alpha: 0.4, drag: 2 });
+    this.onImpact?.(s.pos, s.from); this.onStrike?.(mast ? 'mast' : 'hull', s.pos, ship);
+    s.life = 0;
+  }
+
   private trace(a:THREE.Vector3,b:THREE.Vector3,from:Ship,ships:Ship[],monsters:SeaTarget[]) {
     let best:{t:number;ship?:Ship;monster?:SeaTarget}|null=null;
-    for(const ship of ships){if(ship===from||ship.sunk)continue;const t=ship.sweptHit(a,b,.2);if(t!==null&&(!best||t<best.t))best={t,ship};}
+    for(const ship of ships){if(ship===from||ship.sunk)continue;const c=ship.contacts(a,b).find(q=>q.part!=='sail');if(c&&(!best||c.t<best.t))best={t:c.t,ship};}
     for(const monster of monsters){if(!monster.alive)continue;let t:number|null=null;
       if(monster.hitTest){const n=Math.max(1,Math.ceil(a.distanceTo(b)/.35));for(let i=0;i<=n;i++){if(monster.hitTest(a.clone().lerp(b,i/n),.4)){t=i/n;break;}}}
       else t=segmentSphere(a,b,monster.pos,monster.radius+.4);
@@ -356,12 +395,13 @@ export class Gunnery {
   }
 
   get flying() {
-    return this.shots.length;
+    return this.shots.length + this.pending.length;
   }
 
   clear() {
     for (const s of this.shots) { this.scene.remove(s.mesh); if (s.line) this.scene.remove(s.line); }
-    this.shots = [];
+    this.shots = []; this.pending = [];
     for (const t of [...this.tethers]) this.drop(t);
   }
 }
+const UP = new THREE.Vector3(0, 1, 0), WIND = new THREE.Vector3();

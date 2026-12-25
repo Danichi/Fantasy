@@ -173,6 +173,8 @@ export class Hull {
   readonly touch = { nx: 0, nz: 0, since: 99 };
   /** water aboard, 0..1: she sits lower and heavier */
   flooded = 0;
+  /** water lying to one side of her (-1..1, + to port), and wreckage dragging alongside (+ to port) */
+  list = 0; tow = 0;
   /** where the anchor (or the mooring) holds her */
   readonly hold = new THREE.Vector3(); holding = false; moored = false; holdYaw = 0;
   /** mooring lines from the boat to the quay */
@@ -309,7 +311,7 @@ export class Hull {
     const u = rvx * hx + rvz * hz, s = rvx * lx + rvz * lz, au = Math.abs(u);
     const tilt = Math.abs(this.heel);
     const hump = (S.hump * Math.exp(-(((au - S.humpAt) / S.humpWide) ** 2))) * Math.sign(u);
-    const drag = (S.dragA * u + S.dragB * u * au + hump) * (1 + 1.6 * tilt * tilt + this.flooded * 2.5) * (u < 0 ? 2.2 : 1);
+    const drag = (S.dragA * u + S.dragB * u * au + hump) * (1 + 1.6 * tilt * tilt + this.flooded * 2.5 + Math.abs(this.tow) * 3) * (u < 0 ? 2.2 : 1);
     const inWater = Math.min(1, wet * 1.6);
     push(0, 0, 0, -hx * drag * m * inWater, 0, -hz * drag * m * inWater);
     const grip = clamp(-(S.grip * s + 3.2 * s * Math.abs(s)) * T.grip, -14, 14) * m * inWater;
@@ -323,7 +325,7 @@ export class Hull {
       else if (this.keepYaw === null) { if (Math.abs(this.spin.y) < 0.12) this.keepYaw = yaw; }
       if (this.keepYaw !== null) ask = clamp(wrap(this.keepYaw - yaw) * 1.5, -0.3, 0.3);
     } else this.keepYaw = null;
-    ask += this.shove;
+    ask += this.shove + this.tow * 0.16 * Math.min(1, au / 3);
     const Iy = m * (S.gyrYaw * S.length) ** 2 * 1.3;
     torque.y += Iy * S.answer * (ask - this.spin.y) * inWater;
     // A hard-over rudder is a brake.
@@ -384,6 +386,9 @@ export class Hull {
       const over = Math.max(0, Math.abs(this.heel) - 0.5), ir = m * (S.gyrRoll * S.beam) ** 2 * 1.7;
       torque.addScaledVector(fwd, -Math.sign(this.heel) * over * 60 * ir * this.guard);
     }
+
+    // Water in her finds the low side.
+    if (this.list) torque.addScaledVector(fwd, -this.list * 0.42 * m * (S.gyrRoll * S.beam) ** 2 * 1.7);
 
     // ---- anchor, mooring, lines ashore ----
     if (helm.anchor && !this.holding) { this.holding = true; this.hold.copy(this.pos); this.holdYaw = yaw; }
