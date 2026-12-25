@@ -45,7 +45,11 @@ export class DarkScenery {
     const place = (this.aurelle = new AurelleDark()), land = (this.aurelleLand = new LandRock('aurelle'));
     this.group.add(place.group, land.group);
     this.ready = Promise.all([this.ready, place.ready, land.ready]).then(() => (this.here ? undefined : this.compile()));
-    if (this.here) { land.warm(); place.warm(); }
+    // Coming from afar there is time to cut its rock between frames; set down beside it there is none.
+    if (!this.here) return;
+    if (Math.hypot(at.x - MID.x, at.z - MID.z) < 700) land.warm();
+    void land.ready.then(() => this.here && land.warm());
+    place.warm();
   }
   /** Shaders built before they're needed, in parallel where the browser can. */
   private compile() {
