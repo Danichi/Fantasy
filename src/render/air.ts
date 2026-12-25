@@ -68,6 +68,7 @@ uniform mat4 uProjInv,uCamWorld,previousVP;
 uniform vec3 uCamPos;
 uniform vec4 thick; // near the ground, one over how fast it thins upward, at every height, height of the ground
 uniform float valleyMist,airDrift,turn,valid,rays,uClouds,humid;
+uniform int steps;
 varying vec2 vUv;
 float lit(vec3 p){
  #ifdef NEAR_SHADE

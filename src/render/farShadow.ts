@@ -5,6 +5,8 @@ import * as T from 'three';
 // drawn once in a while (when you have walked on, turned, or the sun has moved),
 // and only the screen pass reads it, so no material pays for it.
 
+const empty = new T.Scene();
+
 export class FarShadow {
   private light = new T.DirectionalLight();
   private at = new T.Vector3(Infinity, 0, 0);
@@ -52,13 +54,18 @@ export class FarShadow {
     l.position.copy(ahead).addScaledVector(sun, reach * 2);
     l.matrixWorld.makeTranslation(l.position);
     l.target.matrixWorld.makeTranslation(ahead);
-    const map = r.shadowMap, needs = map.needsUpdate, auto = map.autoUpdate;
-    map.needsUpdate = true;
-    try {
+    // (three.js only draws a shadow map from inside a render: give it an empty one)
+    const map = r.shadowMap, needs = map.needsUpdate, clear = r.autoClear;
+    empty.onAfterRender = () => {
+      map.needsUpdate = true;
       map.render([l], scene, camera);
+    };
+    r.autoClear = false;
+    try {
+      r.render(empty, camera);
     } finally {
       map.needsUpdate = needs;
-      map.autoUpdate = auto;
+      r.autoClear = clear;
     }
     const depth = s.map?.depthTexture;
     u.farShade.value = depth?.compareFunction ? depth : null;
