@@ -206,14 +206,14 @@ function foundry(y: PortYard) {
     const w = 17, d = 11.5; m.box('rubble', w + 0.3, 9, d + 0.3, 0, -8.6, 0, { tint: TINT.aged, foot: TINT.shade });
     m.wall('rubble', w, 6.2, 0.8, 0, 0.3, d / 2 - 0.4, [{ x: -5, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 0, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 5, w: 3.6, spring: 2.2, trim: 0.36 }], { tint: TINT.honey, foot: TINT.shade, trimTint: TINT.cream, solid: true });
     m.box('rubble', w, 6.2, d - 4.8, 0, 0.3, -2.4, { tint: 0xb8a486, solid: true }); for (const s of [-1, 1]) m.box('rubble', 0.8, 6.2, 4, s * (w / 2 - 0.4), 0.3, d / 2 - 2.6, { tint: TINT.honey }); m.box('timber', w, 0.3, d, 0, 6.4, 0, { tint: TINT.dark });
-    m.box('plain', 3.4, 1.1, 0.4, 0, 1.3, 1.1, { tint: 0x2b211a }); m.box('glow', 2.6, 0.7, 0.2, 0, 1.5, 1.3, { tint: 0xff9a3c }); m.box('ashlar', 4.4, 1, 1.4, 0, 0.3, 1.7, { tint: TINT.shade }); m.decal('plank', 1.2, 2.2, -5, 0.35, 1.03); 
+    m.box('plain', 3.4, 1.1, 0.4, 0, 1.3, 1.1, { tint: 0x2b211a }); m.lamp(0, 1.8, 1.9, 6); m.box('glow', 2.6, 0.7, 0.2, 0, 1.5, 1.3, { tint: 0xff9a3c }); m.box('ashlar', 4.4, 1, 1.4, 0, 0.3, 1.7, { tint: TINT.shade }); m.decal('plank', 1.2, 2.2, -5, 0.35, 1.03); 
     m.gable(w, d, 5, 0, 6.6, 0, { wall: 'rubble', wallTint: TINT.honey, coping: true, tint: TINT.slateDark }); chimney(m, 0, 8, -3.2, 9, 3, 0xb8a68a); chimney(m, -6, 8, -1, 5.4, 1, 0xb8a68a);
     y.sign('FORGEWATER FOUNDRY', 'Anchors · Chain · Fine steel', 0, 5.2, d / 2 + 0.2, 4.4); for (const x of [-2.5, 2.5]) wallLantern(m, x, 3.8, d / 2, 0.9);
     y.door(-5, 0.4, d / 2 + 1, { kind: 'smithy', name: 'Forgewater Foundry', keeper: 'ragna', w: 16, d: 11 });
   });
   // The forge that works in the open: hearth, hood, anvil on its block, quenching trough.
   m.at(fu - 5.4, fv, g, 0.3, () => {
-    m.box('ashlar', 2, 1, 1.5, 0, 0, -1.6, { tint: TINT.shade, solid: true }); m.box('glow', 1.3, 0.14, 0.9, 0, 0.97, -1.6, { tint: 0xff8a2c }); for (const x of [-0.9, 0.9]) m.box('timber', 0.14, 2.6, 0.14, x, 0, -0.95, { tint: TINT.dark }); m.box('metal', 2.2, 1.1, 1.7, 0, 2.5, -1.6, { tint: 0x5a4a3c, batter: 0.6 }); m.box('metal', 0.7, 2.6, 0.5, 0, 3.6, -1.6, { tint: 0x4a3e34 });
+    m.box('ashlar', 2, 1, 1.5, 0, 0, -1.6, { tint: TINT.shade, solid: true }); m.lamp(0, 1.4, -1.6, 2.5); m.box('glow', 1.3, 0.14, 0.9, 0, 0.97, -1.6, { tint: 0xff8a2c }); for (const x of [-0.9, 0.9]) m.box('timber', 0.14, 2.6, 0.14, x, 0, -0.95, { tint: TINT.dark }); m.box('metal', 2.2, 1.1, 1.7, 0, 2.5, -1.6, { tint: 0x5a4a3c, batter: 0.6 }); m.box('metal', 0.7, 2.6, 0.5, 0, 3.6, -1.6, { tint: 0x4a3e34 });
     m.cyl('timber', 0.36, 0.34, 0.62, 0.6, 0, 0.5, 9, { tint: TINT.oak }); m.box('metal', 0.3, 0.12, 0.42, 0.6, 0.62, 0.5, { tint: 0x55585c }); m.box('metal', 0.95, 0.2, 0.3, 0.6, 0.74, 0.5, { tint: 0x6d7176 }); m.beam('metal', [1.05, 0.84, 0.5], [1.45, 0.88, 0.5], 0.14, 0.12, 0x6d7176, 6);
     m.box('planks', 1.6, 0.55, 0.6, -1.5, 0, 0.4, { tint: TINT.oak }); m.box('water', 1.4, 0.02, 0.44, -1.5, 0.5, 0.4, { tint: TINT.water }); barrel(m, -2.2, 0, -0.9); for (let i = 0; i < 5; i++) m.beam('metal', [2 + i * 0.12, 0, -1.4], [2.2 + i * 0.1, 2, -1.8], 0.05, 0.05, 0x5a5d62);
   });

@@ -10,6 +10,8 @@ export type Rnd = () => number;
 export const seeded = (n: number): Rnd => mulberry32(Math.abs(Math.round(n * 7919)) + 1);
 export const pick = <T,>(r: Rnd, list: readonly T[]): T => list[Math.floor(r() * list.length) % list.length];
 const TAU = Math.PI * 2;
+/** How far small goods and fine carving are drawn from. */
+export const NEAR = 90, MID = 170;
 
 // ---- green things ------------------------------------------------------------------------
 /** Italian cypress: the dark flames on every slope. */
@@ -62,11 +64,14 @@ export function planter(m: Mason, x: number, y: number, z: number, kind: 'trough
 // ---- metal and light -------------------------------------------------------------------------
 /** A wrought lantern whose ring hangs at y. */
 export function lantern(m: Mason, x: number, y: number, z: number, s = 1, chain = 0) {
+  m.small(MID, () => {
   if (chain) m.beam('metal', [x, y, z], [x, y + chain, z], 0.035, 0.035, TINT.iron);
   m.lathe('metal', [[0.03, -0.02], [0.05, -0.12], [0.24, -0.26], [0.22, -0.28]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 6, { tint: TINT.iron, flat: true });
+  m.lamp(x, y - 0.55 * s, z, s);
   m.lathe('glow', [[0.13, -0.78], [0.18, -0.29]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 6, { tint: TINT.glass, flat: true });
   for (let i = 0; i < 6; i++) { const a = (i / 6) * TAU; m.beam('metal', [x + Math.cos(a) * 0.14 * s, y - 0.8 * s, z + Math.sin(a) * 0.14 * s], [x + Math.cos(a) * 0.2 * s, y - 0.27 * s, z + Math.sin(a) * 0.2 * s], 0.025 * s, 0.025 * s, TINT.iron); }
   m.lathe('metal', [[0, -0.9], [0.15, -0.8], [0.15, -0.76]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 6, { tint: TINT.iron, flat: true });
+  });
 }
 /** A lantern on an iron bracket off a wall face at z. */
 export function wallLantern(m: Mason, x: number, y: number, z: number, s = 1) {
@@ -97,7 +102,7 @@ export function balustrade(m: Mason, a: V3, b: V3, o: { h?: number; tint?: Colou
     for (let i = 0; i <= bays; i++) { const px = (i / bays) * len, py = (i / bays) * dy; m.box(mat, 0.42, h + 0.12, 0.42, px, py, 0, { tint: t }); m.box(mat, 0.54, 0.12, 0.54, px, py + h + 0.12, 0, { tint: tone(t, 1.02) }); }
     m.beam(mat, [0, 0.09, 0], [len, dy + 0.09, 0], 0.3, 0.2, tone(t, 0.95)); m.beam(mat, [0, h - 0.04, 0], [len, dy + h - 0.04, 0], 0.34, 0.16, t);
     const n = Math.max(1, Math.floor(len / 0.4));
-    for (let i = 0; i < n; i++) { const px = ((i + 0.5) / n) * len, py = ((i + 0.5) / n) * dy; if (Math.abs(((px / len) * bays + 0.5) % 1 - 0.5) * (len / bays) < 0.26) continue; m.lathe('plain', [[0.07, 0.18], [0.1, 0.36], [0.05, 0.62], [0.08, h - 0.12]], px, py, 0, 6, { tint: mix(t, 0xd8c8a4, 0.7) }); }
+    m.small(MID, () => { for (let i = 0; i < n; i++) { const px = ((i + 0.5) / n) * len, py = ((i + 0.5) / n) * dy; if (Math.abs(((px / len) * bays + 0.5) % 1 - 0.5) * (len / bays) < 0.26) continue; m.lathe('plain', [[0.07, 0.18], [0.1, 0.36], [0.05, 0.62], [0.08, h - 0.12]], px, py, 0, 6, { tint: mix(t, 0xd8c8a4, 0.7) }); } });
     if (o.solid !== false) { if (Math.abs(dy) < 0.4) m.solid(len, h + 0.1, 0.4, len / 2, Math.min(0, dy), 0); else for (let i = 0; i < bays; i++) m.solid(len / bays, h + 0.1, 0.4, ((i + 0.5) / bays) * len, ((i + 0.5) / bays) * dy, 0); }
   });
 }
@@ -147,34 +152,50 @@ export function gardenWall(m: Mason, a: V3, b: V3, h = 1.1, o: { thick?: number;
 
 // ---- goods -------------------------------------------------------------------------------------------------
 export function barrel(m: Mason, x: number, y: number, z: number, s = 1, tint: Colour = TINT.oak) {
+  m.small(NEAR, () => {
   m.lathe('planks', [[0.33, 0], [0.41, 0.32], [0.41, 0.6], [0.33, 0.92], [0.29, 0.92], [0.29, 0.87], [0, 0.87]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 12, { tint });
   for (const [h, r] of [[0.1, 0.365], [0.3, 0.415], [0.62, 0.415], [0.82, 0.365]]) m.lathe('metal', [[r * s, h * s], [(r + 0.004) * s, (h + 0.05) * s]], x, y, z, 12, { tint: 0x5a5148 });
+  });
 }
 export function crate(m: Mason, x: number, y: number, z: number, s = 0.9, yaw = 0, tint: Colour = TINT.oak) {
+  m.small(NEAR, () => {
   m.at(x, z, y, yaw, () => { m.box('planks', s, s * 0.9, s, 0, 0, 0, { tint }); for (const a of [-1, 1]) for (const b of [-1, 1]) m.box('timber', 0.09, s * 0.92, 0.09, a * s * 0.48, 0, b * s * 0.48, { tint: TINT.dark }); for (const b of [-1, 1]) { m.box('timber', s, 0.09, 0.05, 0, s * 0.8, b * s * 0.51, { tint: TINT.dark }); m.box('timber', s, 0.09, 0.05, 0, 0.02, b * s * 0.51, { tint: TINT.dark }); } });
+  });
 }
 export function sack(m: Mason, x: number, y: number, z: number, s = 1, fill?: Colour) {
+  m.small(NEAR, () => {
   m.lathe('plain', [[0.26, 0], [0.38, 0.12], [0.37, 0.42], [0.27, 0.6], [0.33, 0.7], [0.27, 0.68], ...(fill !== undefined ? [[0, 0.72]] : [[0.05, 0.66], [0, 0.66]])].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 10, { tint: [0x9a8052, 0xb39866, 0xbda16e, 0xb39866, 0xc9b080, fill ?? 0xa88c5c, fill ?? 0x9a8052] });
+  });
 }
 /** A wicker basket, heaped with `fill` coloured balls (oranges 0xe8862a, bread 0xc48a45, fish 0x9fb4bd). */
 export function basket(m: Mason, x: number, y: number, z: number, s = 1, fill?: Colour) {
+  m.small(NEAR, () => {
   m.lathe('plain', [[0.26, 0], [0.38, 0.4], [0.41, 0.42], [0.37, 0.43], [0.34, 0.36], [0, 0.34]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 12, { tint: [0x8a6536, 0xab8248, 0xc09455, 0xc09455, 0x6e4f2a, 0x6e4f2a] });
   if (fill !== undefined) { const r = seeded(x + z * 3); for (let i = 0; i < 13; i++) { const a = i * 2.4, q = Math.sqrt(i / 13) * 0.28 * s; m.sphere('plain', 0.095 * s, x + Math.cos(a) * q, y + (0.42 + 0.17 * (1 - q / (0.3 * s))) * s, z + Math.sin(a) * q, tone(fill, 0.85 + r() * 0.25), 6); } }
+  });
 }
 export function ropeCoil(m: Mason, x: number, y: number, z: number, s = 1) {
+  m.small(NEAR, () => {
   for (let k = 0; k < 4; k++) for (let i = 0; i < 12; i++) { const a = (i / 12) * TAU, b = ((i + 1) / 12) * TAU, r = (0.42 - k * 0.035 + (i % 3) * 0.008) * s, h = y + (0.05 + k * 0.075) * s; m.beam('plain', [x + Math.cos(a) * r, h, z + Math.sin(a) * r], [x + Math.cos(b) * r, h, z + Math.sin(b) * r], 0.085 * s, 0.085 * s, tone(TINT.rope, 0.85 + (k % 2) * 0.2), 5); }
+  });
 }
 /** A mooring post with a turn of rope. y is the deck. */
 export function bollard(m: Mason, x: number, y: number, z: number, h = 1, r = 0.2, deep = 0) {
+  m.small(NEAR, () => {
   m.cyl('timber', r * 1.05, r * 0.95, h + deep, x, y - deep, z, 9, { tint: 0xb09a80, foot: deep ? 0x5a5a48 : 0x8a7660 }); m.cyl('timber', r * 1.18, r * 1.12, 0.1, x, y + h * 0.9, z, 9, { tint: 0xc2ab8e });
   for (let k = 0; k < 3; k++) m.lathe('plain', [[r * 1.02, -0.04], [r * 1.22, 0], [r * 1.02, 0.04]], x, y + h * 0.5 + k * 0.08, z, 9, { tint: TINT.rope });
+  });
 }
 export function bench(m: Mason, x: number, y: number, z: number, yaw = 0, w = 1.7, stone = false) {
+  m.small(NEAR, () => {
   m.at(x, z, y, yaw, () => { if (stone) { m.box('ashlar', w, 0.14, 0.5, 0, 0.36, 0, { tint: TINT.cream }); for (const s of [-1, 1]) m.box('ashlar', 0.3, 0.36, 0.42, s * w * 0.36, 0, 0, { tint: TINT.aged }); } else { m.box('planks', w, 0.07, 0.36, 0, 0.42, 0, { tint: TINT.oak }); for (const s of [-1, 1]) m.box('timber', 0.08, 0.42, 0.3, s * w * 0.4, 0, 0, { tint: TINT.dark }); } });
+  });
 }
 /** A tavern table with its benches or stools, jug and cups. */
 export function table(m: Mason, x: number, y: number, z: number, yaw = 0, round = false) {
+  m.small(NEAR, () => {
   m.at(x, z, y, yaw, () => { if (round) { m.cyl('planks', 0.62, 0.62, 0.07, 0, 0.72, 0, 12, { tint: TINT.oak }); m.cyl('timber', 0.09, 0.07, 0.72, 0, 0, 0, 6, { tint: TINT.dark, cap: false }); m.cyl('timber', 0.34, 0.12, 0.1, 0, 0, 0, 6, { tint: TINT.dark }); for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU + 0.4; m.cyl('planks', 0.2, 0.19, 0.46, Math.cos(a) * 1.05, 0, Math.sin(a) * 1.05, 8, { tint: TINT.oak }); } } else { m.box('planks', 1.9, 0.08, 0.85, 0, 0.72, 0, { tint: TINT.oak }); for (const s of [-1, 1]) m.box('timber', 0.1, 0.72, 0.6, s * 0.75, 0, 0, { tint: TINT.dark }); for (const s of [-1, 1]) bench(m, 0, 0, s * 0.78, 0, 1.8); } m.lathe('plain', [[0.08, 0], [0.12, 0.12], [0.07, 0.24], [0.09, 0.28]], 0.2, 0.8, 0.08, 8, { tint: 0x5a7183 }); for (const [a, b] of [[-0.3, 0.15], [-0.1, -0.2], [0.35, -0.18]]) m.cyl('metal', 0.05, 0.06, 0.12, a, 0.8, b, 6, { tint: 0xa89878 }); });
+  });
 }
 /** A market stall under a striped awning. Goods face +z. */
 export function stall(m: Mason, x: number, y: number, z: number, yaw: number, cloth: Cloth, goods: 'fruit' | 'cloth' | 'spice' | 'fish' | 'metal' | 'bread' = 'fruit', w = 3.8, d = 2.7) {
