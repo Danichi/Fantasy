@@ -95,12 +95,12 @@ test('the river city, the stone wheat and the First Wound can be walked, and the
   expect(r.darkLake).toBe(r.WOUND.level);
   expect(r.livingLake).not.toBe(r.WOUND.level);
   expect(r.afterLake).toBe(r.livingLake);
-  expect(r.out).toMatchObject({ ok: true });
+  expect(r.out, JSON.stringify(r.out)).toMatchObject({ ok: true });
   // (it stood on every terrace on the way: the highest, the second, the lowest)
   expect(r.out.ys[2]).toBeCloseTo(r.LEVELS[2], 0);
   expect(r.out.ys[8]).toBeCloseTo(r.LEVELS[1], 0);
   expect(r.out.ys[11]).toBeCloseTo(r.LEVELS[0], 0);
-  expect(r.back).toMatchObject({ ok: true });
+  expect(r.back, JSON.stringify(r.back)).toMatchObject({ ok: true });
   expect(r.court).toMatchObject({ ok: true });
   expect(Math.min(...r.court.ys)).toBeLessThan(r.LEVELS[0] - 2);
   expect(r.wheat).toMatchObject({ ok: true });

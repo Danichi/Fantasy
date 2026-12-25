@@ -95,6 +95,9 @@ add('gate', (s, ash) => {
     // Its threshold.
     s.tide = -10;
     for (let j = 0; j < 5; j++) for (let i = 0; i < 3; i++) s.stone([-1.68 + i * 1.68, sill - 0.2 + s.rnd(-0.015, 0.015), -2.3 + j * 1.15], [1.65, 0.42, 1.12], E(0, 0, 0), { rough: 0.03, bevel: 0.05, chip: 0.3, skew: 0.01, tint: 0.85 });
+    // And the paving inside it. (The gate is thinner than the walls: the land's step comes up behind it, not under it.)
+    for (let j = 0; j < 4; j++) for (let x = -8.4; x < 8.3; ) { const l = Math.min(s.rnd(1.3, 2.1), 8.4 - x); s.stone([x + l / 2, T1 - 0.17 + s.rnd(-0.02, 0.02), -3.5 - j * 1.2], [l - 0.03, 0.46, 1.17], E(0, 0, 0), { rough: 0.035, bevel: 0.055, chip: 0.3, skew: 0.012, tint: 0.88 }); x += l; }
+    s.solid([0, T1 - 1, -5.2], [8.4, 1.06, 2.5]);
   });
   rubble(s, GATE_X - 7, AXIS + 12, 5, 70, 1.6, 1.9);
   rubble(s, GATE_X + 7, AXIS + 11, 3.6, 50, 1.5, 1.2);
@@ -109,7 +112,7 @@ add('bridge', (s, ash) => {
     s.tide = -10;
     for (let k = 0; k < 4; k++) for (let x = x0; x < x1 - 0.2; ) { const l = Math.min(s.rnd(2.6, 4.2), x1 - x); s.stone([x + l / 2, deck - 0.34 + s.rnd(-0.03, 0.03), z - W + W * 0.25 + k * W * 0.5], [l - 0.02, 0.68, W * 0.5 - 0.02], E(0, 0, 0), { rough: 0.05, bevel: 0.07, chip: 0.35, skew: 0.006 }); x += l; }
     for (const o of [-1, 1]) for (let x = x0; x < x1 - 0.5; ) { const l = Math.min(s.rnd(1.2, 1.9), x1 - x); if (noise3(x * 0.3, o, 5) > 0.36) { const h = s.r() < 0.3 ? 0.5 : 0.95; s.stone([x + l / 2, deck + h / 2, z + o * (W - 0.32)], [l - 0.03, h, 0.66], E(0, s.rnd(-0.02, 0.02), 0), { rough: 0.05, bevel: 0.08, chip: 0.45, skew: 0.02 }); s.solid([x + l / 2, deck + h / 2, z + o * (W - 0.32)], [l / 2, h / 2, 0.32]); } x += l; }
-    s.solid([(x0 + x1) / 2, deck - 0.36, z], [(x1 - x0) / 2, 0.36, W]);
+    s.solid([(x0 + x1) / 2 - 0.3, deck - 0.36, z], [(x1 - x0) / 2 + 0.3, 0.36, W]);
   };
   const pier = (x: number, k = 1) => { const y = Math.min(G(x, z), G(x, z - 3), G(x, z + 3)) - 0.6, h = (deck - 0.68 - y) * k; tower(s, { x, z, y, foot: [2.1, 4.1], head: [1.6, 3.25], h, tide: 4.9, course: 0.66, len: 1.3, top: k < 1 ? (sd, u) => h * (0.62 + 0.75 * noise3(u * 3 + sd * 2, x, 3)) : undefined }); };
   for (const x of [57.5, 65.5, 73.5, 81.5]) pier(x);
