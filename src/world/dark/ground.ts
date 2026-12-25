@@ -98,6 +98,8 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
         if(all(greaterThanEqual(tile,vec2(0.)))&&all(lessThan(tile,gRect.zw))&&texture2D(gCover,(tile+.5)/gRect.zw).r>.5)discard; }` : ''}
       ${land ? '' : 'if(gHole.z>0. && distance(vDW.xz,gHole.xy)<gHole.z) discard;'}
       vec3 N=normalize(vDN); vec2 p=vDW.xz;
+      ${land ? '' : `// At the lip of a sheer step the smoothed normal is far from how either face lies, and what's laid on by it would smear: go by the face.
+      { vec3 f=normalize(cross(dFdx(vDW),dFdy(vDW))); f*=sign(dot(f,N)+1e-5); N=normalize(mix(N,f,smoothstep(.94,.82,dot(f,N)))); }`}
       float dist=length(vViewPosition), close=1.-smoothstep(24.,90.,dist), mid=1.-smoothstep(120.,420.,dist);
       vec3 P=vec3(p.x,0.,p.y);
       float big=dF(P*.018), broad=dF(P*.071+5.), fine=dF(P*.37+11.);

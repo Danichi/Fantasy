@@ -51,13 +51,16 @@ export function inside(i: number, x: number, z: number) {
   return Math.min(FACES[i]!(z) - x, SOUTH[i]! - z, z - NORTH[i]!, x - WEST[i]!);
 }
 
+/** How the ground lies d metres in from a terrace's edge: a hand lower under the masonry, so it never comes up through the paving there. */
+const under = (d: number, worn: number) => worn * smooth(WALK - 1, WALK + 2.5, d) - 0.22 * (1 - smooth(WALK - 1.2, WALK + 0.8, d));
+
 function city(x: number, z: number, was: number) {
   const worn = (noise3(x * 0.16, 2, z * 0.16) - 0.5) * 0.34;
   let y = was;
   // The lowest runs out into the fields to the south, with no wall there.
   const d1 = Math.min(FACES[0](z) - x, z - NORTH[0], x - WEST[0]);
   if (d1 > STEP_AT && z < 72) {
-    let top = LEVELS[0] + worn;
+    let top = LEVELS[0] + under(d1, worn);
     // (gone into the river: it slopes away to the water)
     const f = fallen(z);
     if (f > 0) top = mix(top, mix(0.4, top, smooth(1, 21, d1 + wave(z / 7, 5) * 3)), f);
@@ -65,8 +68,9 @@ function city(x: number, z: number, was: number) {
     const c = Math.hypot(x - COURT.x, z - COURT.z);
     if (c < COURT.r + STEP_AT) y = LEVELS[0] - COURT.deep;
   }
-  if (inside(1, x, z) > STEP_AT) y = LEVELS[1] + worn;
-  if (inside(2, x, z) > STEP_AT) y = LEVELS[2] + worn;
+  const d2 = inside(1, x, z), d3 = inside(2, x, z);
+  if (d2 > STEP_AT) y = LEVELS[1] + under(d2, worn);
+  if (d3 > STEP_AT) y = LEVELS[2] + under(d3, worn);
   // The slide.
   const s = 1 - smooth(SLIDE.w * 0.55, SLIDE.w * 1.25, Math.abs(z - SLIDE.z + wave(x / 5, 9)));
   if (s > 0) { const e = x - FACES[1](z); if (e > -8 && e < 8) y = mix(y, mix(LEVELS[1], LEVELS[0], smooth(-7.5, 7.5, e)) + worn, s); }
