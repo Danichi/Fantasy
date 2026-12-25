@@ -7,6 +7,7 @@ import { livingHeightAt } from '../../terrainHeight';
 import { darkGround } from '../ground';
 import { noise3 } from '../masonry/mason';
 import { darkHeightAt, SHAFT_HOLE } from './index';
+import { aurelleStrips, fins, ring, type Fin } from './aurelleLand';
 import { canyonBoulders, lands, poolBoulders, FALL_U, type Boulder } from './gravewoodLand';
 import type { Strip } from './strip';
 
@@ -128,29 +129,36 @@ function violet() {
 let rock: THREE.MeshStandardMaterial | null = null, worn: THREE.MeshStandardMaterial | null = null;
 type Mesh = { name: string; geo: THREE.BufferGeometry; far: number; shadow: boolean };
 interface Laid { meshes: Mesh[]; solid: [Float32Array, Uint32Array][] }
-let out: Laid | null = null, job: Slices<Laid> | null = null, laid: Promise<Laid> | null = null;
-function lay() {
-  if (!out) {
-    const n = (job ??= cut()).next();
-    if (n.done) out = n.value;
-  }
-  return out;
-}
-/** Cut all the rock, a few milliseconds at a time. Done once. */
-export function layRock() {
-  return (laid ??= (async () => {
-    for (;;) {
-      const t = performance.now();
-      while (performance.now() - t < 7) if (lay()) return out!;
-      await new Promise((r) => setTimeout(r, 0));
+/** One country's rock: cut a little at a time, once, and kept. */
+class Quarry {
+  private out: Laid | null = null;
+  private job: Slices<Laid> | null = null;
+  private laid: Promise<Laid> | null = null;
+  constructor(private readonly cut: () => Slices<Laid>) {}
+  private step() {
+    if (!this.out) {
+      const n = (this.job ??= this.cut()).next();
+      if (n.done) this.out = n.value;
     }
-  })());
+    return this.out;
+  }
+  /** Cut all of it, a few milliseconds at a time. */
+  lay() {
+    return (this.laid ??= (async () => {
+      for (;;) {
+        const t = performance.now();
+        while (performance.now() - t < 7) if (this.step()) return this.out!;
+        await new Promise((r) => setTimeout(r, 0));
+      }
+    })());
+  }
+  /** Whatever is left of it, at once: someone is about to stand on it. */
+  now() {
+    while (!this.step());
+    return this.out!;
+  }
 }
-/** Whatever is left of it, at once: someone is about to stand on it. */
-function layNow() {
-  while (!lay());
-  return out!;
-}
+/** The Gravewood's. */
 function* cut(): Slices<Laid> {
   const out: Laid = { meshes: [], solid: [] };
   for (const s of lands().all) {
@@ -176,6 +184,53 @@ function* cut(): Slices<Laid> {
   return out;
 }
 
+/** One fin: a long back that climbs along its beds to a point, and a broken face under it. `fine` metres between vertices. */
+function fin(f: Fin, fine: number) {
+  const nu = Math.max(6, Math.ceil((f.long * 2.3) / fine)), nv = Math.max(4, Math.ceil(f.high / fine)), pos: number[] = [], paint: number[] = [], idx: number[] = [], c = Math.cos(f.yaw), s = Math.sin(f.yaw), seed = f.x * 0.37 + f.z, tilt = Math.atan2(f.high, f.long * 1.75);
+  const line = (u: number) => { const v = Math.max(0, u); return f.high * (v < 0.9 ? 0.06 + 0.94 * (v / 0.9) ** 1.35 : 1 - 0.75 * ((v - 0.9) / 0.1) ** 1.6); };
+  // Two skins, back and face, joined at the ridge; both ends run into the ground.
+  for (const side of [-1, 1]) for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    const u = i / nu, v = j / nv, top = line(u), y = top * v, end = Math.sqrt(Math.max(0, 1 - Math.abs(u * 2 - 1) ** 5));
+    // thickness: thin at the ridge, spread at the foot, the leaning side hollowed under
+    let t = f.thick * end * (0.10 + 0.9 * (1 - v) ** 0.75) * (side > 0 ? 1.25 : 0.8);
+    const x0 = (u * 2 - 1) * f.long + y * 0.34, lean = y * 0.26, bed = (y * Math.cos(tilt) - x0 * Math.sin(tilt)) / (f.high * 0.075), step = bed - Math.floor(bed);
+    if (v < 1) t += ((smooth3(step) - 0.5) * 0.34 + (noise3(x0 * 0.22 + seed, y * 0.22, side * 7) - 0.5) * 0.9 + (noise3(x0 * 0.8 + seed, y * 0.8, side * 7) - 0.5) * 0.3) * Math.min(2.4, f.thick * 0.5) * end;
+    const z0 = side * Math.max(0.02, t) + lean, y1 = f.y + y + (v === 1 ? (noise3(x0 * 0.5 + seed, 3, 1) - 0.5) * f.high * 0.05 + (noise3(x0 * 1.7 + seed, 3, 1) - 0.5) * 0.8 : 0);
+    pos.push(f.x + s * x0 + c * z0, y1, f.z + c * x0 - s * z0);
+    paint.push(ring(y1) * 90 * noise3(x0 * 0.3 + seed, y1 * 0.4, 5), 0, 0, 150);
+  }
+  const W = nv + 1, n = (nu + 1) * W;
+  for (const side of [0, 1]) for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const p = side * n + i * W + j, q = p + W; if (side) idx.push(p, q, p + 1, p + 1, q, q + 1); else idx.push(p, p + 1, q, p + 1, q + 1, q); }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('paint', new THREE.BufferAttribute(new Uint8Array(paint), 4, true));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  return g;
+}
+const smooth3 = (t: number) => t * t * (3 - 2 * t);
+
+/** Aurelle's: the cliffs round the dry harbour, and the rift in its floor. */
+function* cutAurelle(): Slices<Laid> {
+  const out: Laid = { meshes: [], solid: [] };
+  for (const s of aurelleStrips()) {
+    const seen = yield* s.mesh(s.spec.name === 'rift' ? 0.75 : 1.05, 48);
+    seen.forEach((geo, i) => out.meshes.push({ name: `${s.spec.name}-${i}`, geo, far: 1200, shadow: true }));
+    for (const g of yield* s.mesh(s.spec.name === 'rift' ? 1.2 : 1.8, 60)) out.solid.push([g.attributes.position!.array as Float32Array, new Uint32Array(g.index!.array)]);
+  }
+  for (const [i, f] of fins().entries()) {
+    yield;
+    out.meshes.push({ name: `fin-${i}`, geo: fin(f, Math.max(0.55, f.high / 44)), far: 1400, shadow: true });
+    const low = fin(f, Math.max(1.4, f.high / 14));
+    out.solid.push([low.attributes.position!.array as Float32Array, new Uint32Array(low.index!.array)]);
+  }
+  return out;
+}
+const QUARRIES = { gravewood: new Quarry(cut), aurelle: new Quarry(cutAurelle) };
+/** Cut all the rock of one country, a few milliseconds at a time. Done once. */
+export const layRock = (of: keyof typeof QUARRIES = 'gravewood') => QUARRIES[of].lay();
+
 export class LandRock {
   readonly group = new THREE.Group();
   readonly ready: Promise<void>;
@@ -183,9 +238,9 @@ export class LandRock {
   private solids: ReturnType<typeof physics.addTrimesh>[] = [];
   private meshes: { mesh: THREE.Mesh; far: number }[] = [];
   private fall: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
-  constructor() {
-    this.group.name = 'dark-land';
-    this.ready = layRock().then((l) => this.raise(l));
+  constructor(private readonly of: keyof typeof QUARRIES = 'gravewood') {
+    this.group.name = 'dark-land-' + of;
+    this.ready = layRock(of).then((l) => this.raise(l));
   }
   private raise(l: Laid) {
     if (this.laid) return;
@@ -205,6 +260,7 @@ export class LandRock {
       this.group.add(mesh);
       this.meshes.push({ mesh, far: m.far });
     }
+    if (this.of !== 'gravewood') return;
     this.fall = new THREE.Mesh(fall(lands().terraces), violet());
     this.fall.name = 'violet-fall';
     this.fall.renderOrder = 5;
@@ -212,7 +268,7 @@ export class LandRock {
   }
   warm() {
     // (the ground is open where this rock belongs: it can't be late)
-    this.raise(this.laid ?? layNow());
+    this.raise(this.laid ?? QUARRIES[this.of].now());
     if (!this.solids.length) this.stand();
   }
   leave() {

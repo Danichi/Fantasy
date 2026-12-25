@@ -274,7 +274,7 @@ const FINAL_FRAG = /* glsl */ `
       // Analytic height fog integrated along the view ray: dense in the
       // valleys, thin up high, correct from any camera altitude.
       const float k = 0.018;
-      float camH = max(uCamPos.y, -5.0);
+      float camH = max(uCamPos.y - airFloor, -5.0);
       float dy = ray.y * dist;
       float amount = abs(dy) > 0.05
         ? uHaze * exp(-k * camH) * (1.0 - exp(-k * dy)) / (k * ray.y)
@@ -288,7 +288,7 @@ const FINAL_FRAG = /* glsl */ `
         for(int i=0;i<6;i++){
           vec3 p=uCamPos+ray*(float(i)+.5)*segment;
           float wisps=noise2((p.xz-vec2(airDrift,.32*airDrift)*.35)*.0027);
-          float height=exp(-max(0.,p.y-2.)*.087);
+          float height=exp(-max(0.,p.y-2.-airFloor)*.087);
           amount+=height*valleyMist*segment*.009*smoothstep(.18,.79,wisps);
         }
       }

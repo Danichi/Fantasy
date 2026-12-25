@@ -15,8 +15,8 @@ import { coastSea } from './coast/land';
 
 /** Water surface height at a point, or null if there is no water. */
 export function waterSurfaceAt(x: number, z: number): number | null {
-  const only = darkWater?.(x, z) ?? null; // (the Dark has a lake or two of its own)
-  if (only !== null) return only;
+  const only = darkWater?.(x, z); // (the Dark has a lake or two of its own, and one place the sea is kept out of)
+  if (only !== undefined) return only;
   const ground = heightAt(x, z);
   if (inValley(x,z)) return ground < 0 ? 0 : null;
   const forest = forestWaterAt(x,z,forestBaseHeight);

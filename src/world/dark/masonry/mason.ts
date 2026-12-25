@@ -99,7 +99,7 @@ const SKIN: { p: [number, number, number][]; q: number[] } = (() => {
 })();
 
 const v0 = new THREE.Vector3(), v1 = new THREE.Vector3(), v2 = new THREE.Vector3(), v3 = new THREE.Vector3(), nn = new THREE.Vector3();
-const X8 = new Float64Array(24), W = new Float64Array(98 * 3), N = new Float64Array(98 * 3), LT = [0, 0, 0, 0, 0], LINES = [new Float64Array(5), new Float64Array(5), new Float64Array(5)];
+const X8 = new Float64Array(24), W = new Float64Array(320 * 3), N = new Float64Array(320 * 3), LT = [0, 0, 0, 0, 0], LINES = [new Float64Array(5), new Float64Array(5), new Float64Array(5)];
 
 export interface BlockLook {
   /** width of the worn arris (m) */
@@ -119,6 +119,8 @@ export class Mason {
   far = new Buf();
   /** world height of the tide line on what's being laid */
   tide = -10;
+  /** the lowest height a tide line can be told at, and how far up from there (m); -10 always means all pale, 60 all black */
+  readonly span: readonly [number, number];
   /** base colour multiplier of what's being laid */
   rgb: P3 = [1, 1, 1];
   /** how much blocks differ from one another */
@@ -127,7 +129,8 @@ export class Mason {
   frame: THREE.Matrix4 | null = null;
   /** loose stones never lie here: x, z, radius */
   keepOff: [number, number, number] | null = null;
-  constructor(seed: number) {
+  constructor(seed: number, span: readonly [number, number] = [0, 64]) {
+    this.span = span;
     this.r = mulberry32(seed);
   }
   /** Everything laid since the last take, as one geometry. */
@@ -147,7 +150,7 @@ export class Mason {
   private colour(tint: number) {
     const k = Math.max(0.05, tint * (1 + (this.r() - 0.5) * 2 * this.vary)), warm = (this.r() - 0.5) * 0.09;
     const c = (x: number) => Math.max(0, Math.min(255, Math.round(x * 200)));
-    return [c(this.rgb[0] * k * (1 + warm)), c(this.rgb[1] * k), c(this.rgb[2] * k * (1 - warm)), Math.max(0, Math.min(255, Math.round((this.tide / 64) * 255)))];
+    return [c(this.rgb[0] * k * (1 + warm)), c(this.rgb[1] * k), c(this.rgb[2] * k * (1 - warm)), this.tide === -10 ? 0 : this.tide === 60 ? 255 : Math.max(0, Math.min(255, Math.round(((this.tide - this.span[0]) / this.span[1]) * 255)))];
   }
 
   /** One block from its eight corners (index bits: 1 = x, 2 = y, 4 = z). */

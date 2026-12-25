@@ -1,5 +1,5 @@
 import { darkGround } from './dark/ground';
-import { darkHeightAt, darkTileData, darkTiles, darkWaterAt, SUNK } from './dark/landform';
+import { darkFarHeight, darkHeightAt, darkTileData, darkTiles, darkWaterAt, SUNK } from './dark/landform';
 import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
@@ -600,7 +600,7 @@ export class Terrain {
     this.farUniforms.tTileCoverage.value = this.coverage;
     this.farUniforms.uTileRect.value.set(this.coverageX,this.coverageZ,this.coverageW,this.coverageH);
     this.farUniforms.uHole.value.z = 1;
-    this.far = new THREE.Mesh(farGeometry(), this.farMat);
+    this.far = new THREE.Mesh((this.farLiving = farGeometry()), this.farMat);
     this.far.onAfterRender = this.checkProgram;
     if (renderer.capabilities.maxTextures < 14 || new URLSearchParams(location.search).get('ground') === 'safe') this.useSimpleGround();
     this.far.name = 'terrain-far';
@@ -719,7 +719,10 @@ export class Terrain {
       }
     }
     this.far.material = on ? this.darkMats![1] : this.farMat;
+    this.far.geometry = on ? (this.farDark ??= darkened(this.farLiving)) : this.farLiving;
   }
+  private farLiving!: THREE.BufferGeometry;
+  private farDark: THREE.BufferGeometry | null = null;
   /** The tiles the Dark shapes for itself, made ready ahead of time a piece per step. */
   *prepareDark() {
     for (const [i, j] of darkTiles()) {
@@ -777,7 +780,8 @@ export class Terrain {
 
   dispose() {
     for (const [key, t] of this.tiles) this.removeTile(key, t);
-    this.far.geometry.dispose();
+    this.farLiving.dispose();
+    this.farDark?.dispose();
     this.mat.dispose();
     this.farMat.dispose();
     for (const m of this.darkMats ?? []) m.dispose();
@@ -807,6 +811,13 @@ function farGeometry() {
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
   g.setIndex(new THREE.BufferAttribute(idx, 1));
+  g.computeVertexNormals();
+  return g;
+}
+/** The far sheet as the Dark has it: where its land is another shape, that shape. */
+function darkened(living: THREE.BufferGeometry) {
+  const g = living.clone(), p = g.attributes.position!;
+  for (let i = 0; i < p.count; i++) { const h = darkFarHeight(p.getX(i), p.getZ(i)); if (h !== null) p.setY(i, h - 1.5); }
   g.computeVertexNormals();
   return g;
 }

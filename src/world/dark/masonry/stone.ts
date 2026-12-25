@@ -10,7 +10,7 @@ export const SHAFT = { value: new THREE.Vector4(0, 0, 0.001, -100) };
 // near-black below it, with a broken edge between and black tears run down
 // from every ledge. (Vertex colour: tint; alpha: the line's height / 64 m.)
 const STONE = /* glsl */ `
-{ float tide=vColor.a*64., n1=dF(vDW*.55+3.), n2=dN(vDW*5.3);
+{ float tide=vColor.a*SPAN+LOW, n1=dF(vDW*.55+3.), n2=dN(vDW*5.3);
   float up=smoothstep(-.13,.13,vDW.y-tide+(n1-.5)*1.7+(n2-.5)*.30);
   float flank=1.-smoothstep(.25,.7,abs(dBase.y));
   float tear=smoothstep(.50,.80,dN(vec3(vDW.x*2.9,vDW.y*.16,vDW.z*2.9))*.72+dN(vec3(vDW.x*9.,vDW.y*.34,vDW.z*9.))*.36)*flank;
@@ -42,10 +42,10 @@ const STONE = /* glsl */ `
     dGlow+=gDown*vec3(.30,.105,.86)*col*4.2*max(0.,dot(dn,to)/sqrt(d2)*.85+.15)/(1.+d2*.045)*(.86+.14*sin(dkTime*9.)*sin(dkTime*5.3+1.)); }
 }`;
 
-export function courtStone(veins = 0.8) {
+export function courtStone(veins = 0.8, span: readonly [number, number] = [0, 64]) {
   return darkSurface({
     scan: 'rock', tile: 2.3, tint: 0xffffff, bump: 1.15, rough: 0.9, pars: 'uniform vec4 gShaft; uniform float gDown;', uniforms: { gShaft: SHAFT, gDown: SHAFT_DOWN },
-    extra: STONE.replace('VEIN', `{ float vn=dVein(vDW+11.,.011)*smoothstep(.55,.70,dN(vDW*.12+40.))*(1.-smoothstep(60.,150.,dDist)); col*=1.-.75*vn; dGlow+=vec3(.20,.09,1.)*vn*${veins.toFixed(2)}; }`),
+    extra: STONE.replace('SPAN', span[1].toFixed(1)).replace('LOW', `(${span[0].toFixed(1)})`).replace('VEIN', `{ float vn=dVein(vDW+11.,.011)*smoothstep(.55,.70,dN(vDW*.12+40.))*(1.-smoothstep(60.,150.,dDist)); col*=1.-.75*vn; dGlow+=vec3(.20,.09,1.)*vn*${veins.toFixed(2)}; }`),
     mat: { vertexColors: true },
   });
 }

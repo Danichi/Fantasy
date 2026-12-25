@@ -181,8 +181,11 @@ export class Strip {
       g.setAttribute('paint', new THREE.BufferAttribute(paint, 4, true));
       g.setIndex(idx);
       // Which way up? (depends on the hand the line runs)
-      const i0 = idx[0]! * 3, i1 = idx[1]! * 3, i2 = idx[2]! * 3, p = g.attributes.position!.array, ux = p[i1]! - p[i0]!, uz = p[i1 + 2]! - p[i0 + 2]!, vx = p[i2]! - p[i0]!, vz = p[i2 + 2]! - p[i0 + 2]!;
-      if (uz * vx - ux * vz < 0) { const ix = g.index!.array; for (let t = 0; t < ix.length; t += 3) { const s = ix[t + 1]!; ix[t + 1] = ix[t + 2]!; ix[t + 2] = s; } }
+      // (most of a sheet lies face up; no one triangle of it can be trusted to)
+      const p = g.attributes.position!.array;
+      let up = 0;
+      for (let t = 0; t < idx.length; t += 3) { const i0 = idx[t]! * 3, i1 = idx[t + 1]! * 3, i2 = idx[t + 2]! * 3; up += (p[i1 + 2]! - p[i0 + 2]!) * (p[i2]! - p[i0]!) - (p[i1]! - p[i0]!) * (p[i2 + 2]! - p[i0 + 2]!); }
+      if (up < 0) { const ix = g.index!.array; for (let t = 0; t < ix.length; t += 3) { const s = ix[t + 1]!; ix[t + 1] = ix[t + 2]!; ix[t + 2] = s; } }
       g.computeBoundingSphere();
       g.computeBoundingBox();
       out.push(g);

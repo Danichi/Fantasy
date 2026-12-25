@@ -3,6 +3,7 @@ import { DARK_U, darkSkyGL } from '../../render/darkSky';
 import { withStandIns } from '../../render/standIns';
 import { G, Q } from '../../core/settings';
 import { darkHeightAt as heightAt } from './landform';
+import { AURELLE_BOX, dryBed, inAurelle } from './landform/aurelleLand';
 import { waterSurfaceAt } from '../waterLevel';
 import { landscapeWaterAt } from '../landscape/layout';
 import { macroElevAt, SEA_LEVEL, WORLD_H, WORLD_W, WORLD_X0, WORLD_Z0 } from '../worldMap';
@@ -92,6 +93,8 @@ export class DarkWater {
   /** One coarse sheet for all the sea, only where the map says sea: the shore cuts it. */
   private sea() {
     const step = 64, nx = Math.ceil(WORLD_W / step) + 1, nz = Math.ceil(WORLD_H / step) + 1, far = 26 * step;
+    // (Aurelle's coast is another coast here, and has a finer sheet: `coast`)
+    const cut = this.cut, inCut = (i: number, j: number) => WORLD_X0 + i * step >= cut.x0 && WORLD_X0 + (i + 1) * step <= cut.x1 && WORLD_Z0 + j * step >= cut.z0 && WORLD_Z0 + (j + 1) * step <= cut.z1;
     const wet = (i: number, j: number) => macroElevAt(WORLD_X0 + i * step, WORLD_Z0 + j * step) < SEA_LEVEL + 1.4;
     const pos: number[] = [], depth: number[] = [], idx: number[] = [], id = new Map<number, number>();
     const at = (i: number, j: number) => {
@@ -106,7 +109,7 @@ export class DarkWater {
     };
     for (let j = 0; j < nz; j++)
       for (let i = 0; i < nx; i++)
-        if (wet(i, j) || wet(i + 1, j) || wet(i, j + 1) || wet(i + 1, j + 1)) idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
+        if (!inCut(i, j) && (wet(i, j) || wet(i + 1, j) || wet(i, j + 1) || wet(i + 1, j + 1))) idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1));
     // Out past the edge of the map it goes on to the horizon.
     const x0 = WORLD_X0, z0 = WORLD_Z0, x1 = x0 + nx * step, z1 = z0 + nz * step;
     const quad = (a: number, b: number, c: number, d: number) => {
@@ -126,6 +129,49 @@ export class DarkWater {
     m.frustumCulled = false;
     m.renderOrder = 2;
     return m;
+  }
+  /** The squares of the great sheet that Aurelle's new coast lies in. */
+  private readonly cut = (() => {
+    const b = AURELLE_BOX, g = (v: number, o: number, up: boolean) => o + (up ? Math.ceil((v - o) / 64) : Math.floor((v - o) / 64)) * 64;
+    return { x0: g(b.x0, WORLD_X0, false), x1: g(b.x1, WORLD_X0, true), z0: g(b.z0, WORLD_Z0, false), z1: g(b.z1, WORLD_Z0, true) };
+  })();
+  private coast: THREE.Mesh | null = null;
+  private coastJob: Generator<undefined, void> | null = null;
+  /** The sea off that coast: 8 m squares, with the true depth under them, and none behind the sea wall. */
+  private *layCoast(): Generator<undefined, void> {
+    const { x0, x1, z0, z1 } = this.cut, step = 8, nx = (x1 - x0) / step + 1, nz = (z1 - z0) / step + 1, pos: number[] = [], depth: number[] = [], idx: number[] = [], id = new Int32Array(nx * nz).fill(-1), d = new Float32Array(nx * nz), wet = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j++) {
+      for (let i = 0; i < nx; i++) {
+        const x = x0 + i * step, z = z0 + j * step, k = j * nx + i, l = waterSurfaceAt(x, z);
+        d[k] = SEA_LEVEL - heightAt(x, z);
+        wet[k] = l === SEA_LEVEL ? 1 : 0;
+        // (carried in under the bank, but never through the wall)
+        if (!wet[k] && dryBed(x, z)) wet[k] = 2;
+      }
+      yield;
+    }
+    const at = (k: number) => {
+      if (id[k]! < 0) (id[k] = pos.length / 3), pos.push(x0 + (k % nx) * step, SEA_LEVEL, z0 + Math.floor(k / nx) * step), depth.push(d[k]!);
+      return id[k]!;
+    };
+    for (let j = 0; j + 1 < nz; j++) for (let i = 0; i + 1 < nx; i++) {
+      const k = j * nx + i, q = [k, k + nx, k + 1, k + nx + 1];
+      if (!q.some((v) => wet[v] === 1) || q.some((v) => wet[v] === 2)) continue;
+      idx.push(at(q[0]!), at(q[1]!), at(q[2]!), at(q[2]!), at(q[1]!), at(q[3]!));
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    g.setAttribute('aDepth', new THREE.Float32BufferAttribute(depth, 1));
+    g.setIndex(idx);
+    this.coast = new THREE.Mesh(g, this.mat);
+    this.coast.renderOrder = 2;
+    this.coast.name = 'aurelle-sea';
+    this.group.add(this.coast);
+  }
+  private nearCoast(eye: THREE.Vector3, ms: number) {
+    if (this.coast || Math.hypot(eye.x - (this.cut.x0 + this.cut.x1) / 2, eye.z - (this.cut.z0 + this.cut.z1) / 2) > 1900) return;
+    const t = performance.now(), job = (this.coastJob ??= this.layCoast());
+    while (!job.next().done && performance.now() - t < ms);
   }
   /** Inland water in one square of the land (null: none). */
   private build(ti: number, tj: number) {
@@ -216,9 +262,11 @@ export class DarkWater {
   /** Build everything near a point now (arriving). */
   warm(at: THREE.Vector3) {
     this.stream(at, 250);
+    this.nearCoast(at, 1e9);
   }
   update(_dt: number, eye: THREE.Vector3) {
     this.stream(eye, 1.5);
+    this.nearCoast(eye, 2);
   }
   /** The level of the water worth reflecting from here: what lies nearest the eye's own line of sight. */
   private pick(camera: THREE.PerspectiveCamera): number | null {
@@ -231,9 +279,9 @@ export class DarkWater {
       const b = m!.geometry.boundingBox!, d = b.distanceToPoint(camera.position);
       if (d < best && d < MIRROR_REACH && camera.position.y > b.min.y) (best = d), (level = m!.userData.level);
     }
-    if (level === null && camera.position.y < 40 && macroElevAt(camera.position.x, camera.position.z) < 8 && camera.position.y > SEA_LEVEL) {
+    if (level === null && camera.position.y < 40 && (inAurelle(camera.position.x, camera.position.z) || macroElevAt(camera.position.x, camera.position.z) < 8) && camera.position.y > SEA_LEVEL) {
       const e = camera.position, f = camera.getWorldDirection(new THREE.Vector3());
-      for (const d of [12, 40, 90]) if (macroElevAt(e.x + f.x * d, e.z + f.z * d) < SEA_LEVEL + 0.4) return SEA_LEVEL;
+      for (const d of [12, 40, 90]) { const x = e.x + f.x * d, z = e.z + f.z * d; if (inAurelle(x, z) ? waterSurfaceAt(x, z) === SEA_LEVEL : macroElevAt(x, z) < SEA_LEVEL + 0.4) return SEA_LEVEL; }
     }
     return level;
   }

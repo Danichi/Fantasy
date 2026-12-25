@@ -77,13 +77,17 @@ const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D;
     })),
   skyline: () => import('./skyline').then((m) => ({ make: () => new m.DarkSkyline() })),
   land: () => import('./landform/rock').then((m) => ({ make: () => new m.LandRock() })),
+  aurelleLand: () => import('./landform/rock').then((m) => ({ make: () => new m.LandRock('aurelle') })),
+  aurelle: () => import('./aurelleDark').then((m) => ({ make: () => new m.AurelleDark() })),
   glen: () => import('./glenDark').then((m) => ({ make: () => new m.GlenDark() })),
   gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
 };
+/** where you start (?at=aurelle) */
+const START = q.get('at') === 'aurelle' ? new THREE.Vector3(4140, 0, -1260) : new THREE.Vector3(GRAVEWOOD.x, 6, GRAVEWOOD.y);
 for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {
   const part = (await PARTS[name]!()).make();
   await part.ready;
-  part.warm?.(new THREE.Vector3(GRAVEWOOD.x, 6, GRAVEWOOD.y));
+  part.warm?.(START);
   r.scene.add(part.group);
   if (part.update) lab.updates.push((dt, eye) => part.update!(dt, eye));
   (lab as any)[name] = part;

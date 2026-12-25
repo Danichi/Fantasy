@@ -60,6 +60,7 @@ export class DarkScenery {
     nearestTrodden(eye);
     this.land.update(dt, eye);
     this.water.update(dt, eye);
+    this.skyline.update(dt, eye);
   }
   leave() {
     this.wilds.leave();

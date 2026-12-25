@@ -46,7 +46,7 @@ export class Tether {
       const r = JSON.parse(String(this.flags.darkRun || 'null'));
       if (r && typeof r.entry === 'string' && r.entry.length < 120 && [r.x, r.z, r.left].every(Number.isFinite) && r.left > 0) {
         this.run = { entry: r.entry, x: r.x, z: r.z, left: Math.min(this.capacity, r.left) };
-        if (Number.isFinite(r.y) && r.y > -30 && r.y < 4000) this.run.y = r.y;
+        if (Number.isFinite(r.y) && r.y > -80 && r.y < 4000) this.run.y = r.y;
         if (Number.isFinite(r.hp) && r.hp >= 0) this.run.hp = r.hp;
       }
     } catch {
