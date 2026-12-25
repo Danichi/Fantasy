@@ -1296,7 +1296,7 @@ export async function makeValley(renderer, fast) {
     a.get(k).push([new M().compose(new V(x, y, z), q, new V(w, h, d)), color(c)]);
   }
   const stones = { v: [], n: [], uv: [], c: [], i: [] };
-  function stone(g, m, c) {
+  function setStone(g, m, c) {
     let { position: p, normal: n, uv: u } = g.attributes,
       nn = new T.Matrix3().setFromMatrix4(m),
       base = stones.v.length / 3,
@@ -1319,7 +1319,7 @@ export async function makeValley(renderer, fast) {
       for (let [k, list] of variants) {
         // (rocks come in many shapes with a few copies of each: as crowds they would be a draw for every shape)
         if (k === 'rock') {
-          for (let [m, c] of list) stone(g, m, c);
+          for (let [m, c] of list) setStone(g, m, c);
           continue;
         }
         let id = pieceKinds.get(g)?.get(k);
