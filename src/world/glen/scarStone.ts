@@ -2,6 +2,7 @@
 // King's Road, set as the walls of the Kings' Hollow and as ledges wherever the
 // scarp stands steep. Full scans beside the path, folded down to a few hundred
 // faces across the valley.
+import { thinned } from '../thinned';
 import * as T from 'three';
 import { mulberry32, fbm } from '../../core/math';
 import { surveyHeightAt as ground } from '../terrainHeight';
@@ -84,7 +85,7 @@ export function scarStone(root: T.Group, contacts: RockContacts, rain: { value: 
   void Promise.all((['cliff', 'boulder'] as const).map(async (key, id) => {
     const rock = await rockScan(files[key]), { full, half, far } = rock;
     scatter.kind(id, { name: 'Scar ' + key, material: rockSkin(rock, rain, [1.4, 1.6, 1.66]), reach: key === 'cliff' ? 1100 : 190, shadowFrom: 1, tiers: [
-      { geometry: far },
+      ...(key === 'cliff' ? [{ geometry: thinned(far, 0.3) }, { geometry: far, within: 420 }] : [{ geometry: far }]),
       { geometry: half, within: key === 'cliff' ? 170 : 46 },
       { geometry: full, within: key === 'cliff' ? 44 : 14 },
     ] });

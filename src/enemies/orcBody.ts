@@ -3,7 +3,7 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { compressedGltf } from '../core/gltf';
 import { G, Q, SOFTWARE_GL } from '../core/settings';
-import { setStandIn } from '../render/standIns';
+import { castsOnly, setStandIn } from '../render/standIns';
 
 // The orcs' bodies: two scanned-quality models (about a million triangles each:
 // assets-src/bodies) bound to the kit's 65-bone skeleton by tools/rig-orcs, the
@@ -132,6 +132,7 @@ export class OrcBody {
       m.userData.noShadow = !/(Light|Far)$/.test(m.name);
     });
     this.plain = this.parts.Light.material as THREE.Material;
+    castsOnly(this.parts.Light);
     if (kind === 'grukk') {
       // Loose things carry a light copy for their shadow, and to be drawn from afar.
       const hold = (name: string) => {
@@ -140,6 +141,7 @@ export class OrcBody {
         const full = loose[name], light = loose[name + 'Light'];
         light.material = casts;
         light.castShadow = true;
+        castsOnly(light);
         g.add(full, light);
         return g;
       };

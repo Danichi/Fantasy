@@ -300,7 +300,7 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
           const rock = await rockScan(key as Rock), { full, half, far } = rock, cliff = key.includes('cliff');
           crowd.kind(id, { name: key, material: rockSkin(rock, rain, [1.35, 1.59, 1.68]), reach: 640, size: cliff ? 15 : 2, tiers: [
             { geometry: far },
-            { geometry: half, within: cliff ? 125 : 52 },
+            { geometry: half, within: cliff ? 170 : 52 },
             { geometry: full, within: cliff ? 40 : 15 },
           ] });
           for (const cell of cells.values()) for (const p of cell) contacts.add(full, matrixOf(p));

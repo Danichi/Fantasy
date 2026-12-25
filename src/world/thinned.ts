@@ -28,9 +28,11 @@ export function packed(g: T.BufferGeometry, index: ArrayLike<number>) {
   }
   const out = new T.BufferGeometry();
   for (const [name, a] of Object.entries(g.attributes) as [string, T.BufferAttribute][]) {
-    const size = a.itemSize, src = a.array, arr = new (src.constructor as Float32ArrayConstructor)(order.length * size);
-    if ((a as unknown as T.InterleavedBufferAttribute).isInterleavedBufferAttribute) throw new Error('interleaved attributes are not thinned');
-    order.forEach((v, i) => { for (let k = 0; k < size; k++) arr[i * size + k] = src[v * size + k]; });
+    // (loaded models may keep everything about a point side by side)
+    const mixed = a as unknown as T.InterleavedBufferAttribute, side = mixed.isInterleavedBufferAttribute;
+    const size = a.itemSize, src = side ? mixed.data.array : a.array, step = side ? mixed.data.stride : size, from = side ? mixed.offset : 0;
+    const arr = new (src.constructor as Float32ArrayConstructor)(order.length * size);
+    order.forEach((v, i) => { for (let k = 0; k < size; k++) arr[i * size + k] = src[from + v * step + k]; });
     out.setAttribute(name, new T.BufferAttribute(arr, size, a.normalized));
   }
   out.setIndex(faces);

@@ -1,7 +1,7 @@
 import * as T from 'three';
 import { beforeView } from '../render/view';
 import { onGraphics, Q } from '../core/settings';
-import { inSidePictures } from '../render/standIns';
+import { castsOnly, inSidePictures } from '../render/standIns';
 
 // Thousands of copies of a few models (trees, rocks, hedges, leaf sprays) spread
 // over a wide country. Each model has a chain of versions, simplest first, and
@@ -18,7 +18,7 @@ export interface Tier {
 }
 export interface ScatterKind {
   name: string;
-  material: T.Material;
+  material: T.Material | T.Material[];
   /** simplest first */
   tiers: Tier[];
   /** not drawn beyond this (times the view-distance setting) */
@@ -27,8 +27,10 @@ export interface ScatterKind {
   shadowFrom?: number;
   /** items differ much in size: `within` is meant for one this wide (metres), and smaller ones get simpler sooner and stop being drawn once they are a speck */
   size?: number;
+  /** the finer versions let this plainer shape cast their shadow */
+  shade?: T.BufferGeometry;
 }
-interface Block {
+export interface Block {
   x: number;
   y: number;
   z: number;
@@ -50,8 +52,13 @@ interface Patch {
 interface Crowd {
   mesh: T.InstancedMesh;
   room: number;
+  /** casts for `mesh` (kinds with a `shade`) */
+  twin?: T.InstancedMesh;
 }
 
+const count = (g: T.BufferGeometry) => (g.index ?? g.attributes.position).count;
+/** What a shape that only casts a shadow wears. */
+const UNSEEN = new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false, side: T.DoubleSide });
 const TURN = Math.cos(0.05), PAD = 9;
 export class Scatter {
   readonly group = new T.Group();
@@ -82,42 +89,50 @@ export class Scatter {
   }
   /** Everything is added: pack it, and start following the camera. */
   build() {
-    const box = new T.Box3(), one = new T.Sphere(), part = new T.Box3(), total = new Map<number, number>();
-    for (const kinds of this.raw.values()) {
-      box.makeEmpty();
-      const out = new Map<number, Patch>();
-      for (const [id, list] of kinds) {
-        const k = this.kinds.get(id)!, far = k.tiers[0], g = k.tiers.at(-1)!.geometry, every = far.every ?? 1;
-        if (!g.boundingSphere) g.computeBoundingSphere();
-        const p: Patch = { n: list.length, matrices: new Float32Array(list.length * 16), colours: new Float32Array(list.length * 3), thinM: null!, thinC: null! };
-        if (k.size) {
-          list.sort((a, b) => b.m.getMaxScaleOnAxis() - a.m.getMaxScaleOnAxis());
-          p.wide = Float32Array.from(list, (q) => q.m.getMaxScaleOnAxis() * g.boundingSphere!.radius * 1.155); // (a unit box is one wide)
-        }
-        list.forEach(({ m, c }, i) => {
-          m.toArray(p.matrices, i * 16);
-          c.toArray(p.colours, i * 3);
-          box.union(one.copy(g.boundingSphere!).applyMatrix4(m).getBoundingBox(part));
-        });
-        if (every > 1) {
-          const n = Math.ceil(list.length / every);
-          p.thinM = new Float32Array(n * 16);
-          p.thinC = new Float32Array(n * 3);
-          for (let i = 0; i < n; i++) (list[i * every].m.toArray(p.thinM, i * 16), list[i * every].c.toArray(p.thinC, i * 3));
-        } else (p.thinM = p.matrices), (p.thinC = p.colours);
-        out.set(id, p);
-        total.set(id, (total.get(id) ?? 0) + list.length);
-      }
-      box.getBoundingSphere(one);
-      this.blocks.push({ x: one.center.x, y: one.center.y, z: one.center.z, r: one.radius + 2, kinds: out, shown: false });
-    }
+    for (const kinds of this.raw.values()) this.blocks.push(this.pack(kinds));
     this.raw.clear();
     for (const [id, k] of this.kinds) {
-      if (!total.get(id)) continue;
       this.crowds.set(id, k.tiers.map(({ geometry }, t) => this.crowd(k, geometry, t, 64)));
     }
     this.stop.push(inSidePictures((on) => this.plain(on)), beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
     return this;
+  }
+  /** After `build`: put down a block of new items, for ground that is planted as the walker comes. Hand it back to `lift`. */
+  plant(kinds: Map<number, { m: T.Matrix4; c: T.Color }[]>) {
+    const b = this.pack(kinds);
+    this.blocks.push(b);
+    this.stale = true;
+    return b;
+  }
+  lift(b: Block) {
+    this.blocks.splice(this.blocks.indexOf(b), 1);
+    this.stale = true;
+  }
+  private pack(kinds: Map<number, { m: T.Matrix4; c: T.Color }[]>): Block {
+    const box = new T.Box3(), one = new T.Sphere(), part = new T.Box3(), out = new Map<number, Patch>();
+    for (const [id, list] of kinds) {
+      const k = this.kinds.get(id)!, far = k.tiers[0], g = k.tiers.at(-1)!.geometry, every = far.every ?? 1;
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      const p: Patch = { n: list.length, matrices: new Float32Array(list.length * 16), colours: new Float32Array(list.length * 3), thinM: null!, thinC: null! };
+      if (k.size) {
+        list.sort((a, b) => b.m.getMaxScaleOnAxis() - a.m.getMaxScaleOnAxis());
+        p.wide = Float32Array.from(list, (q) => q.m.getMaxScaleOnAxis() * g.boundingSphere!.radius * 1.155); // (a unit box is one wide)
+      }
+      list.forEach(({ m, c }, i) => {
+        m.toArray(p.matrices, i * 16);
+        c.toArray(p.colours, i * 3);
+        box.union(one.copy(g.boundingSphere!).applyMatrix4(m).getBoundingBox(part));
+      });
+      if (every > 1) {
+        const n = Math.ceil(list.length / every);
+        p.thinM = new Float32Array(n * 16);
+        p.thinC = new Float32Array(n * 3);
+        for (let i = 0; i < n; i++) (list[i * every].m.toArray(p.thinM, i * 16), list[i * every].c.toArray(p.thinC, i * 3));
+      } else (p.thinM = p.matrices), (p.thinC = p.colours);
+      out.set(id, p);
+    }
+    box.getBoundingSphere(one);
+    return { x: one.center.x, y: one.center.y, z: one.center.z, r: one.radius + 2, kinds: out, shown: false };
   }
   /** The river's mirror and the like: everything in its simplest version, wherever it stands. */
   private plain(on: boolean) {
@@ -138,7 +153,15 @@ export class Scatter {
     mesh.count = 0;
     mesh.visible = false;
     this.group.add(mesh);
-    return { mesh, room };
+    if (!mesh.castShadow || !k.shade || count(k.shade) * 1.5 > count(geometry)) return { mesh, room };
+    const twin = new T.InstancedMesh(k.shade, UNSEEN, 1);
+    twin.instanceMatrix = mesh.instanceMatrix;
+    twin.name = k.name + ', shadow';
+    twin.frustumCulled = twin.visible = mesh.castShadow = false;
+    twin.castShadow = true;
+    castsOnly(twin);
+    this.group.add(twin);
+    return { mesh, room, twin };
   }
   /** Make room for `n` items, keeping what is written so far. */
   private grow(id: number, tier: number, n: number) {
@@ -148,6 +171,7 @@ export class Scatter {
     (next.mesh.instanceColor!.array as Float32Array).set(old.mesh.instanceColor!.array as Float32Array);
     next.mesh.count = old.mesh.count;
     this.group.remove(old.mesh);
+    if (old.twin) this.group.remove(old.twin);
     old.mesh.dispose();
     list[tier] = next;
     return next;
@@ -216,8 +240,9 @@ export class Scatter {
       }
     }
     for (const list of this.crowds.values())
-      for (const { mesh } of list) {
+      for (const { mesh, twin } of list) {
         mesh.visible = mesh.count > 0;
+        if (twin) (twin.visible = mesh.visible), (twin.count = mesh.count);
         if (!mesh.visible) continue;
         for (const [a, size] of [[mesh.instanceMatrix, 16], [mesh.instanceColor!, 3]] as const) {
           a.clearUpdateRanges();

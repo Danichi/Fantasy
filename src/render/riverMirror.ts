@@ -1,4 +1,5 @@
 import { withStandIns } from './standIns';
+import { VIEW } from './view';
 import * as T from 'three';
 import { G, Q } from '../core/settings';
 
@@ -108,9 +109,11 @@ export class RiverMirror {
     this.water.visible = this.foam.visible = false;
     try {
       renderer.setRenderTarget(this.target);
+      VIEW.small = true;
       withStandIns(() => renderer.render(scene, m));
       u.riverImage.value = this.target.texture;
     } finally {
+      VIEW.small = false;
       renderer.setRenderTarget(previous);
       this.water.visible = visible;
       this.foam.visible = foam;

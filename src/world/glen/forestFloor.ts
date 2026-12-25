@@ -1,6 +1,8 @@
 // What lies under the trees: moss, woodrush, leaf drift, ferns, needles and
 // windfall with fungi. Twelve-metre plots are grown around the walker from the
 // canopy survey and let go again behind them.
+import { Scatter, type Block } from '../scatter';
+import { thinned } from '../thinned';
 import * as T from 'three';
 import { mulberry32, fbm } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
@@ -14,9 +16,6 @@ import { reserved } from './glenlands';
 const V = T.Vector3, PLOT = 12;
 
 export function forestFloor(root: T.Group, fast: boolean) {
-  const group = new T.Group();
-  group.name = 'Forest floor plots';
-  root.add(group);
   const models = litterModels();
   const leaf = new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide });
   const cushion = new T.MeshStandardMaterial({
@@ -33,9 +32,13 @@ export function forestFloor(root: T.Group, fast: boolean) {
       transformed*=1.-smoothstep(${(far * 0.55).toFixed(1)},${(far - 1).toFixed(1)},distance(cameraPosition.xz,instanceMatrix[3].xz));`);
     };
   }
-  const plots = new Map<string, T.InstancedMesh[]>();
+  // One crowd for the whole floor: plain versions beyond a few steps, and nothing behind the walker.
+  const crowd = new Scatter('Forest floor plots', PLOT, 0), white = new T.Color(1, 1, 1);
+  models.forEach((geometry, id) => crowd.kind(id, { name: 'Glen understory', material: id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, reach: 999, shadowFrom: 9, tiers: id === 7 ? [{ geometry }] : [{ geometry: thinned(geometry, 0.3) }, { geometry, within: 13 }] }));
+  root.add(crowd.build().group);
+  const plots = new Map<string, Block | null>();
   function grow(i: number, j: number) {
-    const r = mulberry32(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 611), spots: T.Matrix4[][] = models.map(() => []);
+    const r = mulberry32(Math.imul(i, 73856093) ^ Math.imul(j, 19349663) ^ 611), spots = new Map<number, { m: T.Matrix4; c: T.Color }[]>();
     const cx = (i + 0.5) * PLOT, cz = (j + 0.5) * PLOT;
     if (canopy(cx, cz) + canopy(cx - 5, cz) + canopy(cx + 5, cz) + canopy(cx, cz - 5) + canopy(cx, cz + 5) > 0.08)
       for (let k = 0; k < (fast ? 90 : 170); k++) {
@@ -55,20 +58,10 @@ export function forestFloor(root: T.Group, fast: boolean) {
         // Shear flat things into the slope. Ferns still stand upright.
         e[1] = dx * e[0] + dz * e[2];
         e[9] = dx * e[8] + dz * e[10];
-        spots[id].push(m.scale(new V(s, s, s)).setPosition(x, y + 0.008, z));
+        if (!spots.has(id)) spots.set(id, []);
+        spots.get(id)!.push({ m: m.scale(new V(s, s, s)).setPosition(x, y + 0.008, z), c: white });
       }
-    const made: T.InstancedMesh[] = [];
-    spots.forEach((list, id) => {
-      if (!list.length) return;
-      const mesh = new T.InstancedMesh(models[id], id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, list.length);
-      list.forEach((m, n) => mesh.setMatrixAt(n, m));
-      mesh.name = 'Glen understory';
-      mesh.receiveShadow = true;
-      mesh.computeBoundingSphere();
-      group.add(mesh);
-      made.push(mesh);
-    });
-    return made;
+    return spots.size ? crowd.plant(spots) : null;
   }
   let at = '';
   const queue: [string, number, number][] = [];
@@ -87,7 +80,7 @@ export function forestFloor(root: T.Group, fast: boolean) {
           if (!plots.has(id)) queue.push([id, i, j]);
         }
       for (const [id, made] of plots) if (!keep.has(id)) {
-        for (const m of made) { group.remove(m); m.dispose(); }
+        if (made) crowd.lift(made);
         plots.delete(id);
       }
       queue.sort((p, q) => Math.hypot(q[1] - a, q[2] - b) - Math.hypot(p[1] - a, p[2] - b));

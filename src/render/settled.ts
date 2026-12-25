@@ -3,11 +3,13 @@ import { Q } from '../core/settings';
 import { beforeView } from './view';
 import type { FarAnswer, FarAsk } from './farShape.worker';
 
-// Scenery that has been built and will not change again. Two things are done to it:
+// Scenery that has been built and will not change again. Three things are done to it:
 // - Its big meshes get versions for further off: the same points with fewer
 //   triangles between them. How far off each may be used follows from how much
 //   of its surface it moved, so that is always less than a pixel. A worker works
 //   them out while the game runs; until then the full mesh is drawn.
+// - Meshes cut from one set of points (the squares of a village) join into a
+//   single draw once they are all far off.
 // - Once a shape is on the graphics card, the copy of it in memory is dropped.
 //
 // A geometry that something will read again (to build collision, merge or edit)
@@ -25,8 +27,21 @@ interface Entry {
   from: number[];
   now: number;
 }
+/** Squares cut from one set of points. */
+interface Whole {
+  parts: T.Mesh[];
+  /** the plainest triangles of each, as they come in */
+  plain: Map<T.Mesh, ArrayLike<number>>;
+  ball: T.Sphere;
+  mesh: T.Mesh | null;
+  on: boolean;
+}
+const wholes = new Map<unknown, Whole>(), holders = new Map<T.BufferAttribute, number>();
 const entries: Entry[] = [], waiting: { shape: T.BufferGeometry; meshes: T.Mesh[] }[] = [], known = new WeakSet<T.BufferGeometry>();
 let worker: Worker | null = null, asked = 0;
+
+/** How many shapes still wait for their far versions. */
+export const unsettled = () => waiting.length + (asked ? 1 : 0);
 
 /** `far: false` only drops the memory copies; `drop: false` only makes the far versions. */
 export function settle(root: T.Object3D, { far = true, drop = true } = {}) {
@@ -41,16 +56,26 @@ export function settle(root: T.Object3D, { far = true, drop = true } = {}) {
   for (const [shape, meshes] of byShape) {
     if (known.has(shape)) continue;
     known.add(shape);
-    if (drop) for (const a of parts(shape)) a.onUpload(sent);
+    if (drop && !shape.userData.keep) for (const a of parts(shape)) {
+      a.onUpload(sent);
+      holders.set(a, (holders.get(a) ?? 0) + 1);
+    }
     if (far && simple(shape) && meshes.every((m) => !(m as T.InstancedMesh).isInstancedMesh)) {
       waiting.push({ shape, meshes });
+      if (meshes.length === 1 && shape.index) {
+        const key = shape.attributes.position, w: Whole = wholes.get(key) ?? { parts: [], plain: new Map(), ball: new T.Sphere(), mesh: null, on: false }, [one] = w.parts, m = meshes[0];
+        if (!one || (one.material === m.material && one.parent === m.parent)) w.parts.push(m), wholes.set(key, w);
+      }
       if (drop) shape.userData.settled = true;
     } else if (drop) letGo(shape);
   }
+  for (const [key, w] of wholes) if (!w.mesh && w.parts.length < 3) wholes.delete(key);
+  // (the heaviest first: they gain the most)
+  waiting.sort((a, b) => b.shape.index!.count - a.shape.index!.count);
   next();
 }
 const simple = (g: T.BufferGeometry) =>
-  !!g.index && g.index.count >= LEAST * 3 && g.groups.length < 2 && !Object.keys(g.morphAttributes).length && g.drawRange.count === Infinity && !(g as T.InstancedBufferGeometry).isInstancedBufferGeometry && Object.values(g.attributes).every((a) => (a as T.BufferAttribute).isBufferAttribute);
+  !!g.index && (g.index.count >= LEAST * 3 || g.attributes.position.count > g.index.count) && g.groups.length < 2 && !Object.keys(g.morphAttributes).length && g.drawRange.count === Infinity && !(g as T.InstancedBufferGeometry).isInstancedBufferGeometry && Object.values(g.attributes).every((a) => (a as T.BufferAttribute).isBufferAttribute);
 
 /** One shape at a time, so there is never a pile of copies on the way to the worker. */
 function next() {
@@ -97,6 +122,7 @@ function ready(shape: T.BufferGeometry, meshes: T.Mesh[], levels: (Uint16Array |
     shapes.push(g);
     from.push(SLACK[i] * PIXELS);
   });
+  join(shape, meshes, shapes.at(-1)!.index!.array);
   if (shapes.length < 2) return;
   for (const mesh of meshes) if (mesh.geometry === shape) entries.push({ mesh, shapes, from, now: 0 });
   // Taken down: whichever version was on show, the rest go with it.
@@ -110,8 +136,42 @@ function ready(shape: T.BufferGeometry, meshes: T.Mesh[], levels: (Uint16Array |
   for (const g of shapes) g.addEventListener('dispose', end);
 }
 
+/** When the last square of a set has its plain version, make the single draw for them all. */
+function join(shape: T.BufferGeometry, meshes: T.Mesh[], index: ArrayLike<number>) {
+  const w = wholes.get(shape.attributes.position);
+  if (!w || !w.parts.includes(meshes[0])) return;
+  w.plain.set(meshes[0], Uint32Array.from(index));
+  if (w.plain.size < w.parts.length) return;
+  const g = new T.BufferGeometry(), first = w.parts[0], all = new Uint32Array([...w.plain.values()].reduce((n, i) => n + i.length, 0)), box = new T.Box3(), one = new T.Box3();
+  let at = 0;
+  for (const i of w.plain.values()) all.set(i, at), (at += i.length);
+  for (const m of w.parts) {
+    if (!m.geometry.boundingBox) m.geometry.computeBoundingBox();
+    box.union(one.copy(m.geometry.boundingBox!));
+  }
+  for (const [name, a] of Object.entries(shape.attributes)) g.setAttribute(name, a);
+  g.setIndex(new T.BufferAttribute(all, 1));
+  g.index!.onUpload(forget);
+  g.boundingBox = box;
+  g.boundingSphere = box.getBoundingSphere(new T.Sphere());
+  w.plain.clear();
+  w.ball.copy(g.boundingSphere).applyMatrix4(first.matrixWorld);
+  w.mesh = new T.Mesh(g, first.material);
+  w.mesh.name = first.name + ', distant';
+  w.mesh.receiveShadow = first.receiveShadow;
+  w.mesh.visible = false;
+  first.parent!.add(w.mesh);
+}
+
 const ball = new T.Sphere();
 beforeView((eye) => {
+  for (const w of wholes.values()) {
+    if (!w.mesh) continue;
+    const far = w.ball.distanceToPoint(eye) > SLACK[SLACK.length - 1] * PIXELS * (w.on ? 1 : 1.08);
+    if (far === w.on) continue;
+    w.on = w.mesh.visible = far;
+    for (const m of w.parts) m.visible = !far;
+  }
   for (const e of entries) {
     if (e.mesh.geometry !== e.shapes[e.now]) continue; // (somebody gave it another shape)
     const d = Math.max(0, ball.copy(e.shapes[0].boundingSphere!).applyMatrix4(e.mesh.matrixWorld).distanceToPoint(eye)) / Math.min(1, Q.detail + 0.15);
@@ -135,5 +195,11 @@ function letGo(g: T.BufferGeometry, least = 24000) {
   if (g.userData.keep) return;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();
-  for (const a of parts(g)) if (a.array.byteLength >= least) onCard.has(a) ? forget.call(a) : a.onUpload(forget);
+  for (const a of parts(g)) {
+    const left = (holders.get(a) ?? 1) - 1;
+    holders.set(a, left);
+    if (left > 0) continue; // (another square still has to be worked out)
+    holders.delete(a);
+    if (a.array.byteLength >= least) onCard.has(a) ? forget.call(a) : a.onUpload(forget);
+  }
 }

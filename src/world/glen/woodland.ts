@@ -14,10 +14,10 @@ const { sin, cos, abs, PI, hypot } = Math;
 const point = (a: number, d: number, y: number) => new V(d * cos(a), y, d * sin(a));
 const floor = (x: number, z: number) => countrySoil(x, z, surveyHeightAt)[0];
 const up = new V(0, 1, 0);
-function spray(seed: number, lod: number) {
+function spray(seed: number, lod: number, each = 1) {
   const r = mulberry32(seed),
     s = new Surface(forest !== 'birch');
-  for (let j = 0; j < 11; j++) {
+  for (let j = 0; j < 11; j += each) {
     const a = j * 2.4,
       run = 0.55 + r() * 0.68;
     const start = point(a, 0.23 * r(), 0.25 * r() - 0.12);
@@ -27,7 +27,7 @@ function spray(seed: number, lod: number) {
       s.leaf(
         start,
         point(a, run + 0.18, 0.49 - 0.065 * j),
-        point(a + 1.57, 0.29, 0.09 * sin(j)),
+        point(a + 1.57, 0.29 * (each > 1 ? 1.75 : 1), 0.09 * sin(j)),
         new T.Color(0.71, 0.81, 0.54),
         0.18,
       );
@@ -342,11 +342,12 @@ export function makeWood(
   // transition zone keep neighbouring crowns from changing in unison.
   const lastEye = new V(Infinity, Infinity, Infinity);
   const batches = sprigs.map((items, i) =>
-    [0, 1, 2].map((level) => {
-      const mesh = new T.InstancedMesh(spray(43 + i, level), leaves, items.length);
+    [0, 1, 2, 3].map((level) => {
+      // (from across a valley, half the shoots of a spray, broader)
+      const mesh = new T.InstancedMesh(level === 3 ? spray(43 + i, 2, 2) : spray(43 + i, level), leaves, items.length);
       mesh.name = 'Folded leaf sprays';
       mesh.customDepthMaterial = depth;
-      mesh.castShadow = level !== 2;
+      mesh.castShadow = level < 2;
       mesh.receiveShadow = true;
       mesh.boundingSphere = new T.Sphere(new V(242, 22, -33), 119);
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
@@ -365,7 +366,7 @@ export function makeWood(
       items.forEach(({ m, c }, index) => {
         const d = tip.setFromMatrixPosition(m).distanceTo(eye);
         const variation = (index * 0.61803399) % 1;
-        const layer = layers[d < 19 + 26 * variation ? 0 : d < 58 + 61 * variation ? 1 : 2];
+        const layer = layers[d < 19 + 26 * variation ? 0 : d < 58 + 61 * variation ? 1 : d < 170 + 60 * variation ? 2 : 3];
         layer.setMatrixAt(layer.count, m);
         layer.setColorAt(layer.count++, c);
       });

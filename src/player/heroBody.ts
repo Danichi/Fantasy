@@ -1,3 +1,4 @@
+import { castsOnly } from '../render/standIns';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -88,6 +89,7 @@ async function adventurer(sculpt: boolean) {
         const cast = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
         cast.name = 'AdventurerShadow';
         m.material = cast;
+        castsOnly(m);
       }
     } else if (!seams) {
       anchor = m;

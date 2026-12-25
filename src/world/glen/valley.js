@@ -482,6 +482,7 @@ export async function makeValley(renderer, fast) {
   // material and square of ground, so the village is dozens of draws, not hundreds.
   function weld() {
     const cell = 110,
+      spot = new V(),
       byKind = new Map();
     for (let [k, obj] of loose) {
       if (obj.parent !== scene) continue; // (a gate's boards, which swing)
@@ -491,51 +492,47 @@ export async function makeValley(renderer, fast) {
     loose.length = 0;
     for (let [k, list] of byKind) {
       if (list.length < 2) continue;
-      let bins = new Map();
+      // Every square shares the one set of points, so from afar they can go in a single draw.
+      let bins = new Map(),
+        all = { v: [], n: [], uv: [], c: [] };
       for (let { geometry: g } of list) {
         let p = g.attributes.position.array,
           index = g.index.array,
-          seat = new Map();
+          base = all.v.length / 3;
         for (let i = 0; i < index.length; i += 3) {
           let a = index[i] * 3,
             b = index[i + 1] * 3,
             c = index[i + 2] * 3;
           let id = Math.floor((p[a] + p[b] + p[c]) / 3 / cell) * 1000 + Math.floor((p[a + 2] + p[b + 2] + p[c + 2]) / 3 / cell);
           let bin = bins.get(id);
-          if (!bin) bins.set(id, (bin = { v: [], n: [], uv: [], c: [], i: [] }));
-          let seats = seat.get(id);
-          if (!seats) seat.set(id, (seats = new Int32Array(p.length / 3).fill(-1)));
+          if (!bin) bins.set(id, (bin = { i: [], box: new T.Box3() }));
           for (let j = 0; j < 3; j++) {
             let v = index[i + j];
-            if (seats[v] < 0) {
-              seats[v] = bin.v.length / 3;
-              let n = g.attributes.normal.array,
-                u = g.attributes.uv.array,
-                t = g.attributes.tint.array;
-              bin.v.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
-              bin.n.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]);
-              bin.uv.push(u[v * 2], u[v * 2 + 1]);
-              bin.c.push(t[v * 3], t[v * 3 + 1], t[v * 3 + 2]);
-            }
-            bin.i.push(seats[v]);
+            bin.i.push(base + v);
+            bin.box.expandByPoint(spot.fromArray(p, v * 3));
           }
         }
+        for (let x of p) all.v.push(x);
+        for (let x of g.attributes.normal.array) all.n.push(x);
+        for (let x of g.attributes.uv.array) all.uv.push(x);
+        for (let x of g.attributes.tint.array) all.c.push(x);
       }
       for (let obj of list) {
         scene.remove(obj);
         obj.geometry.dispose();
       }
+      let points = {
+        position: new T.Float32BufferAttribute(all.v, 3),
+        normal: new T.Float32BufferAttribute(all.n, 3),
+        uv: new T.Float32BufferAttribute(all.uv, 2),
+        tint: new T.Float32BufferAttribute(all.c, 3),
+      };
       for (let a of bins.values()) {
         let g = new T.BufferGeometry();
-        for (let [key, arr, size] of [
-          ['position', a.v, 3],
-          ['normal', a.n, 3],
-          ['uv', a.uv, 2],
-          ['tint', a.c, 3],
-        ])
-          g.setAttribute(key, new T.Float32BufferAttribute(arr, size));
+        for (let name in points) g.setAttribute(name, points[name]);
         g.setIndex(a.i);
-        g.computeBoundingSphere();
+        g.boundingBox = a.box;
+        g.boundingSphere = a.box.getBoundingSphere(new T.Sphere());
         let m = new T.Mesh(g, material(k));
         m.name = 'village ' + k;
         scene.add(m);
@@ -1308,7 +1305,7 @@ export async function makeValley(renderer, fast) {
           pieceKinds.get(g).set(k, id);
           let round = g.type === 'SphereGeometry' || g === fruit;
           let kind = { name: 'Village ' + k + ' pieces', material: material(k), reach: 1400, shadowFrom: 99 };
-          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: lowBough }, { geometry: g, within: 21 }] });
+          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: lowBough }, { geometry: g, within: 15 }] });
           else {
             let n = (g.index ?? g.attributes.position).count / 3;
             pieces.kind(id, {
@@ -1549,8 +1546,8 @@ export async function makeValley(renderer, fast) {
   {
     let kind = (id, tiers) => boughs.kind(id, { name: 'Boughs', material: material('leaf'), reach: 1400, shadowFrom: 99, tiers });
     let far = { geometry: farBough, every: 3 },
-      low = { geometry: lowBough, within: 165 };
-    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 88 }, { geometry: mids.get(g), within: 50 }, { geometry: g, within: 19 }]));
+      low = { geometry: lowBough, within: 130 };
+    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 62 }, { geometry: mids.get(g), within: 36 }, { geometry: g, within: 15 }]));
     kind(3, [far, low, { geometry: distantSpray, within: 56 }, { geometry: woodShoot, within: 11 }]);
   }
   function leafFlush() {

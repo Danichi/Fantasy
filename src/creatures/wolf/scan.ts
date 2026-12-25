@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { compressedGltf } from '../../core/gltf';
 import { G, Q, SOFTWARE_GL } from '../../core/settings';
-import { setStandIn } from '../../render/standIns';
+import { castsOnly, setStandIn } from '../../render/standIns';
 import { SCAN_EYES, SCAN_RIG } from './rig';
 
 // The base wolf's body: a scanned-quality model (assets-src/bodies/wolf.glb, 1.5
@@ -116,6 +116,7 @@ export class ScanBody {
       m.frustumCulled = false;
       m.receiveShadow = true;
       m.castShadow = part === 'Light' || part === 'Far';
+      if (part === 'Light') castsOnly(m);
       this.group.add(m);
     }
     this.mesh = mesh;

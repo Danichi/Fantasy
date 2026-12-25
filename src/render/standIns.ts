@@ -21,6 +21,17 @@ export function inSidePictures(fn: (on: boolean) => void) {
   return () => crowds.delete(fn);
 }
 
+/**
+ * For a mesh that may be there only to cast a shadow for a finer one. While it
+ * wears a material that writes no colour it is left out of the picture itself
+ * (the graphics card would still work through every one of its points).
+ */
+export function castsOnly(mesh: THREE.Mesh) {
+  const g = mesh.geometry, { start, count } = g.drawRange;
+  mesh.onBeforeRender = (_r, _s, _c, _g, material) => void (material.colorWrite || g.setDrawRange(0, 0));
+  mesh.onAfterRender = () => g.setDrawRange(start, count);
+}
+
 /** Run `draw` with every registered body swapped for its light copy, and crowds in their simplest versions. */
 export function withStandIns(draw: () => void) {
   for (const fn of crowds) fn(true);
