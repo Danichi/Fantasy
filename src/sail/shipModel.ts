@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Build, canvasCloth, woodGrain } from './build';
 import { Rope } from './rope';
 import type { Hull } from './hull';
-import { deckAt, gunwale, halfAt, skinAt, stationAt, type Mast, type SailPlan, type ShipPlan, type P3 } from './plan';
+import { deckAt, gunwale, halfAt, keelAt, skinAt, stationAt, type Mast, type SailPlan, type ShipPlan, type P3 } from './plan';
+import { restAngle, snapAt, Wounds } from './wounds';
 
 // The decked ships (docs/design/sailing.md §7), sloop to galleon, all built from
 // their drawings in plan.ts: strakes lofted one by one, decks you can walk, a rig
@@ -66,14 +67,19 @@ class Cloth {
   }
 }
 
-interface Rigged { plan: SailPlan; mast: Mast; cloth: Cloth; yard?: THREE.Group; boom?: THREE.Group; gaff?: THREE.Group; set: number }
+interface Rigged { plan: SailPlan; mast: Mast; /** which mast it hangs on */ i: number; /** the scrap set on a jury mast */ jury?: boolean; cloth: Cloth; yard?: THREE.Group; boom?: THREE.Group; gaff?: THREE.Group; set: number }
+/** A mast and all that goes with it when it falls: everything in the ship's frame, turned about where it snaps. */
+interface Pole { g: THREE.Group; m: Mast; snap: number; /** stays to the next mast ahead: they part when either goes */ link: THREE.Object3D | null; spare: THREE.Group; /** seconds since it was cut loose, and which way it slid off */ adrift: number; off: V }
+interface Gun { g: THREE.Group; /** all that runs in and out, and the barrel on it */ body: THREE.Group; barrel: THREE.Object3D; out: number; /** seconds until it's loaded, 0 run out */ wait: number; since: number; train: number; pitch: number }
 
 export class ShipModel {
   readonly group = new THREE.Group();
   /** the wheel turns with the helm; hands go on its rim */
   private wheel = new THREE.Group(); private rudder = new THREE.Group(); private capstan = new THREE.Group(); private pumpArm = new THREE.Group();
   private rig: Rigged[] = []; private tops = 1;
-  private running: Lines; private guns: THREE.Object3D[] = [];
+  private running: Lines; private guns: Gun[] = []; private poles: Pole[] = [];
+  private gashes: THREE.InstancedMesh; private planks: THREE.InstancedMesh; private seen = -1;
+  private canvas: { plain: THREE.MeshStandardMaterial; dressed: THREE.MeshStandardMaterial }; private torn = 0;
   private pennant: THREE.Mesh; private flag: THREE.BufferAttribute; private flagYaw = 0; private flagLift = 0; private flagAt = v3();
   private wood: THREE.MeshStandardMaterial; private ropeMat: THREE.MeshStandardMaterial;
   private moor: Rope[] = []; private plank = new THREE.Group(); private gates: THREE.Object3D[] = [];
@@ -85,25 +91,30 @@ export class ShipModel {
   /** where the gangplank lands (ship's frame), or null while it's stowed */
   ashore: { side: number; to: V } | null = null;
 
-  constructor(readonly plan: ShipPlan, look: ShipLook) {
+  constructor(readonly plan: ShipPlan, private look: ShipLook, private wounds: Wounds | null = null) {
     this.wood = new THREE.MeshStandardMaterial({ map: woodGrain(), vertexColors: true, roughness: 0.66, side: THREE.DoubleSide });
     this.ropeMat = new THREE.MeshStandardMaterial({ color: 0xb89c70, roughness: 0.95 });
     const tar = new THREE.MeshStandardMaterial({ color: 0x3d3226, roughness: 0.9 }), glass = new THREE.MeshStandardMaterial({ color: 0xffd9a0, emissive: 0xffb455, emissiveIntensity: 0.9, roughness: 0.3 });
     this.trash.push(this.wood, this.ropeMat, tar, glass);
     const lit = new Build(), b = new Build();
+    this.poles = plan.masts.map((m) => ({ g: new THREE.Group(), m, snap: snapAt(plan, m), link: null, spare: new THREE.Group(), adrift: 0, off: v3() }));
+    for (const q of this.poles) { q.spare.visible = false; this.group.add(q.g, q.spare); }
     this.hull(b, look); this.decks(b, look); this.furniture(b, look, lit); this.spars(b);
     this.add(b.done(true), this.wood); this.add(lit.done(), glass, false);
     this.fittings(look); this.standing(tar);
     this.running = new Lines(140, this.ropeMat); this.group.add(this.running.mesh);
-    this.sails(look);
+    this.canvas = this.cloths(0); this.sails();
+    // Where she's been shot through, and where it's been planked over.
+    const hole = gash(), patch = planking(); this.gashes = new THREE.InstancedMesh(hole, this.wood, 16); this.planks = new THREE.InstancedMesh(patch, this.wood, 16);
+    for (const o of [this.gashes, this.planks]) { o.count = 0; o.frustumCulled = false; o.castShadow = false; o.receiveShadow = true; this.group.add(o); }
     // Masthead pennant.
     const pg = new THREE.BufferGeometry(), pi: number[] = [];
     this.flag = new THREE.BufferAttribute(new Float32Array(26 * 3), 3).setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < 12; i++) pi.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     pg.setAttribute('position', this.flag); pg.setIndex(pi);
     const fm = new THREE.MeshStandardMaterial({ color: look.flag ?? 0xb8402e, roughness: 0.9, side: THREE.DoubleSide }); this.trash.push(fm);
-    this.pennant = new THREE.Mesh(pg, fm); this.pennant.frustumCulled = false; this.pennant.castShadow = true; this.group.add(this.pennant);
-    const high = plan.masts.reduce((a, m) => (m.top > a.top ? m : a)); this.flagAt.set(0, high.top - 0.15, high.z - 0.35);
+    this.pennant = new THREE.Mesh(pg, fm); this.pennant.frustumCulled = false; this.pennant.castShadow = true;
+    const high = plan.masts.reduce((a, m) => (m.top > a.top ? m : a)); this.poles[plan.masts.indexOf(high)].g.add(this.pennant); this.flagAt.set(0, high.top - 0.15, high.z - 0.35);
     // The anchor and its cable.
     this.cable = new Rope(0.03 + plan.L * 0.0014, this.ropeMat, 14); this.group.add(this.anchor, this.cable.mesh);
     // No sea inside her: a lid at the rail that only writes depth.
@@ -128,6 +139,8 @@ export class ShipModel {
         const butt = Math.floor((i + k * 7) / 8), shade = 0.9 + (((butt * 5 + k * 3) % 7) / 7) * 0.16, uv = [t0 * p.L * 0.3 + k * 0.37, k * 0.19, t1 * p.L * 0.3 + k * 0.37, k * 0.19 + 0.16];
         b.quad(a, c, d, e, base, uv, shade);
         if (k) b.quad(skinAt(p, t0, k0, s, -0.01), skinAt(p, t1, k0, s, -0.01), c, a, base, uv, shade * 0.45);
+        // (The top of a wale stands proud of the strake above it: close the ledge.)
+        if (k && (k - 1 === Math.round(n * 0.62) || k - 1 === Math.round(n * 0.8))) { const q0 = skinAt(p, t0, k0, s, 0), q1 = skinAt(p, t1, k0, s, 0), o0 = skinAt(p, t0, k0, s, 0.052), o1 = skinAt(p, t1, k0, s, 0.052); b.quad(q0, q1, o1, o0, wale, uv, shade); b.quad(o0, o1, q1, q0, wale, uv, shade); }
       }
     }
     // Inside the bulwarks: planking and timbers, then the rail over all.
@@ -265,20 +278,31 @@ export class ShipModel {
       const g = (r0: number, r1: number, a: P3, c: P3, n = 9) => b.rod(r0, r1, v3(a[0], q.y + a[1], q.z + a[2]), v3(c[0], q.y + c[1], q.z + c[2]), GOLD, n), ball = (r: number, x: number, y: number, z: number, sy = 1, sz = 1) => b.geo(new THREE.SphereGeometry(r, 10, 8), new THREE.Matrix4().makeScale(1, sy, sz).setPosition(x, q.y + y, q.z + z), GOLD);
       b.rod(0.24, 0.12, v3(0, q.y - 1.5, q.z - 0.6), v3(0, q.y - 0.5, q.z + 1.7), DARK, 6); g(0.2, 0.36, [0, -0.7, 0.9], [0, 0.1, 1.5]); g(0.36, 0.27, [0, 0.1, 1.5], [0, 0.72, 1.62]); ball(0.29, 0, 0.98, 1.78, 1, 1.15); ball(0.15, 0, 0.92, 2.1, 0.8, 1.2); for (let k = 0; k < 7; k++) { const a = -0.6 + (k / 6) * (Math.PI + 1.2); ball(0.12, Math.cos(a) * 0.3, 0.92 + Math.sin(a) * 0.3, 1.6); }
       for (const s of [1, -1]) { g(0.1, 0.06, [s * 0.26, 0.42, 1.6], [s * 0.34, 0.26, 2.15], 6); for (const y of [0, -0.75]) g(0.08, 0.05, [s * 1.7, y - 0.05, -1.6], [s * 0.12, y + 0.02, 1.35], 6); } }
-    for (const m of p.masts) {
+    p.masts.forEach((m, i) => {
+      // What's left standing when she loses it: a stump, splintered (inside the mast until then).
+      const snap = this.poles[i].snap, hull = b, raw = col(0xe2bd84);
+      hull.rod(m.r, m.r * 0.94, v3(0, m.deck - 0.1, m.z), v3(0, snap, m.z), SPAR, 12);
+      for (let k = 0; k < 7; k++) { const a = k * 2.4, r = m.r * (k ? 0.5 : 0); hull.rod(m.r * 0.36, 0.01, v3(Math.cos(a) * r, snap - 0.02, m.z + Math.sin(a) * r), v3(Math.cos(a) * r * 0.9, snap + m.r * (1 + (k * 0.37) % 1.3), m.z + Math.sin(a) * r * 0.9), raw, 5); }
+      for (const y of [m.deck + 0.12, m.deck + 1.6, m.deck + 3.2]) if (y < snap) hull.rod(m.r * 1.08, m.r * 1.08, v3(0, y - 0.05, m.z), v3(0, y + 0.05, m.z), IRON, 12);
+      this.piece(this.poles[i].g, (b) => {
       const cut = m.hounds + (m.platform ? 1.2 : 0), rake = m.top * 0.012;
-      b.rod(m.r, m.r * 0.72, v3(0, m.deck - 0.1, m.z), v3(0, m.platform ? cut : m.top, m.z - (m.platform ? rake * 0.6 : rake)), SPAR, 12);
+      b.rod(m.r * 0.97, m.r * 0.72, v3(0, snap - 0.03, m.z), v3(0, m.platform ? cut : m.top, m.z - (m.platform ? rake * 0.6 : rake)), SPAR, 12);
       if (m.platform) { b.rod(m.r * 0.55, m.r * 0.3, v3(0, m.hounds - 0.6, m.z + m.r * 0.9), v3(0, m.top, m.z - rake + m.r * 0.5), SPAR, 10); b.rod(m.r * 3.4, m.r * 3.9, v3(0, m.hounds - 0.16, m.z), v3(0, m.hounds, m.z), OAK, 14); for (let k = 0; k < 10; k++) { const a = (k / 10) * Math.PI * 2; b.rod(0.02, 0.02, v3(Math.cos(a) * m.r * 3.7, m.hounds, m.z + Math.sin(a) * m.r * 3.7), v3(Math.cos(a) * m.r * 3.7, m.hounds + 0.75, m.z + Math.sin(a) * m.r * 3.7), OAK, 4); } b.geo(new THREE.TorusGeometry(m.r * 3.7, 0.035, 5, 20), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(0, m.hounds + 0.76, m.z), OAK); }
       b.geo(new THREE.SphereGeometry(m.r * 0.5, 8, 6), new THREE.Matrix4().setPosition(0, m.top + 0.05, m.z - rake + (m.platform ? m.r * 0.5 : 0)), p.gilded ? GOLD : DARK);
-      for (const y of [m.deck + 0.12, m.deck + 1.6, m.deck + 3.2]) b.rod(m.r * 1.08, m.r * 1.08, v3(0, y - 0.05, m.z), v3(0, y + 0.05, m.z), IRON, 12);
-    }
+      for (const y of [m.deck + 1.6, m.deck + 3.2]) if (y > snap) b.rod(m.r * 1.08, m.r * 1.08, v3(0, y - 0.05, m.z), v3(0, y + 0.05, m.z), IRON, 12);
+      for (let k = 0; k < 6; k++) { const a = k * 1.05 + 0.4; b.rod(m.r * 0.3, 0.01, v3(Math.cos(a) * m.r * 0.55, snap, m.z + Math.sin(a) * m.r * 0.55), v3(Math.cos(a) * m.r * 0.5, snap - m.r * (0.6 + (k * 0.41) % 1), m.z + Math.sin(a) * m.r * 0.5), raw, 5); }
+      });
+      // A spare spar to lash to the stump and make do with.
+      const tall = m.top * 0.42;
+      this.piece(this.poles[i].spare, (b) => { b.rod(m.r * 0.6, m.r * 0.36, v3(m.r * 1.35, m.deck + 0.05, m.z), v3(m.r * 0.5, tall, m.z), SPAR, 9); for (const y of [0.5, 0.95, 1.3]) for (const o of [0, 0.07]) b.geo(new THREE.TorusGeometry(m.r * 1.5, 0.028, 5, 14), new THREE.Matrix4().makeRotationX(Math.PI / 2).setPosition(m.r * 0.6, m.deck + y + o, m.z), col(0xcbb084)); });
+    });
   }
   private stay(m: Mast, y: number) { return v3(0, y, m.z - (y / m.top) * m.top * 0.012); }
 
   private standing(tar: THREE.Material) {
-    const p = this.plan, l = new Lines(420, tar), r = 0.012 + p.L * 0.0006, tip = at(p.sprit.to);
-    l.start();
+    const p = this.plan, r = 0.012 + p.L * 0.0006, tip = at(p.sprit.to);
     p.masts.forEach((m, i) => {
+      const l = new Lines(260, tar); l.start(); this.poles[i].g.add(l.mesh);
       const n = p.L > 15 ? 4 : p.L > 12 ? 3 : 2, head = (s: number) => this.stay(m, m.hounds - 0.3).add(v3(s * m.r));
       for (const s of [1, -1]) {
         const feet = Array.from({ length: n }, (_, k) => this.chain(m, s, k)), h = head(s);
@@ -291,27 +315,43 @@ export class ShipModel {
         l.add(skinAt(p, stationAt(p, m.z - p.L * 0.14), 0.98, s), this.stay(m, m.top - 0.6), r * 0.8);
       }
       const before = p.masts[i - 1];
-      if (before) { l.add(this.stay(m, m.hounds), v3(0, deckAt(p, 0, before.z - 0.8, before.deck) + 1.2, before.z - 0.6), r * 1.1); l.add(this.stay(m, m.top - 0.4), this.stay(before, before.hounds + 1), r * 0.8); }
+      if (before) { const l = new Lines(4, tar); l.start(); this.group.add((this.poles[i].link = l.mesh)); l.add(this.stay(m, m.hounds), v3(0, deckAt(p, 0, before.z - 0.8, before.deck) + 1.2, before.z - 0.6), r * 1.1); l.add(this.stay(m, m.top - 0.4), this.stay(before, before.hounds + 1), r * 0.8); l.end(); }
       else { l.add(this.stay(m, m.hounds), at(p.sprit.from).lerp(tip, 0.35), r * 1.2); l.add(this.stay(m, m.top - 0.5), tip, r); }
+      l.end();
     });
+    const l = new Lines(2, tar); l.start();
     const stem = skinAt(p, 1, 0.45, 1).setX(0); l.add(tip.clone().lerp(at(p.sprit.from), 0.08), stem, r * 1.2);
     l.end(); this.group.add(l.mesh);
   }
 
-  private sails(look: ShipLook) {
-    const p = this.plan, tint = look.sail ?? 0xf1e5c8, make = (dressed: boolean) => { const t = canvasCloth(tint, look.trim, dressed), m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffe9c4, emissiveMap: t, emissiveIntensity: 0.1 }); this.trash.push(t, m); return m; };
-    const plain = make(false), dressed = make(true), main = p.masts.reduce((a, m) => (m.top > a.top ? m : a));
-    for (const mast of p.masts) for (const plan of mast.sails) {
-      const big = mast === main && plan === mast.sails[0], cloth = new Cloth(big ? dressed : plain, plan.kind === 'jib' ? 7 : 10, 8), r: Rigged = { plan, mast, cloth, set: 0 };
-      this.tops = Math.max(this.tops, plan.order + 1);
-      if (plan.kind === 'square') { r.yard = new THREE.Group(); this.piece(r.yard, (b) => { const w = plan.w / 2 + 0.35, q = 0.035 + plan.w * 0.0085; for (const s of [1, -1]) { b.rod(q, q * 0.45, v3(), v3(s * w, 0, 0), SPAR, 8); b.rod(0.012, 0.012, v3(s * 0.3, -0.55, -0.12), v3(s * w * 0.9, -0.3, -0.05), DARK, 4); for (const k of [0.35, 0.65]) b.rod(0.01, 0.01, v3(s * w * k, 0, 0), v3(s * w * k, -0.45, -0.1), DARK, 4); } b.rod(q * 1.25, q * 1.25, v3(-0.2), v3(0.2), DARK, 8); }); this.group.add(r.yard); }
+  /** Her sailcloth, whole (0) or shot to ribbons (3). */
+  private cloths(torn: number) {
+    const look = this.look, tint = look.sail ?? 0xf1e5c8, make = (dressed: boolean) => { const t = canvasCloth(tint, look.trim, dressed, torn), m = new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide, emissive: 0xffe9c4, emissiveMap: t, emissiveIntensity: 0.1, alphaTest: torn ? 0.5 : 0 }); this.trash.push(t, m); return m; };
+    return { plain: make(false), dressed: make(true) };
+  }
+  /** Show how much of her canvas is left (0..1). */
+  tatter(left: number) {
+    const torn = left > 0.8 ? 0 : left > 0.55 ? 1 : left > 0.28 ? 2 : 3; if (torn === this.torn) return;
+    const was = this.canvas; this.torn = torn; this.canvas = this.cloths(torn);
+    for (const r of this.rig) r.cloth.mesh.material = r.cloth.mesh.material === was.dressed ? this.canvas.dressed : this.canvas.plain;
+    for (const m of [was.plain, was.dressed]) { m.map?.dispose(); m.dispose(); this.trash = this.trash.filter((t) => t !== m && t !== m.map); }
+  }
+
+  private sails() {
+    const p = this.plan, { plain, dressed } = this.canvas, main = p.masts.reduce((a, m) => (m.top > a.top ? m : a));
+    const scrap = (m: Mast): SailPlan => { const w = Math.max(...m.sails.filter((s) => s.kind !== 'jib').map((s) => s.w)); return { kind: 'square', order: 0, y: m.top * 0.39, w: w * 0.5, foot: w * 0.52, drop: m.top * 0.39 - m.deck - 1.9 }; };
+    for (const [i, mast] of p.masts.entries()) for (const plan of [...mast.sails, scrap(mast)]) {
+      const jury = !mast.sails.includes(plan), to = jury ? this.poles[i].spare : this.poles[i].g;
+      const big = mast === main && plan === mast.sails[0], cloth = new Cloth(big ? dressed : plain, plan.kind === 'jib' ? 7 : 10, 8), r: Rigged = { plan, mast, i, jury, cloth, set: 0 };
+      if (!jury) this.tops = Math.max(this.tops, plan.order + 1);
+      if (plan.kind === 'square') { r.yard = new THREE.Group(); this.piece(r.yard, (b) => { const w = plan.w / 2 + 0.35, q = 0.035 + plan.w * 0.0085; for (const s of [1, -1]) { b.rod(q, q * 0.45, v3(), v3(s * w, 0, 0), SPAR, 8); b.rod(0.012, 0.012, v3(s * 0.3, -0.55, -0.12), v3(s * w * 0.9, -0.3, -0.05), DARK, 4); for (const k of [0.35, 0.65]) b.rod(0.01, 0.01, v3(s * w * k, 0, 0), v3(s * w * k, -0.45, -0.1), DARK, 4); } b.rod(q * 1.25, q * 1.25, v3(-0.2), v3(0.2), DARK, 8); }); to.add(r.yard); }
       if (plan.kind === 'gaff') {
         r.boom = new THREE.Group(); r.gaff = new THREE.Group();
         this.piece(r.boom, (b) => { const q = 0.04 + plan.w * 0.011; b.rod(q, q * 0.75, v3(0, 0, -mast.r), v3(0, 0, -plan.w - 0.25), SPAR, 9); b.rod(q * 1.3, q * 1.3, v3(0, 0, -mast.r), v3(0, 0, -mast.r - 0.22), DARK, 9); });
         this.piece(r.gaff, (b) => { const q = 0.035 + plan.foot * 0.011; b.rod(q, q * 0.6, v3(0, 0, -mast.r), v3(0, 0, -plan.foot - 0.2), SPAR, 9); });
-        r.boom.position.set(0, plan.y, mast.z); this.group.add(r.boom, r.gaff);
+        r.boom.position.set(0, plan.y, mast.z); to.add(r.boom, r.gaff);
       }
-      this.group.add(cloth.mesh); this.rig.push(r);
+      to.add(cloth.mesh); this.rig.push(r);
     }
   }
 
@@ -358,24 +398,28 @@ export class ShipModel {
 
   /** Carriage guns run out along the waist (or swivels on the rail). */
   arm(n: number, spot: (side: -1 | 1, k: number) => V) {
-    for (const g of this.guns) { g.removeFromParent(); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
+    for (const { g } of this.guns) { g.removeFromParent(); g.traverse((o) => (o as THREE.Mesh).geometry?.dispose()); }
     this.guns = [];
     const swivel = this.plan.guns.swivel, k = swivel ? 0.5 : 0.75 + this.plan.L * 0.008;
     for (const s of [-1, 1] as const) for (let i = 0; i < n; i++) {
-      const g = new THREE.Group(), q = spot(s, i), out = -s;
-      this.piece(g, (b) => {
+      const g = new THREE.Group(), body = new THREE.Group(), q = spot(s, i), out = -s; g.add(body);
+      const barrel = this.piece(body, (b) => {
         b.rod(0.17 * k, 0.12 * k, v3(-out * 0.75 * k), v3(out * 0.95 * k), IRON, 12); b.rod(0.145 * k, 0.145 * k, v3(out * 0.88 * k), v3(out * 0.98 * k), IRON, 12); b.geo(new THREE.SphereGeometry(0.1 * k, 8, 6), new THREE.Matrix4().setPosition(-out * 0.86 * k, 0, 0), IRON); for (const x of [-0.3, 0.2]) b.rod(0.175 * k, 0.17 * k, v3(out * x * k), v3(out * (x + 0.07) * k), IRON, 12);
+      });
+      this.piece(body, (b) => {
         if (swivel) b.rod(0.03, 0.04, v3(0, -0.42), v3(0, -0.05), IRON, 6);
         else { for (const z of [-0.2, 0.2]) { b.box(1.15 * k, 0.22 * k, 0.08, v3(-out * 0.12 * k, -0.16 * k, z * k), OAK); for (const x of [-0.5, 0.3]) b.rod(0.13 * k, 0.13 * k, v3(out * x * k, -0.36 * k, z * k - 0.04), v3(out * x * k, -0.36 * k, z * k + Math.sign(z) * 0.12), DARK, 10); } b.box(1, 0.06, 0.34 * k, v3(-out * 0.12 * k, -0.26 * k, 0), OAK); }
       });
-      g.position.copy(q); this.group.add(g); this.guns.push(g);
+      g.position.copy(q); this.group.add(g); this.guns.push({ g, body, barrel, out, wait: 0, since: 9, train: 0, pitch: 0 });
       if (!swivel) this.piece(g, (b) => { const w = v3(this.sideAt(q.z, q.y) * out - q.x, 0, 0); b.box(0.1, 0.62, 0.74, w, col(0x1b130e)); b.box(0.52, 0.05, 0.78, w.clone().add(v3(out * 0.28, 0.4)), col(0x9c2f22), new THREE.Euler(0, 0, out * 0.25)); });
     }
   }
   private sideAt(z: number, y: number) { return halfAt(this.plan, z, y) + 0.17; }
-  /** A gun thrown back by its own shot. */
-  recoil(side: -1 | 1) { const n = this.guns.length / 2; for (let i = 0; i < n; i++) this.kicks[(side > 0 ? n : 0) + i] = 1; }
-  private kicks: number[] = [];
+  private gun(side: -1 | 1, k: number): Gun | undefined { return this.guns[(side > 0 ? this.guns.length / 2 : 0) + k]; }
+  /** A gun thrown back by its own shot; it stays run in until it's loaded, `wait` seconds on. */
+  recoil(side: -1 | 1, k: number, wait: number) { const g = this.gun(side, k); if (g) { g.since = 0; g.wait = wait; } }
+  /** Point a gun: trained toward the bow (rad), and its muzzle up. */
+  lay(side: -1 | 1, k: number, train: number, pitch: number) { const g = this.gun(side, k); if (g) { g.train = train; g.pitch = pitch; } }
 
   /** A hand on the rim of the wheel: which side, in the ship's frame. */
   grip(side: number, out: V) {
@@ -413,7 +457,14 @@ export class ShipModel {
     this.rudder.rotation.y += (helm.tiller * 0.55 - this.rudder.rotation.y) * Math.min(1, dt * 4);
     this.spin += dt * work.winding * 0.85; this.capstan.rotation.y = this.spin;
     this.pumping += dt * 5 * work.pumping; this.pumpArm.rotation.x = Math.sin(this.pumping) * 0.42 * Math.min(1, work.pumping);
-    this.guns.forEach((g, i) => { const k = this.kicks[i] ?? 0; if (k > 0) { this.kicks[i] = Math.max(0, k - dt * 0.55); const n = this.guns.length / 2, out = i < n ? 1 : -1; g.children.forEach((c, j) => { if (!j) c.position.x = -out * 0.62 * Math.sin(Math.min(1, (1 - this.kicks[i]) * 9) * Math.PI / 2) * Math.min(1, this.kicks[i] * 2.4); }); } });
+    for (const g of this.guns) {
+      // Back in a tenth of a second, sponged and loaded inboard, then run out again.
+      g.since += dt; g.wait = Math.max(0, g.wait - dt);
+      const back = p.guns.swivel ? 0.12 * Math.max(0, 1 - g.since * 2) : 0.62, run = g.since < 0.12 ? ease(g.since / 0.12) : p.guns.swivel ? Math.max(0, 1 - g.since * 2) : 1 - ease(clamp01(1 - (g.wait - 0.2) / 0.9)), turn = Math.min(1, dt * 7), k = g.wait > 1.2 ? 0 : 1;
+      g.body.position.x = -g.out * back * (g.since < 0.12 || g.wait > 0.2 || p.guns.swivel ? run : 0);
+      g.body.rotation.y += (-g.out * g.train * k - g.body.rotation.y) * turn; g.barrel.rotation.z += (g.out * g.pitch * k - g.barrel.rotation.z) * turn;
+    }
+    this.battered(dt, h);
     // The anchor: catted at the bow, or down on its cable.
     const cat = skinAt(p, 0.86, 0.96, -1, 0.35), down = 1 - work.aweigh, out = moored ? 0 : down; this.anchor.position.copy(cat).y -= 0.2 + out * (cat.y + 4);
     this.anchor.visible = out < 0.9; this.cable.mesh.visible = out > 0.02;
@@ -442,45 +493,109 @@ export class ShipModel {
     const brace = side * (Math.PI / 2 - open);
     run.start();
     this.heave = (this.heave + dt * 0.8) % 1;
+    const hung = this.hung;
     for (const r of this.rig) {
-      const { plan: s, mast: m, cloth } = r, want = clamp01(h.hoist * this.tops - s.order) * (reef && s.kind === 'square' && s.order > 1 ? 0 : 1), short = reef ? 0.72 : 1;
+      const { plan: s, mast: m, cloth } = r, state = this.wounds?.masts[r.i].state ?? 'up';
+      // (Over the side it hangs as it fell; a jury mast has its own scrap of sail.)
+      if (!r.jury) cloth.mesh.visible = state !== 'over' || s.kind !== 'jib';
+      if (r.jury ? state !== 'jury' : state !== 'up' && state !== 'falling') continue;
+      const rope = state === 'falling' ? LOOSE : run; hung[r.i] = state === 'falling';
+      const want = clamp01(h.hoist * (r.jury ? 1.4 : this.tops) - s.order) * (reef && s.kind === 'square' && s.order > 1 ? 0 : 1), short = reef ? 0.72 : 1;
       r.set += Math.max(-dt * 0.5, Math.min(dt * 0.5, want - r.set));
       const k = ease(clamp01(r.set)), loose = (1 - k) * 0.9, fl = flog * k;
       if (s.kind === 'square') {
-        const y = s.order === 1 || p.L < 15 ? s.y : mix(s.y - s.drop * 0.42, s.y, k), yard = r.yard!, z = this.stay(m, y).z + m.r + 0.22;
+        const y = s.order === 1 || p.L < 15 || r.jury ? s.y : mix(s.y - s.drop * 0.42, s.y, k), yard = r.yard!, z = this.stay(m, y).z + m.r + 0.22;
         yard.position.set(0, y, z); yard.rotation.set(0, brace, -h.heel * 0.04);
         const c = Math.cos(brace), n = Math.sin(brace), drop = s.drop * mix(0.07, short, k), hw = s.w * 0.47, fw = mix(hw * 0.96, s.foot * 0.49, k), set = (x: number, yy: number, f: number, o: V) => o.set(x * c + f * n, yy, z - x * n + f * c);
         cloth.hang(set(-fw, y - drop, 0.2 * k, P0), set(fw, y - drop, 0.2 * k, P1), set(hw, y - 0.08, 0.06, P2), set(-hw, y - 0.08, 0.06, P3), N.set(n, 0.06, c), (0.05 + s.drop * 0.24 * strength * (h.fill / Math.max(0.1, h.hoist)) * k) * (fl > 0.7 ? 0.35 : 1), t + s.y, fl, loose * 0.5, s.drop * 0.1 * k);
         for (const e of [1, -1]) {
           // Braces aft to the rail (or the next mast), sheets down to the yard or deck below, lifts to the cap.
-          const arm = set(e * s.w * 0.5, y, 0, A), aft = m === p.masts[p.masts.length - 1] ? 1 : -1; run.add(arm, B.set(e * halfAt(p, m.z + aft * -p.L * 0.22, 9) * 0.9, gunwale(p, stationAt(p, m.z - p.L * 0.2)), m.z - p.L * 0.2), 0.014);
-          run.add(arm, this.stay(m, y + s.w * 0.24), 0.012);
-          if (k > 0.2 && s.order === 1) run.add(e > 0 ? P1 : P0, B.set(e * halfAt(p, m.z - 1, 9), gunwale(p, stationAt(p, m.z)), m.z - 1 + (e * side > 0 ? -1.5 : 1.5)), 0.016);
+          const arm = set(e * s.w * 0.5, y, 0, A), aft = m === p.masts[p.masts.length - 1] ? 1 : -1; rope.add(arm, B.set(e * halfAt(p, m.z + aft * -p.L * 0.22, 9) * 0.9, gunwale(p, stationAt(p, m.z - p.L * 0.2)), m.z - p.L * 0.2), 0.014);
+          rope.add(arm, this.stay(m, y + s.w * 0.24), 0.012);
+          if (k > 0.2 && s.order === 1) rope.add(e > 0 ? P1 : P0, B.set(e * halfAt(p, m.z - 1, 9), gunwale(p, stationAt(p, m.z)), m.z - 1 + (e * side > 0 ? -1.5 : 1.5)), 0.016);
         }
       } else if (s.kind === 'gaff') {
         const yaw = -boom, sag = 0.12 * h.fill * h.lee, peakUp = mix(0.12, 0.72, k), throat = mix(s.y + 0.55, s.y + s.drop * short, k), cb = Math.cos(yaw), sb = Math.sin(yaw), gy = yaw - sag, cg = Math.cos(gy), sg = Math.sin(gy), z = m.z;
         r.boom!.rotation.set(0, yaw, 0); r.gaff!.position.set(0, throat, z - (throat / m.top) * m.top * 0.012); r.gaff!.rotation.set(peakUp, gy, 0, 'YXZ');
         const gl = s.foot * Math.cos(peakUp), gh = s.foot * Math.sin(peakUp);
         cloth.hang(P0.set(-sb * m.r * 1.3, s.y + 0.14, z - cb * m.r * 1.3), P1.set(-sb * s.w, s.y + 0.14, z - cb * s.w), P2.set(-sg * gl, throat + gh - 0.05, r.gaff!.position.z - cg * gl), P3.set(-sg * m.r * 1.3, throat - 0.05, r.gaff!.position.z - cg * m.r * 1.3), N.set(cb * h.lee, 0, -sb * h.lee), (0.04 + s.w * 0.15 * strength * (h.fill / Math.max(0.1, h.hoist))) * k, t, fl * 0.8, loose);
-        const tip = A.set(-sb * (s.w - 0.3), s.y - 0.05, z - cb * (s.w - 0.3)), zs = Math.max(-p.L * 0.46, z - s.w * 0.82), horse = B.set(Math.max(-1, Math.min(1, tip.x * 0.4)), gunwale(p, stationAt(p, zs)) + 0.05, zs); if (p.L < 15) horse.y = deckAt(p, 0, zs) + 0.1; else horse.set(tip.x * 0.3, deckAt(p, 0, zs) + 0.1, zs); run.add(tip, horse, 0.02); run.add(tip, horse.clone().add(v3(0.12)), 0.02);
-        const peak = C1.copy(P2); run.add(peak, this.stay(m, Math.min(m.top - 0.3, throat + gh + 1.6)), 0.014); run.add(tip, this.stay(m, m.top * 0.93), 0.012);
+        const tip = A.set(-sb * (s.w - 0.3), s.y - 0.05, z - cb * (s.w - 0.3)), zs = Math.max(-p.L * 0.46, z - s.w * 0.82), horse = B.set(Math.max(-1, Math.min(1, tip.x * 0.4)), gunwale(p, stationAt(p, zs)) + 0.05, zs); if (p.L < 15) horse.y = deckAt(p, 0, zs) + 0.1; else horse.set(tip.x * 0.3, deckAt(p, 0, zs) + 0.1, zs); rope.add(tip, horse, 0.02); rope.add(tip, horse.clone().add(v3(0.12)), 0.02);
+        const peak = C1.copy(P2); rope.add(peak, this.stay(m, Math.min(m.top - 0.3, throat + gh + 1.6)), 0.014); rope.add(tip, this.stay(m, m.top * 0.93), 0.012);
       } else {
         // On its stay, clew sheeted to the lee side.
         const root = p.masts[0], head = this.stay(m, s.y), tackT = clamp01((s.w - p.sprit.from[2]) / (p.sprit.to[2] - p.sprit.from[2])), tack = P0.copy(at(p.sprit.from)).lerp(at(p.sprit.to), tackT).setY(mix(p.sprit.from[1], p.sprit.to[1], tackT) + 0.25), up = P3.copy(tack).lerp(head, mix(0.1, 0.97, k));
         const zc = root.z + s.foot, lee = h.lee * (0.25 + open * 0.55), clew = P1.set(lee * p.B * 0.36 * k, mix(tack.y + 0.2, deckAt(p, 0, zc) + s.drop, k), mix(tack.z - 0.9, zc, k));
         cloth.hang(tack, clew, P2.copy(up).add(v3(0, 0, -0.08)), up, N.set(h.lee, 0, 0.3), (0.05 + (s.w - s.foot) * 0.12 * strength * (h.fill / Math.max(0.1, h.hoist))) * k, t + s.y, fl, loose * 0.45);
-        if (k > 0.1) run.add(clew, A.set(h.lee * halfAt(p, zc - 1.6, 9) * 0.92, gunwale(p, stationAt(p, zc - 1.6)), zc - 1.6), 0.018); run.add(tack, head, 0.016);
+        if (k > 0.1) rope.add(clew, A.set(h.lee * halfAt(p, zc - 1.6, 9) * 0.92, gunwale(p, stationAt(p, zc - 1.6)), zc - 1.6), 0.018); rope.add(tack, head, 0.016);
       }
       cloth.mesh.visible = r.set > 0.001 || s.kind !== 'jib';
     }
     // The falls of the halyards, down to the pins (they jump as they're hauled on).
-    for (const [x, y, z] of p.pins) { const m = p.masts.reduce((a, q) => (Math.abs(q.z - z) < Math.abs(a.z - z) ? q : a)); run.add(A.set(x, y + 0.85, z), this.stay(m, m.hounds - 0.4).add(v3(Math.sign(x) * m.r)), 0.016); }
+    for (const [x, y, z] of p.pins) { const m = p.masts.reduce((a, q) => (Math.abs(q.z - z) < Math.abs(a.z - z) ? q : a)); if ((this.wounds?.masts[p.masts.indexOf(m)].state ?? 'up') === 'up') run.add(A.set(x, y + 0.85, z), this.stay(m, m.hounds - 0.4).add(v3(Math.sign(x) * m.r)), 0.016); }
     run.end();
   }
 
+  private hung: boolean[] = [];
+
+  // ---- shot about -------------------------------------------------------------------------------------------
+
+  /** Masts as they stand, lean, lie over the side or drift astern; and the holes in her. */
+  private battered(dt: number, h: Hull) {
+    const w = this.wounds; if (!w) return;
+    this.poles.forEach((q, i) => {
+      const m = w.masts[i], g = q.g; q.spare.visible = m.state === 'jury';
+      if (q.link) q.link.visible = m.state === 'up' && w.masts[i - 1].state === 'up';
+      if (m.state === 'gone' || m.state === 'jury') {
+        // Cut loose: it lies in the sea where she left it, and goes down by and by.
+        if (g.parent === this.group) { const sea = this.group.parent?.parent; if (sea && q.adrift >= 0 && this.lying[i]) { sea.attach(g); q.adrift = 1e-3; q.off.set(m.side, 0, 0).applyQuaternion(this.group.getWorldQuaternion(Q)).setY(0).normalize(); } else g.visible = false; }
+        if (q.adrift > 0) { q.adrift += dt; const k = Math.exp(-q.adrift / 1.6); g.position.addScaledVector(q.off, (3 * k * Math.min(1, q.adrift * 2) + 0.12) * dt); g.position.y += (Math.sin(this.t * 0.9) * 0.08 - (q.adrift > 14 ? 0.35 : k)) * dt; if (q.adrift > 30) { g.visible = false; q.adrift = 0; } }
+        this.lying[i] = false; return;
+      }
+      if (g.parent !== this.group || !g.visible) { this.group.add(g); g.scale.setScalar(1); g.visible = true; }
+      q.adrift = 0; this.lying[i] = m.state === 'over';
+      // Turned about where it broke: over the side, and a little aft.
+      const f = m.fall, a = f <= 0 ? 0 : restAngle(this.plan, q.m) * (f < 1 ? f * f * (0.3 + 0.7 * f) : 1 + Math.sin(this.t * 1.1) * 0.012);
+      A.set(0, q.snap, q.m.z); g.quaternion.setFromAxisAngle(AXIS.set(-0.16, 0, -m.side).normalize(), a);
+      g.position.copy(A).sub(B.copy(A).applyQuaternion(g.quaternion));
+    });
+    if (w.version === this.seen) return;
+    this.seen = w.version; let n = 0, k = 0; const p = this.plan;
+    for (const o of w.holes) {
+      const t = stationAt(p, o.z), low = keelAt(p, t), frac = clamp01((o.y - low) / (gunwale(p, t) - low)), at = skinAt(p, t, frac, o.side, 0.02 + p.L * 0.0007);
+      const along = skinAt(p, Math.min(1, t + 0.02), frac, o.side).sub(skinAt(p, Math.max(0, t - 0.02), frac, o.side)).normalize(), up = skinAt(p, t, Math.min(1, frac + 0.04), o.side).sub(skinAt(p, t, Math.max(0, frac - 0.04), o.side)).normalize();
+      const out = N.crossVectors(up, along).multiplyScalar(o.side); up.crossVectors(out, along).multiplyScalar(o.side); if (up.y < 0) up.negate();
+      M.makeBasis(D.crossVectors(up, out), up, out); Q.setFromRotationMatrix(M); const r = Wounds.radius(o) * 1.25;
+      M.compose(at, Q, S.set(r, r, 1)); this.gashes.setMatrixAt(n++, M);
+      if (o.patched) { M.compose(at, Q, S.set(r, r, 1)); this.planks.setMatrixAt(k++, M); }
+    }
+    this.gashes.count = n; this.planks.count = k; this.gashes.instanceMatrix.needsUpdate = this.planks.instanceMatrix.needsUpdate = true;
+  }
+  private lying: boolean[] = [];
+
   dispose() {
+    for (const q of this.poles) if (q.g.parent !== this.group) this.group.add(q.g);
     this.group.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh) m.geometry.dispose(); (o as THREE.InstancedMesh).isInstancedMesh && (o as THREE.InstancedMesh).dispose(); });
     for (const d of this.trash) d.dispose();
   }
 }
+/** A hole knocked through planking, in the plane z = 0 and a radius of 1: black within, raw splinters round it, and the same on the inside of the bulwark. */
+function gash() {
+  const b = new Build(), n = 11, dark = col(0x070504), raw = [col(0xe8c48c), col(0xb98a55), col(0x7a5330)], r = (i: number) => 0.62 + 0.3 * Math.abs(Math.sin(i * 2.7)) + 0.1 * Math.sin(i * 5.1);
+  const p = (i: number, q: number, z: number) => { const a = (i / n) * Math.PI * 2; return v3(Math.cos(a) * q * 1.12, Math.sin(a) * q * 0.86, z); };
+  for (const z of [0, -0.2]) for (let i = 0; i < n; i++) {
+    const c = v3(0, 0, z); b.quad(c, p(i, r(i), z), p(i + 1, r((i + 1) % n), z), c, dark);
+    // Splinters: torn planks standing out (or in) along the grain.
+    const s = z ? -1 : 1, q = r(i), long = 0.32 + 0.3 * Math.abs(Math.sin(i * 1.9)), tip = p(i + 0.5, q * (0.55 + 0.2 * Math.sin(i * 3)), z + s * 0.1 * (1 + (i % 3))), w = p(i + 0.5, q + long * 0.5, z + s * 0.012);
+    b.quad(p(i + 0.08, q * 1.02, z + s * 0.01), p(i + 0.92, r((i + 1) % n) * 1.02, z + s * 0.01), tip, tip, raw[i % 3]);
+    b.quad(p(i + 0.2, q * 0.98, z + s * 0.008), p(i + 0.8, q * 0.98, z + s * 0.008), w, w, raw[(i + 1) % 3], [0, 0, 0.3, 0.1], 0.8);
+  }
+  return b.done();
+}
+/** Three odd planks and a cross-piece nailed over it. */
+function planking() {
+  const b = new Build(), wood = [col(0xe0b878), col(0xc99b60), col(0xd6ab6c)];
+  for (const s of [1, -1]) { const z = s > 0 ? 0.045 : -0.245; [0.52, 0, -0.52].forEach((y, i) => b.box(2.7 - i * 0.25, 0.48, 0.05, v3(i * 0.08 - 0.06, y, z), wood[i], new THREE.Euler(0, 0, [0.07, -0.05, 0.1][i]))); b.box(0.3, 1.9, 0.045, v3(-0.75, 0, z + s * 0.045), wood[1], new THREE.Euler(0, 0, 0.06)); for (const x of [-1, 1.05]) for (const y of [0.5, 0, -0.5]) b.box(0.05, 0.05, 0.02, v3(x, y, z + s * 0.035), IRON); }
+  return b.done();
+}
+const LOOSE = { add(_a: V, _b: V, _r?: number) { /* parted */ } }, AXIS = v3();
 const UP = v3(0, 1, 0), D = v3(), E = v3(), S = v3(), M = new THREE.Matrix4(), Q = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), A = v3(), B = v3(), C1 = v3(), N = v3(), P0 = v3(), P1 = v3(), P2 = v3(), P3 = v3();

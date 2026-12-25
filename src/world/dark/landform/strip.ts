@@ -17,8 +17,10 @@ export interface StripSpec {
   profile(u: number, length: number, at: (d: number) => [number, number]): Knot[];
   /** metres between vertices, along and across */
   fine?: number;
+  /** the land it is laid over */
+  land(x: number, z: number): number;
   /** how the rock breaks: how far (m) a point is pushed out along the level, and up */
-  carve(x: number, y: number, z: number, crag: number, u: number): [number, number];
+  carve(x: number, y: number, z: number, crag: number, u: number, d: number): [number, number];
   /** per vertex, 0..1 each: flowstone, violet light, trodden dust, red strata */
   paint(u: number, d: number, y: number, crag: number): [number, number, number, number];
 }
@@ -54,7 +56,13 @@ export class Strip {
       this.knots = k.length;
       const row = new Float64Array(k.length * 3);
       let last = -1e9;
-      k.forEach(([d, y, c], j) => { last = Math.max(last + 0.02, d); row[j * 3] = last; row[j * 3 + 1] = y; row[j * 3 + 2] = c ?? 0; });
+      // At its two ends it comes down to the land it lies on.
+      const u = (i / n) * this.length, own = smooth(0, 10, Math.min(u, this.length - u));
+      k.forEach(([d, y, c], j) => {
+        last = Math.max(last + 0.02, d);
+        const land = own < 1 ? spec.land(this.xs[i]! + this.nx[i]! * last, this.zs[i]! + this.nz[i]! * last) : 0;
+        row[j * 3] = last; row[j * 3 + 1] = mix(land, y, own); row[j * 3 + 2] = (c ?? 0) * own;
+      });
       this.rows.push(row);
       for (const d of [row[0]!, row[row.length - 3]!]) {
         const x = this.xs[i]! + this.nx[i]! * d, z = this.zs[i]! + this.nz[i]! * d, b = this.box;
@@ -89,7 +97,8 @@ export class Strip {
     let j = 0;
     while (j < K - 2 && D(j + 1) < at.d) j++;
     const a = D(j), t = (at.d - a) / Math.max(1e-6, D(j + 1) - a), Y = (q: number) => mix(A[q * 3 + 1]!, B[q * 3 + 1]!, f);
-    return { y: mix(Y(j), Y(j + 1), t), crag: mix(A[j * 3 + 2]!, B[j * 3 + 2]!, f), edge: Math.min(at.d - d0, d1 - at.d), u: at.row * (this.length / (this.rows.length - 1)), d: at.d };
+    const u = at.row * (this.length / (this.rows.length - 1));
+    return { y: mix(Y(j), Y(j + 1), t), crag: mix(A[j * 3 + 2]!, B[j * 3 + 2]!, f), edge: Math.min(at.d - d0, d1 - at.d, u, this.length - u), u, d: at.d };
   }
   /** The place `d` out at `u` along, on the profile. */
   point(u: number, d: number, out = new THREE.Vector3()) {
@@ -146,7 +155,7 @@ export class Strip {
     for (let k = 0; k < rows * across; k++) {
       const c = C[k]!;
       if (c > 0.02) {
-        const x = P[k * 3]!, y = P[k * 3 + 1]!, z = P[k * 3 + 2]!, X = N[k * 3]!, Z = N[k * 3 + 2]!, h = Math.hypot(X, Z) || 1, [out, up] = this.spec.carve(x, y, z, c, U[k * 2]!);
+        const x = P[k * 3]!, y = P[k * 3 + 1]!, z = P[k * 3 + 2]!, X = N[k * 3]!, Z = N[k * 3 + 2]!, h = Math.hypot(X, Z) || 1, [out, up] = this.spec.carve(x, y, z, c, U[k * 2]!, U[k * 2 + 1]!);
         P[k * 3] = x + (X / h) * out;
         P[k * 3 + 1] = y + up;
         P[k * 3 + 2] = z + (Z / h) * out;

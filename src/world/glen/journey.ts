@@ -21,6 +21,7 @@ import { WorldTime } from '../worldTime';
 import { Weather } from '../weather';
 import { buildKingsRoad } from '../kingsRoad';
 import { buildPortAurelle } from '../portAurelle';
+import { DrownedCoast } from '../coast/build';
 import { PORT_ORIGIN } from '../portCity';
 import { River } from '../water';
 import { Ocean } from '../sea/ocean';
@@ -43,12 +44,16 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['The coast road', 2415, 148, 15, 2470, 14, 20],
   [forest==='birch'?'Silver Wood':expanded?'Deepwood':'Hazelwood', expanded?woodPath(-32):247, expanded?-32:29, 1.71, expanded?247:249, expanded?10.8:8.6, expanded?-48:12],
   // The Glen's own country. Heights here are metres above the ground looked at.
-  ['Under the Scar', -16, -262, 9, -112, 12, -438],
-  ['The Kings’ Hollow', -112, -384, 2.4, -112, 12, -438],
-  ['The Old Crypt', -108, -405, 2.1, -112, 9, -440],
-  ['The Toll Stakes', -23, -327, 2.6, -60, 1, -360],
+  ['Under the Scar', -150, -206, 12, -290, 12, -378],
+  ['Hanger Camp', -372, -246, 3, -362, 1.5, -276],
+  ['The Toll Stakes', -526, -260, 2.6, -566, 1, -275],
   ['Warden Wood Den', -121, -345, 2.2, -135, 1, -354],
-  ['Crow Perch', -63, -322, 6, -80, 2, -336],
+  ['Crow Perch', -514, -286, 8, -538, 2, -302],
+  ['Behind the Scar', -588, -298, 9, -640, 10, -430],
+  ['The Kings’ Hollow', -640, -376, 2.4, -640, 12, -430],
+  ['The Old Crypt', -636, -397, 2.1, -640, 9, -432],
+  ['Blackpine Warcamp', -318, -536, 9, -346, 1, -560],
+  ['Downs Camp', -474, -118, 8, -500, 1, -138],
   ['The North Field', 1, -140, 2.6, -26, 1, -180],
   ['Coombe Warcamp', -186, -345, 9, -212, 1, -372],
   ['Gap Watch', -40, -492, 7, -66, 3, -512],
@@ -57,18 +62,29 @@ const stops: [string, number, number, number, number, number, number][] = [
   ['Scar Hanger', -372, -248, 1.8, -398, 6, -268],
   ['Grey Beck', -421, 34, 3, -396, 1, 70],
   ['The Crown Road', -430, 90, 7, -590, 12, 92],
-  ['The Gravewood Trail', -296, 214, 2, -330, 4, 288],
-  ['The Deadwood', -404, 330, 1.8, -372, 5, 306],
-  ['The Walled Graveyard', -338, 296, 7, -340, 1, 332],
-  ['Black Lyn', -216, 280, 2.2, -240, 1, 298],
+  ['The Beck Meadow', -276, 226, 3, -372, 1, 312],
+  ['The Gravewood Trail', 522, -304, 3, 560, 4, -430],
+  ['The Deadwood', 636, -560, 1.8, 668, 5, -584],
+  ['The Walled Graveyard', 702, -594, 7, 700, 1, -558],
+  ['Black Lyn', 576, -578, 2.2, 600, 1, -596],
   ['Barrow Hill and the Meadow Lane', -4, 214, 9, -30, 4, 330],
   // On from Gull Ridge: the coast road north, and the city at the end of it.
   ['The coast road north', 2452, -150, 9, 2470, 2, -330],
+  // The Drowned Coast (docs/design/drowned-coast.md). The far point is again metres above the ground there.
+  ['Old Aurelle', 2612, 176, 9, 2668, 1, 228],
+  ['The Ledge', 2447, -180, 3, 2447, 4, -235],
+  ['Wreckers’ Head', 2262, -262, 5, 2238, 7, -266],
+  ['Saltreach', 2768, -704, 5, 2790, 0, -640],
+  ['The Wrong Wood', 2284, -940, 2.4, 2284, 3, -1000],
+  ['The Hulks', 3170, -800, 8, 3110, 2, -845],
   ['The bay below the hills', 3110, -1024, 12, 3240, 3, -1104],
+  ['The White Stag', 3330, -1040, 30, 3345, 10, -1330],
+  ['The Lavender Mile', 3480, -1066, 6, 3420, 1, -1110],
   ['The brow above Port Aurelle', PORT_ORIGIN[0] + 4, PORT_ORIGIN[1] + 246, 5, PORT_ORIGIN[0] + 10, 6, PORT_ORIGIN[1] - 10],
   ['The Grand Exchange', PORT_ORIGIN[0] - 48, PORT_ORIGIN[1] + 8, 1.7, PORT_ORIGIN[0] + 40, 4, PORT_ORIGIN[1] - 4],
 ];
-const HOME = 13, COAST = stops.length - 4;
+const HOME = stops.findIndex((s) => s[0] === 'Under the Scar');
+const COAST = stops.findIndex((s) => s[0] === 'The coast road north');
 export async function journey() {
   const params = new URLSearchParams(location.search),
     clean = params.has('clean');
@@ -106,6 +122,7 @@ export async function journey() {
   const kings = buildKingsRoad(scene, world.mats, fx);
 
   const port = buildPortAurelle(scene, world.mats, fx);
+  const coast = new DrownedCoast(scene, port, world.mats, fx);
   new River(scene, world.valley.waterMaterial);
   const ocean = new Ocean(scene, SUN_DIR);
   world.valley.connect(kings.clearings);
@@ -295,7 +312,7 @@ export async function journey() {
     eye.z -= speed * (cos(yaw) * f + sin(yaw) * s);
     if (ground) slide?.(eye);
     eye.y += speed * (held('E') - held('Q'));
-    eye.x = T.MathUtils.clamp(eye.x, -730, 4900);
+    eye.x = T.MathUtils.clamp(eye.x, -850, 4900);
     eye.z = T.MathUtils.clamp(eye.z, -2100, 600);
     // Free flight can pass below bridges. Only walking snaps to the deck.
     const level=cameraWaterLevel(eye.x,eye.z);
@@ -321,6 +338,8 @@ export async function journey() {
     ocean.update(dt, eye);
     kings.update(dt, time.state.night);
     port.update(dt, time.state.night);
+    coast.update(dt, time.state.night, eye, eye);
+    coast.atmosphere(r, eye);
     r.render(dt,level);
   }
   const { sin, cos } = Math;

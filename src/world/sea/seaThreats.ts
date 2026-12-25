@@ -41,12 +41,33 @@ export function pirateFit(danger: number): { hull: HullId; fit: Fit } {
   return { hull: 'galleon', fit: { ...fit, guns: 3, hull: 2, sails: 2, keel: 2 } };
 }
 
-export interface PirateOpts { name?: string; captain?: string; hull?: HullId; fit?: Fit; bounty?: number; colours?: [number, number]; tag?: string }
+/** A pirate, or somebody you've made an enemy of: a trader running for it, or the Crown's own patrol. */
+export type Colours = 'pirate' | 'trader' | 'navy';
+export interface PirateOpts { /** a ship already at sea (sea traffic) */ ship?: Ship; flies?: Colours; name?: string; captain?: string; hull?: HullId; fit?: Fit; bounty?: number; colours?: [number, number]; tag?: string }
 
 export interface PirateSave {
   hull:HullId; fit:Fit; name:string; captain:string; tag:string; bounty:number; danger:number; pos:[number,number,number]; yaw:number; motion:ShipMotion; sections:number[]; sails:number; phase:PhaseState; reload:Record<number,number>;
   boarders:{hp:number;local:[number,number,number]}[]; defenders:{hp:number;local:[number,number,number]}[];
 }
+/**
+ * How a gun captain finds the range: the first salvo is a guess, he sees where it
+ * falls, and each after it lands closer, until you turn away or he shifts sides.
+ */
+class Eye {
+  private off = new THREE.Vector2(); private side = 0; private yaw = 0; private tried = 0;
+  constructor(private skill: number) {}
+  /** How far out the next salvo is laid (m), and the next guess is better. */
+  err(by: Ship, prey: Ship, side: number, out = new THREE.Vector3()) {
+    const d = by.pos.distanceTo(prey.pos), swung = Math.abs(wrap(prey.yaw - this.yaw)) * Math.min(1, Math.abs(prey.speed) / 4);
+    if (side !== this.side || !this.tried) { const s = () => (seaRandom() < 0.5 ? -1 : 1) * (0.45 + seaRandom() * 0.55); this.off.set(s() * d * 0.3 * this.skill, s() * 15 * this.skill); this.side = side; this.tried = 0; }
+    else { this.off.multiplyScalar(0.45).add(V2.set((seaRandom() - 0.5) * swung * d * 0.25, (seaRandom() - 0.5) * swung * 14)); }
+    this.tried++; this.yaw = prey.yaw;
+    const fx = (prey.pos.x - by.pos.x) / Math.max(1, d), fz = (prey.pos.z - by.pos.z) / Math.max(1, d), n = () => (seaRandom() - 0.5) * 5 * this.skill;
+    return out.set(fx * this.off.x - fz * this.off.y + n(), 0, fz * this.off.x + fx * this.off.y + n());
+  }
+}
+const V2 = new THREE.Vector2(), way = (s: Ship) => new THREE.Vector3(Math.sin(s.yaw) * s.speed, 0, Math.cos(s.yaw) * s.speed);
+
 export class PirateShip {
   readonly ship: Ship;
   state: 'hunt' | 'broadside' | 'board' | 'flee' | 'struck' | 'boarded' | 'taken' | 'sunk' = 'hunt';
@@ -65,20 +86,26 @@ export class PirateShip {
   private reload = { [-1]: 2, [1]: 4 } as Record<number, number>;
   private side: -1 | 1 = 1;
   private t = 0;
+  private eye: Eye;
   readonly bounty: number;
+  readonly flies: Colours;
+  /** someone else's ship she's after (sea traffic); null when it's you */
+  quarry: { ship: Ship | null } | null = null;
 
   constructor(private scene: THREE.Scene, private fx: FX, private bolts: Bolts, at: THREE.Vector3, readonly danger: number, opts: PirateOpts = {}) {
     const pf = pirateFit(danger);
     const hull = opts.hull ?? pf.hull, fit = opts.fit ?? pf.fit;
     const [hc, tc] = opts.colours ?? [0x1e1a1c, 0x8a1a1a];
-    this.ship = new Ship(scene, hull, fit, { name: opts.name ?? PIRATE_NAMES[Math.floor(seaRandom() * PIRATE_NAMES.length)], hullColor: hc, trim: tc });
+    this.flies = opts.flies ?? 'pirate';
+    this.ship = opts.ship ?? new Ship(scene, hull, fit, { name: opts.name ?? PIRATE_NAMES[Math.floor(seaRandom() * PIRATE_NAMES.length)], hullColor: hc, trim: tc });
     this.ship.owner = 'pirate';
     this.ship.crew = this.ship.def.crewMax;
-    this.ship.pos.copy(at);
-    this.ship.yaw = seaRandom() * Math.PI * 2;
+    if (!opts.ship) { this.ship.pos.copy(at); this.ship.yaw = seaRandom() * Math.PI * 2; }
     this.ship.anchored = false;
     this.ship.sailSet = 1;
-    this.crew = this.crewStart = Math.round(this.ship.def.crewMax * 2 + 4 + danger * 3);
+    this.eye = new Eye(Math.max(0.4, 1.15 - danger * 0.14));
+    this.crew = this.crewStart = this.flies === 'trader' ? this.ship.def.crewMax + 2 : Math.round(this.ship.def.crewMax * 2 + 4 + danger * 3);
+    if (this.flies === 'trader') this.state = 'flee';
     this.captain = opts.captain ?? `Captain of ${this.ship.name}`;
     this.tag = opts.tag ?? '';
     this.bounty = opts.bounty ?? Math.round(60 + danger * 90 + this.ship.def.length * 6);
@@ -90,9 +117,11 @@ export class PirateShip {
     this.ship.crew = Math.max(0, Math.min(this.ship.def.crewMax, Math.round(this.crew / 2)));
   }
 
-  /** Beaten enough to strike: her hull shot through, or too few hands to fight her. */
+  /** Beaten enough to strike: her hull shot through, foundering, dismasted, or too few hands to fight her. */
   get beaten() {
-    return this.ship.hullFrac < 0.28 || this.crew < this.crewStart * 0.3;
+    // (Nobody dies for a hold full of cloth.)
+    if (this.flies === 'trader') return this.ship.hullFrac < 0.72 || this.ship.sailHp < this.ship.stats.sails * 0.45 || (this.ship.wounds?.sailing ?? 1) < 0.6 || this.crew < this.crewStart * 0.7;
+    return this.ship.hullFrac < 0.28 || this.ship.water > 0.75 || (this.ship.wounds?.sailing ?? 1) < 0.2 || this.crew < this.crewStart * 0.3;
   }
 
   /** Steering, sailing and gunnery against the player's ship. */
@@ -113,7 +142,7 @@ export class PirateShip {
       return;
     }
     // Beaten: strike the colours (most do; the proud and the desperate run).
-    if (this.state !== 'struck' && !this.grappled && this.beaten) this.state = this.tag || seaRandom() < 0.25 ? 'flee' : 'struck';
+    if (this.state !== 'struck' && !this.grappled && this.beaten) this.state = this.flies !== 'trader' && (this.tag || seaRandom() < 0.25) ? 'flee' : 'struck';
     if (this.state === 'flee' && this.beaten && this.crew < this.crewStart * 0.2) this.state = 'struck';
     if ((!prey || prey.sunk) && this.state !== 'struck') this.state = 'flee';
     let want = s.yaw;
@@ -141,8 +170,9 @@ export class PirateShip {
           const off = Math.abs(wrap(bearing - beamYaw));
           if (this.reload[side] <= 0 && off < 0.5 && dist < 110) {
             const shot: ShotKind = this.danger > 3.4 && seaRandom() < 0.2 ? 'fire' : this.danger > 1.8 && prey.sailHp > prey.stats.sails * 0.5 && seaRandom() < 0.3 ? 'chain' : 'ball';
-            gunnery.broadside(s, side, dist, prey.pos, undefined, { shot });
-            this.reload[side] = Gunnery.reload(s, 2) + seaRandom() * 2;
+            const wait = Gunnery.reload(s, 2) + seaRandom() * 2;
+            gunnery.broadside(s, side, dist, prey.pos, way(prey), { shot, wait, err: this.eye.err(s, prey, side), high: shot === 'chain' ? prey.def.deckY + 3 + prey.length * 0.2 : 0.2 + seaRandom() * (prey.def.deckY + 1.2) });
+            this.reload[side] = wait;
           }
         }
       } else if (this.state === 'board') {
@@ -208,7 +238,7 @@ export class PirateShip {
   private pirate(i: number, at: THREE.Vector3, captain: boolean) {
     const b = new Bandit(i % 3 === 2 ? 'crossbow' : 'sword', at, this.scene, this.bolts, undefined, PIRATE_LOOKS[i % PIRATE_LOOKS.length]);
     b.kind = 'pirate';
-    b.name = captain ? this.captain : i % 3 === 2 ? 'Pirate Gunner' : 'Pirate Cutthroat';
+    b.name = captain ? this.captain : this.flies === 'pirate' ? (i % 3 === 2 ? 'Pirate Gunner' : 'Pirate Cutthroat') : this.flies === 'navy' ? (i % 3 === 2 ? 'Marine' : 'Navy Hand') : 'Deckhand';
     b.level = Math.round(10 + this.danger * 3 + (captain ? 3 : 0));
     b.hp = b.maxHp = captain ? 1400 + this.danger * 300 + (this.tag ? 400 : 0) : 650 + this.danger * 220;
     b.hitDamage = 32 + this.danger * 10 + (captain ? 12 : 0);
@@ -629,6 +659,7 @@ export class Shark implements Target, SeaTarget {
 export class Consort {
   readonly ship: Ship;
   private reload = { [-1]: 3, [1]: 5 } as Record<number, number>;
+  private eye = new Eye(0.6);
   constructor(scene: THREE.Scene, at: THREE.Vector3, yaw: number, readonly name: string, hull: HullId = 'brigantine') {
     this.ship = new Ship(scene, hull, { ...STOCK_FIT(), guns: 2, hull: 1, sails: 1 }, { name, hullColor: 0x24467e, trim: 0xe8c060 });
     this.ship.owner = 'npc';
@@ -660,8 +691,9 @@ export class Consort {
         this.reload[sd] -= dt;
         const off = Math.abs(wrap(bearing - (s.yaw - sd * (Math.PI / 2))));
         if (this.reload[sd] <= 0 && off < 0.5 && dist < 110) {
-          gunnery.broadside(s, sd, dist, foe.ship.pos);
-          this.reload[sd] = Gunnery.reload(s, 2) + 1;
+          const wait = Gunnery.reload(s, 2) + 1;
+          gunnery.broadside(s, sd, dist, foe.ship.pos, way(foe.ship), { wait, err: this.eye.err(s, foe.ship, sd) });
+          this.reload[sd] = wait;
         }
       }
     } else if (leader) {

@@ -259,6 +259,10 @@ export class Undead implements Target {
   maxHp: number;
   damageScale=1;
   level=3;
+  /** what the bestiary calls it, when it isn't the Glen's own dead (the drowned) */
+  known?: string;
+  /** last touches once the body is loaded */
+  dress?: (c: Character, own: THREE.MeshStandardMaterial[]) => void;
   radius = 0.34;
   halfHeight = 0.82;
   position = new THREE.Vector3();
@@ -384,6 +388,7 @@ export class Undead implements Target {
         if (mat.isMeshStandardMaterial && !this.mats.includes(mat)) this.mats.push(mat);
       }
     });
+    this.dress?.(c, this.mats);
     this.group.add(c.root);
     this.group.visible = true;
     // The grave splits open.
@@ -436,7 +441,7 @@ export class Undead implements Target {
     this.lockable = false;
     this.setState('dying');
     targets.delete(this);
-    events.emit('enemyDied', { at: this.center.clone(), enemyId: this.id, kind: this.kind });
+    events.emit('enemyDied', { at: this.center.clone(), enemyId: this.id, kind: this.known ?? this.kind });
     this.fx.add.spawn({ pos: this.center, spread: 1.4, count: 14, life: [0.4, 1], size: [0.1, 0.02], color: this.kind === 'zombie' ? 0x4a3a2a : 0xd8d0bc, color2: 0x1a140e, gravity: 5, upBias: 0.4 });
   }
 

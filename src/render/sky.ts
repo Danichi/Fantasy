@@ -28,6 +28,8 @@ export class Sky {
     night: { value: 0 },
     rain: { value: 0 },
     flash: { value: 0 },
+    // Rain and fog between you and the sky, and their colour (display-linear).
+    murk: { value: 0 }, murkTint: { value: new THREE.Color() },
     sun: { value: new THREE.Vector3() },
     moon: { value: new THREE.Vector3() },
     moonPhase: { value: 0 },
@@ -48,7 +50,7 @@ export class Sky {
         skyGL +
         `
       varying vec3 dir;
-      uniform float flash,moonPhase;
+      uniform float flash,moonPhase,murk; uniform vec3 murkTint;
       uniform vec3 sun,moon;
       ${densityGL}
       ${skyVolumeGL}
@@ -100,6 +102,7 @@ export class Sky {
         vec3 col=cloudSky(d,clearSky);
         vec3 display=sRGBTransferOETF(vec4(max(col,vec3(0.)),1.)).rgb;
         gl_FragColor=sRGBTransferEOTF(vec4(highlands(display,d)+flash*.33,1.));
+        gl_FragColor.rgb=mix(gl_FragColor.rgb,murkTint,murk*(1.-.55*smoothstep(.0,.8,d.y)*(1.-murk)));
         #include <colorspace_fragment>
       }`,
     });
@@ -109,6 +112,7 @@ export class Sky {
     this.mesh.renderOrder = 1000;
     this.capture.add(new THREE.Mesh(shell, mat));
   }
+  setMurk(k: number, tint: THREE.Color) { this.uniforms.murk.value = k; this.uniforms.murkTint.value.copy(tint); }
   /** Follow the graphics settings. */
   configure() {
     this.uniforms.cloudSteps.value = CLOUD_STEPS[G.clouds];

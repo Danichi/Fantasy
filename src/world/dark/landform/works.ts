@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { rubble } from '../masonry/build';
 import { Mason, noise3, type P3 } from '../masonry/mason';
 import { darkHeightAt } from './index';
-import { lands, STAIR_W, tierFoot, flight, tierTop, STAIRS, FALL_U, pathOut, PATH_W } from './gravewoodLand';
+import { LIFT, lands, STAIR_W, tierFoot, flight, tierTop, STAIRS, FALL_U, pathOut, PATH_W } from './gravewoodLand';
 
 // What was built on the Gravewood's own landforms, before the flowstone ran
 // over it: retaining walls, two great buttresses with the wheel on them,
@@ -145,7 +145,6 @@ export const LAND_PARTS: LandPart[] = [
     lay(s) {
       facing(s, 1, FALL_U - 58, FALL_U - 38.6, (t) => 0.45 + t * 0.6);
       facing(s, 1, FALL_U + 38.6, FALL_U + 60, (t) => 1.05 - t * 0.6);
-      facing(s, 1, FALL_U - 27.6, FALL_U - 17, (t) => 1.05 - t * 0.75);
       facing(s, 3, FALL_U + 24, FALL_U + 46, (t) => 0.5 + Math.sin(t * Math.PI) * 0.5);
       facing(s, 4, FALL_U - 50, FALL_U - 30, (t) => 0.55 + Math.sin(t * Math.PI) * 0.4);
     },
@@ -156,8 +155,8 @@ export const LAND_PARTS: LandPart[] = [
     lay(s) {
       const land = lands().terraces, at = (u: number, d: number): [number, number] => { const p = land.point(FALL_U + u, d); return [p.x, p.z]; };
       const w = at(-13, 59), w2 = at(-50, 78), e = at(9, 62), e2 = at(40, 74);
-      aqueduct(s, w2, w, 40.5, 7, 1);
-      aqueduct(s, e, e2, 52, 5, 0);
+      aqueduct(s, w2, w, 40.5 + LIFT, 7, 1);
+      aqueduct(s, e, e2, 52 + LIFT, 5, 0);
     },
   },
   {

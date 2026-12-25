@@ -7,7 +7,7 @@ The landscape now has regional ridges, shelves, basins, gullies and alternate wa
 | Area | Terrain and route character |
 | --- | --- |
 | Elder Glen / Meadow Lane | Western wooded ridge, northern watershed, eastern knoll, meadow shelves, West Ridge Trail and Northspring Walk. |
-| Gravewood | Shallow basin of peat, fen pools and dense dead timber below the Downs. Its shape is part of the base ground now (`glen/glenlands.ts`). |
+| Gravewood | Shallow basin of peat, fen pools and dense dead timber behind the north-east hills. Its shape is part of the base ground now (`glen/glenlands.ts`). |
 | King's Road | Lantern ridge and valley, Lantern Beck and Mere, ridgeway and bank walk, Millbrook hills. Lantern Bridge carries the road. |
 | Crown Road | Rocky spurs, Crownwater ravine and basin, Watchman's Spur, an angled road bridge aligned with the actual road; six graded spurs preserve access to the older roadside sites, including the cottage and barrow. |
 | Port Aurelle | Coastal headland, southern shelves and a marked headland walk around the established harbour and city. |

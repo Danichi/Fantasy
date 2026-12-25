@@ -53,7 +53,7 @@ export interface HelmReadout {
   tether?: string;
   hints?: string;
   /** a small boat's own instruments: boom (rad, + to port), how full the sail is, a puff on her (0..1), what she's doing */
-  small: { boom: number; fill: number; hoist: number; gust: number; doing: string; /** what the canvas is doing, and where her masts stand (of her length, + forward) */ canvas?: string; masts?: number[]; ship?: boolean; good?: boolean; showHints: boolean };
+  small: { boom: number; fill: number; hoist: number; gust: number; doing: string; /** what the canvas is doing, and where her masts stand (of her length, + forward) */ canvas?: string; masts?: number[]; ship?: boolean; good?: boolean; showHints: boolean; /** shot holes: [side (+1 left), along her (+ forward), 0 patched / 1 open / 2 letting in water] */ holes?: number[][]; /** masts lost */ down?: boolean[]; /** looking along the guns */ sight?: { text: string; ready: boolean; held: boolean } };
 }
 
 const CSS = `
@@ -68,6 +68,7 @@ body .sea-hud.small{left:28px;bottom:26px !important;transform:none;width:auto;m
 body .sea-hud.small[data-mode=deck]{left:26px;bottom:172px !important;zoom:.86}
 .sea-hud .skf em.dim{color:#c3d6d6;font-size:13px}.sea-hud .skf em.warn{color:#ffb18c}.sea-hud .skf em i{font-style:normal;color:#d9c9a4}.sea-hud .skf em i.up{color:#bff0d2}
 body .sea-hud.small::before,body .sea-hud.small::after{display:none !important}
+.sea-sight{position:fixed;left:50%;top:50%;transform:translate(-50%,-30px);width:240px;text-align:center;pointer-events:none;color:#cfd6d6;opacity:.75;font:600 16px/1.2 Alegreya,serif;text-shadow:0 1px 2px #000,0 0 5px #000,0 0 9px #000a}.sea-sight svg{display:block;width:60px;height:60px;margin:0 auto;filter:drop-shadow(0 0 1px #000) drop-shadow(0 1px 2px #000b);transition:transform .15s}.sea-sight.ready{color:#ffe9b8;opacity:.95}.sea-sight.held svg{transform:scale(.72)}
 .sea-hud .skf{display:flex;align-items:center;gap:14px}.sea-hud .skf svg{width:104px;height:104px;flex:none;filter:drop-shadow(0 2px 5px #0007)}
 .sea-hud .skf b{font:600 30px/1 IM Fell English SC,serif;color:#fff6dd}.sea-hud .skf b span{font-size:14px;color:#dfe9e6;margin-left:4px}.sea-hud .skf em{display:block;font:15px/1.3 Alegreya,serif;color:#f1e6cd}.sea-hud .skf em.good{color:#bff0d2}
 .sea-hud.small .sea-route{color:#f0dfb4;font-size:13px}.sea-hud.small .sea-message{margin-top:4px}.sea-hud.small footer{border:0;margin-top:6px;padding-top:0;line-height:1.5;color:#e9e4d6}
@@ -82,6 +83,8 @@ const stat = (label: string, value: string, bar?: number) =>
 export class SailingHud {
   readonly el: HTMLDivElement;
   private water: HTMLDivElement;
+  /** the mark in the middle of the view, with the guns under your eye */
+  private sight = document.createElement('div');
   private air = 1;
   private under = false;
   private t = 0;
@@ -99,14 +102,15 @@ export class SailingHud {
     this.el.setAttribute('aria-label', 'Sailing and swimming');
     this.water = document.createElement('div');
     this.water.className = 'sea-water';
-    root.append(this.el);
+    this.sight.className = 'sea-sight'; this.sight.style.display = 'none'; this.sight.innerHTML = '<svg viewBox="0 0 60 60" aria-hidden="true"><path d="M30 6V22M30 38V54M6 30H22M38 30H54" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="30" cy="30" r="1.6" fill="currentColor"/></svg><span></span>';
+    root.append(this.el, this.sight);
     document.body.append(this.water);
     new ResizeObserver(() => document.body.style.setProperty('--sea-hud-height', `${this.el.classList.contains('small') && innerWidth > 800 ? 36 : this.el.getBoundingClientRect().height}px`)).observe(
       this.el,
     );
   }
   hide() {
-    this.el.style.display = 'none';
+    this.el.style.display = this.sight.style.display = 'none';
     delete document.body.dataset.seaTravel;
     this.t = 0;
   }
@@ -118,7 +122,7 @@ export class SailingHud {
   swim(stamina: number, depth: number, fast: boolean, nearBoat: boolean, hints: string) {
     this.el.style.display = 'block';
     this.el.dataset.mode = this.under ? 'diving' : 'swimming';
-    document.body.dataset.seaTravel = this.el.dataset.mode;
+    document.body.dataset.seaTravel = this.el.dataset.mode; this.sight.style.display = 'none';
     this.el.classList.remove('small');
     this.el.innerHTML = `<header><h3>${this.under ? 'Below the surface' : fast ? 'Swimming fast' : 'Swimming'}</h3><span class="sea-mode">${this.under ? depth.toFixed(1) + ' m deep' : 'Surface water'}</span></header><div class="sea-grid">${stat('Stamina', pct(stamina), stamina)}${stat('Breath', pct(this.air), this.air)}</div><div class="sea-message ${this.air < 0.3 || stamina < 0.15 ? 'warn' : ''}">${this.air < 0.3 ? 'Air is running low — rise to the surface.' : stamina < 0.15 ? 'Rest at the surface or climb aboard.' : nearBoat ? 'A boat is nearby. Swim to its side to climb aboard.' : 'Rest at the surface to recover. Look for a ladder or a shallow shore.'}</div><footer>${hints}</footer>`;
   }
@@ -130,8 +134,9 @@ export class SailingHud {
     const hull = r.sections.reduce((a, b) => a + b, 0) / 3, puff = s.gust > 0.45;
     // Each mast's sail, swung to the wind.
     const cloth = (x: number, y: number, len: number, w: number) => { const ex = x - Math.sin(s.boom) * len, ey = y + Math.cos(s.boom) * len, b = belly * (len / 24); return `<path d="M${x.toFixed(1)} ${y.toFixed(1)}Q${((x + ex) / 2 - Math.cos(s.boom) * b).toFixed(1)} ${((y + ey) / 2 - Math.sin(s.boom) * b).toFixed(1)} ${ex.toFixed(1)} ${ey.toFixed(1)}" fill="none" stroke="#fffaf0" stroke-width="${w.toFixed(1)}" stroke-linecap="round"/>`; };
-    const thick = 1.5 + s.hoist * 2.4, sails = s.masts && s.masts.length > 1 ? s.masts.map((m) => { const y = 48 - m * 62; return cloth(50 + Math.sin(s.boom) * 9, y - Math.cos(s.boom) * 9, 18, thick); }).join('') : r.rowboat ? '<path d="M28 52L72 52" stroke="#fffaf0" stroke-width="1.8" stroke-linecap="round"/>' : cloth(50, 41, Math.hypot(bx - 50, by - 41), thick);
-    const dial = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#0b1f2b88" stroke="${puff ? '#ffe9a8' : '#e8d29d77'}" stroke-width="${puff ? 2.6 : 1.4}"/><path d="M50 50L${rim(from - wedge, 45)}A45 45 0 0 1 ${rim(from + wedge, 45)}Z" fill="#e0765033"/><path d="M50 22Q62 38 59 72L41 72Q38 38 50 22Z" fill="#c99a63" stroke="#fff3d8" stroke-width="1.4"/>${sails}<g transform="rotate(${from.toFixed(0)} 50 50)"><path d="M50 ${puff ? 25 : 21}L43 5L50 9L57 5Z" fill="${puff ? '#ffe9a8' : '#a9dcea'}"/></g></svg>`;
+    const thick = 1.5 + s.hoist * 2.4, sails = s.masts && s.masts.length > 1 ? s.masts.map((m, i) => { if (s.down?.[i]) return `<circle cx="50" cy="${(48 - m * 62).toFixed(1)}" r="2" fill="#ff9b73"/>`; const y = 48 - m * 62; return cloth(50 + Math.sin(s.boom) * 9, y - Math.cos(s.boom) * 9, 18, thick); }).join('') : r.rowboat ? '<path d="M28 52L72 52" stroke="#fffaf0" stroke-width="1.8" stroke-linecap="round"/>' : s.down?.[0] ? '<circle cx="50" cy="41" r="2" fill="#ff9b73"/>' : cloth(50, 41, Math.hypot(bx - 50, by - 41), thick);
+    const holes = (s.holes ?? []).map(([side, z, k]) => { const y = 47 - z * 50, w = 8.4 * Math.min(1, (y - 21) / 16); return `<circle cx="${(50 - side * w).toFixed(1)}" cy="${y.toFixed(1)}" r="${k ? 2.6 : 1.9}" fill="${k === 2 ? '#ff5a3c' : k ? '#ffb45e' : '#8a6a48'}" stroke="#1a0f08" stroke-width=".7"/>`; }).join('');
+    const dial = `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="46" fill="#0b1f2b88" stroke="${puff ? '#ffe9a8' : '#e8d29d77'}" stroke-width="${puff ? 2.6 : 1.4}"/><path d="M50 50L${rim(from - wedge, 45)}A45 45 0 0 1 ${rim(from + wedge, 45)}Z" fill="#e0765033"/><path d="M50 22Q62 38 59 72L41 72Q38 38 50 22Z" fill="#c99a63" stroke="#fff3d8" stroke-width="1.4"/>${sails}${holes}<g transform="rotate(${from.toFixed(0)} 50 50)"><path d="M50 ${puff ? 25 : 21}L43 5L50 9L57 5Z" fill="${puff ? '#ffe9a8' : '#a9dcea'}"/></g></svg>`;
     const fast = r.units === 'knots' ? r.knots : speed * 3.6, deg = Math.round((((180 - (r.heading * 180) / Math.PI) % 360) + 360) % 360), rose = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'][Math.round(deg / 45) % 8];
     const gun = (t: number) => (t <= 0 ? '<i class="up">ready</i>' : `<i>${Math.ceil(t)}s</i>`);
     const line = (t: string, c = '') => `<em${c ? ` class="${c}"` : ''}>${t}</em>`;
@@ -148,5 +153,7 @@ export class SailingHud {
     const speed = r.knots / 1.94;
     this.el.classList.add('small');
     this.el.innerHTML = this.boat(r, r.small, speed);
+    const g = r.small.sight; this.sight.style.display = g ? 'block' : 'none';
+    if (g) { this.sight.className = `sea-sight${g.ready ? ' ready' : ''}${g.held ? ' held' : ''}`; (this.sight.lastElementChild as HTMLElement).textContent = g.text; }
   }
 }

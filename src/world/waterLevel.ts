@@ -8,6 +8,7 @@ import { landscapeWaterAt } from './landscape/layout';
 import { darkWater, heightAt, riverX, RIVER_LEVEL, DROWNED_MERE } from './terrainHeight';
 import { macroElevAt, SEA_LEVEL } from './worldMap';
 import { coastWater } from './port/coast';
+import { coastSea } from './coast/land';
 
 // Where the water is (World Expansion phase 5): the Elder Glen river, Port
 // Aurelle's harbour and the open sea. Swimming, fishing and wading all ask here.
@@ -34,7 +35,9 @@ export function waterSurfaceAt(x: number, z: number): number | null {
   // The river (constant level along its channel through the valley).
   if (Math.abs(x - riverX(z)) < 32 && z > -702 && z < 600 && ground < RIVER_LEVEL) return RIVER_LEVEL;
   // Port Aurelle's harbour and basin are finer than the map's cells.
-  if (ground < SEA_LEVEL && coastWater(x, z)) return SEA_LEVEL;
+  if (ground < SEA_LEVEL && (coastWater(x, z) || coastSea(x, z))) return SEA_LEVEL;
+  // (that coast has its own shoreline; the wide map's cells know nothing of it)
+  if (x > 2470 && x < 3780 && z > -1130 && z < 600) return null;
   // The mere over the Drowned Watchtower keeps its own level.
   if (Math.abs(x - DROWNED_MERE.x) < DROWNED_MERE.r + 14 && Math.abs(z - DROWNED_MERE.z) < DROWNED_MERE.r + 14 && ground < DROWNED_MERE.water && Math.hypot(x - DROWNED_MERE.x, z - DROWNED_MERE.z) < DROWNED_MERE.r + 14) return DROWNED_MERE.water;
   // The sea: wherever the map says ocean and the ground is below the waterline.

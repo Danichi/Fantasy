@@ -37,6 +37,7 @@ export function showBridge(h: BridgeHost) {
     ['seaLash', 'Lash helm'],
     ['seaCut', 'Cut harpoon line'],
     ['seaSpyglass', 'Spyglass'],
+    ['seaHail', 'Hail a ship'],
     ['seaShot', 'Change ammunition'],
     ['seaMode', 'Assisted / advanced sailing'],
     ['seaTrimIn', 'Trim in'],
@@ -84,6 +85,7 @@ export function showBridge(h: BridgeHost) {
                 'seaTrimOut',
                 'seaCut',
                 'seaSpyglass',
+                'seaHail',
                 'seaShot',
                 'seaRow',
               ];

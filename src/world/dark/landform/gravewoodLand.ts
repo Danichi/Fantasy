@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { mulberry32 } from '../../../core/math';
-import { livingHeightAt } from '../../terrainHeight';
+import { GRAVEWOOD, livingHeightAt } from '../../terrainHeight';
 import { noise3 } from '../masonry/mason';
 import { mix, smooth, Strip, wave, type Knot, type StripSpec } from './strip';
 
@@ -10,12 +10,17 @@ import { mix, smooth, Strip, wave, type Knot, type StripSpec } from './strip';
 // canyon under the western scarp, with the rift in its floor.
 
 const L = livingHeightAt;
+type Pt = [number, number];
+/** A place given from the middle of the Gravewood, so that these go wherever the wood does. */
+const from = (pts: Pt[]): Pt[] => pts.map(([x, z]) => [GRAVEWOOD.x + x, GRAVEWOOD.y + z]);
+/** The heights below are written for a wood whose graves lie 6 m up; the wood's own lie this much higher. */
+export const LIFT = 10;
 
 // ---- The Weeping Terraces ----
 /** Where along the terraces the violet comes down. */
 export const TIERS = 7;
 export let FALL_U = 0;
-const TERRACE_LINE: [number, number][] = [[-370, 404], [-352, 412], [-335, 416], [-318, 417], [-301, 416.5], [-284, 413.5], [-266, 409]];
+const TERRACE_LINE = from([[-74, 74], [-56, 82], [-39, 86], [-22, 87], [-5, 86.5], [12, 83.5], [30, 79]]);
 /** how far from the fall, west negative */
 const off = (u: number) => u - FALL_U;
 /** 1 in the middle of the hill, falling away along the wings */
@@ -29,7 +34,7 @@ const east = (u: number) => smooth(2.3, 4.8, off(u));
 /** flowstone hangs in lobes, with a crease where two meet */
 const lobe = (u: number, i: number) => { const w = 7.5 + (i * 3.7) % 5, t = u + wave(u / 19, i + 70) * 6 + i * 4.1; return Math.abs(Math.sin((t / w) * Math.PI)) ** 0.7 * (2.1 + wave(u / 17, i + 80) * 1.1); };
 const footing = (u: number, i: number) => mix(FEET[0][i]!, FEET[1][i]!, east(u)) + (i ? wave(u / 15, i + 3) * 3.1 + 1.6 : 0.8 + wave(u / 9, 2) * 0.8) - lobe(u, i) * (i ? 1.25 : 0.5) + cleft(u, i) * (i ? 5.5 + i * 0.8 : 1);
-export const tierTop = (u: number, i: number, len: number) => mix(0.3, 1, stand(u, len)) * (mix(TOPS[0][i]!, TOPS[1][i]!, east(u)) + (i > 1 ? wave(u / 21, i + 60) * 1.5 : 0)) + 1.6;
+export const tierTop = (u: number, i: number, len: number) => mix(0.3, 1, stand(u, len)) * (mix(TOPS[0][i]!, TOPS[1][i]!, east(u)) + (i > 1 ? wave(u / 21, i + 60) * 1.5 : 0)) + 1.6 + LIFT;
 export const STAIR_W = 2.3;
 /** The way up: a stair on every tier of the west side, left and right by turns; and one on the east, to a ledge beside the fall. [tier, from the fall] */
 export const STAIRS: readonly [number, number][] = [[0, -14], [1, -25], [2, -13], [3, -24], [4, -12], [5, -23], [6, -12], [1, 24]];
@@ -38,7 +43,7 @@ export interface Flight { tier: number; u: number; from: number; to: number }
 const flights: Flight[] = [];
 export function flight(n: number): Flight {
   if (!flights[n]) {
-    const [i, off] = STAIRS[n]!, u = FALL_U + off, len = FALL_U * 2, foot = tierFoot(u, i), run = Math.max(1.9, (tierTop(u, i, len) - (i ? tierTop(u, i - 1, len) + 0.25 : 1.4)) * 1.42), room = i ? foot - tierFoot(u, i - 1) - 4.6 : 1.4;
+    const [i, off] = STAIRS[n]!, u = FALL_U + off, len = FALL_U * 2, foot = tierFoot(u, i), run = Math.max(1.9, (tierTop(u, i, len) - (i ? tierTop(u, i - 1, len) + 0.25 : 1.4 + LIFT)) * 1.42), room = i ? foot - tierFoot(u, i - 1) - 4.6 : 1.4;
     const from = foot - Math.max(0, Math.min(run * 0.42, room));
     flights[n] = { tier: i, u, from, to: from + run };
   }
@@ -59,6 +64,7 @@ export function tierFoot(u: number, i: number): number {
 const TERRACES: StripSpec = {
   name: 'terraces',
   line: TERRACE_LINE,
+  land: L,
   profile(u, len, at) {
     FALL_U = len / 2;
     const g = (d: number) => L(...at(d)), k: Knot[] = [], end = mix(74, 112, stand(u, len)), y0 = g(0);
@@ -88,7 +94,7 @@ const TERRACES: StripSpec = {
 
 // ---- The canyon ----
 /** Runs north; east is to the right of it. */
-const CANYON_LINE: [number, number][] = [[-468, 318], [-470, 285], [-476, 245], [-483, 200], [-481, 155], [-473, 110], [-466, 66], [-458, 24]];
+const CANYON_LINE = from([[-140, -62], [-142, -95], [-148, -135], [-155, -180], [-153, -225], [-145, -270], [-138, -314], [-130, -356]]);
 export const PATH_W = 4.2;
 /** how deep it is, 0..1: it comes up to the land's own level at both ends */
 const deep = (u: number, len: number) => smooth(0, 0.3, u / len) * smooth(0, 0.27, 1 - u / len);
@@ -97,17 +103,18 @@ export const pathDown = (u: number, len: number) => smooth(0.12, 0.74, u / len);
 export const pathOut = (u: number) => 13.5 + wave(u / 21, 5) * 4.2 + wave(u / 8, 6) * 0.9;
 export const riftOut = (u: number) => -9 + wave(u / 30, 11) * 7 + wave(u / 9, 12) * 1.8;
 const riftDeep = (u: number, len: number) => smooth(0.17, 0.36, u / len) * smooth(0.12, 0.3, 1 - u / len);
-const FLOOR = -13;
+const FLOOR = -13 + LIFT;
 const CANYON: StripSpec = {
   name: 'canyon',
   line: CANYON_LINE,
+  land: L,
   profile(u, len, at) {
     const g = (d: number) => L(...at(d)), q = deep(u, len), W = -68, E = 42, w = (n: number, s: number, a: number) => wave(u / n, s) * a * q;
     const ground = (d: number) => g(d), floor = (d: number) => mix(ground(d), FLOOR + wave(u / 14, 21) * 0.9 + Math.abs(d + 6) * 0.05, q);
     const rd = riftOut(u), rw = mix(0.6, 3.4 + wave(u / 11, 14) * 1.3, riftDeep(u, len)), bottom = mix(0, 13.6, riftDeep(u, len));
-    const path = pathOut(u), down = pathDown(u, len), rimE = mix(ground(path + 8), Math.max(ground(path + 8), 5) + 9.5 + wave(u / 17, 15) * 4 + wave(u / 6, 25) * 1.5, q), py = mix(mix(ground(path), rimE - 1.5, q * 0.9), floor(path - 4) + 0.6, down);
+    const path = pathOut(u), down = pathDown(u, len), rimE = mix(ground(path + 8), Math.max(ground(path + 8), 5 + LIFT) + 9.5 + wave(u / 17, 15) * 4 + wave(u / 6, 25) * 1.5, q), py = mix(mix(ground(path), rimE - 1.5, q * 0.9), floor(path - 4) + 0.6, down);
     // The west: a mesa in two storeys on the scarp's own foot, scree fanned under it.
-    const face = -33 + w(24, 16, 8) + w(11, 17, 4.5) + w(5, 27, 1.6), scree = 10 + w(9, 18, 5.5), gf = ground(face - 14), cap = mix(gf, Math.max(gf + 6, 30 + wave(u / 27, 19) * 6 + wave(u / 8, 29) * 2.2), q), shelf = mix(ground(face - 5), mix(FLOOR, cap, 0.56) + wave(u / 19, 20) * 3.5 + wave(u / 7, 28) * 1.3, q);
+    const face = -33 + w(24, 16, 8) + w(11, 17, 4.5) + w(5, 27, 1.6), scree = 10 + w(9, 18, 5.5), gf = ground(face - 14), cap = mix(gf, Math.max(gf + 6, 30 + LIFT + wave(u / 27, 19) * 6 + wave(u / 8, 29) * 2.2), q), shelf = mix(ground(face - 5), mix(FLOOR, cap, 0.56) + wave(u / 19, 20) * 3.5 + wave(u / 7, 28) * 1.3, q);
     const foot = mix(ground(face), FLOOR + 6.5 + wave(u / 10, 23) * 3, q);
     const k: Knot[] = [[W, ground(W), 0], [Math.min(W + 14, face - 21), mix(ground(W + 14), cap + 1.5, q), 0], [face - 13, cap, 0.25 * q], [face - 11, mix(cap, shelf, 0.45), q], [face - 9, shelf + 0.8, q], [face - 3.6, shelf, 0.25 * q], [face - 2, mix(shelf, foot, 0.5), q], [face, foot, 0.6 * q], [face + scree, floor(face + scree) + 0.5, 0.05]];
     k.push([Math.min(rd - rw - 5, rd - rw - 0.6), floor(rd - rw - 5), 0], [rd - rw, floor(rd - rw) - 0.1, 0.8 * q], [rd - rw * 0.42, floor(rd) - bottom, 0.1], [rd + rw * 0.42, floor(rd) - bottom, 0.8 * q], [rd + rw, floor(rd + rw) - 0.1, 0]);
@@ -117,17 +124,20 @@ const CANYON: StripSpec = {
     return k;
   },
   // Buttresses and gullies, hard beds that stand out and soft ones cut back, faces broken off square.
-  carve(x, y, z, c) {
+  carve(x, y, z, c, u, d) {
     const rib = 1 - Math.abs(noise3(x * 0.13, y * 0.03, z * 0.13) * 2 - 1), bed = y * 0.46 + noise3(x * 0.03, 3, z * 0.03) * 5, i = Math.floor(bed), f = bed - i, step = mix(noise3(i * 5.17, 1.5, 2.5), noise3((i + 1) * 5.17, 1.5, 2.5), smooth(0.74, 1, f));
     const split = Math.floor(noise3(x * 0.3, y * 0.05, z * 0.3) * 6) / 6, chip = noise3(x * 0.75, y * 0.6, z * 0.75) - 0.5;
-    return [((rib - 0.55) * 3.6 + (noise3(x * 0.3, y * 0.05, z * 0.3) - 0.5) * 1.6 + (step - 0.5) * 1.5 + (split - 0.45) * 2.3 + chip * 1.3) * c, chip * 0.6 * c];
+    const out = ((rib - 0.55) * 3.6 + (noise3(x * 0.3, y * 0.05, z * 0.3) - 0.5) * 1.6 + (step - 0.5) * 1.5 + (split - 0.45) * 2.3 + chip * 1.3) * c;
+    // (the wall above the path stays off it: there is always room to pass)
+    const room = d - pathOut(u) - PATH_W / 2;
+    return [room > -0.5 && room < 9 ? Math.min(out, 0.15 + Math.max(0, room)) : out, chip * 0.6 * c];
   },
   paint(u, d, y, c) {
     const len = lands().canyon.length, q = deep(u, len), p = Math.abs(d - pathOut(u)), rd = riftOut(u), r = riftDeep(u, len);
     const stream = (k: number, amp: number) => 1 - smooth(0.7, 1.7, Math.abs(d - (rd + 9 + wave(u / 17, k) * amp + wave(u / 6, k + 1) * 1.4)));
     const dry = q * (1 - c) * Math.max(stream(41, 5), stream(44, 7), 1 - smooth(0.6, 1.5, Math.abs(d - (rd - 8 + wave(u / 15, 47) * 4)))) * smooth(0.55, 0.9, q);
     const trod = (1 - smooth(0.2, 2.3, p + (noise3(u * 0.35, 7, d * 0.5) - 0.5) * 2.2)) * (0.35 + 0.65 * smooth(0.02, 0.1, u / len));
-    return [0, r * smooth(-14, -25, y), Math.max(trod, dry * 0.85), smooth(0.03, 0.3, q)];
+    return [0, r * smooth(-14, -25, y - LIFT), Math.max(trod, dry * 0.85), smooth(0.03, 0.3, q)];
   },
 };
 
@@ -144,7 +154,7 @@ export function lands() {
 // ---- Loose stone ----
 export interface Boulder { x: number; y: number; z: number; w: number; h: number; d: number; pale: number; red: number }
 type High = (x: number, z: number) => number;
-const POOL: [number, number] = [-318, 398];
+const POOL = from([[-22, 68]])[0]!;
 /** Big pale stones, worn round, crowding the edge of the pool. */
 export function poolBoulders(high: High): Boulder[] {
   const r = mulberry32(5150), out: Boulder[] = [];

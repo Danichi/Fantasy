@@ -15,7 +15,7 @@ test('the shaft, the canyon and the terraces can be walked, and the living land 
     p.invulnerable = true;
     g.worldFlags.gravewoodCleared = true;
     j.instant = true;
-    const spots = [[-299, 343], [-476, 200], [-335, 470]], heights = () => spots.map(([x, z]) => H.heightAt(x, z)), living = heights();
+    const { x: GX, y: GZ } = H.GRAVEWOOD, spots = [[41, 13], [-153, -180], [-39, 140]].map(([x, z]) => [GX + x!, GZ + z!] as const), heights = () => spots.map(([x, z]) => H.heightAt(x, z)), living = heights();
     const wheel = g.wheels.wheel.nodes().find((n: any) => n.id === 'gravewood');
     const by = wheel.pos.clone().add(new g.THREE.Vector3(2.6, 0, 2.4));
     by.y = H.heightAt(by.x, by.z) + 0.2;
@@ -64,7 +64,7 @@ test('the shaft, the canyon and the terraces can be walked, and the living land 
       return { ok: true, at: '', pos: p.pos.toArray(), want: null, lowest };
     };
     // Down the shaft's stair, over the lost treads, and back up.
-    const round = (a: number, r: number): [number, number] => [-299 + Math.cos(a) * r, 343 + Math.sin(a) * r], tread = (i: number) => round(0.95 - (i + 0.5) * ((Math.PI * 2 * 1.32) / 112), 8);
+    const round = (a: number, r: number): [number, number] => [GX + 41 + Math.cos(a) * r, GZ + 13 + Math.sin(a) * r], tread = (i: number) => round(0.95 - (i + 0.5) * ((Math.PI * 2 * 1.32) / 112), 8);
     const down: [number, number, number?][] = [round(0.78, 12), round(0.84, 9.8)], up: [number, number, number?][] = [tread(120)];
     for (let i = 1; i < 116; i += 2) if (i !== 31) down.push([...tread(i), i === 33 ? 1 : 0]);
     for (let i = 115; i > 0; i -= 2) if (i !== 31) up.push([...tread(i), i === 29 ? 1 : 0]);
@@ -95,13 +95,13 @@ test('the shaft, the canyon and the terraces can be walked, and the living land 
   for (let i = 0; i < 3; i++) expect(Math.abs(r.dark[i]! - r.living[i]!)).toBeGreaterThan(3);
   expect(r.active).toBe(false);
   expect(r.after).toEqual(r.living);
-  expect(r.descent).toMatchObject({ ok: true });
+  expect(r.descent, JSON.stringify(r.descent)).toMatchObject({ ok: true });
   expect(r.descent.lowest).toBeLessThan(r.brink - 25);
-  expect(r.climb).toMatchObject({ ok: true });
+  expect(r.climb, JSON.stringify(r.climb)).toMatchObject({ ok: true });
   expect(r.climb.pos[1]).toBeGreaterThan(r.brink - 1.5);
-  expect(r.canyonWalk).toMatchObject({ ok: true });
-  expect(r.canyonWalk.lowest).toBeLessThan(-8);
-  expect(r.terraceWalk).toMatchObject({ ok: true });
+  expect(r.canyonWalk, JSON.stringify(r.canyonWalk)).toMatchObject({ ok: true });
+  expect(r.canyonWalk.lowest).toBeLessThan(2); // (the living land there is 14 and more)
+  expect(r.terraceWalk, JSON.stringify(r.terraceWalk)).toMatchObject({ ok: true });
   expect(r.terraceWalk.pos[1]).toBeGreaterThan(r.foot + 22);
   expect(errors).toEqual([]);
 });

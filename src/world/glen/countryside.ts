@@ -17,7 +17,9 @@ import { mulberry32 } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
 import { inValley } from './layout.js';
 import { landscapeTrailDistance, landscapeWaterAt, WATERCOURSES } from '../landscape/layout';
-import { channel, bankWidth, roadZ, inCountry } from './country';
+import { channel, bankWidth, roadZ, inCountry, ROAD_END } from './country';
+import { coastRoadAt } from '../coast/land';
+import { plantCoast } from '../coast/planting';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
 import { cragModel, limestone } from './limestone';
 import { shrubModel } from './botany';
@@ -25,6 +27,7 @@ import { wildMaterial } from './specimen';
 import { species, type Species } from './species';
 import { groves } from './groves';
 import { forestFloor } from './forestFloor';
+import { meadowFlowers } from './beckMeadow';
 import { deadwoodAt, layCanopy, planWoods, woodAt } from './woods';
 import { CRYPT_AT, dampness, glenlandWeight, graveyardGap, quarryLake, reserved } from './glenlands';
 const { sin, cos, abs, hypot, floor, max, min } = Math;
@@ -110,11 +113,11 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     if (
       inValley(x, z) ||
       !inCountry(x, z) ||
-      x > 2550 ||
       roadMask(fieldIndex(x, z)) > 0.08 ||
       reserved(x, z, pad) ||
       graveyardGap(x, z) < 5 + pad ||
-      (x > 160 && abs(z - roadZ(x)) < 5.4 + pad)
+      (x > 160 && x < ROAD_END && abs(z - roadZ(x)) < 5.4 + pad) ||
+      (x > 2380 && (coastRoadAt(x, z, 40)?.d ?? 99) < 5.6 + pad)
     )
       return false;
     for (const [a, b, w] of clear)
@@ -213,7 +216,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     }
     // The Scar is pale limestone; elsewhere the older tones stay.
     if (!wall && glenlandWeight(x, z) > 0.3) tint = [0xbccbd2, 0xb0bec4, 0xc9d0cc][floor(abs(sin(y * 0.42 + x * 0.021)) * 2.99)];
-    const pale = !wall && glenlandWeight(x, z) > 0.3 ? 1.75 : 1;
+    let pale = !wall && glenlandWeight(x, z) > 0.3 ? 1.75 : 1;
+    if (!wall && x > 2260) { tint = 0xd9c39a; pale = 1.5; }
     const base = y + h * (wall ? 0.28 : ledge ? -0.14 : 0.058);
     // Keep three batches per cell, alternating between nine profiles.
     const family = ((floor(x / span) + 2 * floor(z / span)) % 3 + 3) % 3;
@@ -463,6 +467,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       outcrop(a, b, w, w * (0.44 + 0.37 * stoneSeed()), w * 0.7, yaw + stoneSeed() * 1.4);
     }
   }
+  const seaRock = plantCoast({ plant, shade, allowed });
   // Bake soft shade under projecting eaves even outside the sun shadow map.
   for (const [x, z, w] of [
     [304, 81, 4],
@@ -483,7 +488,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     scan(mat, true);
   }
   const scenery = roadside(root, contacts, film);
-  scarStone(root, contacts, film);
+  scarStone(root, contacts, film, seaRock);
 
   const grove = groves(scatter, stems, leaves);
   const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);
@@ -497,6 +502,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   scatter.build();
   const sward = distantGrass(root);
   const banks = margins(root, film, fast);
+  const flowers = meadowFlowers(root);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
@@ -515,6 +521,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     contacts.update(p);
     sward(p);
     banks(p);
+    flowers(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;

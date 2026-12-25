@@ -65,7 +65,7 @@ export function woodGrain() {
 }
 
 /** Sailcloth: six sewn cloths, a band in the boat's colour and a star (or plain), reef points. */
-export function canvasCloth(sail: number, band: number, dressed = true) {
+export function canvasCloth(sail: number, band: number, dressed = true, torn = 0) {
   const c = document.createElement('canvas'); c.width = c.height = 512;
   const g = c.getContext('2d')!, hex = (n: number) => '#' + new THREE.Color(n).getHexString();
   g.fillStyle = hex(sail); g.fillRect(0, 0, 512, 512);
@@ -84,6 +84,12 @@ export function canvasCloth(sail: number, band: number, dressed = true) {
   }
   g.strokeStyle = 'rgba(96,74,50,.55)'; g.lineWidth = 9; g.strokeRect(0, 0, 512, 512);
   for (let i = 0; i < 9; i++) { g.strokeStyle = 'rgba(120,92,60,.85)'; g.lineWidth = 2.4; g.beginPath(); g.moveTo(40 + i * 54, 404); g.lineTo(37 + i * 54, 432); g.stroke(); }
+  // Shot holes, each with a scorched edge and a rip running down the weave from it.
+  for (let i = 0; i < [0, 5, 11, 20][torn]; i++) {
+    const x = 40 + r() * 432, y = 40 + r() * 432, q = 7 + r() * (8 + torn * 7), rip = r() < 0.35 + torn * 0.15 ? 30 + r() * 60 * torn : 0;
+    const shape = (k: number) => { g.beginPath(); for (let j = 0; j < 9; j++) { const a = (j / 9) * Math.PI * 2, d = (q + k) * (0.7 + 0.5 * Math.abs(Math.sin(j * 2.3 + i))); g.lineTo(x + Math.cos(a) * d, y + Math.sin(a) * d); } g.closePath(); g.fill(); if (rip) { g.beginPath(); g.moveTo(x - q * 0.6 - k, y); g.lineTo(x + (i % 5) * 3 - 6, y + rip + k * 2); g.lineTo(x + q * 0.6 + k, y); g.fill(); } };
+    g.fillStyle = 'rgba(70,50,34,.7)'; shape(4); g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; shape(0); g.globalCompositeOperation = 'source-over';
+  }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
   return t;
 }

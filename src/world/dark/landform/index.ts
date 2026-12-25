@@ -1,4 +1,4 @@
-import { livingHeightAt, TILE, TILE_N, TILE_STEP, tileData, tileKey } from '../../terrainHeight';
+import { GRAVEWOOD, livingHeightAt, TILE, TILE_N, TILE_STEP, tileData, tileKey } from '../../terrainHeight';
 import { lands } from './gravewoodLand';
 import { noise3 } from '../masonry/mason';
 import { GLEN_BOX, glenClaims, glenShape, glenWater, inBox, WOUND_BOX } from './glenLand';
@@ -8,7 +8,7 @@ import { GLEN_BOX, glenClaims, glenShape, glenWater, inBox, WOUND_BOX } from './
 // one shaft goes down through it.
 
 /** The shaft in the Court of the Sunwheel: x, z, radius, how deep. */
-export const SHAFT_HOLE = { x: -299, z: 343, r: 9, deep: 27 };
+export const SHAFT_HOLE = { x: GRAVEWOOD.x + 41, z: GRAVEWOOD.y + 13, r: 9, deep: 27 };
 /** the level its paving lies at */
 let brink: number | null = null;
 export function shaftBrink() {
@@ -84,7 +84,7 @@ export function darkTileData(i: number, j: number) {
       const at = s.sample(x, z);
       if (!at) continue;
       // (near its border the rock meets the land; further in, the land sinks far below it)
-      d[b * TILE_N + a] = at.edge < 2 ? at.y - at.edge * 0.4 : SUNK;
+      d[b * TILE_N + a] = at.edge < 3.2 ? at.y - at.edge * 0.4 : SUNK;
     }
   }
   dark.set(key, d);

@@ -2,6 +2,9 @@ import { HarbourLandings } from './landings';
 import { Craft } from '../../sail/craft';
 import { Hands } from '../../sail/hands';
 import type { Grip } from '../../sail/seat';
+import { Battery, type Mark } from '../../sail/battery';
+import { choresNear, Labour, placeOf, type Chore } from '../../sail/chores';
+import { Wounds, type WoundEvent } from '../../sail/wounds';
 import { Skipper, type Seat } from '../../sail/skipper';
 import { WAKES } from '../../sail/wake';
 import { standAt } from '../../sail/shore';
@@ -24,16 +27,19 @@ import { SEA_LEVEL } from '../worldMap';
 import { waterSurfaceAt } from '../waterLevel';
 import { AURELLE, HARBOUR_ROADS, LADDERS, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, portOwnedBerth } from '../portCity';
 import { Ship, NO_CONTROL, POINT_NAMES, SECTION_NAMES, type ShipControls, type ShipPerks } from './ship';
-import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, type HullId, type Fit } from './shipTypes';
-import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt, type StormCell } from './seaState';
+import { HULLS, HULL_ORDER, UPGRADES, SLOTS, STOCK_FIT, the, type HullId, type Fit } from './shipTypes';
+import { SEA, dangerAt, DANGER_NAMES, waveHeight, cellStormAt, STORMS, STORM_WAVES, BASE_WAVES, CURRENTS, windAt } from './seaState';
 import { seaPerks, canBuy, type SeaPerks } from './seamanship';
 import { FISH, type FishingSpot } from '../fishing';
-import { Gunnery, SHOT_NAMES, type ShotKind, type DeckFoe } from './gunnery';
+import { Gunnery, gunMid, SHOT_NAMES, type ShotKind, type DeckFoe } from './gunnery';
 import { PirateShip, SeaSerpent, Shark, Consort, type PirateOpts } from './seaThreats';
 import { makeBeast, BEAST_NAMES, Leviathan, type SeaBeast, type BeastId, type BeastCtx } from './seaMonsters';
 import { regionAt } from '../worldMap';
 import { GOODS, GOOD, MARKETS, price, shiftSupply, recoverSupply, offers, type Contract, type Supply } from './trade';
 import { CustomsCutter } from './seaThreats';
+import { Company, type CompanySave } from './company';
+import { bearing, Lookout, SpyglassView, type Subject } from './lookout';
+import { SeaLife } from './seaLife';
 import type { IslandPort } from './islandPorts';
 import { makeSeaEvent, treasureSite, Shoal, type SeaEvent, type SeaEventId, type EventCtx } from './seaEvents';
 import { Regatta } from './regatta';
@@ -117,6 +123,9 @@ export interface SailingSave {
   supply?: Supply;
   contracts?: Contract[];
   landfalls?: string[];
+  /** islands sighted (1) and named (2); the other ships, and what they think of you */
+  sights?: [string, 1 | 2][];
+  company?: CompanySave;
   lit?: string[];
   /** treasure maps fished out of the sea, the regatta's cups, the pearl beds' last harvest */
   treasures?: Treasure[];
@@ -147,6 +156,10 @@ export interface SailingHooks {
   signal?(id: string): void;
   /** chart the map around a point (a relit lighthouse) */
   reveal?(x: number, z: number, r: number): void;
+  /** pencil it in: seen from the sea, not walked */
+  sketch?(x: number, z: number, r: number): void;
+  /** how far the air lets you see: 1 a fine day, near 0 in fog */
+  clear?(): number;
   /** real seconds in a game day */
   dayLengthSec?(): number;
   /** sleep until morning (the cabin bed), open the map (the chart table) */
@@ -169,6 +182,7 @@ const needName = (id: string) => NEED_NAMES[id] ?? id;
 const SHIP_NAMES = ['Sea Lark', 'Dawn Runner', 'Gull’s Pride', 'Salt Rose', 'Wavecutter', 'Lucky Kettle', 'The Brave Herring', 'Morning Star', 'Tidewalker', 'Silver Wake', 'The Stubborn Mule', 'Kestrel'];
 const HULL_COLOURS: [string, number, number][] = [['Oak and gold', 0x5a3a24, 0xc9a25a], ['Crown blue', 0x24467e, 0xe8c060], ['Black and red', 0x1e1a1c, 0x8a1a1a], ['Sea green', 0x2f6a5a, 0xe8dcc0], ['White and blue', 0xd8d4cc, 0x24467e]];
 
+const LOOK = new THREE.Vector3();
 /** Seamanship: cumulative XP needed to reach each level (1..30). */
 export const seamanshipLevel = (xp: number) => {
   let lvl = 1, need = 0;
@@ -256,10 +270,15 @@ export class Sailing {
   private rogueDir = new THREE.Vector2();
   private wavebroken = false;
   private starDay = -1;
-  private eyeWarned = new WeakSet<StormCell>();
   private trawlT = 0;
-  private spyglass = false;
+  /** eyes on the horizon, the other ships, and the living sea (docs/design/sailing.md §9) */
+  readonly lookout: Lookout;
+  readonly company: Company;
+  readonly life: SeaLife;
+  private glassView = new SpyglassView();
+  spyglass = false;
   private fovWas = 62;
+  private pitchWas = 0.22;
   private tackSaid = -30001;
   private surfSaid = false;
   /** the shot in the guns, the last thunder broadside, the swivel's reload, a ram's cooldown */
@@ -300,6 +319,8 @@ export class Sailing {
   mutiny = false;
   private moraleHour = -1;
   private plugT = [0, 0, 0];
+  /** the guns as you lay them */
+  readonly battery: Battery;
 
   constructor(private scene: THREE.Scene, private fx: FX, private player: Player, private input: Input, private cam: ThirdPersonCamera, private hooks: SailingHooks) {
     this.route = new RouteGuide(scene);
@@ -310,16 +331,30 @@ export class Sailing {
     this.gunnery = new Gunnery(scene, fx);
     this.skipper = new Skipper(scene, fx, player, cam);
     this.bolts = new Bolts(scene);
-    this.gunnery.onShipHit = (ship, section, dmg, by, kind) => {
+    this.battery = new Battery(scene);
+    Wounds.told = (s, e, at, i) => this.wounded(s, e, at, i);
+    this.lookout = new Lookout({
+      call: (text, crew) => hooks.toast(crew ? `From the masthead: "${text}"` : text),
+      sketch: (x, z, r) => hooks.sketch?.(x, z, r), xp: (n, why) => this.addXp(n, why), shake: (n) => hooks.shake(n),
+    });
+    this.company = new Company(scene, this.lookout, {
+      ship: () => this.current, portName: (id) => this.portName(id), gold: () => hooks.gold(), addGold: (n) => hooks.addGold(n),
+      stow: (good, n) => this.eventCtx().stow(good, n), room: () => (this.current ? Math.max(0, this.current.stats.cargo - this.holdUsed(this.current)) : 0),
+      give: (id, n) => hooks.give(id, n), xp: (n, why) => this.addXp(n, why), toast: (m) => hooks.toast(m), talk: (a, b, c, d) => hooks.talk(a, b, c, d), close: () => hooks.close(), save: () => hooks.save(),
+      foe: (at, danger, opts) => this.spawnPirate(at, danger, opts), foes: () => this.pirates, fighting: () => this.fighting,
+    });
+    this.life = new SeaLife(scene, fx);
+    this.life.onWhale = (at) => { if (this.current) hooks.toast(`She blows! A whale, ${bearing(this.current, at.x, at.z)}.`); };
+    this.life.onPod = () => hooks.toast('Dolphins at the bow!');
+    this.gunnery.onGun = (ship, at, k) => { this.noise('gun', at, k); if (ship !== this.current) { const d = at.distanceTo(this.player.pos); if (d < 60) hooks.shake(0.12 * (1 - d / 60)); } };
+    this.gunnery.onStrike = (what, at) => this.noise(what === 'sea' ? 'splash' : what === 'sail' ? 'rip' : 'splinter', at, 1);
+    this.gunnery.onShipHit = (ship, section, dmg, by, kind, part) => {
       if (ship === this.current) {
-        hooks.shake(0.25);
+        if (part !== 'sail' && kind !== 'grape') hooks.shake(0.3);
         if (kind === 'fire') this.hooks.toast('Fire pots! She\'s burning! Your crew run for the buckets (E on deck to help).');
-        else if (kind === 'chain' && ship.sailHp < ship.stats.sails * 0.3 && ship.mastCap === 1) {
-          ship.mastCap = 0.6;
-          this.hooks.toast('Chain shot brings down the topmast! She can\'t carry full sail until the shipwright sees to it.');
-        } else if (dmg > 20 && seaRandom() < 0.3) this.hooks.toast(`A ball smashes into the ${SECTION_NAMES[section]}!`);
+        else if (part === 'hull' && dmg > 20 && seaRandom() < 0.3) this.hooks.toast(`A ball smashes into the ${SECTION_NAMES[section]}!`);
       }
-      void by;
+      if (by && by === this.current) { const pr = this.pirates.find((p) => p.ship === ship); if (pr) pr.quarry = null; else this.company.struck(ship); }
     };
     this.gunnery.onCrewHit = (ship, n, by) => {
       const pr = this.pirates.find((p) => p.ship === ship);
@@ -330,7 +365,7 @@ export class Sailing {
     this.gunnery.onRake = (ship, by) => {
       if (by === this.current && (seaRuntime.time * 1000) - this.rakeSaid > 8000) {
         this.rakeSaid = (seaRuntime.time * 1000);
-        this.hooks.toast(`Raked her! The shot runs the length of the ${ship.name}.`);
+        this.hooks.toast(`Raked her! The shot runs the length of ${the(ship.name)}.`);
         this.addXp(10);
       }
     };
@@ -385,16 +420,9 @@ export class Sailing {
       },
     });
     // Below decks: the captain's cabin, the pumps, and plugging the holes.
-    const deckPos = new THREE.Vector3(0, -999, 0), doorPos = deckPos.clone(), pumpPos = deckPos.clone();
-    const onMyDeck = () => !!self.current && !self.atHelm && !self.current.small && self.current.onDeck(self.player.pos);
+    const deckPos = new THREE.Vector3(0, -999, 0), doorPos = deckPos.clone(), chorePos = deckPos.clone();
+    const onMyDeck = () => !!self.current && !self.atHelm && !self.tied && !self.current.small && self.current.onDeck(self.player.pos);
     const nearStern = () => onMyDeck() && self.current!.hull !== 'sloop';
-    const worstSection = () => {
-      const s = self.current;
-      if (!s) return -1;
-      let i = -1, lo = 0.6;
-      s.sections.forEach((h, k) => { if (h / s.stats.hull < lo && self.plugT[k] <= 0) { lo = h / s.stats.hull; i = k; } });
-      return i;
-    };
     this.interactables.push(
       {pos:this.player.pos,radius:2,label:()=> 'Fish from the boat',enabled:()=>!!this.current&&this.current.length<12&&Math.abs(this.current.speed)<.5&&!this.portAt(this.current.pos)&&this.hooks.count('fishingRod')>0,action:()=>{const ship=this.current;if(!ship)return;ship.anchored=true;this.ctl.anchor=true;this.ctl.sail=0;const water=ship.pos.clone().add(new THREE.Vector3(Math.cos(ship.yaw)*6,0,-Math.sin(ship.yaw)*6));water.y=waterSurfaceAt(water.x,water.z)??SEA_LEVEL;this.hooks.fish?.({pos:this.player.pos.clone(),water,kind:'sea',name:'From the boat'});}},
       {pos:this.player.pos,radius:2,label:()=>this.voyages.state.active?.id==='rescue'?'Rescue the stranded fisherman':'Complete the coastal task',enabled:()=>this.voyages.canCollect(this.current),action:()=>{if(this.voyages.canCollect(this.current)){this.voyages.collect();this.hooks.save();}}},
@@ -405,28 +433,11 @@ export class Sailing {
         action: () => self.openCabin(),
       },
       {
-        pos: pumpPos, radius: 2.4,
-        label: () => (onMyDeck() && self.current!.water > 0.05 ? `Man the pumps (${Math.round(self.current!.water * 100)}% water in the hold)` : ''),
-        enabled: () => onMyDeck() && self.current!.water > 0.05,
-        action: () => {
-          const s = self.current!;
-          s.water = Math.max(0, s.water - 0.07 * s.stats.pump); s.boat.pumps = 1.5;
-          self.hooks.toast(s.water > 0.05 ? 'You heave at the pump handle. Keep at it!' : 'The pumps suck dry. She\'s sound.');
-        },
-      },
-      {
-        pos: deckPos, radius: 40,
-        label: () => { const k = onMyDeck() ? worstSection() : -1; return k >= 0 ? `Plug the leak in the ${SECTION_NAMES[k]}` : ''; },
-        enabled: () => onMyDeck() && worstSection() >= 0,
-        action: () => {
-          const s = self.current!;
-          const k = worstSection();
-          if (k < 0) return;
-          // A sailcloth patch and a plank nailed over: good enough to reach port.
-          s.sections[k] = Math.min(s.stats.hull * 0.7, s.sections[k] + s.stats.hull * 0.12);
-          self.plugT[k] = 4;
-          self.hooks.toast(`You nail a plank over the worst of the ${SECTION_NAMES[k]}. It'll hold till port.`);
-        },
+        // Whatever wants doing where you stand: a hole, wreckage, the pump, a gun.
+        pos: chorePos, radius: 2.6,
+        label: () => (self.labour ? (self.labour.c.kind === 'gun' ? 'Leave the gun' : 'Leave off') : self.choreHere ? self.choreName(self.choreHere) : ''),
+        enabled: () => !!self.labour || !!self.choreHere,
+        action: () => { if (self.labour) self.letGo(); else if (self.choreHere) self.takeUp(self.choreHere); },
       },
     );
     const prevUpdate = this.updateInteractables;
@@ -436,7 +447,8 @@ export class Sailing {
       deckPos.copy(onMyDeck() ? self.player.pos : new THREE.Vector3(0, -999, 0));
       const plan = onMyDeck() ? self.current!.boat.plan : null;
       if (plan?.door) self.current!.toWorld(doorPos.set(plan.door[0], plan.door[1], plan.door[2] + (plan.L > 15 ? 0.7 : -0.6)), doorPos); else doorPos.set(0, -999, 0);
-      if (plan) self.current!.toWorld(pumpPos.set(...plan.pump), pumpPos); else pumpPos.set(0, -999, 0);
+      self.choreHere = plan && !self.inCabin && !self.player.swimming ? choresNear(self.current!, self.current!.toLocal(self.player.pos), self.fighting)[0]?.c ?? null : null;
+      if (self.labour) chorePos.copy(self.player.pos); else if (self.choreHere) self.current!.toWorld(placeOf(self.current!, self.choreHere, chorePos), chorePos); else chorePos.set(0, -999, 0);
       pPos.copy(nearBed() ? self.player.pos : new THREE.Vector3(0, -999, 0));
     };
   }
@@ -719,7 +731,7 @@ export class Sailing {
   }
   private encounterSnapshot(): NonNullable<SailingSave['encounters']> {
     const prey = this.current ?? this.ships.get(this.lastVessel) ?? null;
-    const pirates = this.pirates.filter((p) => !p.plundered && !p.ship.sunk && p.ship.pos.distanceTo(this.player.pos) < 2200);
+    const pirates = this.pirates.filter((p) => p.flies === 'pirate' && !p.plundered && !p.ship.sunk && p.ship.pos.distanceTo(this.player.pos) < 2200);
     const lines: NonNullable<SailingSave['encounters']>['lines'] = [];
     for (const t of this.gunnery.tethers) {
       const id = [...this.ships].find(([, s]) => s === t.ship)?.[0];
@@ -753,7 +765,6 @@ export class Sailing {
         this.fx,
         eventPrey,
         this.perks.bigGame,
-        () => new Ship(this.scene, 'sloop', STOCK_FIT(), { name: 'Coastal Trader', hullColor: 0x765438, trim: 0xbba76c }),
         new THREE.Vector3(...e.pos),
       );
       this.event.restore(e);
@@ -823,21 +834,34 @@ export class Sailing {
       : h.planing > 0.6 ? 'Planing!' : s.surge > 0.12 ? 'Surfing!' : head ? 'Head to wind - bear away' : !set ? (h.speed > 1 ? 'Gliding' : h.big ? 'Sails furled' : 'Sail down')
       : !h.big && Math.abs(h.heel) > 0.42 && h.hiked < 0.7 ? 'Heeling hard - lean out' : s.boat.gust > 0.5 ? 'A puff!' : h.fill > 0.75 ? POINT_NAMES(s.offWind) : h.big ? 'Sails shaking' : 'Sail shaking';
     const canvas = s.hull === 'rowboat' || !h.big || s.anchored ? '' : s.boat.setting ? (s.boat.going > 0 ? 'Making sail' : 'Taking in sail') : h.hoist < 0.05 ? '' : s.reefed ? 'Reefed down' : h.hoist > 0.95 ? 'All sail set' : h.hoist > 0.6 ? 'Most sail set' : h.hoist > 0.35 ? 'Half sail' : 'Easy sail';
-    return { boom: h.boom, fill: h.fill, hoist: s.hull === 'rowboat' ? 0 : h.hoist, gust: s.boat.gust, doing, canvas, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat.gust > 0.5 && h.fill > 0.75), masts: s.boat.plan ? s.boat.plan.masts.map((m) => m.z / s.length) : undefined, ship: s.hull !== 'skiff', showHints: s.anchored || !!this.station || this.skiffHints > 0 };
+    return { boom: h.boom, fill: h.fill, hoist: s.hull === 'rowboat' ? 0 : h.hoist, gust: s.boat.gust, doing, canvas, good: h.planing > 0.6 || s.surge > 0.12 || (s.boat.gust > 0.5 && h.fill > 0.75), masts: s.boat.plan ? s.boat.plan.masts.map((m) => m.z / s.length) : undefined, ship: s.hull !== 'skiff', holes: s.wounds?.holes.map((h) => [h.side, h.z / s.length, h.patched ? 0 : h.wet > 0.2 ? 2 : 1]), down: s.wounds?.masts.map((m) => m.state !== 'up'), sight: this.sight(s), showHints: s.anchored || this.tied || this.skiffHints > 0 };
+  }
+  /** What you see along the barrels. */
+  private sight(s: Ship) {
+    const a = this.battery.aim, l = this.labour, one = l?.c.kind === 'gun' ? l.c : null; if (!s.stats.guns || (!this.atHelm && !one) || this.battery.shown < 0.3 || !a.side) return undefined;
+    const wait = one ? this.battery.wait[one.side][one.k] ?? 0 : this.reload[a.side];
+    return { text: `${a.mark ? (a.mark.name ?? 'Sea target') + ' · ' : ''}${Math.round(a.range)} m · ${s.fit.guns === 1 ? 'Swivel' : SHOT_NAMES[this.shot]}${wait > 0 ? ` · ${Math.ceil(wait)}s` : ''}`, ready: wait <= 0, held: this.laying };
   }
   private skiffHints = 25;
   private helmHints() {
+    const v = this.company.hailable();
+    return (v ? `${this.key('seaHail')} hail ${the(v.name)} · ` : '') + this.workHints();
+  }
+  private workHints() {
     if (this.atHelm && this.current?.hull === 'skiff')
       return `${this.key('forward')} haul / harden sail · ${this.key('back')} ease / drop / back · ${this.key('left')}/${this.key('right')} steer · ${this.key('sprint')} lean out · ${this.key('seaRow')} row · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef · ${this.key('seaOrders')} ship & navigation`;
     if (!this.atHelm)
-      return this.station ? `${this.key('forward')} haul sail up · ${this.key('back')} take it in · ${this.key('seaReef')} reef · ${this.key('interact')} let go`
-        : `${this.key('interact')} at the wheel, ropes, capstan or pump · ${this.key('seaOrders')} ship & navigation`;
-    return `${this.key('forward')}/${this.key('back')} ${this.current?.hull === 'rowboat' ? 'row / stop' : 'more / less sail'} · ${this.key('left')}/${this.key('right')} steer · ${this.key('interact')} helm / dock · ${this.key('seaOrders')} ship & navigation${this.current?.hull === 'rowboat' ? '' : ` · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef`}${this.current?.stats.guns ? ' · LMB fire the battery you face' : ''}`;
+      return this.labour ? (this.labour.c.kind === 'gun' ? `Hold ${this.key('attack')} to lay the gun, let go to fire · ${this.key('left')}/${this.key('right')} next gun · ${this.key('interact')} leave it` : `${this.key('interact')} leave off`) : this.station ? `${this.key('forward')} haul sail up · ${this.key('back')} take it in · ${this.key('seaReef')} reef · ${this.key('interact')} let go`
+        : `${this.key('interact')} at the wheel, ropes, capstan, pump, guns or damage · ${this.key('seaOrders')} ship & navigation`;
+    return `${this.key('forward')}/${this.key('back')} ${this.current?.hull === 'rowboat' ? 'row / stop' : 'more / less sail'} · ${this.key('left')}/${this.key('right')} steer · ${this.key('interact')} helm / dock · ${this.key('seaOrders')} ship & navigation${this.current?.hull === 'rowboat' ? '' : ` · ${this.key('seaAnchor')} anchor · ${this.key('seaReef')} reef`}${this.current?.stats.guns ? ' · hold LMB to lay the guns you look over, let go to fire' : ''}`;
   }
   private warning(s: Ship) {
     if (s.capsized) return 'Capsized — swim to the boat and use the righting prompt.';
-    if (s.water > 0.65) return 'Flooding critically — use the pumps and plug damaged sections.';
+    if (s.water > 0.65) return 'She\'s foundering! Pump, and stop those holes.';
     if (s.fire > 0.05) return 'Fire aboard — leave the helm and help the crew with the buckets.';
+    const w = s.wounds, over = w ? w.masts.findIndex((m) => m.state === 'over') : -1;
+    if (over >= 0) return `The ${Sailing.mastName(s, over)} is dragging alongside. Cut it away, at the stump.`;
+    if (w && s.water > 0.06 && w.open.some((h) => h.wet > 0.2)) return `${w.open.filter((h) => h.wet > 0.2).length > 1 ? 'Holes' : 'A hole'} below the waterline. Plug it from the rail above, or heel her the other way.`;
     if (s.grounded) return `Grounded — lower sail, turn toward deep water, or use ${this.key('seaOrders')} to push clear.`;
     if (this.stores.days(this.crew) < 1) return 'Provisions are running low. Resupply through P at the next harbour.';
     if (s.hull === 'skiff') return s.stormExposure > 0.35 && !s.reefed ? `Too much wind - ${this.key('seaReef')} reef her down.` : '';
@@ -851,12 +875,8 @@ export class Sailing {
     return '';
   }
   private targetReadout(s: Ship) {
-    const side = this.cam.forward().dot(new THREE.Vector3(-Math.cos(s.yaw), 0, Math.sin(s.yaw))) > 0 ? 1 : -1;
-    const beam = new THREE.Vector3(-Math.cos(s.yaw) * side, 0, Math.sin(s.yaw) * side);
-    const target = this.nearestEnemy(s, beam, 0.82, 140);
-    return target
-      ? `${target.name ?? 'Sea target'} · ${formatDistance(target.pos.distanceTo(s.pos))} · ${side > 0 ? 'right' : 'left'} arc`
-      : 'No target in battery arc';
+    const a = this.battery.aim;
+    return !s.stats.guns ? '' : a.mark && a.bears ? `${a.mark.name ?? 'Sea target'} · ${formatDistance(Math.hypot(a.mark.pos.x - s.pos.x, a.mark.pos.z - s.pos.z))}` : '';
   }
   private navigationReadout(s: Ship) {
     this.route.update(s.pos);
@@ -1161,7 +1181,7 @@ export class Sailing {
       ship.enableDeck();
       ship.clearView(false);
       if (!ship.onDeck(this.player.pos) && !ship.onPlank(this.player.pos, -0.5)) this.player.teleport(ship.toWorld(ship.spot(0.9, ship.def.helmZ + 0.4, 0.3)));
-      this.hooks.toast(`Aboard the ${ship.name}. The wheel is at the stern.`);
+      this.hooks.toast(`Aboard ${the(ship.name)}. The wheel is at the stern.`);
     }
     this.lastPos.copy(ship.pos);
     this.voyageFrom.copy(ship.pos);
@@ -1349,7 +1369,7 @@ export class Sailing {
       return;
     }
     const s = this.current;
-    if (s.small || this.atHelm || this.station) return;
+    if (s.small || this.atHelm || this.tied) return;
     if (s.hasDeck && !P.swimming && s.below(P.pos)) return P.teleport(s.toWorld(((q) => s.spot(q.x, q.z, 0.3))(s.toLocal(P.pos))));
     // Down the plank and onto the stones: that's landfall.
     if (s.boat.hull.moored && P.grounded && !P.swimming && !this.boarding && !s.onDeck(P.pos) && !s.onPlank(P.pos, -0.3)) {
@@ -1364,7 +1384,7 @@ export class Sailing {
   private station: { i: number; beat: number; pull: number; v: { pos: THREE.Vector3; yaw: number; speed: number; stand: boolean; grip: Grip } } | null = null;
   private pinSide(ship: Ship, i: number) { const p = ship.boat.plan!, q = p.pins[i], m = p.masts.reduce((a, b) => (Math.abs(b.z - q[2]) < Math.abs(a.z - q[2]) ? b : a)); return Math.sign(q[2] - m.z) || 1; }
   private nearPin() {
-    const s = this.current; if (!s?.boat.plan || this.atHelm || this.station) return -1;
+    const s = this.current; if (!s?.boat.plan || this.atHelm || this.tied) return -1;
     const l = s.toLocal(this.player.pos); let best = -1, bd = 1.7;
     s.boat.plan.pins.forEach(([x, y, z], i) => { const d = Math.hypot(l.x - x, l.z - z) + Math.abs(l.y - y) * 0.5; if (d < bd) { bd = d; best = i; } });
     return best;
@@ -1375,7 +1395,9 @@ export class Sailing {
     if (this.current) this.atStation(this.current);
     this.hooks.toast(`On the ropes: ${this.key('forward')} hauls sail up, ${this.key('back')} takes it in, ${this.key('seaReef')} reefs, ${this.key('interact')} lets go.`);
   }
-  private letGo() { if (!this.station) return; this.station = null; if (!this.atHelm) this.player.vehicle = null; const s = this.current; if (s && !s.small) this.player.teleport(this.player.pos.clone()); }
+  /** your hands are full: on a rope, or at some job about the deck */
+  private get tied() { return !!this.station || !!this.labour; }
+  private letGo() { if (!this.tied) return; this.station = null; this.labour?.dispose(); this.labour = null; this.cam.zoom = 0; this.battery.hide(); this.skipper.guns.on = false; if (!this.atHelm) this.player.vehicle = null; const s = this.current; if (s && !s.small) this.player.teleport(this.player.pos.clone()); }
   private workStation(dt: number, ship: Ship) {
     const st = this.station!, inp = this.input, c = this.ctl;
     if (ship.sunk || this.autopilot?.ship === ship || inp.held('left') || inp.held('right') || inp.wasPressed('jump')) return this.letGo();
@@ -1384,6 +1406,110 @@ export class Sailing {
     if (pull > 0) c.sail = Math.min(1, c.sail + dt * 0.3); else if (pull < 0) c.sail = Math.max(0, c.sail - dt * 0.4);
     st.pull += (pull - st.pull) * Math.min(1, dt * 6); st.beat += dt * 4.2 * Math.abs(st.pull);
   }
+  // ---- damage control, and the guns ------------------------------------------------------------------------
+
+  private labour: Labour | null = null;
+  private choreHere: Chore | null = null;
+  private laying = false; private refused = 0; private firedT = 0;
+  /** is somebody out there spoiling for a fight? */
+  get fighting() { const s = this.current; return !!s && this.pirates.some((p) => !p.ship.sunk && p.state !== 'flee' && p.ship.pos.distanceToSquared(s.pos) < 350 * 350); }
+  private static mastName(ship: Ship, i: number) { const n = ship.boat.plan!.masts.length; return n === 1 ? 'mast' : i === 0 ? 'foremast' : i === 1 ? 'mainmast' : 'mizzen'; }
+  private choreName(c: Chore) {
+    const s = this.current!;
+    if (c.kind === 'patch') return `Plug the leak in the ${SECTION_NAMES[s.sectionOf(new THREE.Vector3(0, 0, c.hole.z))]} (${c.hole.side > 0 ? 'left' : 'right'} side)`;
+    if (c.kind === 'cut') return `Cut away the ${Sailing.mastName(s, c.mast)}`;
+    if (c.kind === 'jury') return `Rig a spare spar on the ${Sailing.mastName(s, c.mast)}'s stump`;
+    if (c.kind === 'pump') return `Man the pumps (${Math.round(s.water * 100)}% water in the hold)`;
+    return s.fit.guns === 1 ? 'Man the swivel gun' : 'Man this gun';
+  }
+  private takeUp(c: Chore) {
+    const s = this.current; if (!s) return;
+    this.letGo(); this.labour = new Labour(this.scene, s, c); this.laying = false;
+    this.player.vehicle = this.labour.stand(); this.player.lock = null;
+    if (c.kind === 'gun') { this.cam.yaw = s.yaw - (c.side * Math.PI) / 2; this.cam.pitch = 0.08; this.hooks.toast(`At the gun: hold ${this.key('attack')} to lay it, let go to fire. ${this.key('left')}/${this.key('right')} next gun, ${this.key('interact')} leaves it.`); }
+    else if (c.kind === 'pump') this.hooks.toast(`Heave! ${this.key('interact')} to leave off.`);
+  }
+  private workChore(dt: number, ship: Ship) {
+    const l = this.labour!, inp = this.input, c = l.c;
+    if (ship.sunk || ship !== l.ship || this.player.dead) return this.letGo();
+    if (!inp.uiMode && (inp.wasPressed('jump') || inp.wasPressed('back') || inp.wasPressed('forward') || (c.kind !== 'gun' && (inp.wasPressed('left') || inp.wasPressed('right'))))) return this.letGo();
+    if (c.kind === 'gun') {
+      const n = ship.stats.guns, on = inp.uiMode ? 0 : (inp.wasPressed('right') ? 1 : 0) - (inp.wasPressed('left') ? 1 : 0);
+      // (Guns count from the stern forward, whichever way you're facing.)
+      if (on && n > 1) l.c = { ...c, k: (c.k + (c.side > 0 ? -on : on) * this.gunStep(ship, c.side) + n) % n };
+      return this.serveGuns(dt, ship, l.c as { side: -1 | 1; k: number });
+    }
+    const { done, blow } = l.work(dt);
+    if (blow) { this.noise(blow, l.v.grip.hands[1], 1); if (blow === 'axe') this.cam.shake(0.05); }
+    if (done) { if (c.kind === 'pump') this.hooks.toast('The pumps suck dry. She\'s sound.'); this.addXp(c.kind === 'pump' ? 2 : 8); this.letGo(); }
+  }
+  /** +1 if gun numbers go up toward the bow. */
+  private gunStep(ship: Ship, side: -1 | 1) { return ship.gunLocal(side, ship.stats.guns - 1).z >= ship.gunLocal(side, 0).z ? 1 : -1; }
+
+  /** Everything worth pointing a gun at. */
+  private marks(ship: Ship): Mark[] {
+    const out: Mark[] = [], beast = (p: { pos: THREE.Vector3; vel?: THREE.Vector3 }, name: string, half: number) => out.push({ pos: p.pos, vel: p.vel, name, half, hull: 1.2, top: 3 });
+    for (const p of this.pirates) if (!p.ship.sunk) out.push({ pos: p.ship.pos, vel: new THREE.Vector3(Math.sin(p.ship.yaw) * p.ship.speed, 0, Math.cos(p.ship.yaw) * p.ship.speed), name: p.ship.name, half: p.ship.length * 0.5, hull: p.ship.def.deckY + 0.5, top: p.ship.def.deckY + 3 + p.ship.length * 0.2, ship: p.ship });
+    if (this.serpent?.alive) beast(this.serpent, 'Sea serpent', 5);
+    if (this.beast) for (const p of this.beast.parts()) if (p.alive) beast(p, BEAST_NAMES[this.beast.id] ?? 'Sea beast', 4);
+    for (const s of this.sharks) if (s.alive && s.pos.distanceToSquared(ship.pos) < 60 * 60) beast(s, 'Shark', 2);
+    if (this.event) for (const p of this.event.parts) if (p.alive) beast(p, 'Sea target', 3);
+    if (this.event instanceof Shoal && this.event.fish?.alive) beast(this.event.fish, 'Great fish', 2);
+    return out;
+  }
+  /** Lay the guns where you're looking, and fire them when you let go: a whole side from the wheel, or the one you're standing at. */
+  private serveGuns(dt: number, ship: Ship, one: { side: -1 | 1; k: number } | null) {
+    const inp = this.input, eff = crewEffects(this.crew, ship.thrown), swivels = ship.fit.guns === 1, now = seaRuntime.time;
+    if (!ship.stats.guns) return;
+    if (!inp.uiMode && inp.wasPressed('seaShot') && !swivels) {
+      // The shot in the guns (round always; chain and grape, and fire pots, are learned).
+      const kinds = this.shotKinds();
+      this.shot = kinds[(kinds.indexOf(this.shot) + 1) % kinds.length];
+      this.hooks.toast(`${SHOT_NAMES[this.shot]} in the guns.`);
+    }
+    if (swivels || !this.shotKinds().includes(this.shot)) this.shot = 'ball';
+    const shot: ShotKind = swivels ? 'swivel' : this.shot, only = one?.k ?? null, a = this.battery.lay(dt, ship, this.cam.camera, shot, this.marks(ship), this.assisted, only);
+    if (one && a.side !== one.side) a.bears = false;
+    const side = (one?.side ?? a.side) as -1 | 0 | 1, ready = side ? this.battery.ready(ship, side, one ? 0 : this.reload[side], only) : [];
+    // Hold to lay them carefully, let go to fire; a tap does both.
+    const down = !inp.uiMode && inp.held('attack'), tap = !inp.uiMode && inp.wasPressed('attack'), fire = (this.laying && !down && !inp.uiMode) || (tap && !down);
+    this.laying = down && (this.laying || tap); this.firedT = Math.max(0, this.firedT - dt); this.refused = Math.max(0, this.refused - dt);
+    const quarry = !!a.mark || this.fighting; this.battery.show(dt, ship, shot, a.bears && (this.laying || this.firedT > 0 || quarry), ready, this.assisted, only);
+    this.cam.zoom = this.laying && a.bears ? (one ? 20 : 18) : 0;
+    const eye = this.skipper.guns; eye.on = !one && !!a.side && (this.laying || (eye.on && this.firedT > 1.9)); if (eye.on) { const m = gunMid(ship, a.side as -1 | 1); eye.side = a.side as -1 | 1; eye.y = ship.def.deckY; eye.z = m.z; }
+    if (!fire) return;
+    if (!side || !a.bears || !ready.length) { if (this.refused <= 0) { this.refused = 2.5; this.hooks.toast(!side || !a.bears ? 'The guns won\'t bear. Look out over her side, or turn her.' : 'Still loading!'); } return; }
+    // Thunder Broadside: every ninety seconds, every gun as one.
+    const thunder = !one && !swivels && this.perks.thunder && now - this.thunderAt > 90;
+    if (thunder) { this.thunderAt = now; this.hooks.toast('Thunder broadside!'); }
+    const wait = (swivels ? 2.4 : Gunnery.reload(ship, one ? Math.max(eff.gunner, 1) : eff.gunner) * (one ? 0.75 : 1)) * this.perks.reload * (1 - GEAR.cannonReload), n = ready.length;
+    // (The barrels point where they point: each goes off along its own, as she rolls.)
+    this.gunnery.broadside(ship, side, 0, undefined, undefined, { shot, dmg: this.perks.ballDmg * (thunder ? 2 : 1) * (swivels ? 0.68 : 1), spread: this.perks.spread * (thunder ? 0.3 : 1) * (one ? 0.6 : 1), lay: () => this.battery.dir(ship, side), guns: ready, wait });
+    if (one) this.battery.wait[side][one.k] = wait; else this.reload[side] = wait;
+    this.firedT = 3.5; eye.on = !one; this.hooks.shake(thunder ? 0.7 : Math.min(0.45, 0.12 + n * 0.05));
+  }
+  private noise(e: string, at: THREE.Vector3, k: number) { this.skipper.sound.play(e, k / (1 + at.distanceTo(this.cam.camera.position) / (e === 'gun' ? 90 : 28))); }
+
+  /** Something gave way, or was made good. */
+  private wounded(ship: Ship, e: WoundEvent, at: THREE.Vector3, i: number) {
+    const mine = ship === this.current, near = at.distanceTo(this.player.pos) < 260, mast = e === 'holed' || e === 'patched' ? '' : Sailing.mastName(ship, i);
+    if (!near) return;
+    const chips = (n: number, up: number) => this.fx.alpha.spawn({ pos: at, vel: new THREE.Vector3(0, up, 0), spread: 5, count: n, life: [0.7, 1.9], size: [0.24, 0.08], color: 0xc99a62, color2: 0x6a4a2a, alpha: 1, gravity: 9 });
+    if (e === 'holed') { const h = ship.wounds!.holes[i]; if (mine && h && h.y < 0.25 && h.cost > ship.stats.hull * 0.04 && seaRuntime.time - this.holedSaid > 12) { this.holedSaid = seaRuntime.time; this.hooks.toast(`Holed at the waterline, ${h.side > 0 ? 'left' : 'right'} side! She\'s taking water.`); } return; }
+    if (e === 'patched') { this.noise('hammer', at, 1); return; }
+    if (e === 'creak') { this.noise('crack', at, 0.45); chips(10, 1); if (mine) this.hooks.toast(`The ${mast} is badly wounded. Ease the sail, or she\'ll lose it.`); return; }
+    if (e === 'falls') { this.noise('crack', at, 1); chips(50, 3); if (mine) { this.hooks.shake(0.6); this.hooks.toast(`The ${mast} is going! Stand clear!`); } else if (this.pirates.some((p) => p.ship === ship)) { this.hooks.toast(`Down comes ${the(ship.name)}\'s ${mast}!`); this.addXp(20); this.cheer(0.03); this.cheerT = 3; } return; }
+    if (e === 'over') {
+      this.noise('crash', at, 1); if (mine) { this.hooks.shake(0.9); this.hooks.toast(`The ${mast} is over the side and dragging. Cut it away!`); }
+      const p = at.clone().setY(SEA_LEVEL + 0.3), out = new THREE.Vector3(Math.cos(ship.yaw), 0, -Math.sin(ship.yaw)).multiplyScalar(ship.wounds!.masts[i].side);
+      for (let k = 1; k < 5; k++) this.fx.alpha.spawn({ pos: p.clone().addScaledVector(out, k * ship.length * 0.12), vel: new THREE.Vector3(0, 7, 0), spread: 4, count: 26, life: [0.7, 1.8], size: [0.55, 0.2], color: 0xffffff, color2: 0xd8eef4, alpha: 0.85, gravity: 10, jitter: 1 });
+      return;
+    }
+    if (e === 'cut') { this.noise('crash', at, 0.4); if (mine) this.hooks.toast(`The ${mast} is away. She swims free of it.`); return; }
+    if (mine) this.hooks.toast('A scrap of sail on a spare spar. It\'ll get you home.');
+  }
+  private holedSaid = -99;
+
   private atStation(ship: Ship) {
     const st = this.station!, [x, y, z] = ship.boat.plan!.pins[st.i], e = this.pinSide(ship, st.i), w = Math.sin(st.beat), g = st.v.grip;
     ship.toWorld(st.v.pos.set(x, y + 0.02, z + e * 0.52), st.v.pos); st.v.yaw = ship.yaw + (e > 0 ? Math.PI : 0); st.v.speed = ship.speed;
@@ -1447,9 +1573,8 @@ export class Sailing {
     Hands.see(this.cam.camera.position);
     const s = ship, loading: (-1 | 1)[] = [], under = !s.anchored && (s.sailSet > 0.05 || Math.abs(s.speed) > 0.6);
     for (const k of [-1, 1] as const) if (s.stats.guns && this.reload[k] > 0.6) loading.push(k);
-    let leak = -1, lo = 0.6; s.sections.forEach((h, k) => { if (h / s.stats.hull < lo) { lo = h / s.stats.hull; leak = k; } });
     const tie = this.skipper.tie;
-    this.hands.update(dt, { steer: under && !this.atHelm, loading, leak, storm: s.stormExposure, cheering: this.cheerT > 0, lines: tie && !tie.fast ? tie.side : 0 });
+    this.hands.update(dt, { steer: under && !this.atHelm, loading, fighting: this.fighting, skill: 1 + crewEffects(this.crew, s.thrown).repair, storm: s.stormExposure, cheering: this.cheerT > 0, lines: tie && !tie.fast ? tie.side : 0 });
     this.cheerT = Math.max(0, this.cheerT - dt);
   }
   private cheerT = 0;
@@ -1484,7 +1609,7 @@ export class Sailing {
     this.interactables.push(
       {
         pos: boardPos, radius: 7,
-        label: () => { const s = nearShip(); return s ? (s.capsized ? `Right the ${s.name}` : `Board the ${s.name}`) : ''; },
+        label: () => { const s = nearShip(); return s ? (s.capsized ? `Right ${the(s.name)}` : `Board ${the(s.name)}`) : ''; },
         enabled: () => !!nearShip(),
         action: () => {
           const s = nearShip();
@@ -1500,7 +1625,7 @@ export class Sailing {
       {
         pos: helmPos, radius: 2.4,
         label: () => (self.atHelm ? 'Leave the helm' : self.current && !self.atHelm ? 'Take the helm' : ''),
-        enabled: () => !!self.current && !self.inCabin && (self.atHelm ? !self.current.small && !(Math.abs(self.current.speed) < 3 && !self.current.boat.hull.moored && self.shore(self.current)) : !self.station),
+        enabled: () => !!self.current && !self.inCabin && (self.atHelm ? !self.laying && !self.current.small && !(Math.abs(self.current.speed) < 3 && !self.current.boat.hull.moored && self.shore(self.current)) : !self.tied),
         action: () => (self.atHelm ? self.leaveHelm() : self.takeHelm()),
       },
       {
@@ -1512,7 +1637,7 @@ export class Sailing {
         },
         enabled: () => {
           const s = self.current;
-          return !!s && !self.inCabin && !self.station && (self.atHelm || !s.small) && Math.abs(s.speed) < 3 && !!self.shore(s);
+          return !!s && !self.inCabin && !self.tied && (self.atHelm || !s.small) && Math.abs(s.speed) < 3 && !!self.shore(s);
         },
         action: () => { const s = self.current; if (s) self.shore(s)?.run(); },
       },
@@ -1525,7 +1650,7 @@ export class Sailing {
       {
         pos: capstanPos, radius: 2.3,
         label: () => { const s = self.current; return s?.boat.plan?.capstan ? (self.ctl.anchor ? (s.boat.hull.moored ? 'Cast off' : 'Man the capstan (weigh anchor)') : 'Let go the anchor') : ''; },
-        enabled: () => { const s = self.current; return !!s?.boat.plan?.capstan && !self.atHelm && !self.inCabin && !self.station && !self.autopilot; },
+        enabled: () => { const s = self.current; return !!s?.boat.plan?.capstan && !self.atHelm && !self.inCabin && !self.tied && !self.autopilot; },
         action: () => {
           const s = self.current; if (!s) return;
           if (self.ctl.anchor && s.boat.hull.moored) { self.skipper.castOff(s, self.ctl); self.hooks.toast('Lines in. She\'s adrift: get sail on her.'); return; }
@@ -1535,7 +1660,7 @@ export class Sailing {
       },
       {
         pos: wreckPos, radius: 7,
-        label: () => { const w = self.nearWreck(); return w ? `Search the wreck of the ${w.name}` : ''; },
+        label: () => { const w = self.nearWreck(); return w ? `Search the wreck of ${the(w.name)}` : ''; },
         enabled: () => !!self.nearWreck(),
         action: () => {
           const w = self.nearWreck();
@@ -1543,7 +1668,7 @@ export class Sailing {
           w.searched = true;
           if (w.gold) self.hooks.addGold(w.gold);
           for (const [id, n] of w.items) self.hooks.give(id, n);
-          self.hooks.toast(`In the drowned hold of the ${w.name}: ${w.gold} gold${w.items.length ? ' and more' : ''}.`);
+          self.hooks.toast(`In the drowned hold of ${the(w.name)}: ${w.gold} gold${w.items.length ? ' and more' : ''}.`);
           self.hooks.save();
         },
       },
@@ -1563,19 +1688,19 @@ export class Sailing {
       },
       {
         pos: plunderPos, radius: 18,
-        label: () => (self.plunderBy ? `Decide the fate of the ${self.plunderBy.ship.name}` : ''),
+        label: () => (self.plunderBy ? `Decide the fate of ${the(self.plunderBy.ship.name)}` : ''),
         enabled: () => !!self.plunderBy,
         action: () => { if (self.plunderBy) self.parley(self.plunderBy); },
       },
       {
         pos: boardEnemyPos, radius: 16,
-        label: () => { const pr = self.boardable(); return pr ? `Grapple and board the ${pr.ship.name}!` : ''; },
+        label: () => { const pr = self.boardable(); return pr ? `Grapple and board ${the(pr.ship.name)}!` : ''; },
         enabled: () => !!self.boardable(),
         action: () => { const pr = self.boardable(); if (pr) self.boardEnemy(pr); },
       },
       {
         pos: returnPos, radius: 6,
-        label: () => (self.boarding && self.current && !self.current.onDeck(self.player.pos) && self.boarding.ship.onDeck(self.player.pos) ? `Back aboard the ${self.current.name}` : ''),
+        label: () => (self.boarding && self.current && !self.current.onDeck(self.player.pos) && self.boarding.ship.onDeck(self.player.pos) ? `Back aboard ${the(self.current.name)}` : ''),
         enabled: () => !!self.boarding && !!self.current && self.boarding.ship.onDeck(self.player.pos),
         action: () => { const c = self.current; if (c) self.player.teleport(c.toWorld(c.spot(0.5, 0, 0.3))); },
       },
@@ -1674,12 +1799,17 @@ export class Sailing {
     if (glass !== this.spyglass) {
       this.spyglass = glass;
       if (glass) {
-        this.fovWas = this.cam.fovBase;
-        this.cam.fovBase = 16;
-      } else this.cam.fovBase = this.fovWas;
+        this.fovWas = this.cam.fovBase; this.pitchWas = this.cam.pitch;
+        this.cam.fovBase = 16; this.cam.pitch = 0; // (up it comes, level with the horizon)
+      } else { this.cam.fovBase = this.fovWas; this.cam.pitch = this.pitchWas; }
+      this.cam.steady = glass;
     }
+    // (You hold it clear of your own rigging: nothing of the ship you're on gets between.)
+    const k = this.cam.camera, near = glass && ship && k.fov < 40 ? k.position.distanceTo(ship.pos) + ship.length * 0.75 : 0.08;
+    if (Math.abs(k.near - near) > 0.05) { k.near = near; k.updateProjectionMatrix(); }
+    this.watch(dt, ship, eff);
     this.windCd = Math.max(0, this.windCd - dt);
-    this.reload[-1]=Math.max(0,this.reload[-1]-dt);this.reload[1]=Math.max(0,this.reload[1]-dt);this.harpoonT=Math.max(0,this.harpoonT-dt);this.swivelT=Math.max(0,this.swivelT-dt);
+    this.reload[-1]=Math.max(0,this.reload[-1]-dt);this.reload[1]=Math.max(0,this.reload[1]-dt);this.harpoonT=Math.max(0,this.harpoonT-dt);this.swivelT=Math.max(0,this.swivelT-dt);this.battery.rest(dt);
     this.pressCd = Math.max(0, this.pressCd - dt);
     // The markets settle back, hour by hour.
     const hourNow = Math.floor(this.hooks.hours());
@@ -1698,6 +1828,7 @@ export class Sailing {
     // Ships nobody sails ride at anchor (only the near ones need updating).
     for (const s of this.ships.values()) {
       if (s === ship) continue;
+      s.tended = false; s.crew = 0;
       if (Math.hypot(s.pos.x - this.player.pos.x, s.pos.z - this.player.pos.z) < 700) {
         s.update(dt, { ...NO_CONTROL(), anchor: true }, { skill: 0, assisted: true });
         this.skipper.berthed(s);
@@ -1711,7 +1842,7 @@ export class Sailing {
     }
     // Everything under way near you leaves its mark on the water.
     const eye = ship?.pos ?? this.player.pos;
-    for (const o of [...this.pirates.map((q) => q.ship), this.consort?.ship, this.regatta.race?.rival]) {
+    for (const o of [...this.pirates.map((q) => q.ship), ...this.company.traffic.near.map((q) => q.ship!), this.consort?.ship, this.regatta.race?.rival]) {
       if (o && Math.hypot(o.pos.x - eye.x, o.pos.z - eye.z) < 45) this.wakeAt.set(o, Skipper.mark(o, (this.wakeAt.get(o) ?? 0) + Math.abs(o.speed) * dt));
     }
     WAKES.update(dt, eye.x, eye.z);
@@ -1720,7 +1851,7 @@ export class Sailing {
       for (let k = 0; k < 3; k++) this.plugT[k] = Math.max(0, this.plugT[k] - dt);
       this.crewMood(ship);
       if (this.atHelm && !this.input.uiMode) this.readHelm(dt, ship);
-      else if(this.atHelm)this.ctl.rudder=0;
+      else if(this.atHelm){this.ctl.rudder=0;this.laying=false;}
       else if (this.autopilot?.ship === ship) this.steerCharter(dt, ship);
       else if (this.lashed !== null) {
         // The lashed wheel: she holds the heading you left her on.
@@ -1728,7 +1859,10 @@ export class Sailing {
         this.ctl.rudder = Math.max(-1, Math.min(1, err * 3));
       }
       if (!this.atHelm || this.input.uiMode) ship.lean = 0;
+      ship.pumping = 0; ship.tended = eff.hands < 1 || !!this.hands?.here;
       if (this.station) this.workStation(dt, ship);
+      if (this.labour) this.workChore(dt, ship);
+      if (!this.atHelm && !this.labour) { this.battery.hide(); this.skipper.guns.on = false; this.laying = false; this.cam.zoom = 0; }
       if (this.windT > 0) {
         this.windT -= dt;
         if (this.windT <= 0) {
@@ -1741,15 +1875,15 @@ export class Sailing {
         for (let i = 0; i < 3; i++) ship.sections[i] = Math.min(ship.stats.hull, ship.sections[i] + ship.stats.hull * 0.0015 * dt);
       }
       ship.crew = this.mutiny ? 0 : eff.hands + (this.atHelm ? 0 : 1) + (this.station ? 1 : 0);
-      ship.pumping = this.atHelm ? 0 : 0.5;
       if (eff.sailing > 1) ship.perks.sailDrive *= eff.sailing ** 2; // a good bosun gets more out of her canvas
       const skill = Math.min(1, this.skill + eff.seaSense);
       ship.update(dt, this.ctl, { skill, assisted: this.assisted });
-      // The shipwright patches holes at sea.
-      if (eff.repair > 0) for (let i = 0; i < 3; i++) ship.sections[i] = Math.min(ship.stats.hull, ship.sections[i] + eff.repair * dt * (ship.sections[i] < ship.stats.hull * 0.98 ? 1 : 0));
+      // The shipwright makes good at sea, once the holes are stopped.
+      if (eff.repair > 0) for (let i = 0; i < 3; i++) ship.sections[i] = Math.min(ship.stats.hull, ship.sections[i] + eff.repair * dt * (ship.sections[i] < ship.stats.hull * 0.98 && !ship.wounds?.open.some((h) => ship.sectionOf(new THREE.Vector3(0, 0, h.z)) === i) ? 1 : 0));
       this.skipper.step(dt, ship, this.ctl);
       if (this.atHelm) this.placeHelm(dt);
       else if (this.station) this.atStation(ship);
+      else if (this.labour) { const c = this.labour.c; if (c.kind === 'gun') this.labour.stand(this.battery.train[c.side], (this.battery.wait[c.side][c.k] ?? 0) > 0.8); else this.labour.stand(); }
       else if (ship.onDeck(this.player.pos) || ship.onPlank(this.player.pos, 0)) {
         // Whoever stands on the deck moves with it, exactly.
         this.player.carry(ship.carry(this.player.pos), ship.carryYaw());
@@ -1768,13 +1902,13 @@ export class Sailing {
           // Ramming: her bow stove into the pirate's side; it costs you some planking too.
           const hit = Math.abs(ship.speed) * ship.length * 3.2;
           const sec = pr.ship.sectionOf(pr.ship.toLocal(bow));
-          pr.ship.damage(sec, hit);
+          pr.ship.damage(sec, hit, pr.ship.toLocal(bow));
           pr.loseCrew(2);
-          ship.damage(0, hit * (ship.fit.hull >= 2 ? 0.15 : 0.3));
+          ship.damage(0, hit * (ship.fit.hull >= 2 ? 0.15 : 0.3), new THREE.Vector3(0.2, 0.3, ship.length * 0.44));
           ship.speed *= 0.3;
           this.ramT = 3;
           this.hooks.shake(0.9);
-          this.hooks.toast(`You ram the ${pr.ship.name} in the ${SECTION_NAMES[sec]}!`);
+          this.hooks.toast(`You ram ${the(pr.ship.name)} in the ${SECTION_NAMES[sec]}!`);
           this.addXp(15);
         }
       }
@@ -1806,13 +1940,9 @@ export class Sailing {
         }
         this.addXp(Math.round(50 + ship.def.length * 2), 'weathered a storm');
       }
-      if (!this.wasStorm && eff.lookout > 1.2) {
-        const near = STORMS.find((c) => Math.hypot(c.x - ship.pos.x, c.z - ship.pos.z) < c.r + 500 * eff.lookout);
-        if (near && seaRandom() < dt * 0.02) this.hooks.toast('Your lookout sees a storm building on the horizon.');
-      }
       this.encounters(dt, ship, eff.lookout);
       this.seaCraft(dt, ship, storm, eff);
-    } else this.cam.extra = 0;
+    } else { this.cam.extra = 0; this.cam.zoom = 0; this.battery.hide(); this.skipper.guns.on = false; if (this.tied) this.letGo(); }
     this.updateThreats(dt, ship, eff);
     if (this.consort) {
       this.consort.update(dt, ship, this.pirates, this.gunnery);
@@ -1822,7 +1952,7 @@ export class Sailing {
       }
     }
     const foes: DeckFoe[] = this.pirates.flatMap((p) => p.fighters());
-    this.gunnery.update(dt, [...this.ships.values(), ...this.pirates.map((p) => p.ship), ...(this.consort ? [this.consort.ship] : [])], [...(this.serpent ? [this.serpent] : []), ...this.sharks, ...(this.beast ? this.beast.parts() : []), ...(this.event ? this.event.parts.filter((p) => p.alive) : [])], foes);
+    this.gunnery.update(dt, [...this.ships.values(), ...this.pirates.map((p) => p.ship), ...this.company.traffic.near.map((v) => v.ship!), ...(this.consort ? [this.consort.ship] : [])], [...(this.serpent ? [this.serpent] : []), ...this.sharks, ...(this.beast ? this.beast.parts() : []), ...(this.event ? this.event.parts.filter((p) => p.alive) : [])], foes);
     this.bolts.update(dt, this.player);
     this.updateOverboard(dt);
     this.updateInteractables();
@@ -1886,40 +2016,9 @@ export class Sailing {
         this.hooks.toast('Full press! Every stitch of canvas, and she points higher.');
       }
     }
-    // Guns: fire the broadside on the side you're looking at.
-    const eff = crewEffects(this.crew, ship.thrown);
-
-    const look = this.cam.forward();
-    const right = new THREE.Vector3(-Math.cos(ship.yaw), 0, Math.sin(ship.yaw));
-    const side = (look.dot(right) > 0 ? 1 : -1) as -1 | 1;
-    // T: the shot in the guns (round always; chain and grape, and fire pots, are learned).
-    if (inp.wasPressed('seaShot') && ship.stats.guns) {
-      const kinds = this.shotKinds();
-      this.shot = kinds[(kinds.indexOf(this.shot) + 1) % kinds.length];
-      this.hooks.toast(`${SHOT_NAMES[this.shot]} in the guns.`);
-    }
-    if (!this.shotKinds().includes(this.shot)) this.shot = 'ball';
-
-    const swivels = ship.fit.guns === 1;
-    if (inp.wasPressed('attack') && swivels && this.swivelT <= 0) {
-      // Swivel guns: one at a time, aimed freely from the rail.
-      this.gunnery.swivel(ship, look, this.nearestEnemy(ship, look, 0.96, 120, true) ?? undefined, this.perks.ballDmg);
-      this.swivelT = 2.4 * this.perks.reload;
-      this.hooks.shake(0.15);
-    } else if (inp.wasPressed('attack') && ship.stats.guns && !swivels && this.reload[side] <= 0) {
-      const beam = new THREE.Vector3(-Math.cos(ship.yaw) * side, 0, Math.sin(ship.yaw) * side);
-      const target = this.nearestEnemy(ship, beam, 0.75);
-      const range = target ? target.pos.distanceTo(ship.pos) : 60;
-      // Thunder Broadside: every ninety seconds, every gun as one.
-      const thunder = this.perks.thunder && (seaRuntime.time * 1000) / 1000 - this.thunderAt > 90;
-      if (thunder) {
-        this.thunderAt = (seaRuntime.time * 1000) / 1000;
-        this.hooks.toast('Thunder broadside!');
-      }
-      this.gunnery.broadside(ship, side, range, target?.pos, target?.vel, { shot: this.shot, dmg: this.perks.ballDmg * (thunder ? 2 : 1), spread: this.perks.spread * (thunder ? 0.3 : 1) });
-      this.reload[side] = Gunnery.reload(ship, eff.gunner) * this.perks.reload * (1 - GEAR.cannonReload);
-      this.hooks.shake(thunder ? 0.7 : 0.35);
-    }
+    // Guns: the side you're looking over.
+    this.serveGuns(dt, ship, null);
+    const eff = crewEffects(this.crew, ship.thrown), look = this.cam.forward();
     const line = this.gunnery.tetheredTo(ship);
     if (line) {
       // On the line: hold right click to reel in, O to cut it loose.
@@ -1952,6 +2051,35 @@ export class Sailing {
     return best as { pos: THREE.Vector3; vel?: THREE.Vector3; name?:string } | null;
   }
 
+  /** Eyes aloft, a glass to your eye, and everyone else at sea. */
+  private watch(dt: number, ship: Ship | null, eff: ReturnType<typeof crewEffects>) {
+    const p = ship?.pos ?? this.player.pos, hour = this.hooks.hours() % 24, night = hour > 20 || hour < 5, storm = Math.max(SEA.storm, cellStormAt(p.x, p.z)), eye = this.cam.camera.position;
+    this.company.update(dt, p, this.offshore);
+    this.life.update(dt, eye, ship, this.company.traffic.near, { atSea: this.offshore, night, storm, danger: dangerAt(p.x, p.z) });
+    if (!ship || this.inCabin || this.boarding) { this.lookout.subject = null; return; }
+    this.cam.camera.getWorldDirection(LOOK);
+    this.lookout.update(dt, ship, { crew: eff.hands > 0, keen: eff.lookout * (this.perks.weatherEye ? 1.35 : 1), clear: (this.hooks.clear?.() ?? 1) * (night ? 0.45 : 1), eye, dir: LOOK, glass: this.spyglass, subjects: () => this.inSight() });
+    if (this.input.wasPressed('seaHail') && !this.input.uiMode) this.company.hail();
+  }
+  /** On or beside the sea in the open world: main says so. */
+  offshore = false;
+  /** Lights to be seen from far off at night: the lighthouses you've relit, and every ship's stern lantern. */
+  lamps() {
+    const out: { x: number; y: number; z: number; k: number; turns: boolean }[] = [];
+    for (const [id, l] of this.lighthouses) if (this.lit.has(id)) out.push({ x: l.pos.x, y: l.pos.y + 14, z: l.pos.z, k: 1.6, turns: true });
+    for (const v of this.company.traffic.voyagers) if (v.lost <= 0 && v.calling !== 'smuggler') out.push({ x: v.x - Math.sin(v.yaw) * HULLS[v.hull].length * 0.48, y: 3 + HULLS[v.hull].length * 0.12, z: v.z - Math.cos(v.yaw) * HULLS[v.hull].length * 0.48, k: 0.55, turns: false });
+    return out;
+  }
+  /** Ships and beasts a glass can pick out. */
+  private inSight(): Subject[] {
+    const out = this.company.subjects();
+    for (const pr of this.pirates) if (!pr.ship.sunk) { const n = pr.ship.stats.guns; out.push({ id: 'p:' + pr.ship.name, x: pr.ship.pos.x, y: pr.ship.length * 0.45, z: pr.ship.pos.z, r: pr.ship.length * 0.7, first: pr.flies === 'pirate' ? 'Black sails' : 'A sail', then: pr.ship.name, more: `${pr.ship.def.name}, ${n ? `${n} gun${n > 1 ? 's' : ''} a side` : 'no guns'}, ${pr.state === 'struck' ? 'struck her colours' : pr.ship.hullFrac < 0.5 ? 'badly holed' : pr.ship.hullFrac < 0.85 ? 'hurt' : 'sound'}.` }); }
+    if (this.beast?.alive) out.push({ id: 'beast', x: this.beast.pos.x, y: 3, z: this.beast.pos.z, r: 14, first: 'Something very big', then: this.beast.name });
+    if (this.serpent?.alive) out.push({ id: 'serpent', x: this.serpent.pos.x, y: 2, z: this.serpent.pos.z, r: 8, first: 'Coils in the water', then: 'Sea Serpent' });
+    const w = this.life.whaleAbout; if (w) out.push({ id: 'whale', x: w.x, y: 1, z: w.z, r: 9, first: 'A whale', then: 'A whale', more: 'Blowing.' });
+    return out;
+  }
+
   // ---- what the sea throws at you ---------------------------------------------------------------
 
   private encounters(dt: number, ship: Ship, lookout: number) {
@@ -1962,13 +2090,14 @@ export class Sailing {
       this.pirateT = 70 + seaRandom() * 80;
       const max = danger < 3 ? 1 : 2;
       if (danger >= 1.2 && this.pirates.filter((p) => !p.ship.sunk).length < max && seaRandom() < 0.18 + (danger - 1.2) * 0.14) {
-        const a = seaRandom() * Math.PI * 2, d = 340 + seaRandom() * 120;
+        const a = seaRandom() * Math.PI * 2, d = 620 + seaRandom() * 180;
         const at = new THREE.Vector3(ship.pos.x + Math.cos(a) * d, 0, ship.pos.z + Math.sin(a) * d);
         if (heightAt(at.x, at.z) < SEA_LEVEL - 3) {
-          const pr = new PirateShip(this.scene, this.fx, this.bolts, at, danger);
-          pr.ship.onEvent = (e) => { if (e === 'sinking') this.pirateSunk(pr); };
-          this.pirates.push(pr);
-          this.hooks.toast(lookout > 1.2 ? `Your lookout cries: "Sail ho! Black sails, the ${pr.ship.name}!"` : 'A ship with black sails is closing on you!');
+          // (She'd as soon rob a fat merchantman as you.)
+          const pr = this.spawnPirate(at, danger), other = seaRandom() < 0.5 ? this.company.prey(at) : null, where = bearing(ship, at.x, at.z);
+          if (other) this.company.chase(pr, other);
+          if (other) this.hooks.toast(`Gunfire ${bearing(ship, other.x, other.z)}! ${the(other.name, 'T')} has a pirate after her.`);
+          else this.hooks.toast(lookout > 1.2 ? `Your lookout cries: "Sail ho, ${where}! Black sails, ${the(pr.ship.name)}!"` : `A ship with black sails, ${where}, and closing on you!`);
         }
       }
     }
@@ -2034,6 +2163,13 @@ export class Sailing {
   private pirateSunk(pr: PirateShip) {
     if (pr.plundered) return;
     pr.plundered = true;
+    if (pr.flies !== 'pirate') {
+      const c = this.company.drowned(pr);
+      this.hooks.toast(`${the(pr.ship.name, 'T')} goes down with her colours flying. There'll be talk of this in every port.`);
+      for (let k = 0; k < 2; k++) this.dropLoot(pr.ship.pos.clone().add(new THREE.Vector3((seaRandom() - 0.5) * 14, 0, (seaRandom() - 0.5) * 14)), Math.round(pr.bounty / 4) + (c?.n ?? 0) * 4, []);
+      this.addWreck(pr.ship, Math.round(pr.bounty / 2), []);
+      return;
+    }
     this.stats.pirates++;
     this.wishProgress('pirates');
     this.cheer(0.08);
@@ -2072,7 +2208,9 @@ export class Sailing {
 
   private updateThreats(dt: number, ship: Ship | null, eff: ReturnType<typeof crewEffects>) {
     for (const pr of this.pirates) {
-      pr.update(dt, ship, this.gunnery, !!ship);
+      // One that's after somebody else comes for you when you get in the way.
+      if (pr.quarry && (!pr.quarry.ship || pr.quarry.ship.sunk || (ship && ship.pos.distanceTo(pr.ship.pos) < 85))) pr.quarry = null;
+      pr.update(dt, pr.quarry?.ship ?? ship, this.gunnery, !!ship && !pr.quarry);
       pr.updateBoarders(dt, this.player);
       // Your crew fight boarders (and defenders when you board her): they wear them down.
       const fierce = eff.fighters * (this.perks.boardingParty ? 2 : 1);
@@ -2081,7 +2219,7 @@ export class Sailing {
       if (pr === this.boarding && pr.won) {
         pr.state = 'taken';
         this.plunderBy = pr;
-        this.hooks.toast(`The ${pr.ship.name} is yours! Her last defender falls. Decide her fate (E).`);
+        this.hooks.toast(`${the(pr.ship.name, 'T')} is yours! Her last defender falls. Decide her fate (E).`);
         this.addXp(Math.round(80 + pr.danger * 40), 'took a ship by boarding');
       }
     }
@@ -2193,18 +2331,18 @@ export class Sailing {
       this.crewOverboard(0.35);
       if (!this.atHelm && ship.onDeck(this.player.pos) && seaRandom() < 0.35) this.washOverboard(ship);
     } else if (e === 'capsize' && mine) {
-      this.hooks.toast(`The ${ship.name} capsizes! Swim to her and right her.`);
+      this.hooks.toast(`${the(ship.name, 'T')} capsizes! Swim to her and right her.`);
       this.washOverboard(ship);
     } else if (e === 'ground' && mine) {
       this.hooks.shake(0.6);
-      this.hooks.toast(`Aground! The ${ship.name}'s bow grinds on the bottom.`);
+      this.hooks.toast(`Aground! ${the(ship.name, 'T')}'s bow grinds on the bottom.`);
     } else if (e === 'lightning' && mine) {
       this.hooks.shake(0.7);
       this.hooks.toast('Lightning strikes the mast! The sails burn.');
     } else if (e === 'greenWater' && mine && !this.atHelm && ship.onDeck(this.player.pos) && seaRandom() < 0.2) {
       this.hooks.toast('Green water sweeps the deck!');
     } else if (e === 'sinking') {
-      if (mine) this.hooks.toast(`The ${ship.name} is going down! Abandon ship!`);
+      if (mine) this.hooks.toast(`${the(ship.name, 'T')} is going down! Abandon ship!`);
       if (ship.owner === 'player' || ship.owner === 'rental') this.lose(ship);
     }
     void d;
@@ -2238,7 +2376,7 @@ export class Sailing {
         this.records = this.records.filter((r) => r !== rec);
         this.ships.delete(rec.id);
         this.addWreck(ship, Math.round(HULLS[ship.hull].price * 0.1), []);
-        this.hooks.toast(`The ${ship.name} is lost for good. Her wreck lies where she sank.`);
+        this.hooks.toast(`${the(ship.name, 'T')} is lost for good. Her wreck lies where she sank.`);
       }
     }
     this.hooks.save();
@@ -2334,7 +2472,7 @@ export class Sailing {
       this.plunderBy = pr;
     } else pr.defend(ship);
     this.player.teleport(pr.ship.toWorld(pr.ship.spot(0.5, 0, 0.3)));
-    this.hooks.toast(pr.state === 'taken' ? `You board the ${pr.ship.name}. Her crew throw down their arms.` : `Over the rail! ${pr.captain} and the crew of the ${pr.ship.name} stand to meet you.`);
+    this.hooks.toast(pr.state === 'taken' ? `You board ${the(pr.ship.name)}. Her crew throw down their arms.` : `Over the rail! ${pr.captain} and the crew of ${the(pr.ship.name)} stand to meet you.`);
   }
 
   private endBoarding() {
@@ -2347,13 +2485,15 @@ export class Sailing {
 
   /** What to do with a beaten pirate: plunder and scuttle her, ransom her crew, or sail her home. */
   parley(pr: PirateShip) {
-    const opts: { label: string; run: () => void }[] = [];
+    const opts: { label: string; run: () => void }[] = [], honest = pr.flies !== 'pirate';
     const finish = () => {
       pr.plundered = true;
       this.plunderBy = null;
-      this.stats.pirates++;
-      this.wishProgress('pirates');
-      this.cheer(0.08);
+      if (!honest) {
+        this.stats.pirates++;
+        this.wishProgress('pirates');
+        this.cheer(0.08);
+      }
       if (this.boarding === pr) {
         const c = this.current;
         this.boarding = null;
@@ -2362,6 +2502,12 @@ export class Sailing {
       this.hooks.close();
       this.hooks.save();
     };
+    if (honest) {
+      const p = this.company.prize(pr);
+      for (const o of p.opts) opts.push({ label: o.label, run: () => { o.run(); pr.state = 'flee'; pr.release(); if (pr.ship.hasDeck) pr.ship.disableDeck(); finish(); } });
+      this.hooks.talk(pr.captain, pr.ship.name, p.text, [...opts, { label: 'Not yet.', run: () => this.hooks.close() }]);
+      return;
+    }
     opts.push({
       label: `Plunder her and scuttle her (${pr.bounty}g and her stores)`,
       run: () => {
@@ -2369,7 +2515,7 @@ export class Sailing {
         this.hooks.give('healthPotion', 2);
         if (pr.danger > 2.5) this.hooks.give('greaterHealthPotion', 1);
         this.addXp(Math.round(60 + pr.danger * 40), 'a pirate taken');
-        this.hooks.toast(`You take ${pr.bounty} gold and her stores, put her crew in the boats and fire her magazine. The ${pr.ship.name} goes down.`);
+        this.hooks.toast(`You take ${pr.bounty} gold and her stores, put her crew in the boats and fire her magazine. ${the(pr.ship.name, 'T')} goes down.`);
         pr.ship.sunk = true;
         this.addWreck(pr.ship, Math.round(pr.bounty / 4), []);
         finish();
@@ -2381,7 +2527,7 @@ export class Sailing {
       run: () => {
         this.hooks.addGold(ransom);
         this.addXp(Math.round(40 + pr.danger * 30), 'a pirate ransomed');
-        this.hooks.toast(`${pr.captain} pays ${ransom}g in Crown silver and the ${pr.ship.name} limps away, chastened.`);
+        this.hooks.toast(`${pr.captain} pays ${ransom}g in Crown silver and ${the(pr.ship.name)} limps away, chastened.`);
         pr.state = 'flee';
         pr.release();
         if (pr.ship.hasDeck) pr.ship.disableDeck();
@@ -2398,7 +2544,7 @@ export class Sailing {
         },
       });
     }
-    this.hooks.talk(pr.captain, pr.ship.name, pr.state === 'taken' ? `"Mercy, Captain. The ship is yours. Do with her what you will."` : `"We strike! We strike!" The ${pr.ship.name}'s colours come down.`, [...opts, { label: 'Not yet.', run: () => this.hooks.close() }]);
+    this.hooks.talk(pr.captain, pr.ship.name, pr.state === 'taken' ? `"Mercy, Captain. The ship is yours. Do with her what you will."` : `"We strike! We strike!" ${the(pr.ship.name, 'T')}'s colours come down.`, [...opts, { label: 'Not yet.', run: () => this.hooks.close() }]);
   }
 
   /** A captured ship joins your fleet: her prize crew sails her home to a berth. */
@@ -2505,7 +2651,7 @@ export class Sailing {
       if (b === null && (sl === null || !n)) return null;
       return { label: `${g.name}: ${b !== null ? `buy ${b}g` : '—'} / ${sl !== null ? `sell ${sl}g` : 'no market'}${n ? ` · ${n} aboard` : ''}`, run: () => this.goodMenu(portId, ship, g.id, show, back) };
     }).filter((x): x is { label: string; run: () => void } => !!x);
-    show(`The ${ship.name}'s hold: ${this.holdUsed(ship)} of ${ship.stats.cargo}. What's made here is cheap; what's wanted here is dear.`, [...opts, { label: 'Done.', run: back }]);
+    show(`${the(ship.name, 'T')}'s hold: ${this.holdUsed(ship)} of ${ship.stats.cargo}. What's made here is cheap; what's wanted here is dear.`, [...opts, { label: 'Done.', run: back }]);
   }
 
   private goodMenu(portId: string, ship: Ship, good: string, show: (t: string, o: { label: string; run: () => void }[]) => void, back: () => void) {
@@ -2570,7 +2716,7 @@ export class Sailing {
           if (!sh) return show(`The cargo goes aboard here: you need a ship in the harbour with room for ${c.n}.`, [{ label: 'Back.', run: back }]);
           const hold = this.holdOf(sh);
           hold[c.good!] = (hold[c.good!] ?? 0) + c.n!;
-          this.hooks.toast(`${c.n} ${GOOD[c.good!].name} loaded into the ${sh.name}, bound for ${this.portName(c.to)}.`);
+          this.hooks.toast(`${c.n} ${GOOD[c.good!].name} loaded into ${the(sh.name)}, bound for ${this.portName(c.to)}.`);
         } else this.hooks.toast(`Sealed letters for ${this.portName(c.to)}. The Guild pays half again if they're early.`);
         this.contracts.push(c);
         this.hooks.save();
@@ -2741,7 +2887,7 @@ export class Sailing {
       return;
     }
     const r = this.buy(c.hull, c.colour);
-    this.hooks.toast(`Your new ${HULLS[c.hull].name}, the ${r.name}, slides down the slipway to cheers! She's waiting at a berth in Port Aurelle.`);
+    this.hooks.toast(`Your new ${HULLS[c.hull].name}, ${the(r.name)}, slides down the slipway to cheers! She's waiting at a berth in Port Aurelle.`);
     this.hooks.save();
   }
 
@@ -2761,7 +2907,7 @@ export class Sailing {
       this.hooks.save();
       this.paintMenu(r, ship, show, back);
     };
-    show(`The ${r.name}. What'll it be?`, [
+    show(`${the(r.name, 'T')}. What'll it be?`, [
       { label: 'Hull paint', run: () => show('Her hull?', [...HULL_COLOURS.map(([name, hc, tc]) => ({ label: name, run: () => { if (pay()) { r.hullColor = hc; r.trim = tc; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
       { label: 'Sail colour', run: () => show('Her canvas?', [...SAILS.map(([name, c]) => ({ label: name, run: () => { if (pay()) { r.sail = c; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
       { label: 'Pennant', run: () => show('Her pennant?', [...FLAGS.map(([name, c]) => ({ label: name, run: () => { if (pay()) { r.flag = c; apply(); } } })), { label: 'Back.', run: () => this.paintMenu(r, ship, show, back) }]) },
@@ -2777,7 +2923,7 @@ export class Sailing {
     const ship = this.current;
     if (!ship) return null;
     this.event?.dispose();
-    this.event = makeSeaEvent(id, this.scene, this.fx, ship, this.perks.bigGame, () => new Ship(this.scene, 'brigantine', STOCK_FIT(), { name: ['Fair Winds', 'The Merchant Prince', 'Golden Hind', 'Cresha Trader', 'Bounty of Aurelle'][Math.floor(seaRandom() * 5)], hullColor: 0x6a4a2a, trim: 0xd8b060 }));
+    this.event = makeSeaEvent(id, this.scene, this.fx, ship, this.perks.bigGame);
     return this.event;
   }
 
@@ -2807,7 +2953,6 @@ export class Sailing {
       ['bloom', night && danger >= 1 && danger <= 4.5 ? 2.5 : 0],
       ['survivors', danger >= 1 ? 1.2 : 0],
       ['shoal', this.perks.shoalSight ? 4 : 2],
-      ['merchant', danger < 3 ? 1.5 : 0],
     ];
     let r = seaRandom() * weights.reduce((a, [, w]) => a + w, 0);
     const pick = weights.find(([, w]) => (r -= w) <= 0)?.[0] ?? 'flotsam';
@@ -2935,10 +3080,11 @@ export class Sailing {
   private updateCustoms(dt: number, ship: Ship | null) {
     if (ship && !this.customs && !this.customsChecked) {
       const crown = PORTS.find((p) => p.crown && Math.hypot(ship.pos.x - p.zone.x, ship.pos.z - p.zone.z) < 750);
-      if (crown && this.contrabandIn(ship).length) {
+      const wanted = this.company.infamy >= 1;
+      if (crown && (wanted || this.contrabandIn(ship).length)) {
         this.customsChecked = true;
         const hour = this.hooks.hours() % 24;
-        const chance = 0.7 * (ship.fit.hold >= 2 ? 0.4 : 1) * (hour > 20 || hour < 5 ? 0.55 : 1);
+        const chance = wanted ? 1 : 0.7 * (ship.fit.hold >= 2 ? 0.4 : 1) * (hour > 20 || hour < 5 ? 0.55 : 1);
         if (seaRandom() < chance) {
           const dir = new THREE.Vector3(crown.zone.x - ship.pos.x, 0, crown.zone.z - ship.pos.z).normalize();
           this.customs = new CustomsCutter(this.scene, ship.pos.clone().addScaledVector(dir, 220));
@@ -2971,8 +3117,14 @@ export class Sailing {
       cu.state = 'gone';
       this.lostCustoms = true;
     }
+    const wanted = this.company.infamy;
+    if (wanted >= 1) {
+      const fine = Math.min(this.hooks.gold(), Math.round(150 * wanted));
+      this.hooks.addGold(-fine); this.company.infamy = 0;
+      this.hooks.toast(`"There's a matter of piracy, Captain." The Crown takes ${fine}g for the traders you've robbed, and calls it quits. This time.`);
+    }
     const found = this.contrabandIn(ship);
-    if (!found.length) return this.hooks.toast('The customs men poke about the hold and find nothing amiss. They wish you good day.');
+    if (!found.length) return wanted >= 1 ? this.hooks.save() : this.hooks.toast('The customs men poke about the hold and find nothing amiss. They wish you good day.');
     if (ship.fit.hold >= 2 && seaRandom() < 0.75) return this.hooks.toast('The customs men search her stem to stern and find nothing. Your smuggler\'s hold keeps its secrets.');
     const hold = this.holdOf(ship);
     let value = 0;
@@ -2990,15 +3142,15 @@ export class Sailing {
 
   /** Map marks: your ships, wrecks, lit lighthouses, storms (Weather Eye), contract ports. */
   seaMarkers() {
-    const out: { x: number; z: number; kind: 'ship' | 'wreck' | 'light' | 'storm' | 'dest' | 'treasure'; label?: string }[] = [];
+    const out: { x: number; z: number; kind: 'ship' | 'wreck' | 'light' | 'storm' | 'dest' | 'treasure' | 'isle'; label?: string }[] = this.lookout.marks();
     const target=this.voyages.target(!!this.hooks.wants?.('sea-course'));if(target)out.push({x:target.x,z:target.z,kind:'dest',label:target.label});
     for (const r of this.records) {
       const sh = this.ships.get(r.id);
       if (sh && !sh.sunk) out.push({ x: sh.pos.x, z: sh.pos.z, kind: 'ship', label: r.name });
     }
-    for (const w of this.wrecks) if (!w.searched || this.perks.starReckoning) out.push({ x: w.x, z: w.z, kind: 'wreck', label: `Wreck of the ${w.name}` });
+    for (const w of this.wrecks) if (!w.searched || this.perks.starReckoning) out.push({ x: w.x, z: w.z, kind: 'wreck', label: `Wreck of ${the(w.name)}` });
     for (const id of this.lit) { const l = this.lighthouses.get(id); if (l) out.push({ x: l.pos.x, z: l.pos.z, kind: 'light', label: `${this.portName(id)} light` }); }
-    if (this.perks.weatherEye) for (const c of STORMS) out.push({ x: c.x, z: c.z, kind: 'storm', label: 'Storm' });
+    if (this.perks.weatherEye) for (const c of STORMS) out.push({ x: c.x, z: c.z, kind: 'storm', label: c.kind === 'fog' ? 'Fog' : c.kind === 'squall' ? 'Squall' : 'Gale' });
     for (const c of this.contracts) { const p = PORTS.find((x) => x.id === c.to); if (p) out.push({ x: p.zone.x, z: p.zone.z, kind: 'dest', label: this.contractLabel(c) }); }
     for (const t of this.treasures) if (!t.found) out.push({ x: t.x, z: t.z, kind: 'treasure', label: t.kind === 'dig' ? 'Buried treasure' : 'Sunken chest' });
     return out;
@@ -3149,19 +3301,6 @@ export class Sailing {
         }
       }
     } else this.rogueWarn = 0;
-    // Weather Eye: you feel a storm coming long before it arrives.
-    if (pk.weatherEye) for (const c of STORMS) {
-      if (this.eyeWarned.has(c)) continue;
-      const d = Math.hypot(c.x - ship.pos.x, c.z - ship.pos.z);
-      if (d < c.r + 1400 && d > c.r) {
-        this.eyeWarned.add(c);
-        const b = Math.atan2(c.x - ship.pos.x, -(c.z - ship.pos.z));
-        const dirs = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
-        const name = dirs[(Math.round(b / (Math.PI / 4)) + 8) % 8];
-        const closing = (c.vx * (ship.pos.x - c.x) + c.vz * (ship.pos.z - c.z)) > 0;
-        this.hooks.toast(`Weather Eye: a storm builds to the ${name}, ${closing ? 'drifting your way' : 'drifting off'}.`);
-      }
-    }
     // A star sight at night: where you are, by the heavens.
     const hour = this.hooks.hours() % 24;
     const day = this.hooks.day();
@@ -3213,8 +3352,10 @@ export class Sailing {
     const ship = this.current;
     this.skipper.frame(dt, ship && !this.inCabin ? ship : null, this.audible());
     this.hud.setBreath(this.player.breath, this.player.underwater);
+    this.glassView.show(this.spyglass && !!ship, ship ? this.lookout.caption(ship) : null);
     if(this.player.swimming) return this.hud.swim(this.player.stamina/this.player.maxStamina,this.player.diveDepth,this.player.sprinting,!!this.lastShipNear(),this.swimHints());
     if (!ship || this.inCabin) return this.hud.hide();
+    Battery.see(this.cam.camera);
     const eff = crewEffects(this.crew, ship.thrown);
     const w = { dir: SEA.windDir };
     const windYaw = Math.atan2(w.dir.x, w.dir.y);
@@ -3271,10 +3412,9 @@ export class Sailing {
     if (ship.pressT > 0) out.push(`Full press: ${Math.ceil(ship.pressT)}s`);
     if (this.lashed !== null && !this.atHelm) out.push('Helm lashed: holding her course.');
     if (ship.stats.guns && ship.fit.guns > 1) out.push(`Guns loaded with ${SHOT_NAMES[this.shot].toLowerCase()}`);
-    if (ship.fit.guns === 1) out.push(`Swivel guns: ${this.swivelT > 0 ? this.swivelT.toFixed(1) + 's' : 'ready'} (aim and click)`);
+    if (ship.fit.guns === 1) out.push('Swivel guns: aim over either rail and click');
     const line = this.gunnery.tetheredTo(ship);
     if (line) out.push(`<span class="${line.strain > 0.5 ? 'warn' : ''}">On the line: ${Math.round(line.len)} m${line.strain > 0.5 ? ', straining!' : ''} · hold right click to reel, O to cut</span>`);
-    if (ship.mastCap < 1) out.push('<span class="warn">Topmast down: sails limited</span>');
     if (this.consort) out.push(`Consort ${this.consort.name}: hull ${Math.round(this.consort.ship.hullFrac * 100)}%`);
     if (ship.fire > 0) out.push('<span class="warn">FIRE ABOARD!</span>');
     if (this.rogueWarn > 0) out.push('<span class="warn">ROGUE WAVE!</span>');
@@ -3345,7 +3485,7 @@ export class Sailing {
                   this.hooks.addGold(-d.price);
                   const r = this.buy(h, i);
                   this.hooks.close();
-                  this.hooks.toast(`The ${r.name} is yours! She's at a berth off the quay. Walk out along the pier and board her (E).`);
+                  this.hooks.toast(`${the(r.name, 'T')} is yours! She's at a berth off the quay. Walk out along the pier and board her (E).`);
                   this.hooks.save();
                 },
               })));
@@ -3401,7 +3541,7 @@ export class Sailing {
           const jobs = here.map(({ r, ship }) => {
             const s = ship!;
             const dmg = 1 - (s.hullFrac * 3 + s.sailHp / s.stats.sails) / 4;
-            const cost = Math.round(dmg * HULLS[r.hull].price * 0.2 + s.water * 30 + (s.mastCap < 1 ? HULLS[r.hull].price * 0.05 : 0));
+            const cost = Math.round(dmg * HULLS[r.hull].price * 0.2 + s.water * 30 + (s.wounds?.spars ?? 0) * HULLS[r.hull].price * 0.12);
             return { r, s, cost };
           }).filter((j) => j.cost > 0);
           if (!jobs.length) return show('Not a plank out of place. Off you go.', [{ label: 'Back.', run: back }]);
@@ -3411,11 +3551,10 @@ export class Sailing {
               if (this.hooks.gold() < j.cost) return show('Gold first, then nails.', [{ label: 'Back.', run: back }]);
               this.hooks.addGold(-j.cost);
               j.s.repairAll();
-              j.s.mastCap = 1;
               j.s.fire = 0;
               this.syncRecord(j.s);
               this.hooks.close();
-              this.hooks.toast(`The ${j.r.name} is sound again.`);
+              this.hooks.toast(`${the(j.r.name, 'T')} is sound again.`);
               this.hooks.save();
             },
           })), { label: 'Back.', run: back }]);
@@ -3428,7 +3567,7 @@ export class Sailing {
   private upgradeMenu(r: ShipRecord, ship: Ship, show: (t: string, o: { label: string; run: () => void }[]) => void, back: () => void) {
     const hullIdx = HULL_ORDER.indexOf(r.hull);
     const lines = SLOTS.map((slot) => `${UPGRADES[slot].label}: ${UPGRADES[slot].tiers[r.fit[slot]].name}`).join(' · ');
-    show(`The ${r.name}. ${lines}`, [
+    show(`${the(r.name, 'T')}. ${lines}`, [
       ...SLOTS.map((slot) => {
         const next = UPGRADES[slot].tiers[r.fit[slot] + 1];
         if (!next) return null;
@@ -3444,7 +3583,7 @@ export class Sailing {
             r.fit = { ...r.fit, [slot]: r.fit[slot] + 1 } as Fit;
             ship.refit(r.fit);
             this.syncRecord(ship);
-            this.hooks.toast(`${next.name} fitted to the ${r.name}. ${next.desc}`);
+            this.hooks.toast(`${next.name} fitted to ${the(r.name)}. ${next.desc}`);
             this.hooks.save();
             this.upgradeMenu(r, ship, show, back);
           },
@@ -3491,7 +3630,7 @@ export class Sailing {
       if (!sh || sh === this.current) continue;
       const fee = Math.round(40 + Math.hypot(sh.pos.x - port.zone.x, sh.pos.z - port.zone.z) / 25);
       out.push({
-        label: `Send a crew to sail the ${r.name} here — ${fee}g`,
+        label: `Send a crew to sail ${the(r.name)} here — ${fee}g`,
         run: () => {
           if (this.hooks.gold() < fee) return show('They won\'t row out for less.', [{ label: 'Back.', run: back }]);
           this.hooks.addGold(-fee);
@@ -3503,7 +3642,7 @@ export class Sailing {
           r.port = port.id;
           this.syncRecord(sh);
           this.hooks.close();
-          this.hooks.toast(`The ${r.name} is berthed at ${port.name}.`);
+          this.hooks.toast(`${the(r.name, 'T')} is berthed at ${port.name}.`);
         },
       });
     }
@@ -3512,8 +3651,8 @@ export class Sailing {
       if (!sh || sh === this.current) continue;
       const value = Math.round(HULLS[r.hull].price * 0.55 * sh.hullFrac);
       out.push({
-        label: `Sell the ${r.name} — ${value}g`,
-        run: () => show(`Sell the ${r.name} for ${value}g? She won't come back.`, [
+        label: `Sell ${the(r.name)} — ${value}g`,
+        run: () => show(`Sell ${the(r.name)} for ${value}g? She won't come back.`, [
           { label: 'Sell her.', run: () => { this.hooks.addGold(value); sh.dispose(); this.ships.delete(r.id); this.records = this.records.filter((x) => x !== r); this.hooks.close(); this.hooks.save(); } },
           { label: 'No.', run: back },
         ]),
@@ -3721,6 +3860,8 @@ export class Sailing {
       supply: this.supply,
       contracts: this.contracts,
       landfalls: [...this.landfalls],
+      sights: this.lookout.toJSON(),
+      company: this.company.toJSON(),
       lit: [...this.lit],
       treasures: this.treasures,
       regatta: this.regatta.toJSON(),
@@ -3814,6 +3955,8 @@ export class Sailing {
     this.supply = d.supply ?? {};
     this.contracts = d.contracts ?? [];
     this.landfalls = new Set(d.landfalls ?? []);
+    this.lookout.fromJSON(d.sights);
+    this.company.fromJSON(d.company);
     this.lit = new Set(d.lit ?? []);
     for (const id of this.lit) this.lightUp(id);
     this.clearTreasures();
@@ -3857,6 +4000,10 @@ export class Sailing {
   /** Everything off the water (tests). */
   reset() {
     this.fromJSON(undefined);
+    this.lookout.fromJSON();
+    this.skiffHints = 25; // (a new captain is shown the ropes again)
+    this.company.reset();
+    this.life.reset();
     this.records = [];
     this.rental = null;
     this.crew = [];
@@ -3890,7 +4037,7 @@ export class Sailing {
     this.lashed = null;
     if (this.spyglass) {
       this.spyglass = false;
-      this.cam.fovBase = this.fovWas;
+      this.cam.fovBase = this.fovWas; this.cam.steady = false; this.cam.camera.near = 0.08; this.cam.camera.updateProjectionMatrix();
     }
     this.player.vehicle = null;
     this.cam.extra = 0;

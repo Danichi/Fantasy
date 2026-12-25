@@ -1,7 +1,7 @@
-# Sailing, rebuilt (design v1, phases 1 and 2)
+# Sailing, rebuilt (design v1, phases 1 to 4)
 
 Replaces the sailing model, helm, camera, decks and docking of `boating.md` §5 for every
-hull, from the rowboat to the galleon. Trade, islands, storms, monsters, crew, skills and saves are unchanged.
+hull, from the rowboat to the galleon. Trade, islands, monsters, crew, skills and saves are unchanged.
 
 ## 1. The aim: weighty adventure
 
@@ -14,8 +14,8 @@ phase: is it fun with nothing else to do?
 | --- | --- | --- |
 | 1 | One perfect boat: the skiff in Port Aurelle's bay | built |
 | 2 | Bigger ships: walkable decks, ropes and wheel, a crew you see working | built |
-| 3 | Combat: aimed guns, holes to patch, falling masts | next |
-| 4 | Weather as an event, finding things by eye, other traffic | |
+| 3 | Combat: aimed guns, holes to patch, falling masts | built |
+| 4 | Weather as an event, finding things by eye, other traffic | built |
 
 ## 2. The wind (`src/sail/breeze.ts`)
 
@@ -117,7 +117,8 @@ deck exists only while you're near. At the wheel it's switched off so the camera
 | Wheel | the helm, hands on the spokes; roll the mouse wheel from the helmsman's shoulder to well astern |
 | Pinrails | take the ropes: W hauls sail up, S takes it in |
 | Capstan | let go or weigh the anchor, or cast off |
-| Pump, cabin door | as before, now where they stand |
+| Cabin door | below, to the captain's cabin |
+| Pump, guns, holes, stumps | §8 |
 
 Leave the wheel under way and one of the crew takes it and holds her course.
 
@@ -130,3 +131,114 @@ look at the sea.
 warped in. When she lies still a gangplank goes across from the gate in her side. Walking
 off it docks her; walking up it boards her. Away from a quay in a harbour, "Dock at ..."
 still brings her straight in.
+
+## 8. Battle (`gunnery.ts`, `battery.ts`, `wounds.ts`, `chores.ts`)
+
+Three questions make a fight: can you bring your guns to bear, can you hit, and can you
+keep her swimming while you do it.
+
+**You lay the guns.** At the wheel, look out over either side and that battery follows your
+eye, as fast as men can heave it round and only as far as a gun port allows (28 degrees each
+way; swivels 66). Hold the left button and the view drops to the rail; dashes show the road
+the shot will take and a ring shows where each gun's ball comes down. Let go to fire, bow or
+stern gun first and the rest a tenth of a second apart. Barrels are fixed to the ship, so
+her roll carries your aim up and down. Nothing leads the target for you.
+
+| | Assisted | Seafarer |
+| --- | --- | --- |
+| Height | steadied on the ship you're looking at: hull, or rigging with chain | where you look |
+| Where she'll be | a gold diamond ahead of her | you judge it |
+| Speed of laying | quick | half |
+
+**Shot is real shot.** It flies, falls and meets whatever is in its way. Canvas it holes and
+goes through; planking and masts stop it. A ball that drops just short ploughs on and takes
+her under water.
+
+| Shot | Speed | Hull | Sails | Masts | Also |
+| --- | --- | --- | --- | --- | --- |
+| Round | 68 m/s | full, and a hole | some | full | |
+| Chain | 58 | a quarter, no hole | heavy | heavy, and through the rigging | |
+| Grape | 56, four a gun | scratches | little | none | cuts down crew |
+| Fire pots | 50 | half | half | none | sets her alight |
+
+**Holes are where the shot struck.** Each lets in water by its size and how deep it lies at
+this moment: a hole above the waterline is harmless until she heels to it, and heeling her
+the other way lifts it clear. Water makes her heavy, slow and lopsided. The hull points of
+her three sections are still the whole of the books (`Wounds.settle`): holes only say where
+they went, so a monster, the shipwright or an old save can change the points and the holes
+follow. A patch gives back two fifths of what the hole cost.
+
+**Masts come down.** Shot, chain, lightning, and carrying all sail in a gale wear them; at a
+third left you're warned. Then it snaps above the deck and goes over the side with its sails
+and shrouds, and drags: she loses that canvas, slews toward it and leans. Cut it away, and
+when nobody's shooting lash a spare spar to the stump for a scrap of sail. Only a shipwright
+gives her a new mast.
+
+**Work on deck** (walk up, press E, and it goes on until it's done; E or a step lets go):
+
+| Job | Where | You | One of the crew |
+| --- | --- | --- | --- |
+| Plug a hole | the rail over it | 5 s or so | about twice that |
+| Cut away a mast | its stump | 7 s | 16 s |
+| Jury mast | the stump, out of battle | 12 s | 40 s |
+| Pump | the pump | as long as you like | the same |
+| Serve a gun | behind it | hold, aim, let go; A/D for the next gun | they load the rest |
+
+The crew see to all of it themselves, the worst hole first. A shipwright aboard is quicker,
+and makes good her planking once the holes are stopped.
+
+**Other captains** find the range. The first salvo is a guess, and each after it lands closer
+until you turn hard or cross to their other side; more dangerous ones start nearer the mark.
+They patch, pump and cut away wreckage like you. They strike when the hull is shot through,
+the hold is flooding, the masts are gone or too few are left to fight.
+
+## 9. The wider sea (`src/world/sea/`: `seaState.ts`, `stormSky.ts`, `horizon.ts`, `lookout.ts`, `traffic.ts`, `company.ts`, `seaLife.ts`)
+
+Everything out there can be seen from far off, and is worth something once you've seen it.
+
+**Weather is a place.** It forms upwind of you, a mile or more away, and comes down on the
+wind, or goes by. You see it standing on the water, and you have time to choose.
+
+| | Size | Moves | Does |
+| --- | --- | --- | --- |
+| Squall | 230 to 380 m | fast | sharp-edged: on you all at once, over in a few minutes |
+| Gale | 480 to 740 m | slowly | works up; big seas, lightning, rogue waves |
+| Fog bank | 380 to 680 m | drifts | no wind, no waves, and you can't see your own bow wave |
+
+First the wind drops (about two radii out). Then the gust front, a line of torn water running
+ahead of the rain. Reef in the lull. Thunder comes late by the speed of sound. `forecast()`
+says how near one will pass and when; the masthead calls each once, and the glass repeats it.
+
+**The far horizon.** The game draws to 1,700 m. Beyond that, land and sails are folded into a
+thin shell just inside the limit, so they look the right size in the right place out to
+4,600 m, and sink with the curve of the sea: hilltops first, topsails before hulls.
+
+**Finding places by eye.** An island goes on your chart in pencil when it's raised: your own
+eyes have to be turned that way, a crew looks every way at once. It has no name until you
+hold the spyglass on it for a second, or sail up to it, or a passing master tells you. Fog,
+rain and dark shorten how far anyone sees; hills hide what's behind them. A town is a thread
+of smoke by day and a light by night, and gulls hang on the side the land lies.
+
+| Key | Does |
+| --- | --- |
+| Hold B | the spyglass: what it is, how far, what it's doing. It comes up level and stays where you point it |
+| V | hail a ship within 180 m |
+
+**Other ships** have names, trades and roads (`LANES`, charted once for deep keels). There are
+fifteen on passage, a few fishermen on their grounds and the Crown's brig on her beat. Within
+560 m each is a real ship, sailed by the same wind and water as yours, three at most; past
+that a few hundred triangles. Hail one for news (all of it true), a look at her hold, or the
+loan of a carpenter.
+
+**What they think of you.** Firing on one, or telling her to heave to, is piracy. She runs, and
+strikes when she's hurt; you take the cargo or the strongbox. Each robbery adds one to your
+infamy, a sinking two more, and time wears it off (one every forty minutes).
+
+| Infamy | |
+| --- | --- |
+| 1 | the customs cutter meets you at a Crown port and wants paying |
+| 2 | honest ships won't answer, and turn away |
+| 3 | HMS Resolute comes for you |
+
+Pirates rob them too. Put yourself between, or sink her, and the master pays you and your name
+is the better for it.

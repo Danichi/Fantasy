@@ -9,6 +9,8 @@ import { clamp, damp, dampAngle, wrapAngle, valueNoise } from '../core/math';
 export class ThirdPersonCamera {
   yaw = Math.PI; // start looking north (-Z)
   pitch = 0.22;
+  /** a glass to your eye: the view stays where you point it */
+  steady = false;
   distance = 4.8;
   /** extra arm length and height (at a ship's helm: see the whole ship) */
   extra = 0;
@@ -27,6 +29,8 @@ export class ThirdPersonCamera {
   private time = 0;
   sensitivity = 0.0022;
   fovBase = 62;
+  /** degrees taken off the view: squinting along a gun */
+  zoom = 0;
   private fov = 62;
   /** degrees of view added outright, without easing (crossing into the Dark) */
   pull = 0;
@@ -67,7 +71,7 @@ export class ThirdPersonCamera {
     const chase = this.seafaring && this.chasing ? this.chase : null;
     if (chase) {
       // Look about freely; leave the mouse alone and the view swings back in behind her.
-      this.idle = inp.mouseDX || inp.mouseDY ? 0 : this.idle + dt;
+      this.idle = inp.mouseDX || inp.mouseDY || this.steady ? 0 : this.idle + dt;
       const pull = clamp((this.idle - 1.1) / 1.4, 0, 1) * clamp((chase.moving - 0.8) / 2, 0, 1);
       if (pull > 0 && !this.lockTarget) {
         this.yaw = dampAngle(this.yaw, chase.yaw, 1.9 * pull, dt);
@@ -141,7 +145,7 @@ export class ThirdPersonCamera {
     this.rolled = damp(this.rolled, chase ? chase.roll : 0, 3, dt);
     if (Math.abs(this.rolled) > 1e-4) this.camera.rotateZ(this.rolled);
 
-    this.fov = damp(this.fov, this.fovBase + (chase ? chase.fov : 0) + (sprinting ? 5 : 0) - this.aim * 12, 4, dt);
+    this.fov = damp(this.fov, this.fovBase + (chase ? chase.fov : 0) + (sprinting ? 5 : 0) - this.aim * 12 - this.zoom, 4 + this.zoom * 0.15, dt);
     if (Math.abs(this.camera.fov - this.fov - this.pull) > 0.01) {
       this.camera.fov = this.fov + this.pull;
       this.camera.updateProjectionMatrix();

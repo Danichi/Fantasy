@@ -9,9 +9,10 @@ import { grassScale } from './habitat';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { fieldTime, fieldMap, fieldNight, countrySoil, grainAt, fieldIndex } from './fields';
-import { inCountry } from './country';
+import { countryEdge, coastTintGL, inCountry, sheetGL } from './country';
 import { inValley, valleyRoad, valleyRiver } from './layout.js';
 import { heightAt } from '../terrainHeight';
+import { strandAt } from '../coast/land';
 import { windGL } from './air.js';
 
 export function distantGrass(root: T.Group) {
@@ -30,7 +31,7 @@ export function distantGrass(root: T.Group) {
     },
     side: T.DoubleSide,
     vertexShader:
-      grassLightVertex + windGL + grassSnowGL +
+      grassLightVertex + windGL + grassSnowGL + sheetGL + coastTintGL +
       `
  attribute vec4 seed;
  attribute vec4 bank;
@@ -42,7 +43,7 @@ export function distantGrass(root: T.Group) {
  float d=length(cameraPosition.xz-p.xz);
  float t=smoothstep(nearEdge*.86,nearEdge*1.6,d)*(1.-smoothstep(.68*rangeEnd,rangeEnd,d));
  if(t<.01){gl_Position=vec4(2.,2.,2.,1.);colour=vec3(0.);return;}
- vec4 plot=texture2D(tCountry,(p.xz+768.)/vec2(3456.,1408.));
+ vec4 plot=texture2D(tCountry,landUV(p.xz));
  float wheat=bank.z;
  float s=seed.w;
  vec2 across=normalize(vec2(cameraPosition.z-p.z+.001,p.x-cameraPosition.x+.001));
@@ -56,9 +57,11 @@ export function distantGrass(root: T.Group) {
  float light=.57+.32*s+.18*wind.z+.11*sin(base.y*1.3+sin(base.x*.7));
  vec3 tint=mix(vec3(.36,.50,.117),vec3(.715,.77,.226),light*.76);
  float moor=smoothstep(1720.,2170.,base.x);
- float heather=moor*smoothstep(.70,1.44,sin(.42*base.x+sin(base.y*.77))+cos(.63*base.y+.12*base.x)+.39*s);
+ float gold=sere(base);
+ float heather=moor*(1.-.9*gold)*smoothstep(.70,1.44,sin(.42*base.x+sin(base.y*.77))+cos(.63*base.y+.12*base.x)+.39*s);
  tint=mix(tint,tint*vec3(.88,.86,1.24),moor);
  tint=mix(tint,vec3(.494,.264,.461),heather*u);
+ tint=mix(tint,vec3(.80,.69,.30),gold*(.34+.42*s+.2*sin(base.x*.043+1.7*sin(base.y*.031))));
  tint=mix(tint,vec3(.836,.652,.307),wheat);
  colour=tint*(.61+.5*u)*(.71+.33*light)*.94*(.54+.46*plot.a);
  colour=frosted(colour,load,u,light);
@@ -90,10 +93,11 @@ export function distantGrass(root: T.Group) {
     for (let k = 0; k < 2880 * Math.min(1, 0.3 + 0.7 * bladeQuality.grassShare); k++) {
       const x = (i + r()) * step,
         z = (j + r()) * step;
-      if (!inCountry(x, z) || x > 2548) continue;
+      if (!inCountry(x, z)) continue;
       const village = inValley(x, z);
       if (village && (Math.hypot(x, z) < 103 || valleyRoad(x, z) < 0.4 || Math.abs(x - valleyRiver(z)) < 12)) continue;
       const [y, dx, dz, path, sun] = countrySoil(x, z, heightAt);
+      if (y < 4.2 && x > 2470 && strandAt(x, z, y) > 0.3 + 0.6 * r()) continue;
       if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
       const crop = grainAt(fieldIndex(x, z)), seed=r();
       const shade=crop||village?0:cover(x,z);
@@ -148,7 +152,7 @@ export function distantGrass(root: T.Group) {
     prev = key;
     const desired = new Set<number>(), first = !cells.size;
     wanted.length = 0;
-    if (radius && p.x > -980 && p.x < 2750 && p.z > -980 && p.z < 860) {
+    if (radius && countryEdge(p.x, p.z) > -212) {
       for (let i = Math.floor((p.x - radius - 36) / step); i <= (p.x + radius + 36) / step; i++)
         for (let j = Math.floor((p.z - radius - 36) / step); j <= (p.z + radius + 36) / step; j++) {
           const far = Math.hypot(p.x - (i + 0.5) * step, p.z - (j + 0.5) * step);

@@ -62,6 +62,9 @@ which is then kept. Death skips the crossing. Tests cross at once
   slabs with marker stones, a round shaft with a violet light at the bottom,
   and a giant stone wheel toppled among the trees. Pale stone above, black
   below, as if a tide had stood in it.
+  All of it is placed from the middle of the living Gravewood (`GRAVEWOOD` in
+  `world/terrainHeight.ts`), so it goes wherever the wood goes; `LIFT` in
+  `landform/gravewoodLand.ts` is how high the wood's ground lies.
 - **The shaft.** There is a way down it. Step through the gap in its kerb and a
   stair winds once and a third round the wall, 27 m to the bottom. Three
   treads are gone on the way: jump. The violet fire at the foot is only a spark from
@@ -72,7 +75,7 @@ which is then kept. Death skips the crossing. Tests cross at once
   cleft in the middle of them. Black buttresses with sunwheels stand against
   the cliffs, and two broken aqueducts reach for each other over the top. A
   stair climbs every tier of the west side, left and right by turns, to the top.
-- **The canyon** (west, under the scarp). Red beds, two storeys of mesa, a rift
+- **The canyon** (north-west, past the Black Lyn). Red beds, two storeys of mesa, a rift
   with violet at the bottom of it. A path marked with cairns goes in at the
   south end, down the east wall to the floor, and out at the north end.
 - **The river city** (Elder Glen). Where the village stands there was once a

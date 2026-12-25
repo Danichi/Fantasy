@@ -171,7 +171,7 @@ function* cut(): Slices<Laid> {
     out.solid.push([low.attributes.position!.array as Float32Array, low.index!.array as Uint32Array]);
   }
   const ring = brinkRing();
-  out.meshes.push({ name: 'brink', geo: ring, far: 200, shadow: false });
+  out.meshes.push({ name: 'brink', geo: ring, far: 420, shadow: false });
   out.solid.push([ring.attributes.position!.array as Float32Array, new Uint32Array(ring.index!.array)]);
   return out;
 }

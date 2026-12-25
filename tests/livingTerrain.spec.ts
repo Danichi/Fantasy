@@ -82,7 +82,7 @@ test('ground survey, shoreline vegetation, road clearance and contact recovery',
   expect(result.report[0].shore).toBeGreaterThan(0);
   expect(result.report[0].y).toBeGreaterThan(1);
   expect(result.water).toBeLessThan(0);
-  expect(result.finite).toBe(432 * 176 * 4);
+  expect(result.finite).toBe(432 * 392 * 4);
   expect(result.dry.fresh).toBeGreaterThan(200);
   expect(result.dry.aged).toBe(0);
   expect(result.wet.aged).toBeGreaterThan(60);

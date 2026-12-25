@@ -32,10 +32,10 @@ const stepTop = (i: number) => shaftBrink() - 0.2 - i * 0.232;
 /** kerb (layer 0) and parapet (layer 1) stones that went over the edge: the gap is the way in */
 const KERB = 34, kerbGone = (i: number, l: number) => (l === 1 ? [2, 3, 4, 5, 11, 19, 20, 27] : [3, 4]).includes(i);
 const GATE: [number, number] = [X(1), Z(-25)];
-const FALLEN: [number, number] = [X(-79), Z(-92)];
+const FALLEN: [number, number] = [X(79), Z(-92)];
 /** The road out of the gate, north-north-east, as the living trail runs. */
 const ROAD: [number, number][] = [[1, -30], [1.5, -34], [4, -40], [9, -50], [13, -60], [17, -70], [23, -80], [29, -90], [34, -100], [40, -110], [46, -120], [52, -130], [58, -140]].map(([x, z]) => [X(x!), Z(z!)]);
-const BRIDGE: [number, number][] = [[X(-27), Z(-37)], [X(-56), Z(-86)]];
+const BRIDGE: [number, number][] = [[X(27), Z(-37)], [X(56), Z(-86)]];
 const HAND: [number, number] = [X(21), Z(31)];
 
 const segDist = (x: number, z: number, a: [number, number], b: [number, number]) => {
@@ -48,7 +48,7 @@ const fade = (d: number, r: number, soft: number) => Math.max(0, Math.min(1, (r 
 export function gravewoodClaims(x: number, z: number) {
   const dx = x - CX, dz = z - CZ, land = landClaims(x, z);
   if (land > 0.5) return land;
-  if (dx < -125 || dx > 75 || dz < -160 || dz > 60) return 0;
+  if (dx < -75 || dx > 125 || dz < -160 || dz > 60) return 0;
   let k = fade(Math.max(Math.abs(dx) - 30, Math.abs(dz) - 27), 0, 6);
   k = Math.max(k, fade(Math.hypot(x - SHAFT_AT[0], z - SHAFT_AT[1]), SHAFT_R + 4.5, 5), fade(Math.hypot(x - GATE[0], z - GATE[1]), 14, 5), fade(Math.hypot(x - FALLEN[0], z - FALLEN[1]), 15, 6), fade(Math.hypot(x - HAND[0], z - HAND[1]), 7, 4));
   for (let i = 0; i + 1 < ROAD.length && k < 1; i++) k = Math.max(k, fade(segDist(x, z, ROAD[i]!, ROAD[i + 1]!), 3.4, 2.5));
@@ -285,7 +285,7 @@ const PARTS: Part[] = [
   },
   // ---- The round shaft ----
   {
-    name: 'shaft', far: 170,
+    name: 'shaft', far: 420,
     lay(s, ash, bronze) {
       const [x, z] = SHAFT_AT, R = SHAFT_R, y = shaftBrink();
       s.tide = y - 2.4;
@@ -373,7 +373,7 @@ const PARTS: Part[] = [
       { const px = x - 8.5, pz = z + 14; spear(bronze, V(px, G(px, pz) + 0.12, pz), E(0.1, 0.5, Math.PI / 2 - 0.07), 7.5, 2.6); }
     },
   },
-  // ---- The broken causeway toward the western water ----
+  // ---- The broken causeway over the Grey Fen ----
   {
     name: 'causeway',
     lay(s, ash) {
@@ -388,7 +388,7 @@ const PARTS: Part[] = [
         if (h > 0.4 && stands[i]) {
           s.frame = new THREE.Matrix4().compose(V(px, 0, pz), q, V(1, 1, 1));
           const hh = h * stands[i]!;
-          tower(s, { x: 0, z: 0, y: g - 0.3, foot: [1.75, 3.1], head: [1.3, 2.5], h: hh, tide: 4.3, course: 0.55, len: 1.1, top: stands[i]! < 1 ? (sd, u) => hh * (0.6 + 0.8 * noise3(u * 3 + sd * 2, i, 3)) : undefined });
+          tower(s, { x: 0, z: 0, y: g - 0.3, foot: [1.75, 3.1], head: [1.3, 2.5], h: hh, tide: FLOOR() - 1.9, course: 0.55, len: 1.1, top: stands[i]! < 1 ? (sd, u) => hh * (0.6 + 0.8 * noise3(u * 3 + sd * 2, i, 3)) : undefined });
           s.solids.splice(-3); // (its solids were laid in the frame: give it one of its own)
           s.frame = base;
           s.solid([px, g + hh / 2, pz], [1.5, hh / 2 + 0.2, 2.75], q);

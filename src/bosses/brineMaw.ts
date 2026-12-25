@@ -329,14 +329,14 @@ export class BrineMaw extends Creature implements BossBody {
   }
 }
 
-const COVE = new THREE.Vector3(2180, 0, -120);
+const COVE = new THREE.Vector3(2574, 0, -376);
 
 export const BRINE_MAW: BossDef = {
   id: 'brineMaw',
   kind: 'brineMaw',
   name: 'Brine-Maw',
   title: 'the crab of the cove',
-  home: { x: 2182, z: -156, r: 55 },
+  home: { x: 2568, z: -362, r: 40 },
   levelBonus: 4,
   lair: crabCove,
   clearing: 20,
@@ -344,7 +344,7 @@ export const BRINE_MAW: BossDef = {
   // Low tide: before dawn, and late in the afternoon.
   abroad: (h) => (h >= 3 && h < 6.5) || (h >= 15 && h < 18.5),
   spawn: (at, level, scene, fx) => new BrineMaw(at, level, scene, fx, new THREE.Vector3(COVE.x, heightAt(COVE.x, COVE.z), COVE.z)),
-  rumour: 'The fishermen at Gull Ridge won\'t row into the cove north of the ridge any more. At low tide, before dawn and late in the afternoon, a crab as big as a cart comes up on the sand. It took a rowing boat in half. They call it Brine-Maw.',
+  rumour: 'The fishermen at Gull Ridge won\'t row into the cove under the Ledge any more. At low tide, before dawn and late in the afternoon, a crab as big as a cart comes up on the sand. It took a rowing boat in half. They call it Brine-Maw.',
   found: 'Brine-Maw. A shore crab as big as a cart, crusted with barnacles, its great crusher claw raised like a shield. Get round its side.',
   phaseLines: ['Brine-Maw froths at the mouth. Its barnacles crack and weep black water.', 'Brine-Maw\'s shell splits, and under the cracks something glows violet. Whatever this is, it isn\'t only a crab.'],
   unique: 'brineMawShell',

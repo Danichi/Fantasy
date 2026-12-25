@@ -7,9 +7,41 @@ export const eastRoad = ROAD_SPECS.find((s) => s.id === 'kings')!.pts;
 /** Where the King's Road hands over to the coast road and turns away north: roadZ means nothing east of here. */
 export const ROAD_END = eastRoad[eastRoad.length - 1][0];
 export const bounds = { x: -768, z: -768, w: 3456, h: 1408 };
+const inGlen = (x: number, z: number) => x >= -768 && x < 2688 && z >= -768 && z < 640;
+/** The Drowned Coast and the hills behind it (world/coast), on the same ground, grass and trees. The two overlap. */
+export const coastBounds = { x: 2048, z: -2048, w: 1728, h: 2688 };
+export const inCoast = (x: number, z: number) => x >= 2048 && x < 3776 && z >= -2048 && z < 640;
 export function inCountry(x: number, z: number) {
-  return x >= -768 && x < 2688 && z >= -768 && z < 640;
+  return inGlen(x, z) || inCoast(x, z);
 }
+/** A box round both, for surveys laid out on one grid. */
+export const lands = { x: -768, z: -2048, w: 4544, h: 2688 };
+/** Metres inside the edge of the country, where it hands over to the older ground. */
+export const countryEdge = (x: number, z: number) =>
+  max(min(x + 768, 2688 - x, z + 768, 640 - z), min(x - 2048, 3776 - x, z + 2048, 640 - z));
+/**
+ * Both painted maps share one sheet: the Glen above, a metre to the texel, and
+ * the coast below it lying on its side. West of the seam the Glen's half is read.
+ */
+export const sheet = { w: 3456, h: 3136, seam: 2560 };
+export const onGlenSheet = (x: number, z: number) => x < sheet.seam && z >= -768;
+/** Texel of a point on the sheet. */
+export const sheetIndex = (x: number, z: number) =>
+  onGlenSheet(x, z) ? Math.floor(x + 768) + sheet.w * Math.floor(z + 768) : Math.floor(z + 2048) + sheet.w * (1408 + Math.floor(x - 2048));
+export const sheetGL = `
+bool onGlen(vec2 p){return p.x<2560.&&p.y>=-768.;}
+vec2 landUV(vec2 p){return onGlen(p)?(p+768.)/vec2(3456.,3136.):vec2(p.y+2048.,p.x-640.)/vec2(3456.,3136.);}
+float landEdge(vec2 p){
+ return max(min(min(p.x+768.,2688.-p.x),min(p.y+768.,640.-p.y)),min(min(p.x-2048.,3776.-p.x),min(p.y+2048.,640.-p.y)));
+}
+`;
+/** Where the turf is wind-dried and golden: the coast road's country, but not the wet wood behind it. */
+export const coastTintGL = `
+float sere(vec2 p){
+ float wood=1.-smoothstep(.78,1.3,length((p-vec2(2284.,-986.))/vec2(232.,215.)));
+ return smoothstep(2330.,2590.,p.x+.16*(p.y+300.)*step(p.y,-300.)*-1.)*(1.-wood);
+}
+`;
 export function ease(a: number, b: number, x: number) {
   const t = max(0, min(1, (x - a) / (b - a)));
   return t * t * (3 - 2 * t);
@@ -53,7 +85,7 @@ export function crown(x: number) {
   );
 }
 export function countryBase(x: number, z: number, h: number) {
-  if (!inCountry(x, z)) return h;
+  if (!inGlen(x, z)) return h;
   const border = ease(0, 155, min(x + 768, 2688 - x, z + 768, 640 - z));
   const dz = z - roadZ(x),
     d = abs(dz);
@@ -66,8 +98,7 @@ export function countryBase(x: number, z: number, h: number) {
   const upland = 6 + Math.max(1, swell) * ease(65, 302, d) + 37 * scarp + 25 * bell((z - 320 - 43 * sin(0.012 * x)) / 112);
   const keep =
     ease(40, 105, Math.hypot(x, z + 318)) *
-    ease(44, 92, Math.hypot(x + 180, z + 262)) *
-    ease(82, 165, Math.hypot(x + 340, z - 330));
+    ease(44, 92, Math.hypot(x + 180, z + 262));
   const w = border * keep * ease(2620, 2440, x) * ease(0, 1, 1 - ease(2000, 2600, x) * ease(80, 285, dz));
   let y = h + w * (upland + h * 0.26 - h);
   // The road crests at Gull Ridge so the first view of the harbour is from above.

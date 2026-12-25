@@ -1,7 +1,8 @@
 import { segmentBox } from './collision';
 import { Craft } from '../../sail/craft';
 import { Deck } from '../../sail/deck';
-import { deckAt, gunSpot, halfAt, standing } from '../../sail/plan';
+import { contacts, Wounds, type Contact } from '../../sail/wounds';
+import { deckAt, gunSpot, halfAt, planOf, standing } from '../../sail/plan';
 import { seaRandom } from './runtime';
 import * as THREE from 'three';
 import { physics } from '../../physics/physics';
@@ -96,9 +97,12 @@ export class Ship {
   lean = 0;
   /** how far storms have carried her (m), for the log after a storm */
   driftLog = new THREE.Vector2();
-  /** fire aboard (0..1) and a sprung mast (sails can't pass this share) */
+  /** fire aboard (0..1) */
   fire = 0;
-  mastCap = 1;
+  /** the holes in her and the state of her masts (decked ships) */
+  readonly wounds: Wounds | null;
+  /** somebody aboard is seen to work her pumps and patches (sail/hands.ts), rather than reckoned */
+  tended = false;
   /** events the owner reacts to */
   onEvent?: (e: 'broach' | 'capsize' | 'ground' | 'lightning' | 'sinking' | 'sunk' | 'greenWater' | 'tack' | 'jibe' | 'irons' | 'surf' | 'rogue' | 'shallows' | 'bump', detail?: number) => void;
   private shallowT = 0;
@@ -117,6 +121,7 @@ export class Ship {
     this.name = opts.name;
     this.sections = [this.stats.hull, this.stats.hull, this.stats.hull];
     this.sailHp = this.stats.sails;
+    const plan = planOf(hull); this.wounds = plan && new Wounds(this, plan);
     this.boat = new Craft(this, { hull: opts.hullColor ?? 0xd8cfb8, trim: opts.trim ?? 0x2f7f86, sail: opts.sail, flag: opts.flag });
     this.group.add(this.boat.group);
     this.arm();
@@ -154,6 +159,7 @@ export class Ship {
     this.stats = shipStats(this.hull, fit);
     this.sections = this.sections.map((h) => Math.min(this.stats.hull, h * (this.stats.hull / old.hull)));
     this.sailHp = Math.min(this.stats.sails, this.sailHp * (this.stats.sails / old.sails));
+    this.wounds?.scale(this.stats.hull / old.hull);
     this.arm();
   }
 
@@ -161,6 +167,7 @@ export class Ship {
     this.sections = [this.stats.hull, this.stats.hull, this.stats.hull];
     this.sailHp = this.stats.sails;
     this.water = 0;
+    this.wounds?.heal();
   }
 
   /** Run out her guns. */
@@ -207,9 +214,19 @@ export class Ship {
     return k;
   }
 
-  damage(section: number, amount: number) {
+  /** Planking lost from a section; with `at` (her frame), a hole there. */
+  damage(section: number, amount: number, at?: THREE.Vector3) {
     if (this.sunk) return;
-    this.sections[section] = Math.max(0, this.sections[section] - amount);
+    const was = this.sections[section];
+    this.sections[section] = Math.max(0, was - amount);
+    if (at) this.wounds?.strike(at, was - this.sections[section]);
+  }
+  /** What a shot flying from a to b (world) meets of her, first to last. */
+  contacts(a: THREE.Vector3, b: THREE.Vector3): Contact[] {
+    const p = this.boat.plan;
+    if (p) return contacts(this, p, this.toLocal(a), this.toLocal(b));
+    const t = this.sweptHit(a, b, 0.2);
+    return t === null ? [] : [{ t, part: 'hull', mast: -1, at: this.toLocal(a.clone().lerp(b, t)) }];
   }
 
   /** Every step: what the sea and the storm are doing, and then the hull sails herself. */
@@ -253,11 +270,14 @@ export class Ship {
   /** What time and damage do to any ship: leaks and pumps, fire, lightning. */
   private upkeep(dt: number, localStorm: number) {
     // ---- water in the hold ----
-    const leaks = this.sections.reduce((a, h) => a + (1 - h / this.stats.hull), 0) * 0.018;
+    // (A decked ship leaks by her holes; an open boat by the state of her planking. Alongside, the harbour's hands keep her afloat.)
+    const w = this.wounds, handy = this.tended ? 0 : Math.min(this.crew, 3) / 3;
+    w?.update(dt, this.tended ? 0 : this.crew);
+    const leaks = (w ? w.leak : this.sections.reduce((a, h) => a + (1 - h / this.stats.hull), 0) * 0.018) * (this.boat.hull.moored ? 0.15 : 1);
     const seas = this.thrown * 0.022 + (this.pitch < -0.22 && this.speed > 3 ? 0.03 : 0); // green water over the bow
     if (this.pitch < -0.28 && this.speed > 4 && seaRandom() < dt * 0.3) this.onEvent?.('greenWater');
     // past the point of no return the pumps can't keep up: she's awash
-    const pumps = this.water >= 0.97 ? 0 : 0.012 * this.stats.pump * (1 + this.pumping * 0.8 + Math.min(this.crew, 3) * 0.25);
+    const pumps = this.water >= 0.97 ? 0 : 0.01 * this.stats.pump * (w ? 0.3 + handy * 0.8 + this.boat.pumps * 0.8 + this.pumping : 1.8);
     this.water = Math.max(0, Math.min(1, this.water + (leaks + seas - pumps) * dt));
     if (this.capsized) this.water = Math.min(1, this.water + dt * 0.01);
     if (this.water >= 0.999 || this.hullFrac <= 0.02) {
@@ -265,6 +285,10 @@ export class Ship {
       this.speed = 0;
       this.onEvent?.('sinking');
     }
+
+    // ---- too much sail in too much wind ----
+    const h = this.boat.hull;
+    if (w && localStorm > 0.55 && !this.reefed && this.sailSet > 0.55 && h.airSpeed > 17) this.boat.plan!.masts.forEach((_, i) => w.shake(i, dt * (h.airSpeed - 17) * 0.5 * (this.owner === 'player' ? 1 : 0), h.lee > 0 ? 1 : -1));
 
     // ---- fire aboard: it eats the canvas and the planking until it's put out ----
     if (this.fire > 0) {
@@ -281,6 +305,8 @@ export class Ship {
         this.lightningT = 25 + seaRandom() * 50;
         if (seaRandom() < localStorm * 0.45) {
           this.sailHp = Math.max(0, this.sailHp - this.stats.sails * 0.3);
+          // It comes down the tallest mast.
+          if (w) { const m = this.boat.plan!.masts; w.shake(m.reduce((a, q, i) => (q.top > m[a].top ? i : a), 0), 90, seaRandom() < 0.5 ? 1 : -1); }
           this.damage(1, this.stats.hull * 0.05);
           this.onEvent?.('lightning');
         }
@@ -321,7 +347,7 @@ export class Ship {
     this.boat.place(this.stepped);
     this.stepped = 0;
     this.prevFrame.copy(this.frame);
-    this.group.position.set(this.pos.x, SEA_LEVEL + this.heave - this.water * this.def.draft * 0.2, this.pos.z);
+    this.group.position.set(this.pos.x, SEA_LEVEL + this.heave - this.water * this.def.draft * 0.28, this.pos.z);
     this.group.quaternion.copy(this.boat.hull.quat);
     this.frame.compose(this.group.position, this.group.quaternion, this.group.scale);
     if (this.deck) {

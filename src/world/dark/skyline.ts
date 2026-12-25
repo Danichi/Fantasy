@@ -64,8 +64,8 @@ function patch(nu: number, nv: number, h: (u: number, v: number) => number, at: 
   return g;
 }
 
-/** Seen from here (the Gravewood, more or less); bearings are atan2(z, x). */
-const FROM = [-340, 330] as const;
+/** Seen from here (between the Gravewood and Elder Glen); bearings are atan2(z, x). */
+const FROM = [350, -280] as const;
 const D = Math.PI / 180;
 
 function bittenMountain() {

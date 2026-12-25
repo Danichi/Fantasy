@@ -93,5 +93,14 @@ export class BoatSound {
     else if (e === 'rope') { this.hit(0.16, 1800, 500, 0.14); this.hit(0.12, 600, 200, 0.12, 'bandpass', 0.8, 0.28); }
     else if (e === 'fill') this.hit(0.22, 500, 140, 0.24, 'lowpass', 0.6);
     else if (e === 'oar') this.hit(0.1, 900, 260, 0.26);
+    // ---- battle: k is loudness, distance already taken off ----
+    else if (e === 'gun') { this.hit(0.9 * k, 2400, 60, 0.22, 'lowpass', 0.4); this.hit(0.6 * k, 420, 45, 1.1, 'lowpass', 0.5, 0.02); this.tone(0.7 * k, 92, 30, 0.5); this.hit(0.12 * k, 240, 70, 2.4, 'lowpass', 0.4, 0.25); }
+    else if (e === 'splinter') { this.tone(0.4 * k, 170, 55, 0.18); this.hit(0.6 * k, 1500, 260, 0.2); for (let i = 0; i < 4; i++) this.hit(0.22 * k, 2600 + Math.random() * 2200, 900, 0.07, 'bandpass', 3, 0.05 + Math.random() * 0.3); }
+    else if (e === 'rip') { this.hit(0.4 * k, 1200, 3200, 0.2, 'bandpass', 1.4); this.hit(0.2 * k, 600, 160, 0.16, 'lowpass', 0.7, 0.05); }
+    else if (e === 'splash') { this.hit(0.35 * k, 900, 180, 0.5, 'lowpass', 0.4); this.hit(0.18 * k, 3200, 1400, 0.8, 'highpass', 0.3, 0.12); }
+    else if (e === 'crack') { this.hit(0.9 * k, 3400, 300, 0.12); this.tone(0.4 * k, 210, 60, 0.3, 'sawtooth'); for (let i = 0; i < 9; i++) this.hit((0.15 + Math.random() * 0.3) * k, 900 + Math.random() * 2400, 260, 0.08, 'bandpass', 2.4, 0.15 + i * 0.11 + Math.random() * 0.08); }
+    else if (e === 'crash') { this.tone(0.7 * k, 80, 28, 0.7); this.hit(0.8 * k, 700, 60, 0.8, 'lowpass', 0.4); this.hit(0.5 * k, 2600, 700, 1.4, 'highpass', 0.3, 0.12); }
+    else if (e === 'hammer') { this.hit(0.3 * k, 1900, 700, 0.05, 'bandpass', 2.5); this.tone(0.12 * k, 240, 130, 0.07, 'triangle'); }
+    else if (e === 'axe') { this.hit(0.4 * k, 1100, 240, 0.09, 'bandpass', 1.4); this.tone(0.25 * k, 160, 70, 0.12); this.hit(0.12 * k, 3200, 1600, 0.06, 'bandpass', 3, 0.05); }
   }
 }
