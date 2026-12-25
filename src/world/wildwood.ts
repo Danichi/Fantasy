@@ -2,9 +2,8 @@ import * as T from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { fbm, mulberry32, smoothstep } from '../core/math';
 import { physics } from '../physics/physics';
-import { shrubModel } from './glen/botany';
 import { cragModel } from './glen/limestone';
-import { greenery, wildTree } from './glen/greenery';
+import { greenery, wildBush, wildTree } from './glen/greenery';
 import { inCountry } from './glen/country';
 import { litterModels } from './glen/litter';
 import { species, type Species } from './glen/species';
@@ -47,11 +46,9 @@ export class Wildwood {
   private solidT = 0;
 
   constructor(scene: T.Object3D) {
-    const { leaves, stone } = greenery();
+    const { stone } = greenery();
     for (const k of TREES) this.crowd.kind(k, wildTree(k));
-    this.crowd.kind(BUSH, { name: 'Scrub', material: leaves, reach: 420, tiers: [
-      { geometry: shrubModel(-1) }, { geometry: shrubModel(0), within: 90 }, { geometry: shrubModel(1), within: 28 },
-    ] });
+    this.crowd.kind(BUSH, wildBush());
     for (let k = 0; k < 3; k++)
       this.crowd.kind(ROCK + k, { name: 'Boulders', material: stone, reach: 420, tiers: [
         { geometry: cragModel(11 + k, 5) }, { geometry: cragModel(11 + k, 10), within: 90 }, { geometry: cragModel(11 + k, 30), within: 24 },

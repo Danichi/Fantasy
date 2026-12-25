@@ -511,7 +511,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   scatter.build();
   const sward = distantGrass(open);
   const banks = margins(root, film, fast);
-  const flowers = meadowFlowers(open), sown = crops(root);
+  const flowers = meadowFlowers(open), sown = crops(open);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity,
@@ -525,6 +525,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     breath.value = gust;
     sward(p);
     flowers(p);
+    sown(p);
     // Out of sight of it all: one last round, to take up what was laid for the walker, and rest.
     root.visible = here;
     if (!here && !wasHere) return;
@@ -536,7 +537,6 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     wood(p, gust, moisture);
     contacts.update(p);
     banks(p);
-    sown(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;

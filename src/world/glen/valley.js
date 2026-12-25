@@ -2944,6 +2944,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         const [grass, bloom, land] = (beyond ??= coverOver(x, z, section))(X, Z);
         const roll = hash(key + 41, base + 77), pick = hash(base + 65, key), shade = hash(key + 21, base + 3);
         if (roll >= grass || (level === 3 && pick > 0.2 * (1 - land)) || (level === 4 && pick > bloom * sm(0.5, 0.74, noise(X * 0.14, Z * 0.14 + 91) * 0.6 + noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.4))) continue;
+        if (fieldAt(X, Z)) continue;
         const [y, u, v] = facet(X, Z, heightAt);
         if (abs(u) + abs(v) > 1.5) continue;
         const tall = (0.3 + 0.36 * noise(X * 0.098 + 8, Z * 0.098) + 0.16 * noise(X * 0.351, Z * 0.351)) * (0.83 + 0.23 * pick);

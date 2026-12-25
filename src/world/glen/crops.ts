@@ -12,12 +12,14 @@ import { onGraphics, Q } from '../../core/settings';
 import { beforeView } from '../../render/view';
 import { physics } from '../../physics/physics';
 import { Scatter } from '../scatter';
-import { surveyHeightAt } from '../terrainHeight';
+import { heightAt, surveyHeightAt } from '../terrainHeight';
+import { roadCoverage } from '../roadNetwork';
 import { windGL } from './air.js';
 import { FLOWERS, bloom } from './beckMeadow';
 import { cabbage, cornClump, cornTuft, flaxClump, haycock, posy, pumpkin, rootTop, stook, stubbleTuft } from './cropModels';
 import { CROPS, TALL, fieldAt, fields, inset, isCorn, type Crop } from './cropland';
-import { countrySoil, fieldTime } from './fields';
+import { inCountry } from './country';
+import { countrySoil, facet, fieldTime } from './fields';
 import { inValley, valleyHeight, valleyRoad } from './layout.js';
 
 const { floor, ceil, min, max, hypot, sin, PI } = Math;
@@ -188,6 +190,7 @@ function lie(x: number, z: number): [y: number, dx: number, dz: number, wear: nu
     const y = valleyHeight(x, z);
     return [y, (valleyHeight(x + 0.6, z) - y) / 0.6, (valleyHeight(x, z + 0.6) - y) / 0.6, valleyRoad(x, z) < 0.5 ? 1 : 0];
   }
+  if (!inCountry(x, z)) return [...facet(x, z, heightAt), roadCoverage(x, z)];
   const [y, dx, dz, wear] = countrySoil(x, z, surveyHeightAt);
   return [y, dx, dz, wear];
 }

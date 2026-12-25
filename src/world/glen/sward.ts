@@ -104,7 +104,7 @@ export function distantGrass(root: T.Group) {
         z = (j + r()) * step;
       if (!inCountry(x, z)) {
         const [grass, , land] = (beyond ??= coverOver(i * step, j * step, step))(x, z), seed = r();
-        if (seed >= grass) continue;
+        if (seed >= grass || fieldAt(x, z)) continue;
         const [y, dx, dz] = facet(x, z, heightAt);
         if (Math.abs(dx) + Math.abs(dz) > 1.4) continue;
         tufts.push(x, y, z, r(), dx, dz, 1 + land, (land < 0.18 ? 1 : land < 0.5 ? 0.72 : land < 0.84 ? 1.15 : 0.85) * (0.5 + 0.4 * grass));

@@ -13,7 +13,7 @@ import { cityGround } from './port/limits';
 
 /** [grass 0..1, flowers 0..1, tint: 0 temperate, 0.33 alpine, 0.66 jungle and wetland, 1 dry] for each relief */
 const RELIEF_GROUND: Record<number, [number, number, number]> = {
-  [RELIEF.deep]: [0, 0, 0], [RELIEF.shelf]: [0, 0, 0], [RELIEF.beach]: [0.03, 0, 1],
+  [RELIEF.deep]: [0, 0, 0], [RELIEF.shelf]: [0, 0, 0], [RELIEF.beach]: [0, 0, 1],
   [RELIEF.open]: [1, 1, 0], [RELIEF.forest]: [0.72, 0.3, 0.66], [RELIEF.mountain]: [0.46, 0.28, 0.33],
   [RELIEF.snow]: [0, 0, 0.33], [RELIEF.sand]: [0.04, 0, 1], [RELIEF.mesa]: [0.12, 0.05, 1], [RELIEF.shore]: [0.9, 0.85, 0],
   [RELIEF.marsh]: [0.65, 0.3, 0.66], [RELIEF.lava]: [0, 0, 1], [RELIEF.volcanic]: [0.05, 0, 1],

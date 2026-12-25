@@ -76,6 +76,12 @@ export function sow(edge: Spot[], tone: number) {
   enter(f);
   return true;
 }
+/** A field of someone's beyond the country (before countryside.ts raises the crops). */
+export function till(edge: Spot[], crop: Crop, tone: number) {
+  const f = makeField(edge, crop, tone);
+  fields.push(f);
+  enter(f);
+}
 /** Metres inside a field's edge (below zero outside). */
 export function inset(f: Field, x: number, z: number) {
   let d = 1e9, inside = false;

@@ -11,6 +11,7 @@ import { road, pointAlong, roadLength, carvedText } from './roadNetwork';
 import { sunwheelTexture } from './glenLandmarks';
 import { WAYSTONES } from './kingsRoad';
 import { GRASS_MASKS } from './groundCover';
+import { till } from './glen/cropland';
 import { CROWN_SITES } from './roadData';
 import { Bandit, Bolts } from '../enemies/bandit';
 import { OrcMob } from '../enemies/orcMob';
@@ -649,18 +650,14 @@ export function buildCrownRoad(scene: THREE.Scene, m: WorldMats, fx: FX, beasts:
     },
   };
 
-  /** A field of grain: rows of golden tufts on tilled earth (one batched mesh per field). */
+  /** A strip of plough land beside the road, in the crops of the Glen (glen/crops.ts). */
   function field(x: number, z: number, yaw: number, len: number, wid: number) {
-    const c = Math.cos(yaw), s = Math.sin(yaw);
-    for (let r = -wid / 2; r <= wid / 2; r += 1.6) {
-      const cx = x + r * c, cz = z - r * s;
-      add(new THREE.BoxGeometry(0.9, 0.12, len), col(0x5a4630, 1), cx, heightAt(cx, cz) + 0.02, cz, yaw);
-      for (let u = -len / 2 + 0.8; u < len / 2; u += 1.8) {
-        const px = cx + u * s, pz = cz + u * c;
-        add(new THREE.ConeGeometry(0.42, 1.1, 5), col(0xd8b040, 1), px, heightAt(px, pz) + 0.55, pz, rnd() * 3);
-      }
-    }
-    GRASS_MASKS.push({ x, z, r: Math.max(len, wid) / 2, amount: 0.85 });
+    const c = Math.cos(yaw), s = Math.sin(yaw), n = Math.abs(Math.round(x * 3 + z)), r = mulberry32(n);
+    const edge = ([[-1, -1], [-1, 1], [0.1, 1], [1, 1], [1, -1], [0.05, -1]] as const).map(([v, u]): [number, number] => {
+      const a = (u * len) / 2 - (r() - 0.5) * 2.4, b = (v * wid) / 2 - (r() - 0.5) * 2.4;
+      return [x + a * s + b * c, z + a * c - b * s];
+    });
+    till(edge, (['wheat', 'barley', 'wheat', 'stubble', 'cabbage', 'barley', 'flax'] as const)[n % 7], (n % 10) / 10);
   }
 }
 const windmills: THREE.Object3D[] = [];

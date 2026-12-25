@@ -735,26 +735,12 @@ export const ORCHARD: SiteType = {
   habitats: ['meadow', 'woodEdge', 'hills'],
   build(c) {
     const k = c.kit, m = k.m, r = c.rnd;
-    const leaf = col(0x4a7a2a, 1), leaf2 = col(0x5a8a32, 1);
     const pears = c.site.n % 2 === 1;
     const fruit = col(pears ? 0xb8b040 : 0xc83828, 0.6);
     for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) {
       if (r() < 0.15) continue;
       const x = -7 + i * 7 + (r() - 0.5), z = -7 + j * 7 + (r() - 0.5);
-      k.add(new THREE.CylinderGeometry(0.14, 0.22, 2.0, 7), m.bark, x, 1.0, z, 0, (r() - 0.5) * 0.2, (r() - 0.5) * 0.2, 0);
-      const blobs: [number, number, number, number][] = [];
-      for (let b = 0; b < 3; b++) {
-        const rad = 1.1 + r() * 0.4, bx = x + (r() - 0.5) * 1.4, by = 2.4 + r() * 0.6, bz = z + (r() - 0.5) * 1.4;
-        blobs.push([bx, by, bz, rad]);
-        k.add(new THREE.IcosahedronGeometry(rad, 1), b % 2 ? leaf : leaf2, bx, by, bz, r() * 3, 0, 0, 0);
-      }
-      // Fruit hanging on the outside of the canopy, mostly round its sides and underneath.
-      for (let f = 0; f < 16; f++) {
-        const [bx, by, bz, rad] = blobs[f % 3];
-        const a = r() * Math.PI * 2, el = -0.7 + r() * 1.0;
-        const d = rad * 0.93;
-        k.add(new THREE.SphereGeometry(0.11, 6, 5), fruit, bx + Math.cos(a) * Math.cos(el) * d, by + Math.sin(el) * d, bz + Math.sin(a) * Math.cos(el) * d, 0, 0, 0, 0);
-      }
+      k.grow(pears ? 18 : 17, x, z, 4.4 + r() * 1.4);
       for (let f = 0; f < 3; f++) k.add(new THREE.SphereGeometry(0.08, 6, 5), fruit, x + (r() - 0.5) * 2, 0.06, z + (r() - 0.5) * 2, 0, 0, 0, 0);
       k.post(0.25, 2, x, z);
     }
