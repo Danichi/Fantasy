@@ -254,7 +254,8 @@ export class Wildwood {
     return best;
   }
 
-  update(dt: number, camera: T.Vector3, player?: T.Vector3, allowance = 1.5) {
+  /** (A slow frame gives a little more time to sowing, so the woods do not fall behind.) */
+  update(dt: number, camera: T.Vector3, player?: T.Vector3, allowance = Math.min(5, Math.max(1.5, dt * 60))) {
     const t0 = performance.now();
     do {
       if (!this.work) {

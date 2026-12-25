@@ -17,7 +17,7 @@ import { strandAt } from '../coast/land';
 import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil, facet } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
-import { fieldAt } from './cropland';
+import { dug, fieldAt } from './cropland';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -2954,7 +2954,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         high = max(high, y);
         continue;
       }
-      if ((!town && !county) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
+      if ((!town && !county) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43) || dug(X, Z)) continue;
       // Sown ground belongs to the crops (glen/crops.ts); only a mown hayfield keeps its grass.
       const sown = fieldAt(X, Z);
       if ((sown && (sown.crop !== 'hay' || level > 2)) || (!town && grainAt(fieldIndex(X, Z)))) continue;

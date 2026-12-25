@@ -9,7 +9,7 @@ import { grassScale } from './habitat';
 import * as T from 'three';
 import { mulberry32 } from '../../core/math';
 import { fieldTime, fieldMap, fieldNight, countrySoil, facet } from './fields';
-import { fieldAt } from './cropland';
+import { dug, fieldAt } from './cropland';
 import { coastTintGL, inCountry, sheetGL } from './country';
 import { coverOver, landReady } from '../groundCover';
 import { worldNoise } from '../../render/noise';
@@ -70,7 +70,7 @@ export function distantGrass(root: T.Group) {
  tint=mix(tint,vec3(.494,.264,.461),heather*u);
  tint=mix(tint,vec3(.80,.69,.30),gold*(.34+.42*s+.2*sin(base.x*.043+1.7*sin(base.y*.031))));
  colour=tint*(.61+.5*u)*(.71+.33*light)*.94*(.54+.46*plot.a);
- if(wild>.5)colour=wildGrass(base,bank.z-1.,.25+.6*u,s)*(.8+.26*light);
+ if(wild>.5)colour=wildGrass(base,bank.z-1.,.2+.42*u,s)*(.8+.26*light);
  colour=frosted(colour,load,u,light);
  colour=mix(colour,vec3(.565,.64,.675),smoothstep(60.,340.,d));
  colour*=mix(vec3(1.),vec3(.29,.38,.56),night);
@@ -118,7 +118,7 @@ export function distantGrass(root: T.Group) {
       if (y < 4.2 && x > 2470 && strandAt(x, z, y) > 0.3 + 0.6 * r()) continue;
       if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
       const seed=r();
-      if (fieldAt(x, z)) continue; // (glen/crops.ts)
+      if (fieldAt(x, z) || dug(x, z)) continue; // (glen/crops.ts)
       const shade=village?0:cover(x,z);
       if(seed<T.MathUtils.smoothstep(shade,.13,.87))continue;
       const growth = village ? 1 : shoreGrowth(x,z);
@@ -143,9 +143,10 @@ export function distantGrass(root: T.Group) {
   onGraphics((changed) => changed.has('grass') && configure());
   const wanted: [number, number, number, number][] = [];
   return (p: T.Vector3) => {
-    // New cells grow one a frame, nearest first.
-    const next = wanted.pop();
-    if (next && !turf.has(next[1])) {
+    // New cells grow nearest first, for a moment of each frame.
+    const until = performance.now() + 1.5;
+    for (let next = wanted.pop(); next; next = performance.now() < until ? wanted.pop() : undefined) {
+      if (turf.has(next[1])) continue;
       if (landReady(next[2] * step, next[3] * step, step)) build(next[1], next[2], next[3]);
       else prev = -Infinity; // (its heights are still on their way)
     }

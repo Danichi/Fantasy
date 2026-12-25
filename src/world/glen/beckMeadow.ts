@@ -12,6 +12,7 @@ import { windGL } from './air.js';
 import { countrySoil, facet, fieldTime } from './fields';
 import { countryEdge, inCountry } from './country';
 import { coverOver, landReady } from '../groundCover';
+import { dug, fieldAt } from './cropland';
 import { canopy } from './woods';
 import { meadowAt } from './glenlands';
 
@@ -122,7 +123,7 @@ export function meadowFlowers(root: T.Group) {
     for (let k = 0; k < n; k++) {
       const x = (i + r()) * CELL, z = (j + r()) * CELL, chance = r(), roll = r(), size = r(), turn = r();
       const far = !inCountry(x, z), d = drift(x, z, roll, far ? 0.55 * (beyond ??= coverOver(i * CELL, j * CELL, CELL))(x, z)[1] : undefined);
-      if (chance > d.thick || (!far && canopy(x, z) > 0.4)) continue;
+      if (chance > d.thick || (!far && canopy(x, z) > 0.4) || fieldAt(x, z) || dug(x, z)) continue;
       const w = landscapeWaterAt(x, z);
       if (w && w.distance < w.half + 1.6) continue;
       const [y, dx, dz, wear] = far ? [...facet(x, z, heightAt), 0] : countrySoil(x, z, heightAt);

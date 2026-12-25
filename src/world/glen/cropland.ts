@@ -102,6 +102,9 @@ export function fieldAt(x: number, z: number, pad = 0): Field | null {
   if (list) for (const f of list) if (x > f.x0 - pad && x < f.x1 + pad && z > f.z0 - pad && z < f.z1 + pad && inset(f, x, z) > -pad) return f;
   return null;
 }
+/** Raised beds and the trodden ground round them: the player's plot (farmLife.ts), a little inside its fence. */
+export const allotment = { x: 20, z: 121, hx: 6, hz: 3.4 };
+export const dug = (x: number, z: number) => Math.abs(x - allotment.x) < allotment.hx && Math.abs(z - allotment.z) < allotment.hz;
 /** Where the harvest wants hands: three stands along one side of each of these. */
 export const harvestSpots: Spot[][] = [
   [[14, 129.2], [33, 127.8], [52, 128.6]],

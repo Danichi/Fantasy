@@ -84,7 +84,7 @@ function plantMaterial(corn: boolean, flex: number) {
           vCrop=mix(straw,mix(hue*vec3(.72,.98,.70),hue*1.1,smoothstep(.45,1.,color.r)),step(.25,color.r))*color.g*(.86+.28*tone);
           vCrop*=mix(.30,1.,smoothstep(.0,.72,high))*(.90+.30*wind.z*high);
         #else
-          vCrop=color*(.8+.4*trait.z)*mix(${flex > 0.5 ? '.4' : '.52'},1.,smoothstep(.0,.30,position.y*root.w/${flex > 0.5 ? '1.4' : '1.'}));
+          vCrop=color*(.8+.4*trait.z)*mix(${flex > 0.5 ? '.7' : '.6'},1.,smoothstep(.0,.30,position.y*root.w/${flex > 0.5 ? '1.4' : '1.'}));
         #endif
         vThin=${corn ? 'smoothstep(.2,.9,high)' : '.55'};cropUp=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);
         vec4 mvPosition=viewMatrix*vec4(transformed,1.);gl_Position=projectionMatrix*mvPosition;`)
@@ -111,7 +111,7 @@ function sheetMaterial() {
         bool stands=kind<1.5||(kind>5.5&&kind<6.5);
         float up=stands?tall*.74*smoothstep(${SINK[0].toFixed(1)},${SINK[1].toFixed(1)},away)*smoothstep(-.2,.9,into):0.;
         // (seen from above, the corn never sinks far: there is no looking between stalks from there)
-        transformed.y+=stands?up-.05*(1.-up/tall)+up*.05*wind.z:tall;
+        transformed.y+=stands?up+.05*(1.-up/tall)+up*.05*wind.z:tall;
         transformed.y+=away*.00035;
         vPlot=plot;vRow=vec3(rows,up/max(.01,tall));vAt=position.xz;vGust=wind.z;cropUp=normalize((viewMatrix*vec4(0.,1.,0.,0.)).xyz);`);
     sh.fragmentShader = cropGL + `varying vec4 vPlot;varying vec3 vRow;varying vec2 vAt;varying vec3 cropUp;varying float vGust;
@@ -133,7 +133,10 @@ function sheetMaterial() {
           c*=mix(.86,.60+.56*heads,fine)*(1.-.16*mid*(1.-ridge(rc.y*2.)));
           c*=.90+.24*vGust+.10*(wide-.5);
           c=mix(c,vec3(.23,.19,.07),.62*mix(.3,1.,mid)*(1.-smoothstep(.12,.34,lane)));
-          c*=mix(.52,1.,smoothstep(.15,.7,vRow.z));
+          // Close to, the surface has sunk to the ground: shaded earth and dropped straw between the stalks.
+          vec3 floor_=mix(vec3(.105,.074,.040),vec3(.175,.128,.072),clod*.55+grain*.45);
+          floor_=mix(floor_,vec3(.40,.31,.14),.55*step(.70,cropNoise(vec2(rc.x*5.+clod*4.,rc.y*21.))));
+          c=mix(floor_,c*mix(.6,1.,smoothstep(.3,.75,vRow.z)),smoothstep(.04,.42,vRow.z));
           // Poppies along the plough's turn.
           float red=step(.80,cropNoise(vAt*3.7+8.))*(1.-smoothstep(.6,2.6,into))*smoothstep(.35,.6,cropNoise(vAt*.12));
           c=mix(c,vec3(.62,.05,.02),red*.75);

@@ -150,7 +150,6 @@ export class FarmLife {
   private buildPlot(m: WorldMats) {
     const c = PLOT_CENTER;
     c.y = heightAt(c.x, c.z);
-    GRASS_MASKS.push({ x: c.x, z: c.z, hx: 5.9, hz: 3.3, amount: 0.85 });
     for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
       const x = c.x + (k - 1) * (BED_W + 0.9), z = c.z + (r - 0.5) * (BED_D + 1.2);
       const y = heightAt(x, z);
