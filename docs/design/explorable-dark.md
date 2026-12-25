@@ -77,7 +77,9 @@ which is then kept. Death skips the crossing. Tests cross at once
   south end, down the east wall to the floor, and out at the north end.
 - **The river city** (Elder Glen). Where the village stands there was once a
   city: three walled terraces stepping up from the west bank of the river.
-  You arrive at the Sunwheel under its western wall. A stair climbs to the
+  You arrive at the Sunwheel under its western wall, or at the village's own,
+  which stands across the river with a path down to the bridge. From the west a
+  stair climbs to the
   highest terrace: a processional way between seated giants broken off at the
   shins, a violet fire, a keep split to the root, and a stone wheel standing on
   the edge with the whole city below it. The second terrace has the granaries,
