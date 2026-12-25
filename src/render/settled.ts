@@ -38,10 +38,11 @@ interface Whole {
 }
 const wholes = new Map<unknown, Whole>(), holders = new Map<T.BufferAttribute, number>();
 const entries: Entry[] = [], waiting: { shape: T.BufferGeometry; meshes: T.Mesh[] }[] = [], known = new WeakSet<T.BufferGeometry>();
-let worker: Worker | null = null, asked = 0;
+let worker: Worker | null = null, asked = 0, loan = 0;
+const out = new Map<number, { size: number; done(levels: FarAnswer['levels']): void }>();
 
 /** How many shapes still wait for their far versions. */
-export const unsettled = () => waiting.length + (asked ? 1 : 0);
+export const unsettled = () => waiting.length + out.size;
 
 /** `far: false` only drops the memory copies; `drop: false` only makes the far versions. */
 export function settle(root: T.Object3D, { far = true, drop = true } = {}) {
@@ -77,12 +78,28 @@ export function settle(root: T.Object3D, { far = true, drop = true } = {}) {
 const simple = (g: T.BufferGeometry) =>
   !!g.index && (g.index.count >= LEAST * 3 || g.attributes.position.count > g.index.count) && g.groups.length < 2 && !Object.keys(g.morphAttributes).length && g.drawRange.count === Infinity && !(g as T.InstancedBufferGeometry).isInstancedBufferGeometry && Object.values(g.attributes).every((a) => (a as T.BufferAttribute).isBufferAttribute);
 
-/** One shape at a time, so there is never a pile of copies on the way to the worker. */
+/** A few shapes at a time (16 MB of points), so there is never a pile of copies on the way to the worker. */
 function next() {
-  if (asked || !waiting.length) return;
-  worker ??= new Worker(new URL('./farShape.worker.ts', import.meta.url), { type: 'module' });
+  while (waiting.length && loan < 16e6) ask();
+}
+function ask() {
+  if (!worker) {
+    worker = new Worker(new URL('./farShape.worker.ts', import.meta.url), { type: 'module' });
+    worker.onmessage = ({ data }: MessageEvent<FarAnswer>) => {
+      const o = out.get(data.id)!;
+      out.delete(data.id);
+      loan -= o.size;
+      o.done(data.levels);
+      next();
+    };
+    worker.onerror = (e) => {
+      console.warn('No far shapes', e.message);
+      out.clear();
+      waiting.length = 0;
+    };
+  }
   const { shape, meshes } = waiting.shift()!, p = shape.attributes.position, n = shape.attributes.normal, c = shape.attributes.tint ?? shape.attributes.color;
-  if (!p.array || !meshes.some((m) => m.parent)) return next();
+  if (!p.array || !meshes.some((m) => m.parent)) return;
   // (only the points this shape uses: tiles of a bigger surface share theirs)
   const seat = new Int32Array(p.count).fill(-1), used: number[] = [], index = Uint32Array.from(shape.index!.array, (v) => (seat[v] < 0 && (seat[v] = used.push(v) - 1), seat[v]));
   const at = new Float32Array(used.length * 3), look = new Float32Array(used.length * 6);
@@ -92,18 +109,12 @@ function next() {
     if (c) look[i * 6 + 3] = c.getX(v), look[i * 6 + 4] = c.getY(v), look[i * 6 + 5] = c.getZ(v);
   });
   const scale = Math.max(...meshes.map((m) => m.matrixWorld.getMaxScaleOnAxis())) || 1, id = ++asked;
-  worker.onmessage = ({ data }: MessageEvent<FarAnswer>) => {
-    if (data.id !== id) return;
-    asked = 0;
-    ready(shape, meshes, data.levels.map((l) => l && (p.count < 65536 ? Uint16Array.from(l, (v) => used[v]) : l.map((v) => used[v]))));
+  const size = at.byteLength * 3 + index.byteLength;
+  loan += size;
+  out.set(id, { size, done(levels) {
+    ready(shape, meshes, levels.map((l) => l && (p.count < 65536 ? Uint16Array.from(l, (v) => used[v]) : l.map((v) => used[v]))));
     if (shape.userData.settled) letGo(shape);
-    setTimeout(next, 4);
-  };
-  worker.onerror = (e) => {
-    console.warn('No far shapes', e.message);
-    asked = 0;
-    waiting.length = 0;
-  };
+  } });
   worker.postMessage({ id, at, look, index, slack: SLACK.map((s) => s / scale) } satisfies FarAsk, [at.buffer, look.buffer, index.buffer]);
 }
 
