@@ -392,17 +392,17 @@ function quartz(m: Mesher, at: THREE.Vector3, up: THREE.Vector3, h: number, r: n
     const a = (i / 6) * Math.PI * 2 + seed;
     return at.clone().addScaledVector(x, Math.cos(a) * r * k).addScaledVector(y, Math.sin(a) * r * k).addScaledVector(up, hh);
   };
-  const face = (...q: [THREE.Vector3, number][]) => {
+  const face = (...q: [THREE.Vector3, number, number][]) => {
     const n = V().crossVectors(q[1]![0].clone().sub(q[0]![0]), q[2]![0].clone().sub(q[0]![0])).normalize();
-    const s = q.map(([p, t]) => m.vert(p.x, p.y, p.z, n.x, n.y, n.z, t, seed, 1, 2));
+    const s = q.map(([p, t, across]) => m.vert(p.x, p.y, p.z, n.x, n.y, n.z, t, seed, across, 2));
     for (let i = 2; i < s.length; i++) m.tri(s[0]!, s[i - 1]!, s[i]!);
   };
   const tip = at.clone().addScaledVector(up, h).addScaledVector(x, r * 0.25 * Math.sin(seed * 7));
   for (let i = 0; i < 6; i++) {
     const s = h * (0.70 + 0.09 * Math.sin(seed * 3 + i * 2.1)), s2 = h * (0.70 + 0.09 * Math.sin(seed * 3 + ((i + 1) % 6) * 2.1));
     const a = ring(i, 1, -h * 0.15), b = ring(i + 1, 1, -h * 0.15), c = ring(i + 1, 0.86, s2), d = ring(i, 0.86, s);
-    face([a, 0], [b, 0], [c, 0.8], [d, 0.8]);
-    face([d, 0.8], [c, 0.8], [tip, 1]);
+    face([a, 0, 0], [b, 0, 1], [c, 0.8, 1], [d, 0.8, 0]);
+    face([d, 0.8, 0], [c, 0.8, 1], [tip, 1, 0.5]);
   }
 }
 export function cluster(m: Mesher, c: Crystal, seed: number, many = 9) {
@@ -464,14 +464,35 @@ export function woodMaterial() {
       vec3 N=normalize(vDN)*(gl_FrontFacing?1.:-1.), col; dn=N;
       float dDist=length(vViewPosition);
       if(vBk.w>1.5){
-        // Quartz: clouded at the root, clear at the point, with the sun caught in it.
-        vec3 eye=normalize(vDW-cameraPosition);
-        float in_=dN(vOb*9.+eye*2.)*.6+dN(vOb*27.+eye*5.)*.4;
-        col=mix(vec3(.10,.085,.082),vec3(.34,.31,.31),smoothstep(.0,.9,vBk.x+in_*.5-.2));
-        dRough=.07+.25*smoothstep(.5,.8,in_)*(1.-vBk.x);
-        float th=pow(max(0.,dot(eye,dkSun)),2.)*.75+.10, face=pow(1.-abs(dot(eye,N)),2.);
-        dGlow=mix(vec3(.50,.24,.19),vec3(.95,.17,.035),dkNight)*th*(.25+.9*smoothstep(.35,.75,in_)+face*.5)*(.35+.65*vBk.x)*mix(.20,.42,dkNight);
-        dn=normalize(N+(vec3(dN(vOb*6.),dN(vOb*6.+9.),dN(vOb*6.+18.))-.5)*.14);
+        // Quartz: you see through it. The sight line bends going in, meets a far
+        // facet, and comes out (or is thrown back) toward sky, sun or ground.
+        vec3 eye=normalize(vDW-cameraPosition), sun=mix(vec3(1.7,.95,.62),vec3(2.6,.80,.22),dkNight);
+        // (the facet's own frame: T across it, U up the crystal)
+        vec3 px=dFdx(vDW), py=dFdy(vDW), p1=cross(py,N), p2=cross(N,px), T=normalize(p1*dFdx(vBk.z)+p2*dFdy(vBk.z)+1e-7), U=cross(N,T);
+        U*=sign(dot(U,p1*dFdx(vBk.x)+p2*dFdy(vBk.x))+1e-9);
+        vec3 seen=vec3(0.); float veil=smoothstep(.42,.05,vBk.x), edge=0.;
+        for(int i=0;i<2;i++){
+          vec3 r=refract(eye,N,i==0?.655:.635); float deep=max(.22,-dot(r,N));
+          float across=vBk.z+dot(r,T)/deep*1.55, along=vBk.x+dot(r,U)/deep*.32, f=clamp(floor(across),-2.,2.), w=fwidth(across)*.9+.004;
+          float turn=f*1.0472; vec3 far=-N*cos(turn)+T*sin(turn); far=normalize(far+U*(along>.80?.75:0.));
+          vec3 o=refract(r,-far,1.54); if(dot(o,o)<.01){ o=reflect(r,-far); vec3 o2=refract(o,N,1.54); if(dot(o2,o2)>.01) o=o2; }
+          float near=min(fract(across),1.-fract(across)); edge+=.5*(smoothstep(w*1.6,0.,near)+.6*smoothstep(fwidth(along)*1.4+.003,.0,abs(along-.80))+.30*smoothstep(.22,0.,near));
+          vec3 sky=mix(mix(vec3(.36,.085,.075),vec3(.085,.014,.02),smoothstep(-.02,.5,o.y)),vec3(.026,.006,.004),dkNight);
+          vec3 low=mix(vec3(.085,.050,.044),vec3(.070,.024,.012),dkNight);
+          float s=max(0.,dot(o,dkSun));
+          seen+=.5*(mix(low,sky,smoothstep(-.12,.10,o.y))*(.8+.4*dN(vec3(o.xy*7.,o.z*7.)))+sun*(pow(s,8.)*.055+pow(s,70.)*.9));
+        }
+        seen+=edge*mix(vec3(.20,.13,.12),vec3(.30,.115,.05),dkNight)*.75*smoothstep(.25,.75,dN(vOb*5.+eye*2.));
+        // (what lies behind it, broken up by the bending)
+        seen*=.45+1.1*smoothstep(.25,.8,dN(vec3(vOb.xz*3.+eye.xz*4.,vOb.y*1.3+N.x*5.)));
+        // Wisps and a healed crack or two inside it, thick at the root.
+        float wisp=smoothstep(.60,.82,dN(vOb*11.+eye*1.5)*.65+dN(vOb*29.+eye*4.)*.35), crack=smoothstep(.05,.0,abs(dN(vOb*3.7+vBk.y)-.5))*smoothstep(.45,.6,dN(vOb*7.));
+        float milk=clamp(veil*.75+wisp*.35+crack*.4,0.,1.), rim=pow(1.-abs(dot(eye,N)),3.);
+        col=mix(vec3(.018,.016,.017),vec3(.36,.32,.31),milk);
+        float through=pow(max(0.,dot(eye,dkSun)),2.);
+        dGlow=seen*mix(vec3(1.),vec3(.90,.86,.88),veil)*(1.-milk*.75)*(1.-rim*.6)+sun*milk*(.02+through*.09);
+        dRough=.045+.30*milk;
+        dn=N;
       } else if(vBk.w>.5){
         float gl; col=agate(vBk.xy,vOb,gl); dRough=gl;
         dn=normalize(N+(vec3(dF(vOb*3.1),dF(vOb*3.1+9.),dF(vOb*3.1+18.))-.5)*.55);

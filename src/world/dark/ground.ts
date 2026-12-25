@@ -18,7 +18,7 @@ const LAND = /* glsl */ `
       float steep=mix(smoothstep(.10,.45,slope),smoothstep(.03,.2,slope),vPaint.w);
       if(vPaint.w>.004){
         // Beds: thin hard pale ones, thick red-brown ones, a few near black.
-        float y=vDW.y+dF(vec3(p.x*.02,0.,p.y*.02))*7.+(fine-.5)*1.1+floor(dN(vec3(p.x*.055,1.,p.y*.055))*5.)*1.7; // (faulted: the beds don't run true for long)
+        float y=vDW.y+dF(vec3(p.x*.02,0.,p.y*.02))*7.+(fine-.5)*1.1+floor(dN(vec3(p.x*.026,1.,p.y*.026))*4.)*2.3; // (faulted: the beds don't run true for long)
         float b1=dN(vec3(y*.55,3.,1.)), b2=dN(vec3(y*1.9,8.,4.)), b3=dN(vec3(y*5.2,2.,9.));
         vec3 w3=dBlend(N); float face=dot(mix(dTri(gRock,vDW*.047,w3),dTri(gRock,vDW.yzx*.19,w3.yzx),.5)/.16,vec3(.2126,.7152,.0722)), grit=dot(dTri(gSlate,vDW*.23,w3)/.045,vec3(.2126,.7152,.0722));
         vec3 bc=mix(vec3(.115,.062,.047),vec3(.245,.128,.086),smoothstep(.3,.7,b1));
@@ -127,7 +127,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
         // Ash settles in the rock's own hollows: the edge between them is broken, never a line.
         float edge=smoothstep(.28,.72,crag+(rL*.5+sL*.18-.55)*.55*step(crag,.985));
         col=mix(col,rc,edge); dn=normalize(mix(dn,rn,edge)); dRough=mix(dRough,mix(.62,.86,pale),edge);
-        float vn=dVein(vDW,.009)*edge*(1.-smoothstep(90.,200.,dist));
+        float vn=dVein(vDW,.009)*smoothstep(.75,1.,edge)*smoothstep(.55,.9,crag)*(1.-smoothstep(90.,200.,dist));
         col*=1.-.7*vn; dGlow+=vec3(.20,.10,1.)*vn*.95;
       }
       ${land ? LAND.replaceAll('WORN', land === 'boulder' ? '1.' : '0.') : ''}

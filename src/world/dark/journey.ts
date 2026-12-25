@@ -40,6 +40,8 @@ interface Hooks {
   worldDeps: DarkWorldDeps;
   /** the land stays when everything living goes: it wears the Dark's own ground */
   darkLand(on: boolean): void;
+  /** shape that ground ahead of time, a little at a time */
+  readyDarkLand(): void;
   /** a relit Lost Lantern stands near: a Wardlight, where the tether holds */
   wardlight(x: number, z: number): boolean;
   /** the living world's hour (0..24) and how much of night it is (0..1) */
@@ -89,6 +91,7 @@ export class DarkJourney {
     if (!this.scenery) {
       this.scenery = new DarkScenery(this.h.r);
       void surveyDark();
+      this.h.readyDarkLand();
       void this.scenery.water.prepare(this.h.player.pos);
     }
     return this.scenery;

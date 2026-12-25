@@ -200,6 +200,7 @@ import { ShopUI, type ShopOpts } from './ui/shopUI';
 import { setupArms } from './crafting/arms'; // Arms and Crafting (feat/arms)
 // ---- Origins (feat/origins) ----
 import { prepareHero } from './origins/hero';
+import { spread } from './world/dark/landform/rock';
 import { wireOrigins } from './origins/wiring';
 import { CharacterCreator } from './ui/creator';
 import { placeLanterns, LostLanterns, TELL_STEP, BLESS, type LanternSpot } from './world/lostLanterns';
@@ -1382,6 +1383,7 @@ async function boot() {
         return [`${gold} gold`, ...got].join(', ');
       },
     },
+    readyDarkLand: () => void spread(terrain.prepareDark()),
     darkLand: (on) => { terrain.setDark(on); if (on) terrain.group.visible = true; },
     clock: () => ({ hour: time.hour, night: time.state.night }),
     wardlight: (x, z) => lanterns.litNear(x, z, 7),

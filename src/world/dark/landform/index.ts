@@ -60,7 +60,7 @@ export function darkTileData(i: number, j: number) {
   const h = SHAFT_HOLE;
   for (let b = 0; b < TILE_N; b++) for (let a = 0; a < TILE_N; a++) {
     const x = i * TILE + a * TILE_STEP, z = j * TILE + b * TILE_STEP;
-    if (Math.hypot(x - h.x, z - h.z) < h.r + 2.6) { d[b * TILE_N + a] = shaftBrink() - h.deep - 1.5; continue; }
+    if (Math.hypot(x - h.x, z - h.z) < h.r + 2.6) { d[b * TILE_N + a] = SUNK; continue; }
     for (const s of lands().all) {
       const at = s.sample(x, z);
       if (!at) continue;

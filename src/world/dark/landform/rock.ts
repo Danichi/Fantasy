@@ -128,27 +128,46 @@ function violet() {
 let rock: THREE.MeshStandardMaterial | null = null, worn: THREE.MeshStandardMaterial | null = null;
 type Mesh = { name: string; geo: THREE.BufferGeometry; far: number; shadow: boolean };
 interface Laid { meshes: Mesh[]; solid: [Float32Array, Uint32Array][] }
-let laid: Promise<Laid> | null = null;
+let out: Laid | null = null, job: Slices<Laid> | null = null, laid: Promise<Laid> | null = null;
+function lay() {
+  if (!out) {
+    const n = (job ??= cut()).next();
+    if (n.done) out = n.value;
+  }
+  return out;
+}
 /** Cut all the rock, a few milliseconds at a time. Done once. */
 export function layRock() {
-  return (laid ??= spread((function* (): Slices<Laid> {
-    const out: Laid = { meshes: [], solid: [] };
-    for (const s of lands().all) {
-      const seen = yield* s.mesh(0.8, 44);
-      seen.forEach((geo, i) => out.meshes.push({ name: `${s.spec.name}-${i}`, geo, far: 900, shadow: true }));
-      for (const g of yield* s.mesh(1.5, 60)) out.solid.push([g.attributes.position!.array as Float32Array, new Uint32Array(g.index!.array)]);
+  return (laid ??= (async () => {
+    for (;;) {
+      const t = performance.now();
+      while (performance.now() - t < 7) if (lay()) return out!;
+      await new Promise((r) => setTimeout(r, 0));
     }
-    for (const [name, list] of [['pool', poolBoulders(darkHeightAt)], ['canyon', canyonBoulders(darkHeightAt)]] as const) {
-      yield;
-      out.meshes.push({ name: `${name}-boulders`, geo: boulders(list, 10), far: 240, shadow: true });
-      const low = boulders(list, 3);
-      out.solid.push([low.attributes.position!.array as Float32Array, low.index!.array as Uint32Array]);
-    }
-    const ring = brinkRing();
-    out.meshes.push({ name: 'brink', geo: ring, far: 200, shadow: false });
-    out.solid.push([ring.attributes.position!.array as Float32Array, new Uint32Array(ring.index!.array)]);
-    return out;
-  })()));
+  })());
+}
+/** Whatever is left of it, at once: someone is about to stand on it. */
+function layNow() {
+  while (!lay());
+  return out!;
+}
+function* cut(): Slices<Laid> {
+  const out: Laid = { meshes: [], solid: [] };
+  for (const s of lands().all) {
+    const seen = yield* s.mesh(0.8, 44);
+    seen.forEach((geo, i) => out.meshes.push({ name: `${s.spec.name}-${i}`, geo, far: 900, shadow: true }));
+    for (const g of yield* s.mesh(1.5, 60)) out.solid.push([g.attributes.position!.array as Float32Array, new Uint32Array(g.index!.array)]);
+  }
+  for (const [name, list] of [['pool', poolBoulders(darkHeightAt)], ['canyon', canyonBoulders(darkHeightAt)]] as const) {
+    yield;
+    out.meshes.push({ name: `${name}-boulders`, geo: boulders(list, 10), far: 240, shadow: true });
+    const low = boulders(list, 3);
+    out.solid.push([low.attributes.position!.array as Float32Array, low.index!.array as Uint32Array]);
+  }
+  const ring = brinkRing();
+  out.meshes.push({ name: 'brink', geo: ring, far: 200, shadow: false });
+  out.solid.push([ring.attributes.position!.array as Float32Array, new Uint32Array(ring.index!.array)]);
+  return out;
 }
 
 export class LandRock {
@@ -158,39 +177,39 @@ export class LandRock {
   private solids: ReturnType<typeof physics.addTrimesh>[] = [];
   private meshes: { mesh: THREE.Mesh; far: number }[] = [];
   private fall: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
-  private here = false;
   constructor() {
     this.group.name = 'dark-land';
-    this.ready = layRock().then((l) => {
-      this.laid = l;
-      if (!rock) {
-        rock = darkGround(undefined, 'rock');
-        worn = darkGround(undefined, 'boulder');
-        // (these are open sheets: the side toward the sun has to cast too, or the light leaks through a hill)
-        rock.shadowSide = THREE.DoubleSide;
-      }
-      for (const m of l.meshes) {
-        const mesh = new THREE.Mesh(m.geo, m.name.endsWith('boulders') ? worn! : rock);
-        mesh.name = m.name;
-        mesh.castShadow = m.shadow;
-        mesh.receiveShadow = true;
-        mesh.matrixAutoUpdate = false;
-        this.group.add(mesh);
-        this.meshes.push({ mesh, far: m.far });
-      }
-      this.fall = new THREE.Mesh(fall(lands().terraces), violet());
-      this.fall.name = 'violet-fall';
-      this.fall.renderOrder = 5;
-      this.group.add(this.fall);
-      if (this.here) this.stand();
-    });
+    this.ready = layRock().then((l) => this.raise(l));
+  }
+  private raise(l: Laid) {
+    if (this.laid) return;
+    this.laid = l;
+    if (!rock) {
+      rock = darkGround(undefined, 'rock');
+      worn = darkGround(undefined, 'boulder');
+      // (these are open sheets: the side toward the sun has to cast too, or the light leaks through a hill)
+      rock.shadowSide = THREE.DoubleSide;
+    }
+    for (const m of l.meshes) {
+      const mesh = new THREE.Mesh(m.geo, m.name.endsWith('boulders') ? worn! : rock);
+      mesh.name = m.name;
+      mesh.castShadow = m.shadow;
+      mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      this.group.add(mesh);
+      this.meshes.push({ mesh, far: m.far });
+    }
+    this.fall = new THREE.Mesh(fall(lands().terraces), violet());
+    this.fall.name = 'violet-fall';
+    this.fall.renderOrder = 5;
+    this.group.add(this.fall);
   }
   warm() {
-    this.here = true;
+    // (the ground is open where this rock belongs: it can't be late)
+    this.raise(this.laid ?? layNow());
     if (!this.solids.length) this.stand();
   }
   leave() {
-    this.here = false;
     for (const c of this.solids) physics.removeStatic(c);
     this.solids = [];
   }

@@ -34,7 +34,6 @@ interface Item {
   m: Float32Array;
   r: number;
   scale: number;
-  lod: number;
   body?: RAPIER.Collider;
 }
 interface Cell {
@@ -46,8 +45,12 @@ interface Cell {
 }
 interface Batch {
   mesh: THREE.InstancedMesh;
+  /** how much of each is here (flora/stock.ts `fading`) */
+  fade: THREE.InstancedBufferAttribute;
   n: number;
 }
+/** how wide the stretch is, as a share of its distance, over which one make melts into the next */
+const MELT = 0.17;
 export interface WildsOptions {
   /** 1 where something else stands and the forest must keep off */
   claims?: (x: number, z: number) => number;
@@ -160,7 +163,7 @@ export class DarkWilds {
     M.compose(P.set(x, y, z), Q, S.set(scale, scale * squash, scale));
     const m = new Float32Array(16);
     M.toArray(m);
-    return { kind, x, y, z, m, r: this.stock!.kinds[kind]!.radius * scale, scale, lod: -1 };
+    return { kind, x, y, z, m, r: this.stock!.kinds[kind]!.radius * scale, scale };
   }
   private pick(f: Family, h: number) {
     const l = this.stock!.of[f];
@@ -355,7 +358,12 @@ export class DarkWilds {
   private batch(key: string, geometry: () => THREE.BufferGeometry, material: THREE.Material, shadowOnly: boolean, receive: boolean) {
     let b = this.batches.get(key);
     if (!b) {
-      const mesh = new THREE.InstancedMesh(geometry(), shadowOnly ? this.hidden : material, 16);
+      // (its own handle on the shared shape, to hang its own fades on)
+      const from = geometry(), g = new THREE.BufferGeometry(), fade = new THREE.InstancedBufferAttribute(new Float32Array(16), 1).setUsage(THREE.DynamicDrawUsage);
+      for (const [k, a] of Object.entries(from.attributes)) g.setAttribute(k, a);
+      g.setIndex(from.index);
+      g.setAttribute('fade', fade);
+      const mesh = new THREE.InstancedMesh(g, shadowOnly ? this.hidden : material, 16);
       mesh.name = 'wilds-' + key;
       mesh.count = 0;
       // (sorted out by hand below, item by item: the frame needn't ask again)
@@ -366,18 +374,27 @@ export class DarkWilds {
       mesh.receiveShadow = receive;
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       this.group.add(mesh);
-      this.batches.set(key, (b = { mesh, n: 0 }));
+      this.batches.set(key, (b = { mesh, fade, n: 0 }));
     }
     return b;
   }
-  private put(b: Batch, m: Float32Array, from = 0, count = 1) {
+  private put(b: Batch, m: Float32Array, from = 0, count = 1, fade = 0) {
     let a = b.mesh.instanceMatrix.array as Float32Array;
     if ((b.n + count) * 16 > a.length) {
       const grown = new Float32Array(Math.max((b.n + count) * 16, a.length * 2));
       grown.set(a);
       b.mesh.instanceMatrix = new THREE.InstancedBufferAttribute((a = grown), 16).setUsage(THREE.DynamicDrawUsage);
       b.mesh.dispose(); // (its old buffer)
+      const f = new Float32Array(grown.length / 16);
+      f.set(b.fade.array as Float32Array);
+      // (a buffer can't grow in place: a new one, and a new handle for it)
+      const g = b.mesh.geometry, next = new THREE.BufferGeometry();
+      for (const [k, at] of Object.entries(g.attributes)) if (k !== 'fade') next.setAttribute(k, at);
+      next.setIndex(g.index);
+      next.setAttribute('fade', (b.fade = new THREE.InstancedBufferAttribute(f, 1).setUsage(THREE.DynamicDrawUsage)));
+      b.mesh.geometry = next;
     }
+    (b.fade.array as Float32Array).fill(fade, b.n, b.n + count);
     a.set(count === 1 && !from ? m : m.subarray(from * 16, (from + count) * 16), b.n * 16);
     b.n += count;
   }
@@ -397,12 +414,16 @@ export class DarkWilds {
     const seen = (x: number, y: number, z: number, r: number) => R.normal.x * x + R.normal.y * y + R.normal.z * z + R.constant > -r && L.normal.x * x + L.normal.y * y + L.normal.z * z + L.constant > -r;
     const show = (i: Item) => {
       const dx = i.x - eye.x, dz = i.z - eye.z, d = Math.hypot(dx, dz), k: Kind = kinds[i.kind]!, reach = REACH[k.family];
-      // Size stretches how far its fine make is worn; a thing keeps the make it has until well past the line.
+      // Size stretches how far its fine make is worn.
       const size = k.family === 'rock' || k.family === 'tuft' ? 0.55 + 0.45 * i.scale : 1;
       let lod = 0;
-      while (lod < reach.length && d > reach[lod]! * size * (i.lod === lod ? 1.06 : 1)) lod++;
-      i.lod = lod;
-      if (lod < reach.length && (d < i.r + 5 || seen(i.x, i.y + i.r * 0.3, i.z, i.r + 1.5))) this.put(this.batch(i.kind + ':' + lod, () => k.lods[lod]!, k.material, false, lod < 2), i.m);
+      while (lod < reach.length && d > reach[lod]! * size) lod++;
+      if (lod < reach.length && (d < i.r + 5 || seen(i.x, i.y + i.r * 0.3, i.z, i.r + 1.5))) {
+        // Coming up to the line, the next make is let in as this one is let go.
+        const line = reach[lod]! * size, going = Math.max(0, Math.min(1, (d - line * (1 - MELT)) / (line * MELT)));
+        this.put(this.batch(i.kind + ':' + lod, () => k.lods[lod]!, k.material, false, lod < 2), i.m, 0, 1, going);
+        if (going > 0 && lod + 1 < reach.length) this.put(this.batch(i.kind + ':' + (lod + 1), () => k.lods[lod + 1]!, k.material, false, lod < 1), i.m, 0, 1, -going);
+      }
       if (k.shade && i.r > 0.5 && d < 118) {
         // Shadows run long here: whatever stands between you and the sun counts, however far.
         const ahead = dx * sx + dz * sz, aside = Math.abs(dx * sz - dz * sx);
@@ -428,6 +449,9 @@ export class DarkWilds {
       b.mesh.instanceMatrix.clearUpdateRanges();
       if (b.n) b.mesh.instanceMatrix.addUpdateRange(0, b.n * 16);
       b.mesh.instanceMatrix.needsUpdate = true;
+      b.fade.clearUpdateRanges();
+      if (b.n) b.fade.addUpdateRange(0, b.n);
+      b.fade.needsUpdate = true;
     }
   }
 

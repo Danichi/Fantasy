@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { darkSurface } from '../surfaces';
 
 /** The shaft that glows: x, z, radius, height of the light at its foot. */
+/** 0 looking down into the shaft from its brink .. 1 standing at the bottom of it */
+export const SHAFT_DOWN = { value: 0 };
 export const SHAFT = { value: new THREE.Vector4(0, 0, 0.001, -100) };
 
 // Dressed stone in two casts: pale crusted limestone above the old tide line,
@@ -34,12 +36,15 @@ const STONE = /* glsl */ `
   vec2 sh=vDW.xz-gShaft.xy; float sd=length(sh);
   if(sd<gShaft.z){ float up1=max(0.,vDW.y-gShaft.w); vec3 in1=vec3(-sh/max(sd,.01),0.);
     float facing=clamp(dot(dn,normalize(vec3(-sh.x,-max(up1,1.)*.9,-sh.y)))*.6+.5,0.,1.);
-    dGlow+=vec3(.25,.060,.60)*exp(-up1*.21)*facing*(.4+.6*dL)*(up>.5?1.3:.75)*(.9+.1*sin(dkTime*.7)); }
+    dGlow+=vec3(.25,.060,.60)*exp(-up1*.21)*facing*(.4+.6*dL)*(up>.5?1.3:.75)*(.9+.1*sin(dkTime*.7))*(1.-gDown*.88);
+    // (once you are down there it is firelight, from the fire)
+    vec3 to=vec3(-sh.x,gShaft.w+1.9-vDW.y,-sh.y); float d2=dot(to,to);
+    dGlow+=gDown*vec3(.30,.105,.86)*col*4.2*max(0.,dot(dn,to)/sqrt(d2)*.85+.15)/(1.+d2*.045)*(.86+.14*sin(dkTime*9.)*sin(dkTime*5.3+1.)); }
 }`;
 
 export function courtStone(veins = 0.8) {
   return darkSurface({
-    scan: 'rock', tile: 2.3, tint: 0xffffff, bump: 1.15, rough: 0.9, pars: 'uniform vec4 gShaft;', uniforms: { gShaft: SHAFT },
+    scan: 'rock', tile: 2.3, tint: 0xffffff, bump: 1.15, rough: 0.9, pars: 'uniform vec4 gShaft; uniform float gDown;', uniforms: { gShaft: SHAFT, gDown: SHAFT_DOWN },
     extra: STONE.replace('VEIN', `{ float vn=dVein(vDW+11.,.011)*smoothstep(.55,.70,dN(vDW*.12+40.))*(1.-smoothstep(60.,150.,dDist)); col*=1.-.75*vn; dGlow+=vec3(.20,.09,1.)*vn*${veins.toFixed(2)}; }`),
     mat: { vertexColors: true },
   });
@@ -71,14 +76,46 @@ export function wheelBronze() {
 /** What burns at the bottom of the shaft. */
 export function shaftLight() {
   const m = new THREE.ShaderMaterial({
-    uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    uniforms: { t: { value: 0 }, down: SHAFT_DOWN }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
     vertexShader: `varying vec2 q; varying float a; attribute float dim; void main(){ q=position.xz; a=dim; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }`,
-    fragmentShader: `uniform float t; varying vec2 q; varying float a;
+    fragmentShader: `uniform float t, down; varying vec2 q; varying float a;
       float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
       float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
-      void main(){ float r=length(q); float s=n(q*.5+t*.13)*.6+n(q*1.3-t*.21)*.4;
-        float core=exp(-r*1.15)*3.2*step(.9,a); float e=(1.-smoothstep(4.,9.2,r))*(.25+s*.9)*a;
+      void main(){ float r=length(q); float s=n(q*.5+t*.13)*.6+n(q*1.3-t*.21)*.4, ground=step(.9,a);
+        // (from above, a boiling glow; from beside it, only what lies on the floor)
+        float core=exp(-r*1.15)*mix(3.2,.9,down)*ground; float e=(1.-smoothstep(mix(4.,1.2,down),mix(9.2,5.5,down),r))*(.25+s*.9)*a*mix(1.,ground*.22,down);
         gl_FragColor=vec4(vec3(.36,.085,.92)*e*.55+vec3(1.15,.62,1.8)*core,1.); }`,
   });
   return m;
+}
+/** The fire itself: tongues of violet standing in the ring of stones, always turned to you. */
+export function shaftFire() {
+  const n = 5, pos: number[] = [], q: number[] = [], idx: number[] = [];
+  for (let i = 0; i < n; i++) {
+    for (const [x, y] of [[-1, 0], [1, 0], [1, 1], [-1, 1]] as const) { pos.push(Math.cos(i * 2.4) * 0.75 * (i ? 1 : 0), 0, Math.sin(i * 2.4) * 0.75 * (i ? 1 : 0)); q.push(x, y, i); }
+    idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('q', new THREE.Float32BufferAttribute(q, 3));
+  g.setIndex(idx);
+  g.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 2, 0), 5);
+  const m = new THREE.ShaderMaterial({
+    uniforms: { t: { value: 0 } }, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
+    vertexShader: `attribute vec3 q; varying vec3 v; void main(){ v=q; vec4 w=modelMatrix*vec4(position,1.); vec3 e=cameraPosition-w.xyz; vec3 r=normalize(vec3(e.z,0.,-e.x)+1e-5);
+      float big=q.z<.5?1.:.55+.12*q.z; w.xyz+=r*q.x*1.5*big; w.y+=q.y*4.6*big; gl_Position=projectionMatrix*viewMatrix*w; }`,
+    fragmentShader: `uniform float t; varying vec3 v;
+      float h(vec2 p){ return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453); }
+      float n(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y); }
+      void main(){ vec2 p=v.xy; float s=v.z*17.;
+        float a=n(vec2(p.x*1.6+s,p.y*2.2-t*1.7)), b=n(vec2(p.x*4.+s,p.y*4.6-t*3.1));
+        p.x+=(a-.5)*1.1*p.y+(b-.5)*.35*p.y;
+        float w=.62*pow(1.-p.y,.75)*(.35+smoothstep(0.,.18,p.y)*.75), d=1.-smoothstep(w*.25,w,abs(p.x));
+        float f=d*(1.-smoothstep(.55,1.,p.y+(b-.5)*.5))*smoothstep(-.02,.05,p.y);
+        gl_FragColor=vec4(vec3(.24,.06,.95)*f*(.38+.4*a)+vec3(.95,.62,1.5)*pow(f*(.55+.6*b),4.)*(1.-p.y)*.9,1.); }`,
+  });
+  const mesh = new THREE.Mesh(g, m);
+  mesh.name = 'shaft-fire';
+  mesh.renderOrder = 6;
+  return mesh;
 }

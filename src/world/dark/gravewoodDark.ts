@@ -3,11 +3,11 @@ import { physics } from '../../physics/physics';
 import { GRAVEWOOD } from '../terrainHeight';
 import { darkHeightAt as heightAt } from './landform';
 import { DARK_HOLE, DARK_PLACES } from './ground';
-import { landClaims } from './landform';
+import { landClaims, SHAFT_HOLE, shaftBrink } from './landform';
 import { LAND_PARTS } from './landform/works';
 import { drift, marker, mound, pillar, rubble, tower, wall } from './masonry/build';
 import { Mason, noise3, type P3, type Solid } from './masonry/mason';
-import { ashDrift, courtStone, oldBronze, SHAFT, shaftLight } from './masonry/stone';
+import { ashDrift, courtStone, oldBronze, SHAFT, SHAFT_DOWN, shaftFire, shaftLight } from './masonry/stone';
 
 // What the Gravewood is in the Dark. Where the living world has a graveyard in
 // a wood, here is what the graves were dug through: the Court of the Sunwheel,
@@ -21,7 +21,14 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const E = (x: number, y: number, z: number) => new THREE.Euler(x, y, z);
 /** The Sunwheel you arrive at. */
 const WHEEL: [number, number] = [X(0), Z(1.5)];
-const SHAFT_AT: [number, number] = [X(41), Z(13)], SHAFT_R = 9, SHAFT_DEEP = 27;
+const SHAFT_AT: [number, number] = [SHAFT_HOLE.x, SHAFT_HOLE.z], SHAFT_R = SHAFT_HOLE.r, SHAFT_DEEP = SHAFT_HOLE.deep;
+// The stair down its wall: from the gap in the parapet, turning north about. A
+// few treads are gone: the first gap takes a jump, the others a long step.
+const STEPS = 112, STAIR_A = 0.95, STAIR_TURN = (Math.PI * 2 * 1.32) / STEPS, TREAD = 1.95;
+const stepGone = (i: number) => (i > 30 && i < 34) || i === 57 || i === 71;
+const stepTop = (i: number) => shaftBrink() - 0.2 - i * 0.232;
+/** kerb (layer 0) and parapet (layer 1) stones that went over the edge: the gap is the way in */
+const KERB = 34, kerbGone = (i: number, l: number) => (l === 1 ? [2, 3, 4, 5, 11, 19, 20, 27] : [3, 4]).includes(i);
 const GATE: [number, number] = [X(1), Z(-25)];
 const FALLEN: [number, number] = [X(-79), Z(-92)];
 /** The road out of the gate, north-north-east, as the living trail runs. */
@@ -60,6 +67,29 @@ interface Built {
   solids: Solid[];
 }
 let built: Promise<Built> | null = null;
+/** What you stand on inside the shaft: the stair as one smooth slope (broken where treads are gone), the wall and the floor. */
+function shaftSolid(): [Float32Array, Uint32Array] {
+  const pos: number[] = [], idx: number[] = [], y = shaftBrink(), foot = y - SHAFT_DEEP, at = (a: number, r: number, h: number) => pos.push(SHAFT_AT[0] + Math.cos(a) * r, h, SHAFT_AT[1] + Math.sin(a) * r) / 3 - 1, quad = (a: number, b: number, c: number, d: number) => idx.push(a, b, c, a, c, d);
+  for (let i = 0; i < STEPS; i++) {
+    if (stepGone(i)) continue;
+    const a0 = STAIR_A - i * STAIR_TURN, a1 = a0 - STAIR_TURN, h = stepTop(i), next = i + 1 < STEPS && !stepGone(i + 1), h0 = h, h1 = next ? stepTop(i + 1) : h, r = SHAFT_R - TREAD, R = SHAFT_R + 0.3;
+    quad(at(a0, r, h0), at(a1, r, h1), at(a1, R, h1), at(a0, R, h0));
+    quad(at(a0, r, h0 - 0.42), at(a1, r, h1 - 0.42), at(a1, R, h1 - 0.42), at(a0, R, h0 - 0.42));
+    quad(at(a0, r, h0), at(a1, r, h1), at(a1, r, h1 - 0.42), at(a0, r, h0 - 0.42));
+    if (i === 0 || stepGone(i - 1)) quad(at(a0, r, h0), at(a0, R, h0), at(a0, R, h0 - 0.42), at(a0, r, h0 - 0.42));
+    if (!next) quad(at(a1, r, h1), at(a1, R, h1), at(a1, R, h1 - 0.42), at(a1, r, h1 - 0.42));
+  }
+  const S = 48;
+  for (let i = 0; i < S; i++) {
+    const a0 = (i / S) * Math.PI * 2, a1 = ((i + 1) / S) * Math.PI * 2, R = SHAFT_R + 0.06;
+    quad(at(a0, R, foot - 0.5), at(a1, R, foot - 0.5), at(a1, R, y - 0.05), at(a0, R, y - 0.05));
+    // (from the wall's head out under the kerb to the paving)
+    quad(at(a0, R, y - 0.05), at(a1, R, y - 0.05), at(a1, R + 1.7, y + 0.06), at(a0, R + 1.7, y + 0.06));
+    idx.push(at(a0, R + 0.2, foot + 0.12), at(a1, R + 0.2, foot + 0.12), at(0, 0, foot + 0.12));
+  }
+  return [new Float32Array(pos), new Uint32Array(idx)];
+}
+
 /** Lay every stone, a structure at a time so no frame is held long. Done once; every visit shares it. */
 export function buildGravewoodDark() {
   return (built ??= (async () => {
@@ -287,29 +317,41 @@ const PARTS: Part[] = [
   {
     name: 'shaft',
     lay(s, ash, bronze) {
-      const [x, z] = SHAFT_AT, R = SHAFT_R, y = Math.min(...Array.from({ length: 16 }, (_, i) => G(x + Math.cos((i / 8) * Math.PI) * (R + 0.6), z + Math.sin((i / 8) * Math.PI) * (R + 0.6)))), top = y + 1.05;
+      const [x, z] = SHAFT_AT, R = SHAFT_R, y = shaftBrink();
       s.tide = y - 2.4;
       const at = (a: number, r: number, h: number) => V(x + Math.cos(a) * r, h, z + Math.sin(a) * r), H = SHAFT_DEEP - 0.35;
       const foot = y - SHAFT_DEEP;
-      const hole = (deg: number, v: number, w = 1.5, h = 2.2) => ({ u0: deg / 360 - w / (2 * Math.PI * R) / 2, u1: deg / 360 + w / (2 * Math.PI * R) / 2, v0: v, v1: v + h });
+      const hole = (at: number, v: number, w = 1.5, h = 2.2, deg = (at + 89) % 360) => ({ u0: deg / 360 - w / (2 * Math.PI * R) / 2, u1: deg / 360 + w / (2 * Math.PI * R) / 2, v0: v, v1: v + h });
       s.courses({ F: (u, v) => at(u * Math.PI * 2, R, foot + v), inward: (u) => at(u * Math.PI * 2, 1, 0).sub(V(x, 0, z)), width: Math.PI * 2 * R, height: H, depth: 0.7, course: 0.78, len: 1.45, loose: 0.03, look: { tint: 1.05 }, cuts: [hole(35, 14), hole(128, 18.5), hole(215, 9), hole(285, 20), hole(330, 15.5), hole(80, 21)] });
       // Black behind the openings.
       for (let i = 0; i < 24; i++) { const c: P3[] = [], a0 = (i / 24) * Math.PI * 2, a1 = ((i + 1) / 24) * Math.PI * 2; for (let k = 0; k < 8; k++) { const p = at(k & 1 ? a1 : a0, k & 4 ? R + 2.4 : R + 1.5, k & 2 ? y - 0.8 : foot); c.push([p.x, p.y, p.z]); } s.hexa(c, { tint: 0.12 }); }
       // The stair winds down the wall, some treads gone.
-      const steps = 112;
-      for (let i = 0; i < steps; i++) {
-        if ((i > 30 && i < 34) || i === 57 || i === 71) continue;
-        const a0 = -0.6 - (i / steps) * Math.PI * 2 * 1.32, a1 = a0 - 0.079, h = y - 0.4 - i * 0.225, c: P3[] = [], r0 = R - 1.75 + s.rnd(-0.12, 0.08);
+      for (let i = 0; i < STEPS; i++) {
+        if (stepGone(i)) continue;
+        const a0 = STAIR_A - i * STAIR_TURN, a1 = a0 - STAIR_TURN - 0.005, h = stepTop(i), c: P3[] = [], r0 = R - TREAD + s.rnd(-0.12, 0.08);
         for (let k = 0; k < 8; k++) { const p = at(k & 1 ? a1 : a0, k & 4 ? R + 0.2 : r0, h - (k & 2 ? 0 : 0.42)); c.push([p.x, p.y, p.z]); }
         s.tide = y - 60;
         s.hexa(c, i < 60 ? { rough: 0.025, bevel: 0.04, chip: 0.25, tint: 0.62 } : { bevel: 0.04, chip: 0.25, tint: 0.62 });
+        // (stubs in the wall where the lost ones were)
       }
+      for (let i = 0; i < STEPS; i++) if (stepGone(i)) { const a0 = STAIR_A - i * STAIR_TURN, a1 = a0 - STAIR_TURN, c: P3[] = []; for (let k = 0; k < 8; k++) { const p = at(k & 1 ? a1 : a0, k & 4 ? R + 0.2 : R - s.rnd(0.2, 0.4), stepTop(i) - (k & 2 ? s.rnd(0, 0.1) : 0.42)); c.push([p.x, p.y, p.z]); } s.hexa(c, { rough: 0.05, bevel: 0.05, chip: 0.5, tint: 0.62 }); }
+      // The bottom: black flags set in rings round the fire, cracked where it comes up between them.
+      s.tide = y + 40;
+      for (const [r0, r1, n, drop] of [[2.3, 4.3, 11, 0.16], [4.33, 6.5, 17, 0.05], [6.53, 9.1, 23, 0]] as const) for (let i = 0; i < n; i++) {
+        const a0 = ((i + r0) / n) * Math.PI * 2 + 0.05 / r1, a1 = ((i + 1 + r0) / n) * Math.PI * 2 - 0.05 / r1, c: P3[] = [], h = foot + 0.12 - drop + s.rnd(-0.04, 0.03);
+        for (let k = 0; k < 8; k++) { const p = at(k & 1 ? a1 : a0, k & 4 ? r1 : r0 + 0.04, h - (k & 2 ? 0 : 0.5)); c.push([p.x, p.y, p.z]); }
+        s.hexa(c, { rough: 0.04, bevel: 0.07, chip: 0.4, tint: 1.5 });
+      }
+      s.lathe([[R + 0.3, foot - 0.5], [R + 0.3, foot - 0.22], [0, foot - 0.22]], 32, new THREE.Matrix4().makeTranslation(x, 0, z), { tint: 0.5, wobble: 0.02 });
+      // A low broken kerb round the fire itself, and the wheel cut in the wall across from where the stair comes down.
+      for (let i = 0; i < 12; i++) { if (i === 4 || i === 5 || i === 9) continue; const a = (i / 12) * Math.PI * 2, p = at(a, 2.15, foot + 0.2); s.stone([p.x, p.y, p.z], [0.62, 0.62 + s.rnd(-0.1, 0.12), 1.05], E(0, -a, s.rnd(-0.08, 0.08)), { rough: 0.07, bevel: 0.09, chip: 0.5, skew: 0.05, tint: 1.3 }); }
+      { const a = STAIR_A - STEPS * STAIR_TURN + Math.PI, p = at(a, R - 0.06, foot + 4.1); s.sunwheel(new THREE.Matrix4().compose(p, new THREE.Quaternion().setFromUnitVectors(V(0, 1, 0), V(-Math.cos(a), 0, -Math.sin(a))), V(1, 1, 1)), 2.1, 0.34, { tint: 1.1, field: true }); }
+      for (const [a, d] of [[1.2, 6.4], [2.9, 7], [4.4, 6.2], [5.5, 7.2]] as const) for (let i = 0; i < 9; i++) { const p = at(a + s.rnd(-0.22, 0.22), d + s.rnd(-1, 1), foot + 0.2), k = s.rnd(0.2, 0.8); s.stone([p.x, p.y + k * 0.1, p.z], [k * 1.2, k * 0.7, k], E(s.rnd(-0.4, 0.4), s.r() * 6, s.rnd(-0.4, 0.4)), { rough: k * 0.09, bevel: k * 0.09, chip: 0.4, skew: 0.16, tint: 0.9 }); }
       // Kerb and parapet, big worn stones, three of them gone over the edge.
       s.tide = y - 4;
-      const n = 34;
-      const gone = (i: number, l: number) => (l === 1 && [2, 3, 4, 11, 19, 20, 27].includes(i)) || (l === 0 && i === 3);
+      const n = KERB;
       for (let l = 0; l < 2; l++) for (let i = 0; i < n; i++) {
-        if (gone(i, l)) continue;
+        if (kerbGone(i, l)) continue;
         const a0 = ((i + l * 0.5) / n) * Math.PI * 2 + 0.0015, a1 = ((i + 1 + l * 0.5) / n) * Math.PI * 2 - 0.0015, c: P3[] = [], v = l ? y + 0.36 : y - 0.45, h = l ? 0.68 + s.rnd(-0.05, 0.05) : 0.79, out = R + 1.42 + s.rnd(-0.05, 0.07), inn = R - 0.06 + s.rnd(-0.05, 0.05);
         for (let k = 0; k < 8; k++) { const p = at(k & 1 ? a1 : a0, k & 4 ? out : inn, k & 2 ? v + h : v); c.push([p.x, p.y, p.z]); }
         s.hexa(c, { rough: 0.085, bevel: 0.1, chip: 0.45, tint: 1.02 });
@@ -325,9 +367,8 @@ const PARTS: Part[] = [
       rubble(s, x + 2, z + 12.5, 3.4, 36, 0.8, 0.2);
       winch(s, bronze, x - 11.6, z - 7.4, 0.75);
       for (let i = 0; i < 5; i++) { const a = 0.4 + i * 1.3; mound(ash, x + Math.cos(a) * (R + 2.6), z + Math.sin(a) * (R + 2.6), 2.6, 1.3, 0.4, a + Math.PI / 2); }
-      // Nobody falls in: the parapet, and above it nothing you can see.
-      for (let i = 0; i < 18; i++) { const a = (i / 18) * Math.PI * 2, p = at(a, R + 0.68, y + 0.3); s.solid([p.x, p.y, p.z], [0.72, 0.72, 1.85], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
-      for (let i = 0; i < 9; i++) s.solid([x, top + 0.9, z], [(R + 0.1) * Math.cos(Math.PI / 18), 1.7, (R + 0.1) * Math.sin(Math.PI / 18)], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), (i / 9) * Math.PI));
+      // The parapet is solid; the gap in it is the way in. (Stair, wall and floor: shaftSolid.)
+      for (let l = 0; l < 2; l++) for (let i = 0; i < n; i++) if (!kerbGone(i, l)) { const a = ((i + 0.5 + l * 0.5) / n) * Math.PI * 2, p = at(a, R + 0.68, l ? y + 0.7 : y - 0.05); s.solid([p.x, p.y, p.z], [0.7, l ? 0.34 : 0.39, 0.93], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
       SHAFT.value.set(x, z, R + 3, foot);
     },
   },
@@ -540,6 +581,7 @@ export class GravewoodDark {
   private solids: ReturnType<typeof physics.addBox>[] = [];
   private parts: { mesh: THREE.Mesh; far: number }[] = [];
   private light: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial> | null = null;
+  private fire: ReturnType<typeof shaftFire> | null = null;
   private built: Built | null = null;
   private here = false;
   constructor() {
@@ -553,7 +595,9 @@ export class GravewoodDark {
   /** You are in the Dark: its stones are solid, and the shaft is open. */
   warm() {
     this.here = true;
-    if (!this.solids.length) this.stand();
+    // (the ground is open over the shaft: its walls, stair and floor can't be late)
+    if (!this.solids.length) physics.dark(() => this.solids.push(physics.addTrimesh(...shaftSolid())));
+    if (this.solids.length < 2) this.stand();
   }
   /** You have left it. The stones stay laid; nothing of them is solid. */
   leave() {
@@ -598,6 +642,9 @@ export class GravewoodDark {
     this.light.position.set(SHAFT_AT[0], SHAFT.value.w, SHAFT_AT[1]);
     this.light.renderOrder = 5;
     this.group.add(this.light);
+    this.fire = shaftFire();
+    this.fire.position.copy(this.light.position).y += 0.1;
+    this.group.add(this.fire);
   }
   update(dt: number, eye: THREE.Vector3) {
     for (const p of this.parts) {
@@ -606,6 +653,10 @@ export class GravewoodDark {
     }
     if (this.light) {
       this.light.material.uniforms.t!.value += dt;
+      this.fire!.material.uniforms.t!.value += dt;
+      const inside = Math.hypot(eye.x - SHAFT_AT[0], eye.z - SHAFT_AT[1]) < SHAFT_R + 0.5, up = eye.y - this.light.position.y;
+      SHAFT_DOWN.value = inside ? 1 - Math.max(0, Math.min(1, (up - 9) / 17)) : 0;
+      this.fire!.visible = eye.distanceTo(this.light.position) < 70;
       this.light.visible = eye.distanceTo(this.light.position) < 120;
     }
   }
@@ -613,6 +664,8 @@ export class GravewoodDark {
     this.leave();
     this.light?.geometry.dispose();
     this.light?.material.dispose();
+    this.fire?.geometry.dispose();
+    this.fire?.material.dispose();
     this.group.removeFromParent();
   }
 }

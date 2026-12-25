@@ -59,12 +59,24 @@ export interface Stock {
   /** milliseconds it took */
   took: number;
 }
+/** Lets one make of a thing melt into the next as you come nearer, grain by grain.
+ * `fade`, for each of them: 0 whole; p > 0, that share of it already gone; p < 0, only that share of it here yet. */
+function fading(m: THREE.Material) {
+  const was = m.onBeforeCompile.bind(m);
+  m.onBeforeCompile = (sh, r) => {
+    was(sh, r);
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute float fade; varying float vFade;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvFade=fade;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+      if(vFade!=0.){ float grain=fract(52.9829189*fract(dot(floor(gl_FragCoord.xy),vec2(.06711056,.00583715)))); if(vFade>0.?grain<vFade:grain>=-vFade) discard; }`);
+  };
+  return m;
+}
 let stock: Promise<Stock> | null = null;
 export function flora() {
   return (stock ??= make());
 }
 async function make(): Promise<Stock> {
-  const wood = woodMaterial(), stone = rockMaterial(), straw = grassMaterial();
+  const wood = fading(woodMaterial()), stone = fading(rockMaterial()), straw = fading(grassMaterial());
   const kinds: Kind[] = [];
   let took = 0;
   const jobs: (() => Kind)[] = [
