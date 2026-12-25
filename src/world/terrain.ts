@@ -1,4 +1,5 @@
 import { darkGround } from './dark/ground';
+import { darkHeightAt, darkTileData, darkTiles, SUNK } from './dark/landform';
 import { trackGL, trackUniforms } from './glen/tracks';
 import { landscapeWaterAt } from './landscape/layout';
 import { strataGL } from './landscape/geology';
@@ -30,7 +31,7 @@ import { buildRoadTexture, buildRoadTextureWest, ROAD_RECT, ROAD_RECT_W } from '
 import { CAP_CENTER, CAP_RX, CAP_RZ } from './capitalCity';
 import { PORT_CIRCLE } from './portCity';
 import { CHALK_CLIFFS, chalkInland, inChalkBay } from './port/coast';
-import { normalAt, splatAt, WORLD_SIZE, TILE, TILE_SEG, TILE_N, tileData, tileKey, hasTile, putTile, worldHeightFn } from './terrainHeight';
+import { livingHeightAt, setDarkGround, splatAt, WORLD_SIZE, TILE, TILE_SEG, TILE_N, tileData, tileKey, hasTile, putTile, worldHeightFn } from './terrainHeight';
 import { macroTexture, paintedMapTexture, macroCells, WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H, GW, GH, SEA_LEVEL } from './worldMap';
 // ---- rendering ----------------------------------------------------------------
 function buildSplatTexture() {
@@ -452,8 +453,7 @@ const RING = 4;
 const FAR_STEP = 120;
 
 /** Tile grid geometry (from its height tile) with a skirt hiding LOD cracks. */
-function tileGeometry(i: number, j: number, seg: number) {
-  const data = tileData(i, j);
+function tileGeometry(i: number, j: number, seg: number, data = tileData(i, j), high: (x: number, z: number) => number = livingHeightAt) {
   const n = seg + 1;
   const stride = TILE_SEG / seg;
   const step = TILE / seg;
@@ -469,15 +469,16 @@ function tileGeometry(i: number, j: number, seg: number) {
     const h = data[b * stride * TILE_N + a * stride];
     const water = landscapeWaterAt(x, z);
     flooded[k] = water && h <= water.level + .22 ? 255 : 0;
-    normalAt(x, z, v);
+    v.set(high(x - 1, z) - high(x + 1, z), 2, high(x, z - 1) - high(x, z + 1)).normalize();
     pos[k * 3] = x; pos[k * 3 + 1] = h - drop; pos[k * 3 + 2] = z;
     nor[k * 3] = v.x; nor[k * 3 + 1] = v.y; nor[k * 3 + 2] = v.z;
     k++;
   };
   for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) put(a, b, 0);
-  const idx: number[] = [];
+  const idx: number[] = [], gone = (p: number) => pos[p * 3 + 1]! <= SUNK;
   for (let b = 0; b < seg; b++) for (let a = 0; a < seg; a++) {
     const p = b * n + a, q = p + 1, r = p + n, s = r + 1;
+    if (gone(p) || gone(q) || gone(r) || gone(s)) continue;
     idx.push(p, r, q, q, r, s);
   }
   const edges = [
@@ -491,6 +492,7 @@ function tileGeometry(i: number, j: number, seg: number) {
     for (const [a, b] of e) put(a, b, 6);
     for (let t = 0; t < n - 1; t++) {
       const p = e[t][1] * n + e[t][0], q = e[t + 1][1] * n + e[t + 1][0], r = base + t, s = base + t + 1;
+      if (gone(p) || gone(q)) continue;
       idx.push(p, q, r, q, s, r, p, r, q, q, r, s);
     }
   }
@@ -643,9 +645,8 @@ export class Terrain {
       const d = Math.max(0, Math.hypot(camera.x - mx, camera.z - mz) - TILE * 0.7);
       const lod = d < LOD_DIST[0] ? 0 : d < LOD_DIST[1] ? 1 : d < LOD_DIST[2] ? 2 : 3;
       if (lod !== t.lod) {
-        t.geos[lod] ??= tileGeometry(t.i, t.j, TILE_LODS[lod]);
-        t.mesh.geometry = t.geos[lod]!;
         t.lod = lod;
+        t.mesh.geometry = this.shape(t);
       }
       if (near && !t.collider) t.collider = this.buildCollider(t.i, t.j);
       else if (!near && t.collider && (Math.abs(t.i - pi) > 2 || Math.abs(t.j - pj) > 2)) {
@@ -686,8 +687,37 @@ export class Terrain {
     if (on === this.dark) return;
     if (on) this.darkMats ??= [darkGround(), darkGround({ coverage: this.coverage, rect: this.farUniforms.uTileRect.value })];
     this.dark = on;
-    for (const t of this.tiles.values()) t.mesh.material = this.near;
+    setDarkGround(on ? darkHeightAt : null);
+    for (const t of this.tiles.values()) {
+      t.mesh.material = this.near;
+      if (!this.reshaped.has(tileKey(t.i, t.j))) continue;
+      t.mesh.geometry = this.shape(t);
+      if (t.collider) {
+        physics.removeStatic(t.collider);
+        t.collider = this.buildCollider(t.i, t.j);
+      }
+    }
     this.far.material = on ? this.darkMats![1] : this.farMat;
+  }
+  /** The tiles the Dark shapes for itself, made ready ahead of time a piece per step. */
+  *prepareDark() {
+    for (const [i, j] of darkTiles()) {
+      darkTileData(i, j);
+      yield;
+      const t = this.tiles.get(tileKey(i, j));
+      if (t) this.shape(t, true);
+      yield;
+    }
+  }
+  private reshapedTiles: Map<number, (THREE.BufferGeometry | null)[]> | null = null;
+  private get reshaped() {
+    return (this.reshapedTiles ??= new Map(darkTiles().map(([i, j]) => [tileKey(i, j), [null, null, null, null]])));
+  }
+  /** A tile's mesh at its present detail, in this world or the other. */
+  private shape(t: TerrainTile, dark = this.dark) {
+    const own = dark ? this.reshaped.get(tileKey(t.i, t.j)) : undefined, seg = TILE_LODS[t.lod]!;
+    if (own) return (own[t.lod] ??= tileGeometry(t.i, t.j, seg, darkTileData(t.i, t.j), darkHeightAt));
+    return (t.geos[t.lod] ??= tileGeometry(t.i, t.j, seg, tileData(t.i, t.j), livingHeightAt));
   }
   private dark = false;
   private darkMats: [THREE.Material, THREE.Material] | null = null;
@@ -696,8 +726,8 @@ export class Terrain {
   }
 
   private addTile(i: number, j: number) {
-    const geos: (THREE.BufferGeometry | null)[] = [null, null, null, tileGeometry(i, j, TILE_LODS[3])];
-    const mesh = new THREE.Mesh(geos[3]!, this.near);
+    const geos: (THREE.BufferGeometry | null)[] = [null, null, null, null];
+    const mesh = new THREE.Mesh(this.shape({ i, j, geos, lod: 3 } as TerrainTile), this.near);
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
     mesh.onAfterRender = this.checkProgram;
@@ -715,7 +745,7 @@ export class Terrain {
   }
 
   private buildCollider(i: number, j: number) {
-    const data = tileData(i, j);
+    const data = this.dark && this.reshaped.has(tileKey(i, j)) ? darkTileData(i, j) : tileData(i, j);
     // Heightfield samples are column-major: column along +X, row along +Z.
     const n = TILE_N;
     const hf = new Float32Array(n * n);
@@ -729,6 +759,7 @@ export class Terrain {
     this.mat.dispose();
     this.farMat.dispose();
     for (const m of this.darkMats ?? []) m.dispose();
+    for (const l of this.reshapedTiles?.values() ?? []) for (const g of l) g?.dispose();
     this.layers.dispose();
     this.coverage.dispose();
     this.worker?.terminate();

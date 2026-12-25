@@ -13,8 +13,52 @@ export const DARK_PLACES = { value: Array.from({ length: 6 }, () => new THREE.Ve
 /** A round hole in the land (a shaft goes down there): x, z, radius. */
 export const DARK_HOLE = { value: new THREE.Vector3(0, 0, 0) };
 
-/** The material for the near tiles, and for the far sheet (which gives way where tiles are). */
-export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 }) {
+/** What `paint` says: x flowstone, y violet light, z trodden dust, w the canyon's red beds. */
+const LAND = /* glsl */ `
+      float steep=mix(smoothstep(.10,.45,slope),smoothstep(.03,.2,slope),vPaint.w);
+      if(vPaint.w>.004){
+        // Beds: thin hard pale ones, thick red-brown ones, a few near black.
+        float y=vDW.y+dF(vec3(p.x*.02,0.,p.y*.02))*7.+(fine-.5)*1.1+floor(dN(vec3(p.x*.055,1.,p.y*.055))*5.)*1.7; // (faulted: the beds don't run true for long)
+        float b1=dN(vec3(y*.55,3.,1.)), b2=dN(vec3(y*1.9,8.,4.)), b3=dN(vec3(y*5.2,2.,9.));
+        vec3 w3=dBlend(N); float face=dot(mix(dTri(gRock,vDW*.047,w3),dTri(gRock,vDW.yzx*.19,w3.yzx),.5)/.16,vec3(.2126,.7152,.0722)), grit=dot(dTri(gSlate,vDW*.23,w3)/.045,vec3(.2126,.7152,.0722));
+        vec3 bc=mix(vec3(.115,.062,.047),vec3(.245,.128,.086),smoothstep(.3,.7,b1));
+        bc=mix(bc,vec3(.36,.245,.185),smoothstep(.62,.74,b2)*.8); bc=mix(bc,vec3(.045,.032,.032),smoothstep(.68,.8,1.-b2)*.75);
+        bc*=mix(.72,1.22,b3)*mix(1.,face,.7)*mix(1.,grit,.22);
+        bc*=mix(1.,.5,smoothstep(.55,.8,dN(vec3(vDW.x*.9,vDW.y*.07,vDW.z*.9)))*steep*.8);
+        col=mix(col,bc,vPaint.w*steep);
+        // (broken in flats, not worn round: each face of the rock keeps its own plane)
+        vec3 plane=normalize(cross(dFdx(vDW),dFdy(vDW))); plane*=sign(dot(plane,N)+1e-5); plane=normalize(mix(N,plane,.7*(1.-smoothstep(60.,160.,dist))));
+        dn=normalize(mix(dn,normalize(dTriN(gRockN,vDW*.19,plane,w3,1.25)+(dTriN(gSlateN,vDW*.31,plane,w3,.8)-plane)+(dTriN(gRockN,vDW*.047,plane,w3,.8)-plane)),vPaint.w*steep));
+        // Its floor: dust and broken scree, warmer than the ash outside.
+        col=mix(col,col*vec3(1.42,1.12,.98)+vec3(.012,.004,.0),vPaint.w*(1.-steep)*.8);
+        dRough=mix(dRough,.93,vPaint.w);
+      }
+      if(vPaint.x>.004){
+        // Flowstone: pale, sheeted, streaked down its hanging face, black where nothing has run for an age.
+        vec3 w3=dBlend(N);
+        float drip=dN(vec3(vDW.x*2.3,vDW.y*mix(.11,1.6,WORN),vDW.z*2.3)), thin=dN(vec3(vDW.x*7.,vDW.y*.3+4.,vDW.z*7.)), sheet=dF(vec3(vDW.x*.35,vDW.y*1.4,vDW.z*.35));
+        float gr1=dot(dTri(gRock,vDW*.19,w3)/.16,vec3(.2126,.7152,.0722));
+        vec3 fc=mix(vec3(.205,.180,.158),vec3(.43,.385,.335),smoothstep(.25,.75,sheet*.5+drip*.5));
+        fc=mix(fc,vec3(.30,.195,.125),smoothstep(.55,.8,dN(vec3(vDW.x*1.1+9.,vDW.y*.09,vDW.z*1.1)))*.55);
+        fc*=mix(1.,gr1,.55)*mix(1.,.62+.6*thin,steep*(1.-WORN));
+        float soot=smoothstep(.36,.62,1.-drip*.65-thin*.3+(1.-vPaint.x)*.55-.12-WORN*.3)*steep;
+        fc=mix(fc,vec3(.040,.037,.043)*mix(1.,gr1,.6),soot*.93);
+        float k=smoothstep(.12,.55,vPaint.x+(fine-.5)*.4);
+        col=mix(col,fc,k);
+        dn=normalize(mix(dn,normalize(dTriN(gRockN,vDW*.19,N,w3,1.)+vec3(thin-.5,0.,drip-.5)*.5*steep),k));
+        dRough=mix(dRough,mix(.72,.42,soot),k);
+      }
+      if(vPaint.z>.004){
+        float tr=smoothstep(.12,.7,vPaint.z+(fine-.5)*.35);
+        vec3 dust=mix(vec3(.190,.128,.098),vec3(.31,.225,.172),broad*.6+fine*.4)*mix(1.,grL,.75);
+        col=mix(col,dust,tr*.8); dRough=mix(dRough,.98,tr); dn=normalize(mix(dn,normalize(N+vec3(tilt.x,0.,tilt.y)*.55),tr*.7));
+      }
+      if(vPaint.y>.004){
+        float br=dF(vec3(vDW.x*.5,vDW.y*.5-dkTime*.25,vDW.z*.5)), vn=smoothstep(.09,0.,abs(dN(vDW*.62+3.)-.5));
+        dGlow+=vec3(.23,.085,1.)*(vPaint.y*vPaint.y*(.10+.5*br*br)+vn*smoothstep(.2,.7,vPaint.y)*.9);
+      }`;
+/** The material for the near tiles, for the far sheet (which gives way where tiles are), and for the rock laid over them (landform/), which carries its own `paint`. */
+export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 }, land: false | 'rock' | 'boulder' = false) {
   const m = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   m.userData.styleSoftness = 0;
   m.name = 'dark-ground';
@@ -28,11 +72,11 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
-      .replace('#include <common>', `#include <common>\nvarying vec3 vDW, vDN; ${far ? '' : 'attribute float flooded;'} varying float vWet;`)
-      .replace('#include <project_vertex>', `#include <project_vertex>\nvDW=(modelMatrix*vec4(transformed,1.)).xyz; vDN=normal; vWet=${far ? '0.' : 'flooded'};`);
+      .replace('#include <common>', `#include <common>\nvarying vec3 vDW, vDN; ${land ? 'attribute vec4 paint; varying vec4 vPaint;' : far ? '' : 'attribute float flooded;'} varying float vWet;`)
+      .replace('#include <project_vertex>', `#include <project_vertex>\nvDW=(modelMatrix*vec4(transformed,1.)).xyz; vDN=normal; vWet=${far || land ? '0.' : 'flooded'}; ${land ? 'vPaint=paint;' : ''}`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
-      varying vec3 vDW, vDN; varying float vWet;
+      varying vec3 vDW, vDN; varying float vWet; ${land ? 'varying vec4 vPaint;' : ''}
       uniform sampler2D gSlate,gSlateN,gGrav,gGravN,gLit,gLitN,gRock,gRockN;
       uniform vec4 gPlaces[6]; uniform vec3 gHole;
       ${far ? 'uniform sampler2D gCover; uniform vec4 gRect;' : ''}
@@ -43,7 +87,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
       .replace('#include <map_fragment>', `
       ${far ? `{ vec2 tile=floor(vDW.xz/${TILE.toFixed(1)})-gRect.xy;
         if(all(greaterThanEqual(tile,vec2(0.)))&&all(lessThan(tile,gRect.zw))&&texture2D(gCover,(tile+.5)/gRect.zw).r>.5)discard; }` : ''}
-      if(gHole.z>0. && distance(vDW.xz,gHole.xy)<gHole.z) discard;
+      ${land ? '' : 'if(gHole.z>0. && distance(vDW.xz,gHole.xy)<gHole.z) discard;'}
       vec3 N=normalize(vDN); vec2 p=vDW.xz;
       float dist=length(vViewPosition), close=1.-smoothstep(24.,90.,dist), mid=1.-smoothstep(120.,420.,dist);
       vec3 P=vec3(p.x,0.,p.y);
@@ -86,6 +130,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
         float vn=dVein(vDW,.009)*edge*(1.-smoothstep(90.,200.,dist));
         col*=1.-.7*vn; dGlow+=vec3(.20,.10,1.)*vn*.95;
       }
+      ${land ? LAND.replaceAll('WORN', land === 'boulder' ? '1.' : '0.') : ''}
       // Wet margins: dark, slick, with standing films in the dips.
       if(vWet>.004){ float wet=smoothstep(.02,.75,vWet+(fine-.5)*.3);
         col*=mix(1.,.34,wet); dRough=mix(dRough,.24,wet*smoothstep(.45,.6,1.-fine)); dn=normalize(mix(dn,N,wet*.55)); }
@@ -97,6 +142,6 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(dn,0.)).xyz);`)
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>\ntotalEmissiveRadiance+=dGlow;`);
   };
-  m.customProgramCacheKey = () => 'dark-ground' + (far ? '-far' : '');
+  m.customProgramCacheKey = () => 'dark-ground' + (far ? '-far' : land ? '-' + land : '');
   return m;
 }

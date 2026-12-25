@@ -1,7 +1,7 @@
 import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { heightAt } from '../terrainHeight';
+import { darkHeightAt as heightAt } from './landform';
 import { mulberry32 } from '../../core/math';
 import { darkSurface } from './surfaces';
 import { Mason } from './masonry/mason';

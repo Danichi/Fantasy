@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { Renderer } from '../../render/renderer';
 import { DarkWilds } from './wilds';
 import { GravewoodDark } from './gravewoodDark';
+import { LandRock } from './landform/rock';
 import { DarkWater } from './water';
 import { DarkSkyline } from './skyline';
 import { darkTexturesReady } from './surfaces';
@@ -15,14 +16,15 @@ export class DarkScenery {
   readonly group = new THREE.Group();
   readonly wilds = new DarkWilds();
   readonly court = new GravewoodDark();
+  readonly land = new LandRock();
   readonly water = new DarkWater();
   readonly skyline = new DarkSkyline();
   readonly ready: Promise<unknown>;
   constructor(private r: Renderer) {
     this.group.name = 'dark-scenery';
     this.water.unreflected = () => this.wilds.small;
-    this.group.add(this.wilds.group, this.court.group, this.water.group, this.skyline.group);
-    this.ready = Promise.all([this.wilds.ready, this.court.ready, darkTexturesReady()]).then(() => this.compile());
+    this.group.add(this.wilds.group, this.court.group, this.land.group, this.water.group, this.skyline.group);
+    this.ready = Promise.all([this.wilds.ready, this.court.ready, this.land.ready, darkTexturesReady()]).then(() => this.compile());
   }
   /** Shaders built before they're needed, in parallel where the browser can. */
   private compile() {
@@ -43,17 +45,20 @@ export class DarkScenery {
   warm(at: THREE.Vector3) {
     this.wilds.warm(at);
     this.court.warm();
+    this.land.warm();
     this.water.warm(at);
   }
   update(dt: number) {
     const eye = this.r.camera.position;
     this.wilds.update(dt, eye);
     this.court.update(dt, eye);
+    this.land.update(dt, eye);
     this.water.update(dt, eye);
   }
   leave() {
     this.wilds.leave();
     this.court.leave();
+    this.land.leave();
     this.group.removeFromParent();
     this.r.reflect = null;
   }

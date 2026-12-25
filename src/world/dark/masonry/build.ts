@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { heightAt } from '../../terrainHeight';
+import { darkHeightAt as heightAt } from '../landform';
 import { Mason, noise3, type Cut, type P3 } from './mason';
 
 // Whole pieces of building, made of the mason's blocks.

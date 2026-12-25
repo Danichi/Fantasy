@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { DARK_U, darkSkyGL } from '../../render/darkSky';
 import { withStandIns } from '../../render/standIns';
 import { G, Q } from '../../core/settings';
-import { heightAt } from '../terrainHeight';
+import { darkHeightAt as heightAt } from './landform';
 import { waterSurfaceAt } from '../waterLevel';
 import { landscapeWaterAt } from '../landscape/layout';
 import { macroElevAt, SEA_LEVEL, WORLD_H, WORLD_W, WORLD_X0, WORLD_Z0 } from '../worldMap';

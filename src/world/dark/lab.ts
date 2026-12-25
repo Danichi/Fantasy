@@ -75,6 +75,7 @@ const PARTS: Record<string, () => Promise<{ make: () => { group: THREE.Object3D;
       },
     })),
   skyline: () => import('./skyline').then((m) => ({ make: () => new m.DarkSkyline() })),
+  land: () => import('./landform/rock').then((m) => ({ make: () => new m.LandRock() })),
   gravewood: () => import('./gravewoodDark').then((m) => ({ make: () => new m.GravewoodDark() })),
 };
 for (const name of (q.get('with') ?? '').split(',').filter(Boolean)) {

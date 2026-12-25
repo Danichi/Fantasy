@@ -313,11 +313,21 @@ export function setGroundOverride(fn: typeof groundOverride) {
   groundOverride = fn;
 }
 
+/** In the Dark a few places are not shaped like the living land (dark/landform). */
+let darkGround: ((x: number, z: number) => number) | null = null;
+export function setDarkGround(fn: typeof darkGround) {
+  darkGround = fn;
+}
+
 export function heightAt(x: number, z: number) {
   if (groundOverride) {
     const g = groundOverride(x, z);
     if (g !== null) return g;
   }
+  return darkGround ? darkGround(x, z) : livingHeightAt(x, z);
+}
+/** The living land's own height, wherever you are. */
+export function livingHeightAt(x: number, z: number) {
   const H = WORLD_SIZE / 2;
   if (heights && Math.abs(x) < H - 1 && Math.abs(z) < H - 1) {
     const fx = (x + H) / HSTEP, fz = (z + H) / HSTEP;

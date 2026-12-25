@@ -1,7 +1,10 @@
 import * as THREE from 'three';
 import { physics } from '../../physics/physics';
-import { GRAVEWOOD, heightAt } from '../terrainHeight';
+import { GRAVEWOOD } from '../terrainHeight';
+import { darkHeightAt as heightAt } from './landform';
 import { DARK_HOLE, DARK_PLACES } from './ground';
+import { landClaims } from './landform';
+import { LAND_PARTS } from './landform/works';
 import { drift, marker, mound, pillar, rubble, tower, wall } from './masonry/build';
 import { Mason, noise3, type P3, type Solid } from './masonry/mason';
 import { ashDrift, courtStone, oldBronze, SHAFT, shaftLight } from './masonry/stone';
@@ -34,7 +37,8 @@ const fade = (d: number, r: number, soft: number) => Math.max(0, Math.min(1, (r 
 
 /** How much of a spot the Gravewood's ruins claim: 0 the forest may have it, 1 keep off. */
 export function gravewoodClaims(x: number, z: number) {
-  const dx = x - CX, dz = z - CZ;
+  const dx = x - CX, dz = z - CZ, land = landClaims(x, z);
+  if (land > 0.5) return land;
   if (dx < -125 || dx > 75 || dz < -160 || dz > 60) return 0;
   let k = fade(Math.max(Math.abs(dx) - 30, Math.abs(dz) - 27), 0, 6);
   k = Math.max(k, fade(Math.hypot(x - SHAFT_AT[0], z - SHAFT_AT[1]), SHAFT_R + 4.5, 5), fade(Math.hypot(x - GATE[0], z - GATE[1]), 14, 5), fade(Math.hypot(x - FALLEN[0], z - FALLEN[1]), 15, 6), fade(Math.hypot(x - HAND[0], z - HAND[1]), 7, 4));
@@ -60,7 +64,7 @@ let built: Promise<Built> | null = null;
 export function buildGravewoodDark() {
   return (built ??= (async () => {
     const chunks: Chunk[] = [], solids: Solid[] = [];
-    for (const [i, part] of PARTS.entries()) {
+    for (const [i, part] of [...PARTS, ...LAND_PARTS].entries()) {
       const s = new Mason(700 + i * 37), a = new Mason(900 + i * 37), b = new Mason(1100 + i * 37);
       s.keepOff = [SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 1.9];
       part.lay(s, a, b);
@@ -565,7 +569,7 @@ export class GravewoodDark {
     physics.dark(() => {
       for (const s of b.solids) this.solids.push(physics.addBox(s.c, s.h, s.q));
     });
-    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 0.55);
+    DARK_HOLE.value.set(SHAFT_AT[0], SHAFT_AT[1], SHAFT_R + 5.7);
     const P = DARK_PLACES.value;
     P[0]!.set(CX, CZ, 33, 0.95);
     P[1]!.set(SHAFT_AT[0], SHAFT_AT[1], 17, 0.9);
