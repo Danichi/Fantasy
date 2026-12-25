@@ -25,7 +25,7 @@ export const RICKS: [number, number][] = [[-15, -188], [-26, -179], [-14, -171]]
 const GONE: [number, number] = [-29, -193], BYRE: [number, number] = [-33, -161], CART: [number, number] = [-6.6, -157];
 export const RAID_CLEARINGS: [number, number, number][] = [...RICKS, GONE, CART].map(([x, z]) => [x, z, 5] as [number, number, number]).concat([[...BYRE, 8]]);
 /** Down off the Scar by the road they toll. */
-const ROAD: [number, number][] = [[2, -292], [-2, -252], [-5, -222], [-7, -204]];
+const ROAD: [number, number][] = [[-84, -222.5], [-50, -224], [-13, -221], [-8, -204]];
 /** days between raids, and days before a burnt rick is built again */
 const EVERY = 2, REBUILD = 4;
 const at = (x: number, z: number) => new V(x, heightAt(x, z), z);
@@ -208,14 +208,14 @@ export class OrcRaids {
   raid() {
     const strength = this.hooks.strength();
     if (this.active || !strength || this.hooks.over()) return false;
-    const n = 1 + Math.ceil(min(strength, 6) / 2);
+    const n = 1 + Math.ceil(min(strength, 9) / 3);
     this.hooks.flags['orcs:raid'] = this.hooks.day();
     this.lost = false;
     for (let i = 0; i < n; i++) {
-      const lane = (i % 2 ? 1 : -1) * 0.9, from = at(ROAD[0][0] + lane, ROAD[0][1] - i * 2.4), rick = this.rickFor(i);
+      const lane = (i % 2 ? 1 : -1) * 0.9, from = at(ROAD[0][0] - i * 2.4, ROAD[0][1] + lane), rick = this.rickFor(i);
       const o = new OrcMob(from.clone().setY(from.y + 0.1), this.scene, this.fx, {
         role: i === n - 1 && n > 2 ? 'archer' : 'grunt', post: from, yaw: 0, pose: 'stand', march: true,
-        round: [...ROAD.map(([x, z]) => at(x + lane, z)), this.beside(rick, i)],
+        round: [...ROAD.map(([x, z]) => at(x + lane, z + lane)), this.beside(rick, i)],
         sight: 26, home: { x: -14, z: -196 }, leash: 105,
         onSpot: (by) => { for (const b of this.band) if (b.o.position.distanceTo(by.position) < 24) b.o.alert(0.3 + 0.4 * Math.random()); },
         onArrive: (by) => { const b = this.band.find((k) => k.o === by); if (b?.job === 'coming') { b.job = 'lighting'; b.t = 0; } },
@@ -287,7 +287,7 @@ export class OrcRaids {
       }
     }
     if (burnt) this.hooks.toast('A rick is burning on the north field.');
-    const gone = this.band.filter((b) => b.o.dead || (b.job === 'going' && b.o.position.z < -284) || (over && b.o.position.distanceTo(player.pos) > 60));
+    const gone = this.band.filter((b) => b.o.dead || (b.job === 'going' && hypot(b.o.position.x - ROAD[0][0], b.o.position.z - ROAD[0][1]) < 8) || (over && b.o.position.distanceTo(player.pos) > 60));
     if (gone.length) {
       const slain = this.band.every((b) => !b.o.alive);
       if (slain && gone.length === this.band.length) this.beaten();

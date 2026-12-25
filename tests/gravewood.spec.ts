@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 
-// The Gravewood: the graveyard trap in the dead wood south-west of Elder Glen.
+// The Gravewood: the graveyard trap in the dead wood behind the hills north-east of Elder Glen.
 
 async function boot(page: Page) {
   const errors: string[] = [];
@@ -11,7 +11,7 @@ async function boot(page: Page) {
     const g = (window as any).__game;
     const { heightAt } = await import('/src/world/terrain.ts');
     await g.gravewood.ready;
-    (window as any).__at = (x: number, z: number) => new g.THREE.Vector3(-340 + x, heightAt(-340 + x, 330 + z) + 0.3, 330 + z);
+    (window as any).__at = (x: number, z: number) => new g.THREE.Vector3(700 + x, heightAt(700 + x, z - 560) + 0.3, z - 560);
     (window as any).__kill = (t: any) => t.takeHit({ damage: 1e5, poise: 0, dir: new g.THREE.Vector3(0, 0, 1), at: t.center.clone(), crit: false, source: 'melee' });
   });
   return errors;
@@ -128,7 +128,7 @@ test('dying inside wakes you at the gate with the graveyard reset', async ({ pag
   await sleep(500);
   const res = await page.evaluate(() => {
     const g = (window as any).__game, gw = g.gravewood, p = g.player.pos;
-    return { state: gw.state, mobs: gw.mobs.length, boss: !!gw.boss, curse: gw.curse, outside: p.z < 330 - 16, nearGate: Math.hypot(p.x + 340, p.z - (330 - 23)) < 4 };
+    return { state: gw.state, mobs: gw.mobs.length, boss: !!gw.boss, curse: gw.curse, outside: p.z < -560 - 16, nearGate: Math.hypot(p.x - 700, p.z - (-560 - 23)) < 4 };
   });
   expect(res.state).toBe('dormant');
   expect(res.mobs).toBe(0);

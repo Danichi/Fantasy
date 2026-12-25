@@ -1,3 +1,4 @@
+import { GRAVEWOOD_GL } from './glenlands';
 import { CROSSINGS, landscapeWaterAt } from '../landscape/layout';
 // Exposed stones and the current share the same footprints. Water moves down +Z.
 import * as T from 'three';
@@ -74,7 +75,7 @@ export const brookGL = `
  vec2 v=q*vec2(.093,.061)-vec2(.017,.041)*riverClock;
  vec2 swell=texture2D(normalMap,v).xy-.5;
  vec2 chop=texture2D(normalMap,v*3.1+swell*.62+riverClock*.05).xy-.5;
- float peat=1.-smoothstep(176.,236.,length((q-vec2(-340.,330.))*vec2(.96,1.05)));
+ float peat=1.-smoothstep(176.,236.,length((q-${GRAVEWOOD_GL})*vec2(.96,1.05)));
  float still=mix(1.,.38,peat);
  vec3 eye=normalize(cameraPosition-reach);
  vec2 disturbance=(swell*.62+chop*.55)*still;

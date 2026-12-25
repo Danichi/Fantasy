@@ -63,6 +63,11 @@ import { buildTiles, prefetchTiles } from './world/tilePool';
 import { Encounters } from './world/encounters';
 import { Caravans } from './world/caravans';
 import { buildPortAurelle, PORT_SPOTS } from './world/portAurelle';
+import { DrownedCoast } from './world/coast/build';
+import { COAST_SITES, EXCHANGE_STAIR, TUNNEL_UP } from './world/coast/sites';
+import { DrownedWalk } from './world/coast/drowned';
+import { FEAST } from './world/coast/build/saltreach';
+import { drownedExchangeDef } from './dungeon/dungeons/drownedExchange';
 import { Fishing, type FishingSpot } from './world/fishing';
 import { Duel, type DuelSpec } from './combat/duel';
 import { DOORS, type Door, type InteriorKind } from './world/doors';
@@ -325,6 +330,8 @@ async function boot() {
   const roadLife = buildRoadLife(r.scene, world.mats, fx, roadLifeHooks);
   mark('roadLife');
   const port = buildPortAurelle(r.scene, world.mats, fx);
+  // The Drowned Coast (world/coast/): the beacons, Saltreach, the Hulks, Old Aurelle and the hills behind the road.
+  const coast = new DrownedCoast(r.scene, port, world.mats, fx);
   // The island harbours across the Grand Ocean.
   const islands = buildIslandPorts(r.scene, world.mats);
   mark('port');
@@ -375,10 +382,11 @@ async function boot() {
     }),
     fullMoon: () => time.fullMoon,
     moonIn: () => time.nightsToFull,
+    banner: (t) => hud.showBanner(t),
   });
   {
-    const avoid: [number, number, number][] = [...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.map((d) => [d.home.x, d.home.z, d.home.r + 30] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 12] as [number, number, number])];
-    const ms = sites.place([...BATCH5, ...BATCH1, ...BATCH2, ...BATCH3, ...BATCH4], avoid.filter(([x, z]) => !DISCOVERY_BOSSES.some((d) => d.home.x === x && d.home.z === z)));
+    const avoid: [number, number, number][] = [...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...coast.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.map((d) => [d.home.x, d.home.z, d.home.r + 30] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 12] as [number, number, number])];
+    const ms = sites.place([...BATCH5, ...BATCH1, ...BATCH2, ...BATCH3, ...BATCH4, ...COAST_SITES], avoid.filter(([x, z]) => !DISCOVERY_BOSSES.some((d) => d.home.x === x && d.home.z === z)));
     console.info(`[sites] placed ${sites.sites.length} in ${ms.toFixed(0)} ms`);
     // The Lost Lanterns (world/lostLanterns.ts): placed clear of the same things, and of the sites themselves.
     const t0 = performance.now();
@@ -400,7 +408,7 @@ async function boot() {
     }
     console.info(`[lanterns] placed ${lanternSpots.length} in ${(performance.now() - t0).toFixed(0)} ms`);
   }
-  stylizedNature.clearings = [...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
+  stylizedNature.clearings = [...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...coast.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
   await stylizedNature.ready;
   mark('natureLoad');
   stylizedNature.warm(spawn, spawn);
@@ -524,6 +532,13 @@ async function boot() {
   }, rewards, world.crypt.door, world.mineDoor);
   // ---- Dungeons Reborn (feat/dungeons): Hollow Ridge Caves and the Drowned Shrine open onto the world ----
   const dungeons = setupDungeonEntrances(r.scene, world.mats, realm);
+  // The Drowned Coast's two ways down: Old Aurelle's Exchange (once the bell has rung) and the wreckers' tunnel.
+  realm.registerKit(drownedExchangeDef(), EXCHANGE_STAIR.door(), EXCHANGE_STAIR.out(), EXCHANGE_STAIR.yaw, 'Go down into the Drowned Exchange', () => !!sites.st('oldAurelle0').k?.bell);
+  realm.overworldInteractables.push({ pos: TUNNEL_UP.at(), radius: 2.6, label: () => 'Climb the smugglers\u2019 tunnel', enabled: () => true, action: () => player.teleport(TUNNEL_UP.to()) });
+  const drownedWalk = new DrownedWalk(r.scene, fx, {
+    hour: () => time.hour, day: () => time.day, lit: (n) => !!sites.st('coastBeacon' + n).done, level: (x, z) => zoneLevel(x, z, () => 0.5), toast: (t) => hud.toast(t),
+    quiet: (x, z) => (Math.hypot(x - FEAST.x, z - FEAST.z) < 75 && !sites.st('saltreach0').done) || !sites.enabled,
+  });
   const dialogue = new DialogueUI();
   dialogue.paging = !TEST_MODE; // tests go straight to the replies
   const guild = new AdventurerGuild(r.scene, player.prog, dialogue);
@@ -1205,7 +1220,7 @@ async function boot() {
   realm.overworldInteractables.push(...portLife.interactables);
   hideHooks.push(h=>portLife.setVisible(!h));
 
-  // The Gravewood: the graveyard trap in the dead wood south-west of the glen.
+  // The Gravewood: the graveyard trap in the dead wood behind the north-east hills.
   const gravewood = new Gravewood(r.scene, world.mats, fx, {
     toast: (m) => hud.toast(m),
     card: (title, sub) => hud.regionCard(title, sub, true),
@@ -2134,6 +2149,10 @@ async function boot() {
       if (PARKED.raids) raids.tail(STEP, player);
       bosses.update(STEP, player, time.hour, time.day);
       sites.update(STEP, player);
+      drownedWalk.update(STEP, player);
+      for (let n = 0; n < 4; n++) coast.state.lit[n] = !!sites.st('coastBeacon' + n).done;
+      coast.state.peace = !!sites.st('saltreach0').done;
+      coast.state.wreckersDown = !!sites.st('wreckers0').k?.out;
       frontier.update(STEP);
       encounters.update(STEP, time.hour, weather.p.rain);
       lanterns.update(STEP, player.pos, player.center, realm.mode === 'overworld' && !realm.interior && !player.dead);
@@ -2310,6 +2329,7 @@ async function boot() {
     if (realm.mode === 'overworld') {
       r.applyTime(dt, ts, wp);
       gravewood.atmosphere(r, player.pos);
+      coast.atmosphere(r, player.pos);
       desert?.atmosphere(r);
       precip.update(dt, r.camera.position, wp);
       // What the sea shows you from far off: weather standing on the water, land over the edge.
@@ -2365,6 +2385,7 @@ async function boot() {
       else if (Math.hypot(player.pos.x - SUNSPIRE.x, player.pos.z - SUNSPIRE.z) > 520) wasInGhagrabba = false;
       gwKey.update(dt);
       port.update(dt, ts.night);
+      coast.update(dt, ts.night, r.camera.position, player.pos);
       portLife.update(dt,worldRunning);
       capital.update(dt, player.pos, ts.night);
       boats.update(dt);
@@ -2486,6 +2507,7 @@ async function boot() {
       fishing.stop();
       player.vehicle = null;
       population.clear();
+      drownedWalk.clear();
       raids.clear();
       raids.fromJSON({});
       bosses.clear();
@@ -2539,7 +2561,7 @@ async function boot() {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
       get stormSky() { return stormSky; }, get farLand() { return farLand; },
-      THREE, r, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, coast, drownedWalk, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay

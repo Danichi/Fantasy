@@ -11,12 +11,15 @@ test('sites are placed across Cresha, apart from each other and off the roads, a
     const { regionAt } = await import('/src/world/worldMap.ts');
     const by: Record<string, number> = {};
     let minGap = Infinity, onRoad = 0, outside = 0;
+    // (the coast road's own places are put where they belong by hand: drownedCoast.spec.ts)
+    const byHand = new Set(['coastBeacon', 'ledge', 'saltreach', 'hulks', 'oldAurelle', 'wreckers', 'chalkStag']);
     for (const s of S.sites) {
       by[s.kind] = (by[s.kind] ?? 0) + 1;
+      if (byHand.has(s.kind)) continue;
       if (roadDist(s.x, s.z) < 30) onRoad++;
       const r = regionAt(s.x, s.z);
       if (r !== 'cresha' && r !== 'elderGlen') outside++;
-      for (const o of S.sites) if (o !== s) minGap = Math.min(minGap, Math.hypot(o.x - s.x, o.z - s.z));
+      for (const o of S.sites) if (o !== s && !byHand.has(o.kind)) minGap = Math.min(minGap, Math.hypot(o.x - s.x, o.z - s.z));
     }
     // Stream one in and out again.
     const s = S.of('tower')[0];

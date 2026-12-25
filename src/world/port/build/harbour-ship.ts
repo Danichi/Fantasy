@@ -6,7 +6,7 @@ import { lantern } from './parts';
 // schooner or a harbour lugger. A model lies along z with her bow at +z and
 // her waterline at y = 0.
 
-interface Hull { L: number; B: number; draught: number; /** gunwale height at the stern, waist, bow */ sheer: [number, number, number]; tumble: number; stern: number; /** tints: bottom, planking, wale, upper works */ paint: [number, number, number, number] }
+export interface Hull { L: number; B: number; draught: number; /** gunwale height at the stern, waist, bow */ sheer: [number, number, number]; tumble: number; stern: number; /** tints: bottom, planking, wale, upper works */ paint: [number, number, number, number] }
 const smooth = (a: number, b: number, v: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Half-breadth of the hull at station t (0 stern .. 1 bow) and height fraction k (0 keel .. 1 gunwale). */
@@ -16,7 +16,7 @@ function breadth(h: Hull, t: number, k: number) {
   return (h.B / 2) * aft * fore * run * belly;
 }
 const gunwale = (h: Hull, t: number) => h.sheer[1] + (h.sheer[0] - h.sheer[1]) * Math.pow(Math.max(0, 1 - t / 0.52), 1.7) + (h.sheer[2] - h.sheer[1]) * Math.pow(Math.max(0, (t - 0.58) / 0.42), 1.8);
-const station = (h: Hull, t: number, k: number, side: number): V3 => {
+export const station = (h: Hull, t: number, k: number, side: number): V3 => {
   const y = -h.draught + (gunwale(h, t) + h.draught) * k, rake = t > 0.8 ? ((t - 0.8) / 0.2) * Math.max(0, y) * 0.32 : t < 0.12 ? -((0.12 - t) / 0.12) * Math.max(0, y) * 0.16 : 0;
   return [side * breadth(h, t, k), y, (t - 0.5) * h.L + rake];
 };

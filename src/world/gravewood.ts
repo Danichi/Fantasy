@@ -20,7 +20,7 @@ import type { Renderer } from '../render/renderer';
 import { sunwheelTexture } from './glenLandmarks';
 
 // ---------------------------------------------------------------------------
-// The Gravewood: a dead, fog-bound wood a long walk south-west of Elder Glen
+// The Gravewood: a dead, fog-bound wood behind the hills north-east of Elder Glen
 // (the Gravewood Trail leaves the Logging Road). At its heart a walled
 // graveyard. Step through its gate and the gate slams shut: a wall of smoke
 // rises, the maps fog over, and after a while the dead claw up out of their

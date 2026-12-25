@@ -51,6 +51,7 @@ export function buildGreenery(y: PortYard) {
     const u = -900 + r() * 1010, v = -1010 + r() * 1290, thick = fbm(u * 0.011 + 3, v * 0.011 + 8, 3);
     if (thick < 0.4 + r() * 0.12 || !free(u, v, 1.4) || (v > 105 && u > -75)) continue; // the brow keeps its view
     const [wx, wz] = at(u, v), g = worldHeightFn(wx, wz);
+    if (wx < 3720 && wz < 600) continue; // the coast has its own woods, and a stag to be seen (world/coast)
     if (g < 7 || Math.hypot(u, v) < 210 && v > -330) continue;
     const h = 4.5 + r() * 4.5, dark = tone(mix(TINT.leaf, 0x6f8450, 0.35 + r() * 0.4), 0.62 + r() * 0.3), slim = r() < 0.16;
     if (slim) cypress(m, u, g - 0.3, v, h * 1.3, r);

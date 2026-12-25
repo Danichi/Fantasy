@@ -66,6 +66,9 @@ fixed seed, so every playthrough has the same world. Code: `src/world/sites/`.
 | Duelling ground | 4 | The pale duellist, to a yield. One gives the Key of the Sword. |
 | Crossroads gallows | 4 | At night a ghost wants his killer's name, from a grave nearby. One gives the Key of the Noose. |
 
+The coast road's own places (four beacons, the Ledge, Saltreach, the Hulks, Old
+Aurelle, Wreckers' Head, the White Stag) are sites too: see `drowned-coast.md`.
+
 ## Lore
 
 - The twelve **Sunwheel stones** were carved by someone who knew about the

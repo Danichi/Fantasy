@@ -1,6 +1,6 @@
 // CPU-only land cover. Metres in, ecological choices out. The rules do not
 // own a renderer, a mesh or a random sequence shared between map patches.
-import { bounds, ease, inCountry } from './country';
+import { lands as bounds, ease, inCountry } from './country';
 import { landCell, landAt } from './environment';
 import { deadwoodAt } from './woods';
 import { quarryLake } from './glenlands';
@@ -20,6 +20,8 @@ export type Habitat = keyof typeof habitats;
 // water and building masks remain hard exclusions in the placement passes.
 export type Patch = { kind: Exclude<Habitat, 'water'>; x: number; z: number; rx: number; rz: number };
 export const patches: Patch[] = [
+  // The Beck Meadow: open grass, hardly a tree.
+  { kind: 'meadow', x: -340, z: 330, rx: 176, rz: 160 },
   { kind: 'pasture', x: 557, z: 161, rx: 66, rz: 38 },
   { kind: 'grove', x: 393, z: 32, rx: 42, rz: 23 },
   { kind: 'meadow', x: 477, z: 138, rx: 58, rz: 42 },

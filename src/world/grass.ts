@@ -1,4 +1,5 @@
 import { windGL } from './glen/air.js';
+import { countryEdge, sheetGL } from './glen/country';
 import * as THREE from 'three';
 import type { GroundWindow } from './groundWindow';
 import { onGraphics, Q } from '../core/settings';
@@ -33,7 +34,7 @@ export function grassLayout(budget: number) {
 }
 
 /** The Elder Glen country grows its own grass and flowers (world/glen): is this whole square (metres each way from the middle) inside it? */
-export const allGlen = (c: THREE.Vector3, half: number) => c.x - half > -768 && c.x + half < 2552 && c.z - half > -768 && c.z + half < 640;
+export const allGlen = (c: THREE.Vector3, half: number) => countryEdge(c.x, c.z) > half;
 
 /**
  * A single tapered, curved blade, height 1, width 1: 3 segments + tip close
@@ -129,12 +130,13 @@ class GrassLayer {
           uniform sampler2D uGround, uNoise;
           varying float vT; varying vec3 vCol; varying float vGust;
           ${windGL}
+          ${sheetGL}
           ${MEADOW_FIELD_GLSL}`,
         )
         .replace(
           '#include <begin_vertex>',
           `vec2 world = uCenter + mod(aOff.xy - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
-          if(world.x >= -768. && world.x < 2552. && world.y >= -768. && world.y < 640.){
+          if(landEdge(world) > 0.){
             gl_Position=vec4(2.,2.,2.,1.);
             return;
           }

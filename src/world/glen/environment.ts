@@ -1,6 +1,7 @@
 // Static survey shared by placement, vegetation and the terrain material.
 // Sample the same eight-metre grid at its centres, including negative tiles.
-import { bounds, bankWidth, channel, ease, roadZ, ROAD_END } from './country';
+import { lands as bounds, bankWidth, channel, ease, roadZ, ROAD_END } from './country';
+import { coastShore } from '../coast/land';
 import { landscapeWaterAt } from '../landscape/layout';
 import { rockNoise } from '../landscape/geology';
 import { surveyHeightAt } from '../terrainHeight';
@@ -14,6 +15,10 @@ const unit = (v: number) => min(1, max(0, v));
 export function shoreline(x: number, z: number) {
   const stream = landscapeWaterAt(x, z, true);
   const bank = z >= -576 && z <= 485 ? abs(x - channel(z)) - bankWidth(z) : Infinity;
+  if (x > 2440 && z > -1040) {
+    const sea = coastShore(x, z).d;
+    if (sea < bank && !(stream && stream.distance - stream.half < sea)) return { distance: sea, level: -1.2, current: 0.9 };
+  }
   if (stream && stream.distance - stream.half < bank)
     return { distance: stream.distance - stream.half, level: stream.level, current: hypot(stream.flowX, stream.flowZ) };
   return { distance: bank, level: 0, current: 0.62 };

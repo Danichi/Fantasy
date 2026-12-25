@@ -24,9 +24,9 @@ test('authored landscape: regional relief, preserved foundations, graded trails 
     const { AURELLE, CITY_STREETS, at } = await import('/src/world/portCity.ts' as string);
     const protectedPoints = [
       [0, 0],
-      [-112, -424],
+      [-640, -416],
       [-180, -262],
-      [-340, 330],
+      [700, -560],
       AURELLE.marketBoard,
       AURELLE.kettle,
       [-3440, -1060],
