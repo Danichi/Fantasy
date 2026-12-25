@@ -61,9 +61,9 @@ export class RiverMirror {
     if (
       !full &&
       this.target &&
-      ++this.frame % 2 &&
-      eye.distanceToSquared(this.lastEye) < 0.09 &&
-      camera.quaternion.angleTo(this.lastRotation) < 0.04
+      ++this.frame % 3 &&
+      eye.distanceToSquared(this.lastEye) < 0.36 &&
+      camera.quaternion.angleTo(this.lastRotation) < 0.1
     )
       return;
     this.lastEye.copy(eye);

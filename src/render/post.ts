@@ -238,6 +238,7 @@ const FINAL_FRAG = /* glsl */ `
     vec4 v = uProjInv * ndc;
     return v.xyz / v.w;
   }
+  uniform bool farOn;
   float noise2(vec2 p) { return texture2D(tNoise, p).r; }
   ${indirectGL}
   ${waterGL}
@@ -277,11 +278,10 @@ const FINAL_FRAG = /* glsl */ `
       col+=contact.gba*sqrt(clamp(col,0.,1.))*k*(1.-smoothstep(12.,42.,dist));
     }
 
-    #ifdef FAR_SHADE
     // Past the reach of the sharp shadows the wide map takes over. The materials
     // out there were lit as if nothing stood between them and the sun: take that
     // light away again, and leave what the sky and the ground give.
-    if (!sky) {
+    if (farOn && !sky) {
       vec3 q = abs((lightSpace * vec4(wp, 1.0)).xyz - 0.5);
       float away = smoothstep(0.485, 0.5, max(q.x, max(q.y, q.z)));
       // (Elder Glen's own square has its own shadows)
@@ -298,7 +298,6 @@ const FINAL_FRAG = /* glsl */ `
         }
       }
     }
-    #endif
 
     // Drifting cloud shadows on anything lit (ground, buildings, characters).
     if (!sky && uClouds > 0.0) {
@@ -545,7 +544,7 @@ export class Post {
         uExposure: { value: 1.0 }, uBloom: { value: 0.3 }, uHaze: { value: 0.00072 }, uClouds: { value: 0.85 }, uMist: { value: 0 }, uClear: { value: 0 },
         tAO: { value: null }, uAO: { value: 0.75 },
         uTexel: { value: new THREE.Vector2(1, 1) }, uDark: DARK, uDarkFog: DARK_FOG,
-        tShafts: { value: null }, tLum: { value: null }, uReal: GRADE.real, uShafts: { value: 0 }, uAdapt: GRADE.adapt,
+        tShafts: { value: null }, tLum: { value: null }, farOn: { value: false }, uReal: GRADE.real, uShafts: { value: 0 }, uAdapt: GRADE.adapt,
         uShaftColor: { value: new THREE.Color(1, 0.85, 0.62) },
       },
       depthTest: false,
@@ -634,11 +633,7 @@ export class Post {
     }
 
     const far=this.outdoors&&this.thrift<2&&this.far.update(R,scene,camera,sunDir,sun.reach,Q.shadowMapSize);
-    if(far!==!!this.finalMat.defines.FAR_SHADE){
-      if(far)this.finalMat.defines.FAR_SHADE=1;
-      else delete this.finalMat.defines.FAR_SHADE;
-      this.finalMat.needsUpdate=true;
-    }
+    u.farOn.value=far;
     this.indirect.update(R,scene,camera,this.scene,dt,pass);
     // The air: lamps and beams near you, the clouds' shadow over the land, and the light between.
     this.lampSites.length=0;

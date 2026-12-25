@@ -91,10 +91,10 @@ void main(){
  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+turn*.61803399);
  float span=min(dist,REACH),sun=0.,mist=0.;
  vec2 blown=vec2(airDrift,.32*airDrift)*.35;
- if(rays>.001||valleyMist>.01)for(int i=0;i<STEPS;i++){
+ if(rays>.001||valleyMist>.01)for(int i=0;i<steps;i++){
   // Short steps near, long ones far: that is how a beam is seen.
-  float a=(float(i)+jitter)/float(STEPS);
-  float t=span*a*a,dt=span*2.*a/float(STEPS);
+  float a=(float(i)+jitter)/float(steps);
+  float t=span*a*a,dt=span*2.*a/float(steps);
   vec3 p=uCamPos+ray*t;
   float h=max(0.,p.y-thick.w);
   float wisps=1.;
@@ -173,11 +173,11 @@ export class Air {
     });
     this.marchMat = new T.ShaderMaterial({
       vertexShader: quad, fragmentShader: march, depthTest: false, depthWrite: false,
-      defines: { STEPS: 12, REACH: '260.' },
+      defines: { REACH: '260.' },
       uniforms: {
         ...this.cloudUniforms,
         ...Object.fromEntries(['farShade', 'farSpace', 'sunVisibility', 'lightSpace', 'tDepth', 'tNoise', 'uProjInv', 'uCamWorld', 'uCamPos', 'uClouds', 'lamps', 'glow', 'lampCount', 'shaftBox', 'shaftPower', 'shaftCount', 'waterDepthMap', 'waterLevel'].map((k) => [k, s[k]])),
-        history: { value: null }, previousVP: { value: new T.Matrix4() }, thick: { value: new T.Vector4(0.002, 1 / 24, 0.0002, 0) },
+        steps: { value: 12 }, history: { value: null }, previousVP: { value: new T.Matrix4() }, thick: { value: new T.Vector4(0.002, 1 / 24, 0.0002, 0) },
         valleyMist: s.valleyMist, airDrift: s.airDrift, turn: { value: 0 }, valid: { value: 0 }, rays: { value: 0 }, humid: { value: 0 },
       },
     });
@@ -198,9 +198,7 @@ export class Air {
     this.live = false;
   }
   set steps(n: number) {
-    if (this.marchMat.defines.STEPS === n) return;
-    this.marchMat.defines.STEPS = n;
-    this.marchMat.needsUpdate = true;
+    this.marchMat.uniforms.steps.value = n;
   }
   /** Lay the clouds' shadows out over the land round the eye. */
   shadeClouds(eye: T.Vector3, sun: T.Vector3, pass: Pass) {
