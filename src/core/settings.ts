@@ -138,18 +138,22 @@ const asked = isQuality(params.get('quality')) ? (params.get('quality') as Quali
  * acceleration) draws every pixel on the CPU. Seconds per frame at the
  * default preset, so it gets a lean one unless a quality is chosen explicitly.
  */
-function detectSoftwareGL() {
-  try {
-    const gl = document.createElement('canvas').getContext('webgl2');
-    if (!gl) return false;
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
-    gl.getExtension('WEBGL_lose_context')?.loseContext();
-    return /swiftshader|llvmpipe|software/i.test(name);
-  } catch {
-    return false;
-  }
+const SOFTWARE = /swiftshader|llvmpipe|software|microsoft basic/i;
+let chip: string | null = null;
+const readChip = (gl: WebGL2RenderingContext) => {
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  return (chip = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)));
+};
+/** What the browser calls the graphics chip it draws with ('' if it will not say). */
+function chipName() {
+  if (chip === null) try {
+    const gl = document.createElement('canvas').getContext('webgl2', { powerPreference: 'high-performance' });
+    if (gl) readChip(gl);
+    gl?.getExtension('WEBGL_lose_context')?.loseContext();
+  } catch { /* unknown */ }
+  return (chip ??= '');
 }
+const detectSoftwareGL = () => SOFTWARE.test(chipName());
 
 /**
  * Nobody has chosen yet: try the graphics card. A heavy little drawing is timed
@@ -160,8 +164,15 @@ function detectSoftwareGL() {
  * made, is never touched.
  */
 const TRIED = 'graphics-tried';
-const BUILT_IN = /intel|iris|uhd|\bhd graphics|vega \d|radeon\(tm\) graphics|radeon graphics|adreno|mali|powervr|apple (gpu|m\d)|microsoft basic/i;
+const BUILT_IN = /intel|iris|uhd|\bhd graphics|vega \d|radeon\(tm\) graphics|radeon graphics|adreno|mali|powervr|apple (gpu|m\d)/i;
 const OWN_CARD = /\barc\b.*\b[ab]\d{3}|radeon (rx|pro)|geforce|rtx|gtx|quadro/i;
+/** The chip in use, for the Graphics page: its plain name, and what sort it is. */
+export function graphicsChip(): { name: string; kind: 'software' | 'built-in' | 'card' | 'unknown' } {
+  const full = chipName();
+  // ("ANGLE (Intel, Intel(R) Iris(R) Xe Graphics (0x0000A7A0) Direct3D11 vs_5_0 ps_5_0, D3D11)")
+  const name = (/^ANGLE \([^,]+, (.*)\)$/.exec(full)?.[1] ?? full).replace(/\s*(\(0x|direct3d|opengl|metal renderer:).*$/i, '').replace(/\((r|tm)\)/gi, '').replace(/\s+/g, ' ').trim();
+  return { name, kind: SOFTWARE.test(full) ? 'software' : OWN_CARD.test(full) ? 'card' : BUILT_IN.test(full) ? 'built-in' : 'unknown' };
+}
 function firstRun(): Quality {
   try {
     const past = JSON.parse(localStorage.getItem(TRIED) ?? 'null');
@@ -173,8 +184,7 @@ function firstRun(): Quality {
     canvas.width = canvas.height = 1024;
     const gl = canvas.getContext('webgl2', { powerPreference: 'high-performance', antialias: false, depth: false });
     if (!gl) return 'low';
-    const ext = gl.getExtension('WEBGL_debug_renderer_info');
-    const name = String(ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER));
+    const name = readChip(gl);
     const program = gl.createProgram()!;
     for (const [kind, source] of [
       [gl.VERTEX_SHADER, '#version 300 es\nvoid main(){vec2 p=vec2(gl_VertexID==1?3.:-1.,gl_VertexID==2?3.:-1.);gl_Position=vec4(p,0.,1.);}'],

@@ -1,7 +1,7 @@
 // The Graphics page of the Settings panel (title and pause screens), and the
 // frame counter. Everything here applies at once and is remembered, except the
 // screen effects, which need a restart (core/settings.ts).
-import { G, needsRestart, onGraphics, presetNow, Q, QUALITIES, setGraphics, usePreset, type Graphics, type Quality } from '../core/settings';
+import { G, graphicsChip, needsRestart, onGraphics, presetNow, Q, QUALITIES, setGraphics, usePreset, type Graphics, type Quality } from '../core/settings';
 
 type Choice<K extends keyof Graphics> = [value: Graphics[K], label: string];
 interface Row<K extends keyof Graphics = keyof Graphics> {
@@ -24,6 +24,12 @@ const PRESET: Record<Quality, [string, string]> = {
   balanced: ['Balanced', 'Good looks at a good speed. Made for laptops.'],
   medium: ['High', 'Full grass and far views. Wants a graphics card of its own.'],
   high: ['Ultra', 'Everything on. Wants a strong graphics card.'],
+};
+
+/** One plain line under the chip's name, when there is something to be done about it. */
+const CHIP_ADVICE: Partial<Record<ReturnType<typeof graphicsChip>['kind'], string>> = {
+  software: 'No graphics chip is in use, which is very slow. Turn on graphics acceleration in the browser settings, then restart the browser.',
+  'built-in': 'If this computer has a second graphics chip, set the browser to High performance in Windows Settings, Display, Graphics.',
 };
 
 const SECTIONS: [string, Row[]][] = [
@@ -62,6 +68,7 @@ export function graphicsInto(body: HTMLElement, restart: () => void) {
   body.innerHTML = `
     <div class="gfx-presets" role="radiogroup" aria-label="Preset">${QUALITIES.map((q) => `<button role="radio" data-preset="${q}">${PRESET[q][0]}</button>`).join('')}</div>
     <p class="ts-note gfx-about"></p>
+    <p class="ts-note gfx-chip"></p>
     <div class="gfx-restart" hidden><span>Restart to finish changing the screen effects.</span><button>Restart now</button></div>
     ${SECTIONS.map(([name, rows]) => `<h3>${name}</h3>${rows.map((r) => `
       <div class="gfx-row" data-key="${r.key}">
@@ -69,6 +76,8 @@ export function graphicsInto(body: HTMLElement, restart: () => void) {
         <div class="gfx-pick"><button aria-label="${r.label}: less">‹</button><output></output><button aria-label="${r.label}: more">›</button></div>
       </div>`).join('')}`).join('')}`;
   const about = body.querySelector<HTMLElement>('.gfx-about')!, again = body.querySelector<HTMLElement>('.gfx-restart')!;
+  const chip = graphicsChip();
+  body.querySelector('.gfx-chip')!.textContent = (chip.name ? `Drawing with: ${chip.name}. ` : '') + (CHIP_ADVICE[chip.kind] ?? '');
   const presets = [...body.querySelectorAll<HTMLButtonElement>('[data-preset]')];
   const rows = SECTIONS.flatMap(([, list]) => list).map((r) => ({ r, el: body.querySelector<HTMLElement>(`[data-key="${r.key}"]`)! }));
   const at = (r: Row) => {

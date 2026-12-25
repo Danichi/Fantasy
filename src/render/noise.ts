@@ -43,11 +43,11 @@ function build() {
   return tex;
 }
 
-/** GLSL: `float latticeNoise(vec2 p)`, value noise with one cell to the unit. Wants `uniform sampler2D tNoise` (worldNoise). */
+/** GLSL: `float latticeNoise(vec2 p)`, value noise with one cell to the unit. Wants `uniform sampler2D tNoise` (worldNoise) and `float groundLod`, log2 of the pixel's size in metres. */
 export const LATTICE_GLSL = /* glsl */ `
   float latticeNoise(vec2 p) {
     vec2 i = floor(p), f = p - i;
-    return texture2D(tNoise, (i + f * f * (3. - 2. * f) + .5) * ${(1 / 256).toFixed(8)}, -.6).a;
+    return textureLod(tNoise, (i + f * f * (3. - 2. * f) + .5) * ${(1 / 256).toFixed(8)}, max(0., groundLod)).a;
   }
 `;
 

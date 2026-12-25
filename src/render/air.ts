@@ -99,7 +99,7 @@ void main(){
   float h=max(0.,p.y-thick.w);
   float wisps=1.;
   if(valleyMist>.01){
-   wisps=smoothstep(.18,.79,texture2D(tNoise,(p.xz-blown)*.0027).r);
+   wisps=smoothstep(.18,.79,textureLod(tNoise,(p.xz-blown)*.0027,1.).r);
    mist+=exp(-max(0.,p.y-2.)*.087)*wisps*dt;
   }
   if(rays>.001){

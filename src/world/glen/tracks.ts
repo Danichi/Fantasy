@@ -60,6 +60,6 @@ uniform vec2 trackOrigin;
 float compression(vec2 world){
  vec2 local=(world-trackOrigin)/48.;
  if(any(lessThan(local,vec2(0.)))||any(greaterThan(local,vec2(1.))))return 0.;
- return texture2D(tTracks,local).r;
+ return textureLod(tTracks,local,0.).r;
 }
 `;

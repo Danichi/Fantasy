@@ -59,10 +59,10 @@ export function groundLayers(aniso: number) {
 }
 export const groundGL = `
 uniform highp sampler2DArray tSurfaces;
-vec3 pavingAt(vec2 p){return texture(tSurfaces,vec3(p,0.)).rgb;}
-vec3 earthAt(vec2 p){return texture(tSurfaces,vec3(p,1.)).rgb;}
-vec3 turfAt(vec2 p){return texture(tSurfaces,vec3(p,2.)).rgb;}
-vec3 rockAt(vec2 p){return texture(tSurfaces,vec3(p,3.)).rgb;}`;
+vec3 pavingAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,0.),dx,dy).rgb;}
+vec3 earthAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,1.),dx,dy).rgb;}
+vec3 turfAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,2.),dx,dy).rgb;}
+vec3 rockAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,3.),dx,dy).rgb;}`;
 
 // Keep tile geometry, coverage and field colours even if a driver rejects the full shader.
 export function simpleGround(coverage: T.Texture | null, rect: T.Vector4, tileSize: number) {

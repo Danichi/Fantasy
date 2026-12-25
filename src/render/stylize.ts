@@ -146,10 +146,12 @@ float surfaceGloss = -1.;
 varying vec3 vStyleWorld;
 varying float vStyleUp;
 uniform sampler2D uStyleNoise;
-// (value noise out of the white-noise channel of render/noise.ts)
+// (value noise out of the white-noise channel of render/noise.ts, at a level
+// worked out once: a read inside a branch must not ask for its own on Direct3D)
+float styleLod = 0.0;
 float styleNoise(vec2 p) {
   vec2 i = floor(p), f = p - i;
-  return texture2D(uStyleNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, -0.6).a;
+  return textureLod(uStyleNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, styleLod).a;
 }
 #endif
 `;
@@ -172,6 +174,7 @@ patch(
   `#ifdef STYLE_WEATHER
 	{
 		vec3 w = vStyleWorld;
+		styleLod = max( 0.0, log2( length( fwidth( w ) ) + 1e-4 ) );
 		// Broad drift: each house and wall a shade warmer, cooler, older.
 		diffuseColor.rgb *= mix( 0.9, 1.07, styleNoise( w.xz * 0.06 + 3.1 ) );
 		// Rain streaks running down walls.
