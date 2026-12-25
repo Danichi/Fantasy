@@ -1,0 +1,18 @@
+<!doctype html><body style="margin:0"><script type="module">
+import * as T from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+const L = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); document.body.append(r.domElement);
+r.toneMapping = T.ACESFilmicToneMapping; const scene = new T.Scene(); scene.background = new T.Color(0x6a7480);
+scene.add(new T.HemisphereLight(0xcfe2ff, 0x6a5a40, 1.2)); const sun = new T.DirectionalLight(0xfff1d6, 3); sun.position.set(3, 2.2, 1.5); scene.add(sun);
+const cache = {};
+window.cmp = async (items, w, h, at, eye, fov) => { // items: [file, mesh]
+  r.setSize(w * items.length, h); r.setScissorTest(true); const cam = new T.PerspectiveCamera(fov, w / h, .01, 100);
+  for (let i = 0; i < items.length; i++) { const [f, name, only] = items[i]; const g = (cache[f] ??= await L.loadAsync(f)); const m = g.scene; scene.add(m);
+    m.traverse(o => { if (o.isMesh) { o.frustumCulled = false; o.visible = only.includes(o.name); } }); m.updateMatrixWorld(true);
+    cam.position.set(...eye); cam.lookAt(...at); r.setViewport(w * i, 0, w, h); r.setScissor(w * i, 0, w, h); r.render(scene, cam); scene.remove(m); }
+  return r.info.render.triangles; };
+window.names = async f => { const g = (cache[f] ??= await L.loadAsync(f)); const o = []; g.scene.traverse(x => x.isMesh && o.push(x.name)); const b = new T.Box3().setFromObject(g.scene.getObjectByName(o.find(n=>/Light/.test(n)))); return [o, b.min.toArray(), b.max.toArray()]; };
+window.ready = 1;
+</script>

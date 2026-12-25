@@ -3,18 +3,15 @@
 // scarp stands steep. Full scans beside the path, folded down to a few hundred
 // faces across the valley.
 import * as T from 'three';
-import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32, fbm } from '../../core/math';
 import { surveyHeightAt as ground } from '../terrainHeight';
 import { landscapeTrailDistance } from '../landscape/layout';
 import { Scatter } from '../scatter';
-import { solidScan } from './solidScan';
-import { weatherScan } from './limestone';
+import { rockScan, rockSkin } from './scanStone';
 import type { RockContacts } from './rockCollision';
 import { CRYPT_AT, HOLLOW, hollowHalf, reserved } from './glenlands';
 import { wayGap } from './woods';
-const { PI, atan, atan2, hypot, sin, max, min, floor } = Math;
+const { PI, atan, atan2, hypot, sin, max, min } = Math;
 const V = T.Vector3;
 
 /** Where this rock replaces the plain outcrops. */
@@ -80,74 +77,13 @@ export function scarSlabs() {
   return out;
 }
 
-/**
- * Fold a scan onto a coarse grid. Corners in one cell share a place, but keep a
- * vertex for each piece of the photograph that meets there, so no seam smears.
- */
-function folded(g: T.BufferGeometry, nx: number, ny: number, nz: number) {
-  const p = g.getAttribute('position'), uv = g.getAttribute('uv'), face = g.getAttribute('scanFace'), index = g.index!;
-  const cells = new Map<number, number[]>(), corners = new Map<string, number[]>(), cell = new Float64Array(p.count), corner: string[] = [];
-  for (let i = 0; i < p.count; i++) {
-    const k = floor((p.getX(i) + 1) * nx) + 512 * (floor((p.getY(i) + 1) * ny) + 512 * floor((p.getZ(i) + 1) * nz));
-    const id = k + '|' + (face.getX(i) > 0.5 ? floor(uv.getX(i) * 14) + ',' + floor(uv.getY(i) * 14) : 'cut');
-    cell[i] = k;
-    corner.push(id);
-    const s = cells.get(k) ?? [0, 0, 0, 0], c = corners.get(id) ?? [0, 0, 0, face.getX(i), k];
-    s[0] += p.getX(i); s[1] += p.getY(i); s[2] += p.getZ(i); s[3]++;
-    c[0] += uv.getX(i); c[1] += uv.getY(i); c[2]++;
-    cells.set(k, s);
-    corners.set(id, c);
-  }
-  const ids = new Map<string, number>(), pos: number[] = [], coords: number[] = [], scan: number[] = [], faces: number[] = [], seen = new Set<string>();
-  for (const [id, [u, v, n, f, k]] of corners) {
-    const s = cells.get(k)!;
-    ids.set(id, scan.length);
-    pos.push(s[0] / s[3], s[1] / s[3], s[2] / s[3]);
-    coords.push(u / n, v / n);
-    scan.push(f);
-  }
-  for (let i = 0; i < index.count; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((j) => index.getX(i + j));
-    if (cell[a] === cell[b] || cell[b] === cell[c] || cell[a] === cell[c]) continue;
-    const key = [cell[a], cell[b], cell[c]].sort((m, n) => m - n).join();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    faces.push(ids.get(corner[a])!, ids.get(corner[b])!, ids.get(corner[c])!);
-  }
-  const out = new T.BufferGeometry();
-  out.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
-  out.setAttribute('uv', new T.Float32BufferAttribute(coords, 2));
-  out.setAttribute('scanFace', new T.Float32BufferAttribute(scan, 1));
-  out.setIndex(faces);
-  // One normal to a place, whichever pieces of the photograph meet there.
-  out.computeVertexNormals();
-  const n = out.getAttribute('normal'), sum = new Map<string, T.Vector3>(), at = (i: number) => pos[i * 3] + ',' + pos[i * 3 + 1] + ',' + pos[i * 3 + 2];
-  for (let i = 0; i < n.count; i++) sum.set(at(i), (sum.get(at(i)) ?? new V()).add(new V().fromBufferAttribute(n, i)));
-  for (let i = 0; i < n.count; i++) { const v = sum.get(at(i))!.clone().normalize(); n.setXYZ(i, v.x, v.y, v.z); }
-  return out;
-}
-
 /** The rock of the Scar, and `coast`, the same faces weathered pale and gold by the sea. */
 export function scarStone(root: T.Group, contacts: RockContacts, rain: { value: number }, coast: Slab[] = []) {
-  const scatter = new Scatter('Rock of the Scar', 48, 40), loader = new GLTFLoader(), scar = scarSlabs(), slabs = [...scar, ...coast];
+  const scatter = new Scatter('Rock of the Scar', 48, 40), scar = scarSlabs(), slabs = [...scar, ...coast];
   const files = { cliff: 'namaqualand_cliff_02', boulder: 'rock_face_02' } as const;
   void Promise.all((['cliff', 'boulder'] as const).map(async (key, id) => {
-    const { scene } = await loader.loadAsync('/assets/kings-road/' + files[key] + '.glb');
-    scene.updateMatrixWorld(true);
-    const parts: T.BufferGeometry[] = [];
-    let mat!: T.MeshStandardMaterial;
-    scene.traverse((o) => { if (o instanceof T.Mesh) { mat = o.material as T.MeshStandardMaterial; parts.push(o.geometry.clone().applyMatrix4(o.matrixWorld)); } });
-    weatherScan(mat, rain);
-    mat.color.setRGB(1.4, 1.6, 1.66);
-    mat.side = T.DoubleSide;
-    if (mat.map) mat.map.anisotropy = 4;
-    const g = parts.length === 1 ? parts[0] : mergeGeometries(parts)!;
-    g.computeBoundingBox();
-    const box = g.boundingBox!, size = box.getSize(new V()), mid = box.getCenter(new V());
-    g.translate(-mid.x, -box.min.y, -mid.z).scale(1 / size.x, 1 / size.y, 1 / size.z);
-    const full = solidScan(g), half = key === 'cliff' ? folded(full, 30, 24, 7) : folded(full, 10, 9, 8), far = key === 'cliff' ? folded(full, 11, 9, 3) : folded(full, 4, 4, 3);
-    if (new URLSearchParams(location.search).has('debug')) console.info('scar', key, [full, half, far].map((q) => q.index!.count / 3).join(' / '));
-    scatter.kind(id, { name: 'Scar ' + key, material: mat, reach: key === 'cliff' ? 1100 : 190, shadowFrom: 1, tiers: [
+    const rock = await rockScan(files[key]), { full, half, far } = rock;
+    scatter.kind(id, { name: 'Scar ' + key, material: rockSkin(rock, rain, [1.4, 1.6, 1.66]), reach: key === 'cliff' ? 1100 : 190, shadowFrom: 1, tiers: [
       { geometry: far },
       { geometry: half, within: key === 'cliff' ? 170 : 46 },
       { geometry: full, within: key === 'cliff' ? 44 : 14 },

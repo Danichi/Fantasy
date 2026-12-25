@@ -1,0 +1,39 @@
+import * as T from 'three';
+import { MeshoptSimplifier as S } from 'meshoptimizer/simplifier';
+
+await S.ready;
+/**
+ * A model with about `share` of its triangles, for further off. Points keep
+ * their places and everything they carry; loose leaves and small islands go
+ * first. What is left is packed into arrays of its own.
+ */
+export function thinned(g: T.BufferGeometry, share: number, normals = 0.25) {
+  const p = g.getAttribute('position'), n = g.getAttribute('normal'), index = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: p.count }, (_, i) => i);
+  const at = new Float32Array(p.count * 3), look = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    at.set([p.getX(i), p.getY(i), p.getZ(i)], i * 3);
+    if (n) look.set([n.getX(i), n.getY(i), n.getZ(i)], i * 3);
+  }
+  const [kept] = S.simplifyWithAttributes(index, at, 3, look, 3, [normals, normals, normals], null, Math.floor((index.length * share) / 3) * 3, 1, ['Permissive', 'Prune']);
+  return packed(g, kept);
+}
+
+/** Only the points `index` uses. */
+export function packed(g: T.BufferGeometry, index: ArrayLike<number>) {
+  const seat = new Int32Array(g.getAttribute('position').count).fill(-1), order: number[] = [], faces: number[] = [];
+  for (let i = 0; i < index.length; i++) {
+    const v = index[i];
+    if (seat[v] < 0) (seat[v] = order.length), order.push(v);
+    faces.push(seat[v]);
+  }
+  const out = new T.BufferGeometry();
+  for (const [name, a] of Object.entries(g.attributes) as [string, T.BufferAttribute][]) {
+    const size = a.itemSize, src = a.array, arr = new (src.constructor as Float32ArrayConstructor)(order.length * size);
+    if ((a as unknown as T.InterleavedBufferAttribute).isInterleavedBufferAttribute) throw new Error('interleaved attributes are not thinned');
+    order.forEach((v, i) => { for (let k = 0; k < size; k++) arr[i * size + k] = src[v * size + k]; });
+    out.setAttribute(name, new T.BufferAttribute(arr, size, a.normalized));
+  }
+  out.setIndex(faces);
+  out.computeBoundingSphere();
+  return out;
+}

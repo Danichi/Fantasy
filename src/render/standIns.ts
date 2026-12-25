@@ -14,13 +14,22 @@ export function setStandIn(key: unknown, s: StandIn | null) {
   else all.delete(key);
 }
 
-/** Run `draw` with every registered body swapped for its light copy. */
+const crowds = new Set<(on: boolean) => void>();
+/** `fn` is told when such a picture begins and ends, so a crowd of copies (world/scatter.ts) can go plain for it. */
+export function inSidePictures(fn: (on: boolean) => void) {
+  crowds.add(fn);
+  return () => crowds.delete(fn);
+}
+
+/** Run `draw` with every registered body swapped for its light copy, and crowds in their simplest versions. */
 export function withStandIns(draw: () => void) {
+  for (const fn of crowds) fn(true);
   const was = [...all.values()].map((s) => [s, s.full.visible, s.light.material] as const);
   for (const [s] of was) (s.full.visible = false), (s.light.material = s.full.material);
   try {
     draw();
   } finally {
+    for (const fn of crowds) fn(false);
     for (const [s, visible, casts] of was) (s.full.visible = visible), (s.light.material = casts);
   }
 }

@@ -1,12 +1,14 @@
 import { grainAt,fieldIndex } from './fields';
 import { siteAt } from './environment';
-import { solidScan } from './solidScan';
-import { weatherScan } from './limestone';
+import { rockScan, rockSkin, type Rock } from './scanStone';
+import { Scatter } from '../scatter';
+import { thinned } from '../thinned';
 import type { RockContacts } from './rockCollision';
 import { foxgloves } from './foxglove';
 import { habitats, habitatAt } from './habitat';
-// Shared scans are grouped in short sections, so a fern on the far side of
-// Millbrook never forces the plants all the way to the coast to draw.
+// The rocks, ferns and shrubs are one crowd for the whole road (world/scatter.ts),
+// each drawn in the version that suits its size and distance. The carts' goods
+// stand in short sections.
 import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -19,6 +21,32 @@ import { scan } from './masonry';
 import { physics } from '../../physics/physics';
 
 const V = T.Vector3;
+/** A model's parts as one, standing in a unit box (`first`: only the first of several plants in the file). */
+function unit(scene: T.Object3D, first: boolean) {
+  scene.updateMatrixWorld(true);
+  const pieces: T.BufferGeometry[] = [];
+  let m!: T.MeshStandardMaterial;
+  scene.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    m = o.material as T.MeshStandardMaterial;
+    if (!first || !pieces.length) pieces.push(o.geometry.clone().applyMatrix4(o.matrixWorld));
+  });
+  if (m.map) m.map.anisotropy = 4;
+  const geo = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces);
+  geo.computeBoundingBox();
+  const box = geo.boundingBox!,
+    size = box.getSize(new V()),
+    centre = box.getCenter(new V());
+  geo.translate(-centre.x, -box.min.y, -centre.z);
+  geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
+  return { geo, m };
+}
+async function sprig(loader: GLTFLoader, key: string) {
+  const { geo, m } = unit((await loader.loadAsync('/assets/kings-road/' + key + '.glb')).scene, true);
+  m.side = T.DoubleSide;
+  m.color.setRGB(1.11, 1.18, 0.81);
+  return { geometry: geo, material: m };
+}
 type Placement = { x: number; y: number; z: number; w: number; h: number; d: number; yaw: number; lean: number };
 export function roadside(root: T.Group, contacts: RockContacts, rain: { value: number }) {
   const rng = mulberry32(7188),
@@ -251,87 +279,65 @@ export function roadside(root: T.Group, contacts: RockContacts, rain: { value: n
       if (h > 1.5) herb(a, b, 0.46 + 0.83 * riparian(), h);
     }
   }
+  const crowd = new Scatter('Stone and fern of the road', 48, 40), ready: Promise<void>[] = [];
+  let kinds = 0;
   for (const [key, placements] of catalogue) {
     const stone = key.includes('cliff') || key.includes('rock');
     const plant = key.includes('fern') || key.includes('shrub');
-    const range = stone ? 620 : plant ? 110 : 224;
-    const section = stone ? 112 : 56;
-    const pack = stone || plant ? 'kings-road' : 'models';
-    void loader
-      .loadAsync('/assets/' + pack + '/' + key + '.glb')
-      .then(({ scene }) => {
-        scene.updateMatrixWorld(true);
-        const pieces: T.BufferGeometry[] = [];
-        let mat: T.MeshStandardMaterial | undefined;
-        scene.traverse((o) => {
-          if (!(o instanceof T.Mesh)) return;
-          mat = o.material as T.MeshStandardMaterial;
-          const g = o.geometry.clone().applyMatrix4(o.matrixWorld);
-          const bounds = new T.Box3().setFromBufferAttribute(g.attributes.position as T.BufferAttribute);
-          if (plant && pieces.length) return;
-          if (plant) {
-            const centre = bounds.getCenter(new V());
-            g.translate(-centre.x, 0, -centre.z);
-          }
-          pieces.push(g);
-        });
-        if (!mat || !pieces.length) return;
-        const m = mat as T.MeshStandardMaterial;
+    const cells = new Map<number, Placement[]>(), section = stone ? 112 : 56;
+    for (const p of placements) {
+      const id = Math.floor(p.x / section) * 1000 + Math.floor(p.z / section);
+      if (!cells.has(id)) cells.set(id, []);
+      cells.get(id)!.push(p);
+    }
+    const matrixOf = ({ x, y, z, w, h, d, yaw, lean }: Placement) =>
+      new T.Matrix4().compose(new V(x, y, z), new T.Quaternion().setFromEuler(new T.Euler(0, yaw, lean, 'YXZ')), new V(w, h, d));
+    const lightOf = (i: number) => new T.Color().setScalar(0.72 + (0.46 * ((i * 97) % 23)) / 23);
+    if (stone || plant) {
+      const id = kinds++;
+      ready.push((async () => {
         if (stone) {
-          weatherScan(m, rain);
-          m.color.setRGB(1.35, 1.59, 1.68);
-          m.side = T.DoubleSide;
+          const rock = await rockScan(key as Rock), { full, half, far } = rock, cliff = key.includes('cliff');
+          crowd.kind(id, { name: key, material: rockSkin(rock, rain, [1.35, 1.59, 1.68]), reach: 640, size: cliff ? 15 : 2, tiers: [
+            { geometry: far },
+            { geometry: half, within: cliff ? 125 : 52 },
+            { geometry: full, within: cliff ? 40 : 15 },
+          ] });
+          for (const cell of cells.values()) for (const p of cell) contacts.add(full, matrixOf(p));
+        } else {
+          const { geometry, material } = await sprig(loader, key);
+          crowd.kind(id, { name: key, material, reach: 118, size: 1, shadowFrom: 1, tiers: [
+            { geometry: thinned(geometry, 0.16) },
+            { geometry: thinned(geometry, 0.45), within: 26 },
+            { geometry, within: 11 },
+          ] });
         }
-        if (plant) {
-          m.side = T.DoubleSide;
-          m.color.setRGB(1.11, 1.18, 0.81);
-        }
-        if (m.map) m.map.anisotropy = 4;
-        let geo = pieces.length === 1 ? pieces[0] : mergeGeometries(pieces);
-        geo.computeBoundingBox();
-        const box = geo.boundingBox!,
-          size = box.getSize(new V()),
-          centre = box.getCenter(new V());
-        geo.translate(-centre.x, -box.min.y, -centre.z);
-        geo.scale(1 / size.x, 1 / size.y, 1 / size.z);
-        if (stone) geo = solidScan(geo);
-        const cells = new Map<number, Placement[]>();
-        for (const p of placements) {
-          const id = Math.floor(p.x / section) * 1000 + Math.floor(p.z / section);
-          if (!cells.has(id)) cells.set(id, []);
-          cells.get(id)!.push(p);
-        }
+        for (const cell of cells.values()) cell.forEach((p, i) => crowd.add(id, matrixOf(p), lightOf(i)));
+      })().catch((e) => console.warn('Could not load road scenery', key, e)));
+      continue;
+    }
+    void loader
+      .loadAsync('/assets/models/' + key + '.glb')
+      .then(({ scene }) => {
+        const { geo, m } = unit(scene, false);
         for (const cell of cells.values()) {
           const mesh = new T.InstancedMesh(geo, m, cell.length);
           mesh.name = key;
           mesh.receiveShadow = true;
           mesh.castShadow = true;
-          cell.forEach(({ x, y, z, w, h, d, yaw, lean }, i) => {
-            mesh.setMatrixAt(
-              i,
-              new T.Matrix4().compose(
-                new V(x, y, z),
-                new T.Quaternion().setFromEuler(new T.Euler(0, yaw, lean, 'YXZ')),
-                new V(w, h, d),
-              ),
-            );
-            mesh.setColorAt(i, new T.Color().setScalar(0.72 + (0.46 * ((i * 97) % 23)) / 23));
+          cell.forEach((p, i) => {
+            mesh.setMatrixAt(i, matrixOf(p));
+            mesh.setColorAt(i, lightOf(i));
           });
-          if (stone) {
-            const matrix = new T.Matrix4();
-            for (let j = 0; j < cell.length; j++) {
-              mesh.getMatrixAt(j, matrix);
-              contacts.add(geo, matrix);
-            }
-          }
           mesh.computeBoundingSphere();
           mesh.visible = false;
           root.add(mesh);
-          batches.push({ mesh, range });
+          batches.push({ mesh, range: 224 });
         }
       })
       .catch((e) => console.warn('Could not load road scenery', key, e));
   }
+  void Promise.all(ready).then(() => root.add(crowd.build().group));
   // Persist each patch in world space. A new patch only appears beyond the fade.
   const gravel = new T.MeshStandardMaterial({ color: 0xe6d2b2, roughness: 0.91, map: scan('rock') });
   const flowers = foxgloves();

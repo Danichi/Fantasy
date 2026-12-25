@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { beforeView } from '../render/view';
 import { onGraphics, Q } from '../core/settings';
+import { inSidePictures } from '../render/standIns';
 
 // Thousands of copies of a few models (trees, rocks, hedges, leaf sprays) spread
 // over a wide country. Each model has a chain of versions, simplest first, and
@@ -24,6 +25,8 @@ export interface ScatterKind {
   reach: number;
   /** versions from this one up cast shadows (default 1) */
   shadowFrom?: number;
+  /** items differ much in size: `within` is meant for one this wide (metres), and smaller ones get simpler sooner and stop being drawn once they are a speck */
+  size?: number;
 }
 interface Block {
   x: number;
@@ -41,6 +44,8 @@ interface Patch {
   /** the far tier's share, when it is thinned */
   thinM: Float32Array;
   thinC: Float32Array;
+  /** how wide each is, widest first (kinds with a `size`) */
+  wide?: Float32Array;
 }
 interface Crowd {
   mesh: T.InstancedMesh;
@@ -85,6 +90,10 @@ export class Scatter {
         const k = this.kinds.get(id)!, far = k.tiers[0], g = k.tiers.at(-1)!.geometry, every = far.every ?? 1;
         if (!g.boundingSphere) g.computeBoundingSphere();
         const p: Patch = { n: list.length, matrices: new Float32Array(list.length * 16), colours: new Float32Array(list.length * 3), thinM: null!, thinC: null! };
+        if (k.size) {
+          list.sort((a, b) => b.m.getMaxScaleOnAxis() - a.m.getMaxScaleOnAxis());
+          p.wide = Float32Array.from(list, (q) => q.m.getMaxScaleOnAxis());
+        }
         list.forEach(({ m, c }, i) => {
           m.toArray(p.matrices, i * 16);
           c.toArray(p.colours, i * 3);
@@ -107,8 +116,15 @@ export class Scatter {
       if (!total.get(id)) continue;
       this.crowds.set(id, k.tiers.map(({ geometry }, t) => this.crowd(k, geometry, t, 64)));
     }
-    this.stop.push(beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
+    this.stop.push(inSidePictures((on) => this.plain(on)), beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
     return this;
+  }
+  /** The river's mirror and the like: everything in its simplest version, wherever it stands. */
+  private plain(on: boolean) {
+    for (const [id, list] of this.crowds) {
+      const { tiers } = this.kinds.get(id)!, least = tiers.findIndex((t) => !t.every || t.every === 1);
+      list.forEach(({ mesh }, t) => (mesh.geometry = tiers[on && least >= 0 ? Math.min(t, least) : t].geometry));
+    }
   }
   private crowd(k: ScatterKind, geometry: T.BufferGeometry, tier: number, room: number): Crowd {
     const mesh = new T.InstancedMesh(geometry, k.material, room);
@@ -146,8 +162,8 @@ export class Scatter {
       for (let i = 0, a = at * 16, b = from * 16; i < 16; i++) M[a + i] = m[b + i];
       for (let i = 0, a = at * 3, b = from * 3; i < 3; i++) C[a + i] = c[b + i];
     } else {
-      M.set(m, at * 16);
-      C.set(c, at * 3);
+      M.set(n * 16 === m.length ? m : m.subarray(0, n * 16), at * 16);
+      C.set(n * 3 === c.length ? c : c.subarray(0, n * 3), at * 3);
     }
     crowd.mesh.count = at + n;
   }
@@ -181,6 +197,10 @@ export class Scatter {
           continue;
         }
         if (d > k.reach * Q.view) continue;
+        if (p.wide) {
+          this.bySize(id, k, p, d, eye);
+          continue;
+        }
         if (tiers.length < 2 || d > (tiers[1].within ?? 0) * Q.detail) {
           this.put(id, 0, p.thinM, p.thinC, 0, p.thinM.length / 16);
           continue;
@@ -205,6 +225,21 @@ export class Scatter {
           a.needsUpdate = true;
         }
       }
+  }
+  /** One block of a kind whose items run from pebbles to crags. */
+  private bySize(id: number, k: ScatterKind, p: Patch, d: number, eye: T.Vector3) {
+    const wide = p.wide!, tiers = k.tiers, least = d * Q.speck * 2.4;
+    let n = p.n;
+    while (n && wide[n - 1] < least) n--;
+    if (n && d > (tiers[1]?.within ?? 0) * Q.detail * (wide[0] / k.size!)) return this.put(id, 0, p.matrices, p.colours, 0, n);
+    for (let i = 0; i < n; i++) {
+      const a = i * 16, q = Math.hypot(p.matrices[a + 12] - eye.x, p.matrices[a + 13] - eye.y, p.matrices[a + 14] - eye.z);
+      if (wide[i] < q * Q.speck * 2.4) continue;
+      const near = Q.detail * (wide[i] / k.size!);
+      let t = tiers.length - 1;
+      while (t > 0 && q > (tiers[t].within ?? 0) * near) t--;
+      this.put(id, t, p.matrices, p.colours, i, 1);
+    }
   }
   /** Draw with everything present in one of its versions (for a picture taken from afar, such as a shadow bake). */
   withAll(draw: () => void, tier = 0) {
