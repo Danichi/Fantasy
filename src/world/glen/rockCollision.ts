@@ -29,6 +29,7 @@ export class RockContacts {
     const bounds = geometry.boundingBox!.clone().applyMatrix4(matrix);
     const size = bounds.getSize(new T.Vector3());
     if (size.y < 0.49 || Math.max(size.x, size.z) < 0.67) return;
+    geometry.userData.keep = true; // (read again whenever somebody comes near: render/settled.ts)
     this.rocks.push({ geometry, matrix: matrix.clone(), bounds });
     this.eye.x = Infinity;
   }

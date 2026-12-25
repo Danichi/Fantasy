@@ -1,3 +1,4 @@
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { baseLitter } from './litter';
 import { Surface } from './surfaceGeometry';
 import * as T from 'three';
@@ -202,14 +203,27 @@ export function makeWood(
   const sprigs: { m: T.Matrix4; c: T.Color }[][] = [[], [], []];
   const ground = new Surface(forest !== 'birch'),
     dead = new Surface(forest !== 'birch');
+  // Trunks are drawn a stand at a time (one draw for each kind in 45 m), but
+  // each keeps its own shape for climbing and bumping into.
+  const stands = new Map<string, { name: string; parts: T.BufferGeometry[] }>();
+  function trunkOf(s: Surface, name: string, x: number, z: number) {
+    const geo = s.build(), key = `${name} ${Math.floor(x / 45)} ${Math.floor(z / 45)}`;
+    contacts.add(geo, new T.Matrix4());
+    if (!stands.has(key)) stands.set(key, { name, parts: [] });
+    stands.get(key)!.parts.push(geo);
+  }
   function timber(s: Surface, name: string) {
-    const geo = s.build(),
-      mesh = new T.Mesh(geo, bark);
+    const geo = s.build();
+    limbs(geo, name);
+    contacts.add(geo, new T.Matrix4());
+  }
+  function limbs(geo: T.BufferGeometry, name: string) {
+    geo.computeBoundingSphere();
+    const mesh = new T.Mesh(geo, bark);
     mesh.castShadow = mesh.receiveShadow = true;
     mesh.customDepthMaterial = depth;
     mesh.name = name;
     group.add(mesh);
-    contacts.add(geo, new T.Matrix4());
   }
   for (const { x, z, h, r, kind, seed } of trees) {
     const random = mulberry32(seed),
@@ -321,8 +335,9 @@ export function makeWood(
           y,
         );
       }
-    timber(s, kind);
+    trunkOf(s, kind, x, z);
   }
+  for (const { name, parts } of stands.values()) limbs(mergeGeometries(parts)!, name);
   // Stagger changes per spray. Stable world-space matrices and a wide
   // transition zone keep neighbouring crowns from changing in unison.
   const lastEye = new V(Infinity, Infinity, Infinity);

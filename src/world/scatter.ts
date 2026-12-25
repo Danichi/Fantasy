@@ -92,7 +92,7 @@ export class Scatter {
         const p: Patch = { n: list.length, matrices: new Float32Array(list.length * 16), colours: new Float32Array(list.length * 3), thinM: null!, thinC: null! };
         if (k.size) {
           list.sort((a, b) => b.m.getMaxScaleOnAxis() - a.m.getMaxScaleOnAxis());
-          p.wide = Float32Array.from(list, (q) => q.m.getMaxScaleOnAxis());
+          p.wide = Float32Array.from(list, (q) => q.m.getMaxScaleOnAxis() * g.boundingSphere!.radius * 1.155); // (a unit box is one wide)
         }
         list.forEach(({ m, c }, i) => {
           m.toArray(p.matrices, i * 16);

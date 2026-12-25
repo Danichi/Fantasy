@@ -1,3 +1,4 @@
+import { settle } from './render/settled';
 import { cameraWaterLevel } from './world/waterLevel';
 import { services as valleyServices, safeResume } from './world/glen/district';
 import { inValley } from './world/glen/layout.js';
@@ -216,6 +217,8 @@ import { priceOf } from './items/catalog/sources';
 import { CHAPEL } from './world/kingsRoad';
 import { bossFilmFor, filmPlaying, filmSeen, playFilm } from './story/film';
 
+/** Built once at the start and never changed or read again (see render/settled.ts). */
+const SETTLED = new Set(['Elder Glen', 'Port Aurelle · rebuilt', 'The Drowned Coast', 'The Kings’ Hollow', 'Gull Ridge watchtower']);
 const STEP = 1 / 60;
 
 const bootTimes: Record<string, number> = {};
@@ -2439,6 +2442,8 @@ async function boot() {
   cam.update(0, player.pos, false);
   await r.renderer.compileAsync(r.scene, r.camera);
   mark('shaders');
+  // The towns and the country are built: plainer versions for far off, and no second copy of them in memory.
+  for (const o of r.scene.children) if (SETTLED.has(o.name)) settle(o);
   last = performance.now();
   requestAnimationFrame(frame);
   // Item icons render off-screen; do it once the world is up (it's behind

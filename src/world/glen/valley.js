@@ -1,5 +1,6 @@
 import { Q as bladeQuality, onGraphics } from '../../core/settings';
 import { Scatter } from '../scatter';
+import { thinned } from '../thinned';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { trackGL, trackUniforms } from './tracks';
@@ -580,6 +581,7 @@ export async function makeValley(renderer, fast) {
             if (j < hi && i < right) indices.push(n, n + stride, n + 1, n + stride, n + stride + 1, n + 1);
           }
         tile.setIndex(indices);
+        tile.userData.keep = true; // (meadow roots read it: render/settled.ts)
         tile.boundingBox = bounds;
         tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
         scene.add(new T.Mesh(tile, o.material));
@@ -1292,43 +1294,32 @@ export async function makeValley(renderer, fast) {
     if (!a.has(k)) a.set(k, []);
     a.get(k).push([new M().compose(new V(x, y, z), q, new V(w, h, d)), color(c)]);
   }
+  // Every small thing in the village that there are many of: one crowd, so only
+  // those in sight and big enough to see are drawn, plainer the smaller they look.
+  const pieces = new Scatter('Village pieces', 24, 0),
+    pieceKinds = new Map();
   function done() {
     for (let [g, variants] of groups)
       for (let [k, list] of variants) {
-        let bins = new Map();
-        for (let pair of list) {
-          let e = pair[0].elements,
-            b = g.userData.ivy
-              ? Math.floor(e[12] / 19) * 1000 + Math.floor(e[14] / 19)
-              : list.length < 1700 && g.type !== 'SphereGeometry'
-                ? 0
-                : Math.floor(e[12] / 47) * 1000 + Math.floor(e[14] / 47);
-          if (!bins.has(b)) bins.set(b, []);
-          bins.get(b).push(pair);
-        }
-        for (let batch of bins.values()) {
-          let list = batch,
-            m = new T.InstancedMesh(g, material(k), list.length);
-          list.forEach(([a, c], i) => {
-            m.setMatrixAt(i, a);
-            m.setColorAt(i, c);
-          });
-          m.computeBoundingSphere();
-          scene.add(m);
-          if (g.userData.ivy) {
-            m.full = g;
-            forestLayers.push(m);
-          }
-          if (g === fruit || g.type === 'SphereGeometry')
-            details.push({ obj: m, sphere: m.boundingSphere, reach: g === pippin ? 47 : 62 });
-          else if (!g.userData.ivy) {
-            // Big enough to see from how far? (the largest of them, a little over a dot)
-            if (!g.boundingSphere) g.computeBoundingSphere();
-            let size = 0;
-            for (let [a] of list) size = max(size, a.getMaxScaleOnAxis());
-            details.push({ obj: m, sphere: m.boundingSphere, size: size * g.boundingSphere.radius });
+        let id = pieceKinds.get(g)?.get(k);
+        if (id === undefined) {
+          id = pieceKinds.size * 100 + (pieceKinds.get(g)?.size ?? 0);
+          if (!pieceKinds.has(g)) pieceKinds.set(g, new Map());
+          pieceKinds.get(g).set(k, id);
+          let round = g.type === 'SphereGeometry' || g === fruit;
+          let kind = { name: 'Village ' + k + ' pieces', material: material(k), reach: 1400, shadowFrom: 99 };
+          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: lowBough }, { geometry: g, within: 21 }] });
+          else {
+            let n = (g.index ?? g.attributes.position).count / 3;
+            pieces.kind(id, {
+              ...kind,
+              reach: round ? (g === pippin ? 47 : 62) : 1400,
+              size: 1,
+              tiers: n < 40 ? [{ geometry: g }] : [{ geometry: thinned(g, 0.12) }, { geometry: thinned(g, 0.4), within: 120 }, { geometry: g, within: 48 }],
+            });
           }
         }
+        for (let [m, c] of list) pieces.add(id, m, c);
       }
     groups.clear();
   }
@@ -1552,8 +1543,7 @@ export async function makeValley(renderer, fast) {
     );
   }
   // The trees' sprays, all of them, sorted by distance as the camera moves.
-  const forestLayers = [],
-    lowBough = shoot(3, 0, true),
+  const lowBough = shoot(3, 0, true),
     farBough = shoot(2, 0, true).scale(1.55, 1.55, 1.55),
     boughs = new Scatter('Village boughs', 26, 0);
   {
@@ -1569,13 +1559,6 @@ export async function makeValley(renderer, fast) {
       if (!variants) continue;
       for (let list of variants.values()) for (let [m, c] of list) boughs.add(i, m, c);
       groups.delete(g);
-    }
-  }
-  function treeQuality(p, bake = false) {
-    for (let m of forestLayers) {
-      let d = bake ? 100 : m.boundingSphere.distanceToPoint(p) / bladeQuality.detail;
-      m.geometry = d < 13 ? m.full : lowBough;
-      m.visible = bake || d < 80;
     }
   }
   function tree(x, z, h, type = 0) {
@@ -2393,8 +2376,7 @@ export async function makeValley(renderer, fast) {
   mist.frustumCulled = false;
   movable.add(mist);
   function updateOutdoor(ms, dt, p) {
-    for (let { obj, sphere, reach, size } of details) obj.visible = sphere.distanceToPoint(p) < (size ? (size * 0.55) / bladeQuality.speck : reach * min(1.2, 0.45 + 0.55 * bladeQuality.detail));
-    treeQuality(p);
+    for (let { obj, sphere, reach } of details) obj.visible = sphere.distanceToPoint(p) < reach * min(1.2, 0.45 + 0.55 * bladeQuality.detail);
     meadow(p, dt);
 
     for (let g of gates) {
@@ -3279,13 +3261,12 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     lightCam.updateMatrixWorld();
     common.mat.value.multiplyMatrices(lightCam.projectionMatrix, lightCam.matrixWorldInverse);
     const target = renderer.getRenderTarget();
-    treeQuality(null, true);
     movable.visible = vapour.visible = water.visible = mill.visible = false;
     common.depth.value = null;
     common.baking.value = true;
     renderer.setRenderTarget(shadow);
     try {
-      boughs.withAll(() => renderer.render(village, lightCam), 1);
+      boughs.withAll(() => pieces.withAll(() => renderer.render(village, lightCam), 9), 1);
     } finally {
       renderer.setRenderTarget(target);
       common.depth.value = shadow.depthTexture;
@@ -3295,7 +3276,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   }
   weld();
   boughs.build();
-  scene.add(boughs.group);
+  pieces.build();
+  scene.add(boughs.group, pieces.group);
   village.add(...scene.children.slice());
   group.add(village, meadowGroup);
   let clock = 0;
