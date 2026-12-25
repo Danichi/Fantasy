@@ -59,7 +59,7 @@ export function sparser(g: T.BufferGeometry, each: number, grow = Math.sqrt(each
     pieces.get(k)!.push(index[i], index[i + 1], index[i + 2]);
   }
   g.computeBoundingBox();
-  const most = g.boundingBox!.getSize(new T.Vector3()).length() * 0.3, size = new T.Vector3(), box = new T.Box3();
+  const most = g.boundingBox!.getSize(new T.Vector3()).length() * 0.5, size = new T.Vector3(), box = new T.Box3();
   const kept: number[] = [], out = g.clone(), q = out.getAttribute('position'), c = new T.Vector3(), v = new T.Vector3();
   let n = 0;
   for (const piece of pieces.values()) {
