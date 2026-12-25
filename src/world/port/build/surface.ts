@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { compressedGltf } from '../../../core/gltf';
+import { PORT_ORIGIN } from '../../portCity';
 import { SUN_DIR } from '../../../render/renderer';
 
 // One surface for everything solid in Port Aurelle: stone, slate, plaster,
@@ -150,11 +151,8 @@ varying vec3 vPortW;
 const VERT = /* glsl */ `
 {
   vPortLm = lm * uPortLight;
-  vec4 q = vec4(transformed, 1.);
-  #ifdef USE_INSTANCING
-    q = instanceMatrix * q;
-  #endif
-  vPortW = (modelMatrix * q).xyz;
+  // Weather is laid on in world space; on what moves (carts, ships) it must travel along.
+  vPortW = abs(modelMatrix[3].x - ${PORT_ORIGIN[0]}.) < .01 ? (modelMatrix * vec4(transformed, 1.)).xyz : transformed + vec3(0., 40., 0.);
 }
 `;
 const lit = (s: THREE.WebGLProgramParametersWithUniforms, light: PortLight) => {
@@ -215,7 +213,10 @@ export function solidMaterial(light: PortLight, aniso: number, own: (t: THREE.Te
     Object.assign(s.uniforms, u);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute vec2 tile; varying vec2 vTile; varying vec3 vPortN; flat varying float vLayer;')
-      .replace('#include <project_vertex>', '#include <project_vertex>\nvTile = tile; vLayer = floor(color.a * 255. + .5); vPortN = mat3(modelMatrix) * objectNormal;');
+      .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
+        // Far off, the ground under the paving is drawn coarser than the paving: pull the stones a little nearer so it can't show through.
+        if (color.a * 255. > ${STREET - 0.5}) gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1. - .0006 - .0045 * smoothstep(120., 320., -mvPosition.z)), 1.);
+        vTile = tile; vLayer = floor(color.a * 255. + .5); vPortN = mat3(modelMatrix) * objectNormal;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tPortCol, tPortRel; uniform sampler2D tPortNoise; varying vec2 vTile; varying vec3 vPortN; flat varying float vLayer; vec3 portN; float portRough, portMetal, portRelief;')
       .replace('#include <map_fragment>', SOLID_MAP)
@@ -246,6 +247,8 @@ vec2 portDx, portDy;
   float dist = length(vViewPosition), flat_ = smoothstep(.72, .95, n.y), wall = 1. - smoothstep(.35, .7, abs(n.y));
   if (street) {
     L -= ${STREET}.;
+    // The paving's ragged edge: stones missing, grass and earth between.
+    if (vTile.y + (texture2D(tPortNoise, w.xz * .16).r - .5) * 1.9 < -.55) discard;
     uv = L == ${LAYER.setts}. ? w.xz / 2.7 : w.xz / 3.3;
   }
   vec4 broad = texture2D(tPortNoise, w.xz * .013 + w.y * .009);

@@ -424,6 +424,35 @@ export function pavingAt(x: number, z: number) {
   return p;
 }
 const localGroundLow = (u: number, v: number) => hills(u, v);
+/** The street nearest a spot, for its stones to follow. */
+export const streetBeside = (u: number, v: number) => STREETS.find((s) => s.id === streetAt(u, v).id);
+/** Metres to the left (+) or right (-) of a street's middle line. */
+export function sideOf(s: Street, u: number, v: number) {
+  let best = Infinity, side = 0;
+  for (let i = 1; i < s.pts.length; i++) {
+    const a = s.pts[i - 1], b = s.pts[i], ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((u - a[0]) * ex + (v - a[1]) * ey) / (ex * ex + ey * ey)));
+    const dx = u - a[0] - ex * t, dy = v - a[1] - ey * t, d = Math.hypot(dx, dy);
+    if (d < best) (best = d), (side = d * (ex * dy - ey * dx < 0 ? 1 : -1));
+  }
+  return side;
+}
+/** How far inside the paving a spot lies (negative: outside), and whether that paving is a square's slabs rather than a street's setts. */
+export function pavedIn(u: number, v: number) {
+  const sh = shoreAt(u, v), slabs = Math.max(
+    -rect(u, v, PLAZA_RECT.at[0], PLAZA_RECT.at[1], PLAZA_RECT.hu + 5, PLAZA_RECT.hv + 4),
+    -rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw),
+    -rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw),
+    -rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw),
+    sh.pier, sh.mole,
+  );
+  if (sh.rock > sh.land && sh.rock > 0) return { in: 13.5 - Math.hypot(u - LIGHTHOUSE_LOCAL[0], v - LIGHTHOUSE_LOCAL[1]), slabs: true };
+  if (sh.d < -1) return { in: -9, slabs: false };
+  let street = -Infinity;
+  if (streetAt(u, v).edge < 12) for (const b of streetBoxes) if (u > b.u0 && u < b.u1 && v > b.v0 && v < b.v1) street = Math.max(street, b.s.half - nearest(b.s.pts, u, v).d);
+  // Yards behind the low town's houses are flagged too.
+  const yard = v < 125 && v > -350 && u > -115 ? Math.min((10 - localGroundLow(u, v)) * 0.8, 3) : -9;
+  return { in: Math.max(street, slabs, yard), slabs: slabs > street || yard > Math.max(street, slabs) };
+}
 
 // ---- places ------------------------------------------------------------------------------------
 export const WEST_GATE: P2 = at(-55, 101);

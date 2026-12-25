@@ -19,6 +19,7 @@ import { buildBasin } from './port/build/basin';
 import { buildTown } from './port/build/town';
 import { buildGreenery } from './port/build/greenery';
 import { buildCliffs } from './port/build/cliffs';
+import { buildPaving } from './port/build/paving';
 
 // Port Aurelle, raised from the plan in portCity.ts. Each quarter is its own
 // file under port/build and lays its stones through one Mason, so the whole
@@ -42,7 +43,7 @@ export interface PortAurelle {
   update(dt: number, night: number): void;
   dispose(): void;
 }
-const QUARTERS = { gate: buildGate, exchange: buildExchange, academy: buildAcademy, castle: buildCastle, harbour: buildHarbour, lighthouse: buildLighthouse, basin: buildBasin, town: buildTown, greenery: buildGreenery, cliffs: buildCliffs };
+const QUARTERS = { paving: buildPaving, gate: buildGate, exchange: buildExchange, academy: buildAcademy, castle: buildCastle, harbour: buildHarbour, lighthouse: buildLighthouse, basin: buildBasin, town: buildTown, greenery: buildGreenery, cliffs: buildCliffs };
 export type PortQuarter = keyof typeof QUARTERS;
 
 /** `only` raises just the named quarters (the preview page uses it while one is being worked on). */

@@ -15,7 +15,7 @@ export const texels = (m: number, grain = GRAIN) => (m < grain * 0.72 ? 1 : Math
 /** What the baker collects: for every texel, a place and a facing, in city metres. */
 export interface BakeSink { at: Float32Array; lamps: number[]; panes: number[]; size: number }
 
-const SHELF = [1, 2, 3, 4, 5, 6, 8, 10, 13, 17, 22, 30, 40, 60, 90, 130, 260];
+const SHELF = [1, 2, 3, 4, 5, 6, 8, 10, 13, 17, 22, 33, 45, 65, 95, 130, 260];
 export class Charts {
   readonly pages: LightPage[] = [];
   sink: BakeSink | null = null;
@@ -41,9 +41,11 @@ export class Charts {
   take(w: number, h: number, mark: number): [number, number] {
     this.hash = Math.imul(this.hash ^ (w * 1021 + h), 16777619);
     this.sum += mark;
-    const tall = SHELF.find((s) => s >= h)!;
-    let s = this.shelves.get(tall);
-    if (!s || s[0] + w > LIGHT_W) { this.shelves.set(tall, (s = [0, this.rows])); this.rows += tall; }
+    // On the shelf of its height if there is room, else on one not much taller, else on a new one.
+    const k = SHELF.findIndex((s) => s >= h), room = (t: number) => { const q = this.shelves.get(t); return q && q[0] + w <= LIGHT_W ? q : undefined; };
+    let s = room(SHELF[k]);
+    for (let i = k + 1; !s && i < SHELF.length && SHELF[i] <= h * 2; i++) s = room(SHELF[i]);
+    if (!s) { this.shelves.set(SHELF[k], (s = [0, this.rows])); this.rows += SHELF[k]; }
     const x = s[0];
     s[0] += w;
     return [x, s[1]];

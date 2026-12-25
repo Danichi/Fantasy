@@ -1,70 +1,76 @@
 // Bake Port Aurelle's still light into public/assets/port/light.bin.
 //
-//   node tools/bake-port.mjs [rays per texel, default 80] [dev server port, default 5544]
+//   node tools/bake-port.mjs [rays per texel, default 80]
 //
 // Run it after changing anything the city is built from (a quarter that no longer
 // fits its page says so in the console and falls back to plain light). It raises
-// the city in a browser (the building yard with ?bakeport), takes its triangles
+// the city here in Node, takes its triangles
 // and the list of places on the light sheet (src/world/port/build/charts.ts), and
 // for each of them works out, with rays: how much open sky it sees, the sunlight
 // the walls around throw back in the morning and in the evening, and what the
 // lamps and lit windows give it after dark. See surface.ts for how it is used.
-// Needs playwright (NODE_PATH or a local install).
 import { Worker, isMainThread, parentPort, workerData } from 'node:worker_threads';
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import zlib from 'node:zlib';
 
 const W = 2048, LEAF = 4;
-if (isMainThread) await main(); else trace(workerData);
+if (!isMainThread) trace(workerData);
+else if (process.argv[1]?.endsWith('bake-port.mjs')) await main();
 
 // ---- raising the city --------------------------------------------------------------
-async function raise(port) {
-  const require = createRequire(import.meta.url), { chromium } = require('playwright'), got = {};
-  const server = http.createServer((q, r) => { r.setHeader('Access-Control-Allow-Origin', '*'); r.setHeader('Access-Control-Allow-Headers', '*'); if (q.method !== 'POST') return r.end(); const parts = []; q.on('data', (d) => parts.push(d)); q.on('end', () => { got[q.url.slice(1)] = Buffer.concat(parts); r.end('ok'); }); });
-  await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
-  const vite = spawn('node_modules/.bin/vite', ['--port', String(port), '--strictPort'], { stdio: 'ignore' });
-  await new Promise((ok) => setTimeout(ok, 2500));
-  const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-  try {
-    const page = await browser.newPage();
-    page.on('pageerror', (e) => console.log('page:', e.message));
-    page.setDefaultTimeout(300000);
-    await page.goto(`http://localhost:${port}/aurelle.html?still&nopost&bakeport`);
-    await page.waitForFunction(() => window.yard && window.portBake);
-    await page.evaluate(async (to) => {
-      const m = window.portBake, sink = m.charts.sink, { heightAt } = window.yard, { WorldTime } = await import('/src/world/worldTime.ts');
-      const send = (name, data) => fetch(to + name, { method: 'POST', body: data });
-      // How bright each surface is, on average (tools/port-surfaces.mjs).
-      const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6];
-      const at = [], tone = [], kind = [];
-      for (const mesh of m.root.children) {
-        const [name, what] = (mesh.name ?? '').split(' '), g = mesh.geometry, mat = what?.split('|')[0];
-        if (name !== 'port' || !['solid', 'cloth', 'foliage'].includes(mat)) continue;
-        const p = g.attributes.position.array, c = g.attributes.color, x = g.index.array;
-        for (let i = 0; i < x.length; i += 3) {
-          for (let k = 0; k < 3; k++) at.push(p[x[i + k] * 3], p[x[i + k] * 3 + 1], p[x[i + k] * 3 + 2]);
-          const j = x[i] * c.itemSize, lum = (c.array[j] * 0.3 + c.array[j + 1] * 0.59 + c.array[j + 2] * 0.11) / 255;
-          tone.push(mat === 'solid' ? Math.min(0.85, lum * mean[c.array[j + 3] & 31]) : mat === 'cloth' ? 0.45 : 0.12);
-          kind.push(mat === 'solid' ? 0 : mat === 'cloth' ? 1 : 2);
-        }
-      }
-      // The ground, on the terrain's own two-metre grid.
-      const [ox, oz] = [4080, -1200];
-      for (let v = -620; v < 340; v += 2) for (let u = -340; u < 520; u += 2) {
-        const q = [[u, v], [u, v + 2], [u + 2, v], [u + 2, v + 2]].map(([a, b]) => [a, heightAt(ox + a, oz + b), b]);
-        if (Math.max(...q.map((e) => e[1])) < -1.3) continue;
-        at.push(...q[0], ...q[1], ...q[2], ...q[2], ...q[1], ...q[3]); tone.push(0.3, 0.3); kind.push(3, 3);
-      }
-      const t = new WorldTime(), sun = [8.5, 17].map((h) => { t.skipTo(h); return t.state.lightDir.toArray(); });
-      await send('at', new Float32Array(at)); await send('tone', new Float32Array(tone)); await send('kind', new Uint8Array(kind));
-      await send('texels', sink.at.slice(0, sink.size * 2048 * 6)); await send('lamps', new Float32Array(sink.lamps)); await send('panes', new Float32Array(sink.panes));
-      await send('info', JSON.stringify({ sun, pages: m.charts.pages, rows: m.charts.rows }));
-    }, `http://127.0.0.1:${server.address().port}/`);
-  } finally { await browser.close(); vite.kill(); server.close(); }
+/** The city is only geometry and drawn pictures, so it can be raised here in Node with a cardboard browser around it. */
+export async function raise(search = '?bakeport') {
+  const { createServer } = await import('vite'), { default: sharp } = await import('sharp');
+  const nothing = () => {}, el = () => {
+    const e = { set src(_) { for (const f of e.ready ?? []) setTimeout(() => f.call(e, {})); }, width: 1, height: 1, style: {}, dataset: {}, classList: { add: nothing, remove: nothing, toggle: nothing }, addEventListener: (k, f) => { if (k === 'load') (e.ready ??= []).push(f); }, removeEventListener: nothing, appendChild: nothing, append: nothing, setAttribute: nothing, remove: nothing, querySelector: () => el(), querySelectorAll: () => [] };
+    let img = null;
+    e.getContext = () => new Proxy({}, { set: () => true, get: (_, k) => k === 'canvas' ? e : k === 'drawImage' ? (i) => { img = i; } : k === 'getImageData' || k === 'createImageData' ? (x, y, w, h) => ({ data: img?.data ?? new Uint8ClampedArray((w ?? x) * (h ?? y) * 4) }) : k === 'measureText' ? () => ({ width: 10 }) : String(k).startsWith('create') ? () => ({ addColorStop: nothing }) : nothing });
+    return e;
+  };
+  const real = globalThis.fetch;
+  Object.assign(globalThis, {
+    window: globalThis, self: globalThis, addEventListener: nothing, removeEventListener: nothing, requestAnimationFrame: () => 0, innerWidth: 1280, innerHeight: 720, devicePixelRatio: 1,
+    location: { search, href: 'http://localhost/', hostname: 'localhost', pathname: '/' }, localStorage: { getItem: () => null, setItem: nothing, removeItem: nothing }, matchMedia: () => ({ matches: false, addEventListener: nothing }),
+    document: { createElement: el, createElementNS: el, getElementById: el, querySelector: () => el(), querySelectorAll: () => [], addEventListener: nothing, body: el(), head: el(), documentElement: el() },
+    fetch: (u, o) => (String(u).startsWith('/assets/') ? Promise.resolve(new Response(fs.readFileSync('public' + u))) : real(u, o)),
+    createImageBitmap: async (blob) => { const { data, info } = await sharp(Buffer.from(await blob.arrayBuffer())).ensureAlpha().raw().toBuffer({ resolveWithObject: true }); return { data: new Uint8ClampedArray(data), width: info.width, height: info.height }; },
+  });
+  const vite = await createServer({ server: { middlewareMode: true, hmr: false, watch: null }, appType: 'custom', logLevel: 'error', optimizeDeps: { noDiscovery: true } }), load = (p) => vite.ssrLoadModule(p);
+  const step = (s) => process.env.BAKE_LOG && console.log(s, Math.round(performance.now()));
+  const T = await load('three'), { physics } = await load('/src/physics/physics.ts'), { compressedGltf } = await load('/src/core/gltf.ts'), { loadWorldMap } = await load('/src/world/worldMap.ts'), { initTerrainData } = await load('/src/world/terrain.ts');
+  compressedGltf.ktx2Loader.loadAsync = () => new Promise(nothing);
+  step('modules'); await physics.init(); step('physics'); await loadWorldMap(); step('map');
+  initTerrainData();step('terrain');
+  const { buildPortAurelle } = await load('/src/world/portAurelle.ts'), mats = new Proxy({}, { get: (o, k) => (typeof k === 'string' ? (o[k] ??= new T.MeshStandardMaterial()) : undefined) });
+  return { T, load, port: buildPortAurelle(new T.Scene(), mats, null), close: () => vite.close() };
+}
+/** Everything the rays need to know. */
+async function gather() {
+  const { port, load, close } = await raise(), m = port.city, sink = m.charts.sink, { heightAt } = await load('/src/world/terrainHeight.ts'), { WorldTime } = await load('/src/world/worldTime.ts');
+  // How bright each surface is, on average (tools/port-surfaces.mjs).
+  const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6], at = [], tone = [], kind = [];
+  for (const mesh of m.root.children) {
+    const [name, what] = (mesh.name ?? '').split(' '), g = mesh.geometry, mat = what?.split('|')[0];
+    if (name !== 'port' || !['solid', 'cloth', 'foliage'].includes(mat)) continue;
+    const p = g.attributes.position.array, c = g.attributes.color, x = g.index.array;
+    for (let i = 0; i < x.length; i += 3) {
+      for (let k = 0; k < 3; k++) at.push(p[x[i + k] * 3], p[x[i + k] * 3 + 1], p[x[i + k] * 3 + 2]);
+      const j = x[i] * c.itemSize, lum = (c.array[j] * 0.3 + c.array[j + 1] * 0.59 + c.array[j + 2] * 0.11) / 255;
+      tone.push(mat === 'solid' ? Math.min(0.85, lum * mean[c.array[j + 3] & 31]) : mat === 'cloth' ? 0.45 : 0.12);
+      kind.push(mat === 'solid' ? 0 : mat === 'cloth' ? 1 : 2);
+    }
+  }
+  // The ground, on the terrain's own two-metre grid.
+  const [ox, oz] = [4080, -1200];
+  for (let v = -620; v < 340; v += 2) for (let u = -340; u < 520; u += 2) {
+    const q = [[u, v], [u, v + 2], [u + 2, v], [u + 2, v + 2]].map(([a, b]) => [a, heightAt(ox + a, oz + b), b]);
+    if (Math.max(...q.map((e) => e[1])) < -1.3) continue;
+    at.push(...q[0], ...q[1], ...q[2], ...q[2], ...q[1], ...q[3]); tone.push(0.3, 0.3); kind.push(3, 3);
+  }
+  const t = new WorldTime(), sun = [8.5, 17].map((h) => { t.skipTo(h); return t.state.sunDir.toArray(); });
+  const got = { at: new Float32Array(at), tone: new Float32Array(tone), kind: new Uint8Array(kind), texels: sink.at.slice(0, sink.size * W * 6), lamps: new Float32Array(sink.lamps), panes: new Float32Array(sink.panes), sun, pages: m.charts.pages, rows: m.charts.rows };
+  await close();
   return got;
 }
 
@@ -98,13 +104,12 @@ const shared = (a) => { const b = new a.constructor(new SharedArrayBuffer(a.byte
 
 async function main() {
   const rays = Number(process.argv[2] ?? 80), t0 = Date.now(), say = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s]`, ...a);
-  const got = await raise(Number(process.argv[3] ?? 5544)), f32 = (b) => new Float32Array(b.buffer.slice(b.byteOffset, b.byteOffset + b.length)), info = JSON.parse(got.info);
-  const at = f32(got.at), raw = f32(got.texels), rows = info.rows, texels = new Float32Array(rows * W * 6); texels.set(raw.subarray(0, texels.length));
+  const got = await gather(), { at, rows } = got, info = got, texels = new Float32Array(rows * W * 6); texels.set(got.texels.subarray(0, texels.length));
   let used = 0; for (let i = 0; i < rows * W; i++) if (texels[i * 6 + 3] || texels[i * 6 + 4] || texels[i * 6 + 5]) used++;
-  say(`${at.length / 9} triangles, sheet ${W} x ${rows}, ${used} spots (${((used / rows / W) * 100).toFixed(0)}% full), ${got.lamps.length / 16} lamps, ${got.panes.length / 36} windows; pages ${info.pages.map((p) => p.name + ' ' + p.rows).join(', ')}`);
+  say(`${at.length / 9} triangles, sheet ${W} x ${rows}, ${used} spots (${((used / rows / W) * 100).toFixed(0)}% full), ${got.lamps.length / 4} lamps, ${got.panes.length / 9} windows; pages ${info.pages.map((p) => p.name + ' ' + p.rows).join(', ')}`);
   const tree = buildTree(at); say('tree', tree.meta.length / 2);
   const out = new Float32Array(new SharedArrayBuffer(rows * W * 4 * 4)), next = new Int32Array(new SharedArrayBuffer(4));
-  const data = { rays, rows, out, next, at: shared(at), tone: shared(f32(got.tone)), kind: shared(new Uint8Array(got.kind)), texels: shared(texels), lamps: shared(f32(got.lamps)), panes: shared(f32(got.panes)), order: shared(tree.order), box: shared(tree.box), meta: shared(tree.meta), sun: info.sun };
+  const data = { rays, rows, out, next, at: shared(at), tone: shared(got.tone), kind: shared(got.kind), texels: shared(texels), lamps: shared(got.lamps), panes: shared(got.panes), order: shared(tree.order), box: shared(tree.box), meta: shared(tree.meta), sun: info.sun };
   await Promise.all(Array.from({ length: Math.max(1, os.cpus().length - 1) }, () => new Promise((ok, no) => { const w = new Worker(new URL(import.meta.url), { workerData: data }); w.on('message', (m) => say(m)); w.on('error', no); w.on('exit', ok); })));
   say('traced');
   // Places inside walls or under the ground take the light of the nearest good place on the same face; then all is smoothed a little.
@@ -121,6 +126,7 @@ async function main() {
   const size = Buffer.alloc(4); size.writeUInt32LE(head.length);
   const file = zlib.deflateRawSync(Buffer.concat([size, head, planes]), { level: 9 });
   fs.writeFileSync('public/assets/port/light.bin', file);
+  process.exitCode = 0;
   say(`public/assets/port/light.bin ${(file.length / 1e6).toFixed(2)} MB`);
 }
 

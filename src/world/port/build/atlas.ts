@@ -95,7 +95,10 @@ function round(g: G, x: number, y: number, w: number, h: number) {
 
 export function fittingsMaterial() {
   const { c, g } = canvas(FITTINGS_SIZE);
-  const { c: gc, g: glow } = canvas(FITTINGS_SIZE, '#000');
+  const half = (fill: string) => { const q = canvas(FITTINGS_SIZE / 2, fill); q.g.scale(0.5, 0.5); return q; };
+  const { c: gc, g: glow } = half('#000');
+  /** red: how far it stands out; green: how rough (old glass is slick, and no two panes lie quite flat) */
+  const { c: sc, g: skin } = half('rgb(150,200,0)');
   const rnd = mulberry32(1187);
   /** Panes of old glass in a rectangle, cool by day or lit from within. */
   const glass = (x: number, y: number, w: number, h: number, nx: number, ny: number, lit: number, lead = '#1c1a1a', lw = 3) => {
@@ -112,8 +115,10 @@ export function fittingsMaterial() {
       const b = Math.round((0.42 + rnd() * 0.5) * 255);
       glow.fillStyle = `rgb(${b},${Math.round(b * 0.64)},${Math.round(b * 0.27)})`;
       glow.fillRect(px + 1, py + 1, w / nx - 1, h / ny - 1);
+      const across = rnd() < 0.5, tilt = skin.createLinearGradient(px, py, across ? px + w / nx : px, across ? py : py + h / ny), a = 70 + Math.round((rnd() - 0.5) * 9), b2 = 70 + Math.round((rnd() - 0.5) * 9), slick = 20 + Math.round(rnd() * 26);
+      tilt.addColorStop(0, `rgb(${a},${slick},0)`); tilt.addColorStop(1, `rgb(${b2},${slick + 8},0)`); skin.fillStyle = tilt; skin.fillRect(px, py, w / nx + 1, h / ny + 1);
     }
-    for (const [q, col] of [[g, lead], [glow, '#000']] as const) {
+    for (const [q, col] of [[g, lead], [glow, '#000'], [skin, 'rgb(110,120,0)']] as const) {
       q.strokeStyle = col; q.lineWidth = lw;
       q.beginPath();
       for (let i = 1; i < nx; i++) q.moveTo(x + (i * w) / nx, y), q.lineTo(x + (i * w) / nx, y + h);
@@ -125,13 +130,14 @@ export function fittingsMaterial() {
     g.fillStyle = col; g.fillRect(x, y, w, h);
     g.fillStyle = hi; g.fillRect(x, y, w, Math.min(3, h)); g.fillRect(x, y, Math.min(3, w), h);
     glow.fillStyle = '#000'; glow.fillRect(x, y, w, h);
+    skin.fillStyle = 'rgb(200,175,0)'; skin.fillRect(x + 1, y + 1, w - 2, h - 2);
   };
   const wood = (x: number, y: number, w: number, h: number, base: string, n = 5) => {
-    g.fillStyle = base; g.fillRect(x, y, w, h);
+    g.fillStyle = base; g.fillRect(x, y, w, h); skin.fillStyle = 'rgb(175,185,0)'; skin.fillRect(x, y, w, h);
     for (let i = 0; i < n; i++) {
       g.fillStyle = `rgba(${rnd() < 0.5 ? '20,12,6' : '255,220,170'},${0.05 + rnd() * 0.12})`;
       g.fillRect(x + (i * w) / n, y, w / n - 2, h);
-      g.fillStyle = 'rgba(15,9,5,0.65)'; g.fillRect(x + ((i + 1) * w) / n - 3, y, 3, h);
+      g.fillStyle = 'rgba(15,9,5,0.65)'; g.fillRect(x + ((i + 1) * w) / n - 3, y, 3, h); skin.fillStyle = 'rgb(110,230,0)'; skin.fillRect(x + ((i + 1) * w) / n - 4, y, 5, h);
     }
     for (let i = 0; i < 40; i++) {
       g.strokeStyle = `rgba(20,12,6,${rnd() * 0.22})`; g.lineWidth = 1.5;
@@ -220,7 +226,8 @@ export function fittingsMaterial() {
   // The same wheel cut in pale stone.
   sunwheel(g, 256, 1792, 246, '#d8c79f', '#8b7a58', '#efe2c0');
   bleed(g, FITTINGS_SIZE, [150, 135, 105]);
-  const mat = new THREE.MeshStandardMaterial({ map: texture(c), emissiveMap: texture(gc), emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 0.62, metalness: 0, alphaTest: 0.5, vertexColors: true });
+  const relief = texture(sc, false);
+  const mat = new THREE.MeshStandardMaterial({ map: texture(c), emissiveMap: texture(gc), bumpMap: relief, bumpScale: 0.05, roughnessMap: relief, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 1, metalness: 0, alphaTest: 0.5, vertexColors: true });
   mat.userData.styleSoftness = 0;
   return mat;
 }
@@ -292,4 +299,35 @@ export function foliageMaterial() {
   const mat = new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.9, side: THREE.DoubleSide, alphaTest: 0.42, vertexColors: true });
   mat.userData.styleSoftness = 0;
   return mat;
+}
+
+// ---- painted boards ---------------------------------------------------------------------------
+/** Shop and inn signs, written one after another onto one sheet. */
+export class Boards {
+  static readonly SIZE = 2048;
+  private g = canvas(Boards.SIZE, '#1c2b50').g;
+  private at = new Map<string, Cell>();
+  readonly material = new THREE.MeshStandardMaterial({ map: texture(this.g.canvas), roughness: 0.55, vertexColors: true });
+  write(title: string, sub: string): Cell {
+    const key = title + '|' + sub, had = this.at.get(key);
+    if (had) return had;
+    const n = this.at.size, cell: Cell = [(n % 3) * 682, Math.floor(n / 3) * 156, 680, 154], g = this.g, rnd = mulberry32(n * 31 + 5);
+    this.at.set(key, cell);
+    g.save(); g.translate(cell[0], cell[1]); g.scale(cell[2] / 1024, cell[3] / 232); g.beginPath(); g.rect(0, 0, 1024, 232); g.clip();
+    const wood = g.createLinearGradient(0, 0, 0, 232); wood.addColorStop(0, '#24365c'); wood.addColorStop(1, '#16233f');
+    g.fillStyle = wood; g.fillRect(0, 0, 1024, 232);
+    // Three boards, their grain showing through the paint.
+    for (let i = 0; i < 260; i++) { g.fillStyle = `rgba(${rnd() < 0.6 ? '8,12,24' : '150,170,205'},${rnd() * 0.1})`; g.fillRect(rnd() * 900 - 60, rnd() * 232, 90 + rnd() * 320, 1 + rnd() * 2); }
+    g.fillStyle = 'rgba(5,8,16,0.7)'; g.fillRect(0, 76, 1024, 3); g.fillRect(0, 154, 1024, 3);
+    g.strokeStyle = '#b98a35'; g.lineWidth = 9; g.strokeRect(12, 12, 1000, 208); g.lineWidth = 3; g.strokeRect(27, 27, 970, 178);
+    g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = `600 ${sub ? 78 : 96}px "IM Fell English SC", Georgia, serif`;
+    g.fillStyle = 'rgba(4,7,16,0.75)'; g.fillText(title, 515, sub ? 95 : 123, 930); g.fillStyle = '#e2bb5c'; g.fillText(title, 512, sub ? 92 : 120, 930);
+    if (sub) { g.fillStyle = '#ddd0b0'; g.font = '40px Alegreya, Georgia, serif'; g.fillText(sub, 512, 168, 930); }
+    // Weather: flaked paint along the edges, rust from the nails.
+    for (let i = 0; i < 90; i++) { const e = rnd() < 0.5, x = e ? rnd() * 1024 : (rnd() < 0.5 ? rnd() * 40 : 984 + rnd() * 40), y = e ? (rnd() < 0.5 ? rnd() * 18 : 214 + rnd() * 18) : rnd() * 232; g.fillStyle = `rgba(${rnd() < 0.5 ? '122,92,62' : '92,70,50'},${0.4 + rnd() * 0.5})`; g.fillRect(x, y, 3 + rnd() * 26, 2 + rnd() * 5); }
+    for (const x of [44, 980]) for (const y of [40, 192]) { const r = g.createLinearGradient(0, y, 0, y + 60); r.addColorStop(0, 'rgba(120,58,22,0.7)'); r.addColorStop(1, 'rgba(120,58,22,0)'); g.fillStyle = r; g.fillRect(x - 4, y, 8, 60); g.fillStyle = '#2a211c'; g.beginPath(); g.arc(x, y, 7, 0, TAU); g.fill(); }
+    g.restore();
+    this.material.map!.needsUpdate = true;
+    return cell;
+  }
 }

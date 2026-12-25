@@ -144,9 +144,11 @@ export function buildTown(y: PortYard) {
       front: busy && r() < 0.62 ? 'shop' : l.street === 'quay' && r() < 0.5 ? 'arcade' : 'home', awning: AWNINGS[Math.floor(r() * AWNINGS.length)],
       oriel: !infill && r() < (busy ? 0.42 : 0.2), wisteria: r() < (infill ? 0.08 : 0.2), plain: infill && r() < 0.6, banner: busy && r() < 0.28, footing: l.y - l.low + 1.4, roof: r() < 0.12 ? 'cross' : undefined,
     };
+    m.grain = infill ? 0.95 : 0.7;
     m.at(l.u, l.v, l.y, l.yaw, () => {
       const h = house(m, l.w, l.d, o);
       if (!infill) y.door(h.door[0], 0.1, h.door[1], { kind: o.front === 'shop' ? 'shop' : 'home', name: l.street === 'lowTown' || l.street === 'lowCross' ? 'A Lantern Ward Lodging' : hill ? 'An Academy Heights House' : 'A Merchant’s House', w: Math.round(l.w), d: Math.round(l.d), floors: 2 });
     });
   }
+  m.grain = 0.6;
 }

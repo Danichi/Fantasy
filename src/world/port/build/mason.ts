@@ -3,9 +3,9 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { physics } from '../../../physics/physics';
 import { heightAt } from '../../terrainHeight';
 import { PORT_ORIGIN, type P2 } from '../../portCity';
-import { Charts, texels } from './charts';
-import { LAYER, PortLight, solidMaterial, underPortLight, type Solid } from './surface';
-import { CLOTH, CLOTH_SIZE, FITTINGS, FITTINGS_SIZE, LEAVES, LEAVES_SIZE, clothMaterial, fittingsMaterial, foliageMaterial, type Cell, type Cloth, type Fitting, type Leaf } from './atlas';
+import { Charts, GRAIN, texels } from './charts';
+import { LAYER, PortLight, STREET, solidMaterial, underPortLight, type Solid } from './surface';
+import { CLOTH, CLOTH_SIZE, FITTINGS, FITTINGS_SIZE, LEAVES, LEAVES_SIZE, Boards, clothMaterial, fittingsMaterial, foliageMaterial, type Cell, type Cloth, type Fitting, type Leaf } from './atlas';
 
 // The builder's yard of Port Aurelle. Everything in the city is laid with these
 // few courses: boxes, prisms, lathes, arches, roofs. Vertices go straight into
@@ -30,6 +30,7 @@ export type Mat =
   /** windows, doors (use decal) */ | 'fittings'
   /** awnings, banners, nets (two-sided) */ | 'cloth'
   /** leaf cards (two-sided) */ | 'foliage'
+  /** painted boards */ | 'signs'
   /** lantern glass, brighter after dark */ | 'glow'
   /** pool and fountain water */ | 'water';
 
@@ -123,9 +124,13 @@ export class Mason {
   private stack: Frame[] = [{ u: 0, v: 0, y: 0, c: 1, s: 0, yaw: 0 }];
   private f = this.stack[0];
   private owned: (THREE.Material | THREE.Texture)[] = [];
+  /** the city's painted boards share one sheet */
+  readonly boards = new Boards();
   /** the city's baked light, and where each face finds it (only the city itself has any) */
   light = new PortLight();
   charts: Charts | null = new Charts();
+  /** metres between two spots of baked light */
+  grain = 0.6;
   /** pieces laid now are small things, not drawn from further than this many metres (0: always) */
   private reach = 0;
   /** keep what can be walked on apart from the rest (hulls whose collision is their own shape) */
@@ -141,6 +146,7 @@ export class Mason {
       fittings: underPortLight(fittingsMaterial(), this.light),
       cloth: underPortLight(clothMaterial(), this.light, 0.6),
       foliage: underPortLight(foliageMaterial(), this.light, 0.5),
+      signs: underPortLight(this.boards.material, this.light),
       glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffae4a, emissiveIntensity: 0.7, roughness: 0.4 }),
       water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86 }),
     };
@@ -203,7 +209,8 @@ export class Mason {
   }
   // ---- baked light ------------------------------------------------------------------
   /** A flat rectangle's chart: from `o`, `a` metres along e and `b` along f. Gives the sheet place of a point (s, t) metres along them. */
-  private plane(o: V3, e: V3, f: V3, n: V3, a: number, b: number, inside?: readonly P2[], w = texels(a), h = texels(b)) {
+  private plane(o: V3, e: V3, f: V3, n: V3, a: number, b: number, inside?: readonly P2[], w = texels(a, this.grain), h = texels(b, this.grain)) {
+    if (h > w) { const at = this.plane(o, f, e, n, b, a, inside?.map(([s, t]): P2 => [t, s]), h, w); return (s: number, t: number): P2 => at(t, s); } // (long side along the rows: they pack better)
     const c = this.charts!, p = this.f, [x, y] = c.take(w, h, (p.u + o[0]) * 1.3 + (p.v + o[2]) * 1.7 + (p.y + o[1]) * 2.3);
     if (c.sink) for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       let s = w === 1 ? a / 2 : (i / (w - 1)) * a, t = h === 1 ? b / 2 : (j / (h - 1)) * b;
@@ -231,6 +238,28 @@ export class Mason {
     for (const [a, b] of st) { a0 = Math.min(a0, a); a1 = Math.max(a1, a); b0 = Math.min(b0, b); b1 = Math.max(b1, b); }
     const at = this.plane([o[0] + e[0] * a0 + f[0] * b0, o[1] + e[1] * a0 + f[1] * b0, o[2] + e[2] * a0 + f[2] * b0], e, f, n, a1 - a0, b1 - b0, this.charts!.sink ? st.map(([a, b]): P2 => [a - a0, b - b0]) : undefined);
     return st.map(([a, b]) => at(a - a0, b - b0));
+  }
+  /**
+   * Paving over a square of the ground, `n` cells of `step` metres a side from
+   * city corner (u, v): it follows the ground's own triangles, a finger above.
+   * `h` gives heights at the grid's corners, `cell` how a cell is paved (null: not).
+   */
+  pave(u: number, v: number, n: number, step: number, h: (i: number, j: number) => number, normal: (i: number, j: number) => V3, cell: (i: number, j: number) => { mat: Solid; tint: Colour; ways: readonly P2[] } | null) {
+    const c = this.charts!, k = Math.round(step / GRAIN), size = n * k + 1, lift = 0.025;
+    let sum = 0; for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) sum += h(i, j);
+    const [X, Y] = c.take(size, size, sum + u * 1.3 + v * 1.7);
+    if (c.sink) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
+      const I = Math.min(n - 1, Math.floor(i / k)), J = Math.min(n - 1, Math.floor(j / k)), a = i / k - I, b = j / k - J, p = h(I, J), q = h(I + 1, J), r = h(I, J + 1), s = h(I + 1, J + 1), nn = normal(I + Math.round(a), J + Math.round(b));
+      c.mark(X + i, Y + j, u + (i / k) * step, lift + (a + b <= 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b)), v + (j / k) * step, ...nn);
+    }
+    const buf = this.buffer('paving', u + (n * step) / 2 - this.f.u, v + (n * step) / 2 - this.f.v);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const way = cell(i, j); if (!way) continue;
+      buf.reserve(4, 6);
+      const first = buf.n;
+      for (let e = 0; e < 4; e++) { const a = i + (e & 1), b = j + (e >> 1), nn = normal(a, b); this.put(buf, u + a * step, h(a, b) + lift, v + b * step, nn[0], nn[1], nn[2], way.ways[e][0], way.ways[e][1], way.tint, LAYER[way.mat] + STREET, Charts.unit(X + a * k), Charts.unit(Y + b * k)); }
+      buf.idx.set([first, first + 2, first + 1, first + 1, first + 2, first + 3], buf.k); buf.k += 6;
+    }
   }
   /** A lamp, for the bake: where its flame is and how strong (1: a street lantern). */
   lamp(x: number, y: number, z: number, power = 1) { const s = this.charts?.sink; if (s) { const [u, v] = this.uv(x, z); s.lamps.push(u, y + this.f.y, v, power); } }
@@ -323,17 +352,17 @@ export class Mason {
       run += len;
     }
   }
-  /** A turned shape's chart: round it one way, along its profile the other. */
+  /** A turned shape's chart: along its profile one way, round it the other. */
   private turned(profile: readonly P2[], x: number, y: number, z: number, from: number, sweep: number, sx: number, sz: number, widest: number) {
     const runs = [0]; for (let i = 1; i < profile.length; i++) runs.push(runs[i - 1] + Math.hypot(profile[i][0] - profile[i - 1][0], profile[i][1] - profile[i - 1][1]));
-    const total = runs[runs.length - 1] || 1e-6, girth = sweep * widest * Math.max(sx, sz), w = widest < 0.14 ? 1 : Math.max(5, Math.min(25, Math.ceil(girth / 0.7) + 1)), h = texels(total), c = this.charts!, f = this.f;
-    const [X, Y] = c.take(w, h, (f.u + x) * 1.3 + (f.v + z) * 1.7 + (f.y + y) * 2.3);
+    const total = runs[runs.length - 1] || 1e-6, girth = sweep * widest * Math.max(sx, sz), w = widest < 0.14 ? 1 : Math.max(5, Math.min(25, Math.ceil(girth / 0.7) + 1)), h = texels(total, this.grain), c = this.charts!, f = this.f;
+    const [X, Y] = c.take(h, w, (f.u + x) * 1.3 + (f.v + z) * 1.7 + (f.y + y) * 2.3);
     if (c.sink) for (let j = 0; j < h; j++) {
       const at = h === 1 ? total / 2 : (j / (h - 1)) * total; let i = 1; while (i < runs.length - 1 && runs[i] < at) i++;
       const len = runs[i] - runs[i - 1] || 1e-6, t = Math.min(1, (at - runs[i - 1]) / len), [r0, h0] = profile[i - 1], [r1, h1] = profile[i], r = r0 + (r1 - r0) * t, nr = (h1 - h0) / len, ny = (r0 - r1) / len;
-      for (let k = 0; k < w; k++) { const a = w === 1 ? from + 0.8 : from + (k / (w - 1)) * sweep, C = Math.cos(a), S = Math.sin(a); this.texel(X + k, Y + j, w === 1 ? [x, y + h0 + (h1 - h0) * t + 0.05, z] : [x + C * r * sx, y + h0 + (h1 - h0) * t, z + S * r * sz], w === 1 ? [0, 1, 0] : [C * nr, ny, S * nr]); }
+      for (let k = 0; k < w; k++) { const a = w === 1 ? from + 0.8 : from + (k / (w - 1)) * sweep, C = Math.cos(a), S = Math.sin(a); this.texel(X + j, Y + k, w === 1 ? [x, y + h0 + (h1 - h0) * t + 0.05, z] : [x + C * r * sx, y + h0 + (h1 - h0) * t, z + S * r * sz], w === 1 ? [0, 1, 0] : [C * nr, ny, S * nr]); }
     }
-    return (ang: number, run: number): P2 => [Charts.unit(X + (w === 1 ? 0 : ((ang - from) / sweep) * (w - 1))), Charts.unit(Y + (h === 1 ? 0 : (run / total) * (h - 1)))];
+    return (ang: number, run: number): P2 => [Charts.unit(X + (h === 1 ? 0 : (run / total) * (h - 1))), Charts.unit(Y + (w === 1 ? 0 : ((ang - from) / sweep) * (w - 1)))];
   }
   cyl(mat: Mat, r0: number, r1: number, h: number, x: number, y: number, z: number, seg = 12, o: { tint?: Colour; foot?: Colour; cap?: boolean; flat?: boolean } = {}) {
     const t = o.tint ?? TINT.white;
@@ -496,6 +525,11 @@ export class Mason {
     if (this.charts?.sink && PANES[id]) { const [u, v] = this.uv(x, z + 0.1), [a, b] = this.uv(x, z + 1.1); this.charts.sink.panes.push(u, y + h / 2 + this.f.y, v, a - u, 0, b - v, w, h, PANES[id]!); }
     this.card('fittings', FITTINGS[id], FITTINGS_SIZE, [[x - w / 2, y, z], [x + w / 2, y, z], [x + w / 2, y + h, z], [x - w / 2, y + h, z]], o.tint ?? TINT.white);
   }
+  /** A painted, gilt-lettered board: centred on x and y, just proud of z. */
+  board(title: string, sub: string, w: number, x: number, y: number, z: number) {
+    const h = (w * 232) / 1024;
+    this.card('signs', this.boards.write(title, sub), Boards.SIZE, [[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], TINT.white);
+  }
   /** Cloth stretched over four corners (bottom-left, bottom-right, top-right, top-left). */
   cloth(id: Cloth, pts: readonly [V3, V3, V3, V3], tint: Colour | readonly Colour[] = TINT.white) { this.card('cloth', CLOTH[id], CLOTH_SIZE, pts, tint); }
   /** The city's navy banner with the gold sun, hung from a bar: top centre at x, y. Slightly bellied. */
@@ -560,9 +594,10 @@ export class Mason {
       const mesh = new THREE.Mesh(g, this.mats[mat]);
       mesh.name = 'port ' + key;
       mesh.userData.walked = kind === 'walked';
-      mesh.castShadow = mat !== 'glow' && mat !== 'water' && mat !== 'fittings';
+      mesh.castShadow = mat !== 'glow' && mat !== 'water' && mat !== 'fittings' && mat !== 'signs';
       mesh.receiveShadow = mat !== 'glow';
       mesh.matrixAutoUpdate = false;
+      if (solid) mesh.renderOrder = -1; // (walls and streets first: the ground and sea behind them are dear)
       this.root.add(mesh);
       this.built.push(mesh);
       if (far) this.near.push({ mesh, reach: Number(far) + g.boundingSphere!.radius });
@@ -573,7 +608,7 @@ export class Mason {
   /** Another yard on the same ground, sharing this one's materials: a village down the coast. */
   static beside(from: Mason, name: string): Mason {
     const m = Object.create(Mason.prototype) as Mason, f: Frame = { u: 0, v: 0, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, reach: 0, walks: true });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, reach: 0, walks: true });
     m.root.name = name;
     m.root.position.copy(from.root.position);
     m.root.updateMatrixWorld(true);
@@ -582,7 +617,7 @@ export class Mason {
   /** Build something that moves (a ship, a cart) with this yard's materials, about its own origin: a free group of merged meshes. */
   static model(from: Mason, name: string, fn: (m: Mason) => void): THREE.Group {
     const m = Object.create(Mason.prototype) as Mason, half = CHUNK / 2, f: Frame = { u: half, v: half, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, reach: 0, walks: from.walks });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, reach: 0, walks: from.walks });
     fn(m);
     for (const mesh of m.finish()) { mesh.geometry.translate(-half, 0, -half); from.models.push(mesh.geometry); }
     m.root.name = name;

@@ -49,19 +49,10 @@ export class PortYard {
   }
   /** A painted, gilt-lettered board on a wall face (or hung): its centre at x, y, z, facing +z turned by yaw. */
   sign(title: string, sub: string, x: number, y: number, z: number, w = 4, yaw = 0) {
-    const c = document.createElement('canvas'), g = c.getContext('2d')!;
-    c.width = 1024; c.height = 232;
-    const wood = g.createLinearGradient(0, 0, 0, 232); wood.addColorStop(0, '#24365c'); wood.addColorStop(1, '#18264a');
-    g.fillStyle = wood; g.fillRect(0, 0, 1024, 232);
-    g.strokeStyle = '#c99b3e'; g.lineWidth = 9; g.strokeRect(12, 12, 1000, 208); g.lineWidth = 3; g.strokeRect(27, 27, 970, 178);
-    g.fillStyle = '#ecc668'; g.textAlign = 'center'; g.textBaseline = 'middle';
-    g.font = `600 ${sub ? 74 : 92}px "IM Fell English SC", Georgia, serif`; g.fillText(title, 512, sub ? 92 : 120, 930);
-    if (sub) { g.fillStyle = '#e9ddc0'; g.font = '38px Alegreya, Georgia, serif'; g.fillText(sub, 512, 166, 930); }
-    const map = new THREE.CanvasTexture(c); map.colorSpace = THREE.SRGBColorSpace; map.anisotropy = 8;
-    const mat = new THREE.MeshStandardMaterial({ map, roughness: 0.7 }), geo = new THREE.PlaneGeometry(w, (w * 232) / 1024), o = new THREE.Mesh(geo, mat);
-    this.made.push(map, mat, geo);
-    this.m.at(x, z, y, yaw, () => { this.m.box('timber', w + 0.2, (w * 232) / 1024 + 0.2, 0.12, 0, -(w * 116) / 1024 - 0.1, 0, { tint: 0x7a5a42 }); this.place(o, 0, 0, 0.075); });
-    o.receiveShadow = true;
+    const h = (w * 232) / 1024;
+    this.m.at(x, z, y, yaw, () => { this.m.box('timber', w + 0.2, h + 0.2, 0.12, 0, -h / 2 - 0.1, 0, { tint: 0x7a5a42 }); this.m.board(title, sub, w, 0, 0, 0.075); });
+    // (something for a story to point at)
+    const o = this.place(new THREE.Object3D(), x, y, z, yaw);
     return o;
   }
   /** Keep something alive with the city and free it with the city. */
