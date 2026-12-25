@@ -4,7 +4,7 @@ import { compressedGltf } from '../../core/gltf';
 import { mulberry32 } from '../../core/math';
 import { physics } from '../../physics/physics';
 import { heightAt } from '../terrainHeight';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { StaticBatch } from '../cityKit';
 import { worldUV, type WorldMats } from '../buildings';
 

@@ -5,7 +5,7 @@ import type { FX } from '../fx/particles';
 import type { WorldMats } from './buildings';
 import { mergeGeometries, mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { mulberry32 } from '../core/math';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 
 /**
  * Where the mine is: north of the King's Road, a short trail off it (signposted

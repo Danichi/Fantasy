@@ -129,7 +129,7 @@ const { updateSea } = seaState;
 import { Sailing, seamanshipLevel } from './world/sea/sailing';
 import { SeamanshipPanel } from './ui/seamanshipPanel';
 import { buildIslandPorts } from './world/sea/islandPorts';
-import { GroundWindow } from './world/groundWindow';
+import { GroundWindow } from './world/groundCover';
 import { SkillsUI } from './ui/skills';
 import { DISC, DISCIPLINES } from './paths/data';
 import { ROSTER_HOOKS } from './paths/roster/engine';
@@ -138,7 +138,6 @@ import { SkillRuntime } from './paths/skills';
 import { CharPreview } from './ui/charPreview';
 import { events } from './core/events';
 import { buildWorld } from './world/props';
-import { FrontierRegion } from './world/frontier';
 import { Grass } from './world/grass';
 import { River } from './world/water';
 import { StylizedNature } from './world/stylizedNature';
@@ -168,7 +167,7 @@ import { ColdMeter } from './ui/coldMeter';
 import { stepImpacts } from './combat/impacts';
 import { Raids } from './raid/raids';
 import { FieldBosses } from './bosses/fieldBosses';
-import { GRASS_MASKS } from './world/groundWindow';
+import { GRASS_MASKS } from './world/groundCover';
 import { GREYJAW } from './bosses/greyjaw';
 import { WHITE_STAG } from './bosses/whiteStag';
 import { BRINE_MAW } from './bosses/brineMaw';
@@ -484,7 +483,6 @@ async function boot() {
   };
   arms.fromJSON(saveData?.world?.arms);
   const mapUI = new DungeonMapUI();
-  let frontier!: FrontierRegion;
   let microDiscoveries!: MicroDiscoveries;
   let fieldLife: FrontierLife | undefined;
   let darkJourney: DarkJourney | undefined;
@@ -515,7 +513,7 @@ async function boot() {
       fieldLife?.setVisible(!h);
       guild.setVisible(!h);
     },
-    clearEnemies: () => { slimes.clear(); frontier?.dispose(); encounters?.clear(); roadLife.clear(); wilds?.clear(); },
+    clearEnemies: () => { slimes.clear(); encounters?.clear(); roadLife.clear(); wilds?.clear(); },
     enemiesEnabled: (on) => (slimes.enabled = on && !TEST_MODE),
   }, rewards, world.crypt.door, world.mineDoor);
   // ---- Dungeons Reborn (feat/dungeons): Hollow Ridge Caves and the Drowned Shrine open onto the world ----
@@ -536,12 +534,6 @@ async function boot() {
     dialogue.close();
     shopUI.show({ speaker, title, intro, stock: catalogSources.stockFor(speaker, title, intro, stock), ...extra });
   };
-  frontier = new FrontierRegion(
-    r.scene, player, fx, dialogue, world.mats,
-    (msg) => hud.toast(msg),
-    () => guild.open('board'),
-  );
-  realm.overworldInteractables.push(...frontier.interactables);
   realm.overworldInteractables.push(...valleyServices(valley, {
     bell: () => {audio.play('bell.village'); hud.toast('The Market Bell carries across the Glen.');},
     drink: () => {
@@ -582,8 +574,7 @@ async function boot() {
     events.emit('equipmentChanged', {});
   };
   const gameHours = () => time.day * 24 + time.hour;
-  const farmLife = new FarmLife(r.scene, player, time, fx, (m) => hud.toast(m), world.mats, orchards,
-    [[4, 150, 72, 38], [-48, 211, 72, 46], [145, 208, 76, 44]]);
+  const farmLife = new FarmLife(r.scene, player, time, fx, (m) => hud.toast(m), world.mats, orchards);
   const landmarks = buildGlenLandmarks(r.scene, world.mats, giveItem, gameHours);
   guild.inventory = { count: countItem, take: takeItem };
   // ---- The road network and foraging (phase 4) ----------------------------------------
@@ -2139,7 +2130,6 @@ async function boot() {
       for (let n = 0; n < 4; n++) coast.state.lit[n] = !!sites.st('coastBeacon' + n).done;
       coast.state.peace = !!sites.st('saltreach0').done;
       coast.state.wreckersDown = !!sites.st('wreckers0').k?.out;
-      frontier.update(STEP);
       encounters.update(STEP, time.hour, weather.p.rain);
       lanterns.update(STEP, player.pos, player.center, realm.mode === 'overworld' && !realm.interior && !player.dead);
       carto.update(STEP, player.pos, realm.mode === 'overworld' && !realm.interior && !player.dead);

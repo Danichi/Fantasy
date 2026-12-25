@@ -8,7 +8,11 @@ import type { WorldTime } from './worldTime';
 import type { Player } from '../player/player';
 import type { FX } from '../fx/particles';
 import type { WorldMats } from './buildings';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
+import { gardenBed } from './glen/crops';
+import { harvestSpots } from './glen/cropland';
+import { buildHouse } from './buildings';
+import { wayboard } from './glen/wayboard';
 
 // Farm life in Elder Glen (World Expansion phase 3): the player's own plot
 // (till, plant, water, grow on the world clock, harvest), helping bring in
@@ -33,8 +37,22 @@ interface Bed {
   state: BedState;
   pos: THREE.Vector3;
   soil: THREE.Mesh;
-  plants: THREE.Group;
+  plants?: THREE.Mesh;
   shown: string;
+}
+
+/** A dug bed: two raked ridges and crumbs of earth, darker in the furrows. */
+function tilth(seed: number) {
+  const g = new THREE.PlaneGeometry(BED_W, BED_D, 34, 26).rotateX(-Math.PI / 2), p = g.attributes.position, c = new Float32Array(p.count * 3);
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), z = p.getZ(i), edge = Math.min(1, (BED_W / 2 - Math.abs(x)) * 6, (BED_D / 2 - Math.abs(z)) * 6);
+    const s = Math.sin((x + seed) * 127.1 + z * 311.7) * 43758.5453, crumb = s - Math.floor(s), ridge = 0.5 - 0.5 * Math.cos((z / BED_D) * Math.PI * 6);
+    p.setY(i, (0.055 * ridge + 0.035 * crumb) * edge - 0.03 * (1 - edge));
+    c.fill(0.5 + 0.38 * ridge + 0.3 * (crumb - 0.3), i * 3, i * 3 + 3);
+  }
+  g.setAttribute('color', new THREE.BufferAttribute(c, 3));
+  g.computeVertexNormals();
+  return g;
 }
 
 const SEED_ORDER = ['wheatSeed', 'carrotSeed', 'cabbageSeed', 'pumpkinSeed'];
@@ -48,9 +66,9 @@ export class FarmLife {
   private orchardDay = new Map<string, number>();
   private fieldCooldown = new Map<string, number>();
   private soilMats = {
-    wild: new THREE.MeshStandardMaterial({ color: 0x6f7a3a, roughness: 1 }),
-    tilled: new THREE.MeshStandardMaterial({ color: 0x6a4a30, roughness: 1 }),
-    wet: new THREE.MeshStandardMaterial({ color: 0x3f2c1e, roughness: 0.55 }),
+    wild: new THREE.MeshStandardMaterial({ color: 0x9aa35c, roughness: 1, vertexColors: true }),
+    tilled: new THREE.MeshStandardMaterial({ color: 0x8a6244, roughness: 1, vertexColors: true }),
+    wet: new THREE.MeshStandardMaterial({ color: 0x54392a, roughness: 0.6, vertexColors: true }),
   };
   /** fired for quests and class XP: 'till' | 'plant' | 'water' | 'harvest-plot' | 'harvest-field' | 'pick' | 'eggs' */
   onAction?: (kind: string, item?: string, n?: number) => void;
@@ -63,7 +81,6 @@ export class FarmLife {
     private toast: (msg: string) => void,
     mats: WorldMats,
     orchards: { trees: THREE.Vector3[]; fruit: 'apple' | 'pear' }[],
-    wheatFields: [number, number, number, number][],
   ) {
     this.buildPlot(mats);
     this.buildCoop(mats);
@@ -79,10 +96,10 @@ export class FarmLife {
         this.give('milk', 1);
       },
     });
-    // Harvest help along the wheat fields (the south edge of each).
-    wheatFields.forEach(([x, z, w, d], f) => {
-      for (let k = 0; k < 3; k++) {
-        const px = x - w / 2 + (w * (k + 0.5)) / 3, pz = z - d / 2 - 0.5;
+    this.buildBarns(mats);
+    // Harvest help along one side of each corn field (glen/cropland.ts).
+    harvestSpots.forEach((stands, f) => {
+      for (const [k, [px, pz]] of stands.entries()) {
         const key = f + ':' + k;
         const pos = new THREE.Vector3(px, heightAt(px, pz), pz);
         this.interactables.push({
@@ -115,6 +132,20 @@ export class FarmLife {
     }));
   }
 
+  /** Barns by the fields, and the grain store at the foot of them. */
+  private buildBarns(m: WorldMats) {
+    for (const [x, z, w, d, floors, roof] of [[-122, 150, 12, 9, 1, 'thatch'], [-22, 232, 14, 10, 1, 'thatch'], [118, 185, 14, 10, 1, 'tile'], [105, 250, 16, 12, 2, 'slate']] as const) {
+      const { group, half } = buildHouse({ w, d, floors, roof, seed: Math.abs(Math.round(x * 13 + z * 7)) }, m);
+      let y = Infinity;
+      for (const [sx, sz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) y = Math.min(y, heightAt(x + sx * half.x, z + sz * half.z));
+      group.position.set(x, y, z);
+      this.scene.add(group);
+      physics.addBox(new THREE.Vector3(x, y + half.y, z), half);
+    }
+    wayboard(this.scene, 'CRESHA GRAIN STORE', '', 99, 240.5, 2.9, 2.6);
+    wayboard(this.scene, 'FARM BELT', '', 4.6, 262, 0.2, 2.2);
+  }
+
   // ---- the player's plot ------------------------------------------------------------
   private buildPlot(m: WorldMats) {
     const c = PLOT_CENTER;
@@ -123,8 +154,8 @@ export class FarmLife {
     for (let r = 0; r < 2; r++) for (let k = 0; k < 3; k++) {
       const x = c.x + (k - 1) * (BED_W + 0.9), z = c.z + (r - 0.5) * (BED_D + 1.2);
       const y = heightAt(x, z);
-      const soil = new THREE.Mesh(new THREE.BoxGeometry(BED_W, 0.22, BED_D), this.soilMats.wild);
-      soil.position.set(x, y + 0.04, z);
+      const soil = new THREE.Mesh(tilth(r * 3 + k), this.soilMats.wild);
+      soil.position.set(x, y + 0.13, z);
       soil.receiveShadow = true;
       this.scene.add(soil);
       // Edging boards.
@@ -134,10 +165,7 @@ export class FarmLife {
         b.castShadow = true;
         this.scene.add(b);
       }
-      const plants = new THREE.Group();
-      plants.position.set(x, y + 0.15, z);
-      this.scene.add(plants);
-      const bed: Bed = { state: { stage: 'wild' }, pos: new THREE.Vector3(x, y, z), soil, plants, shown: '' };
+      const bed: Bed = { state: { stage: 'wild' }, pos: new THREE.Vector3(x, y, z), soil, shown: '' };
       this.beds.push(bed);
       this.interactables.push({
         pos: bed.pos, radius: 1.9,
@@ -267,44 +295,21 @@ export class FarmLife {
   /** Rebuild a bed's look when its state or growth band changes. */
   private refresh(b: Bed, force = false) {
     const s = b.state;
-    const g = this.growth(b);
-    const band = s.stage + ':' + (s.crop ?? '') + ':' + (s.watered ? 'w' : '') + ':' + Math.floor(g * 4);
+    const g = this.growth(b), step = Math.floor(g * 8) / 8;
+    const band = s.stage + ':' + (s.crop ?? '') + ':' + (s.watered ? 'w' : '') + ':' + step;
     if (!force && band === b.shown) return;
     b.shown = band;
     b.soil.material = s.stage === 'wild' ? this.soilMats.wild : s.watered ? this.soilMats.wet : this.soilMats.tilled;
-    b.plants.clear();
-    if (s.stage !== 'planted' || !s.crop) return;
-    const def = CROPS[s.crop];
-    const scale = 0.25 + g * 0.75;
-    const green = new THREE.MeshStandardMaterial({ color: g >= 1 && s.crop === 'wheat' ? 0xd9b660 : 0x5f9a3a, roughness: 0.9 });
-    const fruit = new THREE.MeshStandardMaterial({ color: def.color, roughness: 0.6 });
-    for (let i = 0; i < 6; i++) {
-      const x = ((i % 3) - 1) * 0.8, z = (Math.floor(i / 3) - 0.5) * 0.8;
-      const p = new THREE.Group();
-      p.position.set(x, 0, z);
-      if (s.crop === 'wheat') {
-        for (let k = 0; k < 5; k++) {
-          const st = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.018, 0.9, 3), green);
-          st.position.set(Math.cos(k) * 0.1, 0.45, Math.sin(k) * 0.1);
-          st.rotation.z = Math.cos(k * 2) * 0.1;
-          p.add(st);
-        }
-      } else {
-        const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.22, 0), green);
-        leaves.scale.set(1, 0.6, 1);
-        leaves.position.y = 0.15;
-        p.add(leaves);
-        if (g >= 0.5) {
-          const f = new THREE.Mesh(s.crop === 'pumpkin' ? new THREE.SphereGeometry(0.2, 10, 8) : new THREE.IcosahedronGeometry(0.12, 1), fruit);
-          f.position.set(0.12, s.crop === 'carrot' ? 0.05 : 0.14, 0.05);
-          f.scale.setScalar(g);
-          p.add(f);
-        }
-      }
-      p.scale.setScalar(scale);
-      p.traverse((o) => (o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true));
-      b.plants.add(p);
+    if (b.plants) {
+      this.scene.remove(b.plants);
+      b.plants.geometry.dispose();
+      b.plants = undefined;
     }
+    if (s.stage !== 'planted' || !s.crop) return;
+    const crop = CROPS[s.crop].crop;
+    if (crop !== 'wheat' && crop !== 'carrot' && crop !== 'cabbage' && crop !== 'pumpkin') return;
+    b.plants = gardenBed(crop, step, new THREE.Vector3(b.pos.x, b.pos.y + 0.15, b.pos.z), BED_W, BED_D);
+    this.scene.add(b.plants);
   }
 
   // ---- the chicken coop ------------------------------------------------------------

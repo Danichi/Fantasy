@@ -1,4 +1,5 @@
 import { fieldMap } from '../../render/grassSnow';
+import { fieldAt, inset, makeField, sow, villageFields } from './cropland';
 export { fieldMap };
 import { landAt } from './environment';
 import { canopy } from './woods';
@@ -80,6 +81,8 @@ function holdings() {
 /** Burnt ground on the north field: a byre, a rick, a cart; the trodden rings round the ricks that stand. */
 const scorched = [[-33, -161, 8.5], [-29, -193, 5], [-6.6, -157, 5], [-15, -188, 3.4], [-26, -179, 3.4], [-14, -171, 3.4]] as const;
 export const plots = holdings();
+/** Grain plots too steep to plough, put down to grass once the hedges are planted. */
+const fallow = plots.filter((p) => p.grain && !sow(p.edge, p.tone));
 export const surveyMap = { value: null as T.DataTexture | null };
 function bakeSurvey() {
   if (surveyMap.value) return;
@@ -281,6 +284,17 @@ export function prepareFields() {
   return {
     shade,
     finish() {
+      // What is really sown: the hedges and trees above were placed by the first survey.
+      const repaint = (edge: Point[], crop: number) => {
+        const f = makeField(edge, 'wheat', 0);
+        for (let z = Math.floor(f.z0); z <= f.z1; z++) for (let x = Math.floor(f.x0); x <= f.x1; x++) {
+          const i = fieldIndex(x, z);
+          if (pixels[i + 2] < 90 && inset(f, x + .5, z + .5) > 0) pixels[i] = crop;
+        }
+      };
+      for (const p of fallow) repaint(p.edge, 16);
+      for (const p of plots) if (fieldAt(p.edge[0][0], p.edge[0][1], 1)?.crop === 'hay') repaint(p.edge, 16);
+      for (const f of villageFields) repaint(f.edge, f.crop === 'hay' ? 16 : 235);
       for (let z = -142; z <= 80; z++) for (let x = 176; x < 310; x++) {
         const i = fieldIndex(x, z);
         const wear = tread(x + .5, z + .5) * (.9 + .1 * Math.cos(z * 1.91 + x * 2.5));

@@ -6,7 +6,7 @@ import { finish } from './glen/masonry';
 import { gravewoodReach } from './glen/glenlands';
 import { landscapeWaterAt } from './landscape/layout';
 import { heightAt, roadDist, GRAVEWOOD, GRAVEWOOD_R, GRAVEYARD, graveyardDist } from './terrainHeight';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 import { physics } from '../physics/physics';
 import { clamp, mulberry32, smoothstep } from '../core/math';
 import { events } from '../core/events';

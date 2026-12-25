@@ -4,7 +4,7 @@ import { registerDoor, type Door } from '../doors';
 import { StaticBatch } from '../cityKit';
 import { heightAt } from '../terrainHeight';
 import { physics } from '../../physics/physics';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 
 /** A shared nautical kit. All small scenery is merged into spatial material batches. */
 export class PortKit {

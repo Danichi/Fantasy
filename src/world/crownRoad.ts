@@ -10,7 +10,7 @@ import { StaticBatch } from './cityKit';
 import { road, pointAlong, roadLength, carvedText } from './roadNetwork';
 import { sunwheelTexture } from './glenLandmarks';
 import { WAYSTONES } from './kingsRoad';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 import { CROWN_SITES } from './roadData';
 import { Bandit, Bolts } from '../enemies/bandit';
 import { OrcMob } from '../enemies/orcMob';

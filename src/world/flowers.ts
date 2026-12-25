@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { GroundWindow } from './groundWindow';
+import type { GroundWindow } from './groundCover';
 import { onGraphics, Q } from '../core/settings';
 import { allGlen } from './grass';
 import { sheetGL } from './glen/country';

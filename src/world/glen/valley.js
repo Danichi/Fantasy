@@ -13,6 +13,7 @@ import { strandAt } from '../coast/land';
 import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
+import { fieldAt } from './cropland';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -593,7 +594,7 @@ export async function makeValley(renderer, fast) {
       v = road(x, z);
     let square = min(green(x, z), court(x, z) / 5.55) * 12;
     let trail = max(sm(0.75, -0.55, v), sm(12.6, 11.4, square), sm(2, 0.1, a));
-    let grain = field(x, z) ? 1 : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
+    let grain = fieldAt(x, z) ? (fieldAt(x, z).crop === 'hay' ? 0.3 : 1) : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
     if (z > 84) {
       let factor = sm(84, 129, z);
       trail = sm(0.5, -0.22, v + 0.57 * factor) * (1 - 0.85 * sm(-1.16, -1.92, v));
@@ -1722,9 +1723,10 @@ export async function makeValley(renderer, fast) {
     if (sq(x, z) < 1.27 || (x < -35 && x > -85 && z < -28 && z > -75)) return;
     if (hypot(x, z) < 193 && (road(x, z) < 1.46 || hypot(x, z) < 22 || blocked(x, z, 1.16) || (z > 49 && abs(x) < 29))) return;
     // These trees keep their bifurcating woody framework throughout the playable area.
-    let near = abs(x) < 196 && abs(z) < 202;
+    let near = abs(x) < 196 && abs(z) < 202,
+      sown = fieldAt(x, z, 2);
     if (hypot(x, z) < 128) {
-      block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
+      if (!sown) block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
       r();
       r();
     }
@@ -1734,6 +1736,7 @@ export async function makeValley(renderer, fast) {
       a = r(-0.17, 0.17),
       b = r(-0.17, 0.17);
 
+    if (sown) return; // (after its rolls, so the rest of the trees stand where they did)
     if (hypot(x, z) >= 128) block(x, z, h * 0.078, h * 0.078, 0, h * 0.5);
     let key = Math.floor(x * 743 + z * 1171),
       variety = key % 4,
@@ -2661,8 +2664,7 @@ void main(){
  vec2 root=roots.xz;
  float h=roots.w;
  float phase=traits.x*6.283185;
- float grain=step(1.,traits.y);
- float randomShade=traits.y-grain;
+ float randomShade=traits.y;
  float range=length(root-walker.xz);
  float nearQuality=1.-low*.33;
  float fade=1.-smoothstep(.64,1.,range/(growth.z*nearQuality));
@@ -2680,7 +2682,7 @@ void main(){
  vec3 wind=breeze(base,clock);
  float flutter=sin(4.7*base.x+2.1*base.y-clock*6.2+seed)*.041;
  vec2 tilt=wind.xy*power*(1.+rain*.38)+vec2(flutter,.54*flutter);
- tilt+=forward*(.78+.24*seed)*(1.-.47*grain);
+ tilt+=forward*(.78+.24*seed);
  float press=0.;
  vec2 away=vec2(0.);
  if(range<9.){
@@ -2733,11 +2735,9 @@ void main(){
  float gloss=wind.z*(.47+.53*glint);
  float tint=clamp(.79*broad+.21*randomShade+.067*seed,0.,1.);
  vec3 hue=mix(vec3(.19,.455,.229),vec3(.68,.759,.258),tint);
- hue=mix(hue,vec3(.683,.453,.159)+vec3(.179,.186,.092)*tint,grain);
- vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48+grain*.41);
+ vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48);
  vec3 top=hue+vec3(.129,.089,.026)+vec3(.17,.129,.074)*glint;
  top+=vec3(.195,.18,.131)*gloss;
- top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
  float moor=smoothstep(1720.,2170.,root.x);
  float gold=sere(root);
@@ -2933,16 +2933,18 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         Z = z + hash(key + 53, base) * section;
       const town = inValley(X, Z);
       if ((!town && (!county || !inCountry(X,Z))) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
-      let cereal = town ? field(X,Z) : grainAt(fieldIndex(X,Z));
-      if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
+      // Sown ground belongs to the crops (glen/crops.ts); only a mown hayfield keeps its grass.
+      const sown = fieldAt(X, Z);
+      if ((sown && (sown.crop !== 'hay' || level > 2)) || (!town && grainAt(fieldIndex(X, Z)))) continue;
+      if (level === 3 && hash(key + 65, base + 89) > 0.33) continue;
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
       let [y, u, v, trail, sunlight] = ground;
-      const shadeDensity = town || cereal ? 0 : cover(X,Z);
+      const shadeDensity = town ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (!town && y < 4.2 && X > 2470 && strandAt(X, Z, y) > 0.3 + 0.6 * hash(key + 41, base + 77)) continue;
       if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
-      const bankGrowth = town || cereal ? 1 : shoreGrowth(X, Z);
+      const bankGrowth = town ? 1 : shoreGrowth(X, Z);
       if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
@@ -2951,25 +2953,22 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let margin = sm(0.81, 0.042, trail + (0.5 - patch) * 0.247);
       if (Z > 84 && X > -13 && X < 18) margin *= 0.175 + 0.825 * sm(-0.89, 0.012, road(X, Z));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
-      let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
-      if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
-        let cut = town ? upkeep(X, Z) : 0;
-        h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
-      }
-      if (cereal) h *= 0.999 - 0.163 * pow(0.5 + 0.5 * sin(0.46 * Z + X * 3.65 + 0.16 * sin(Z * 0.52)), 5);
+      let h = margin * tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z)));
+      if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
+      let cut = sown ? 1 : town ? upkeep(X, Z) : 0;
+      h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       if (level === 3) {
-        if (h < 0.2 || (!cereal && leaf > sm(0.31, 0.83, patch) * 0.71)) continue;
+        if (h < 0.2 || leaf > sm(0.31, 0.83, patch) * 0.71) continue;
         h *= 1.16 + 0.12 * colour;
       } else if (level === 4) {
         let bed = noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.58 + noise(X * 0.14, Z * 0.14 + 91) * 0.42;
-        if (cereal || h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
+        if (h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
         h *= 1.1 + 0.27 * colour;
       }
       if (h < 0.065) continue;
       let phase = hash(key + 91, base + 22);
       roots.push(X, y - 0.029, Z, h);
-      traits.push(phase, (cereal ? 1 : 0) + 0.999 * colour, u, v);
+      traits.push(phase, 0.999 * colour, u, v);
       low = min(low, y);
       high = max(high, y);
     }

@@ -1,7 +1,7 @@
 import { windGL } from './glen/air.js';
 import { countryEdge, sheetGL } from './glen/country';
 import * as THREE from 'three';
-import type { GroundWindow } from './groundWindow';
+import type { GroundWindow } from './groundCover';
 import { onGraphics, Q } from '../core/settings';
 import { mulberry32 } from '../core/math';
 import { worldNoise } from '../render/noise';

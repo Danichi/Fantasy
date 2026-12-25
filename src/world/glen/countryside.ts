@@ -28,6 +28,9 @@ import { species, type Species } from './species';
 import { groves } from './groves';
 import { forestFloor } from './forestFloor';
 import { meadowFlowers } from './beckMeadow';
+import { crops } from './crops';
+import { farmstead, hedgerows, orchardStems } from './farmstead';
+import { fieldAt } from './cropland';
 import { deadwoodAt, layCanopy, planWoods, woodAt } from './woods';
 import { CRYPT_AT, dampness, glenlandWeight, graveyardGap, quarryLake, reserved } from './glenlands';
 const { sin, cos, abs, hypot, floor, max, min } = Math;
@@ -152,7 +155,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       type > 13 ? species[type as Species].foliage : type === 7 ? 0x46582b : shades[floor(r() * shades.length)],
     );
     // Consume the original placement rolls before substituting this patch.
-    if (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02)) {
+    if (!hedge && (woodland(x, z) > 0.01 || tread(x, z) > 0.02 || fieldAt(x, z, 1))) {
       cell.items.get(type)!.pop();
       if (!cell.items.get(type)!.length) cell.items.delete(type);
       return;
@@ -224,6 +227,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     const kind = (family === 0 ? 4 : family === 1 ? 8 : 11) + floor(r() * 3);
     const cell = add(kind, x, base, z, w, h, d, yaw, tint);
     cell.items.get(kind)!.at(-1)!.colour.multiplyScalar(pale);
+    if (!wall && fieldAt(x, z, 0.5)) return void cell.items.get(kind)!.pop(); // (picked off the plough land)
     shade(x, z, max(w, d) * (ledge ? 0.47 : 0.79), 0.74);
     contacts.add(crag[kind], cell.items.get(kind)!.at(-1)!.matrix);
   }
@@ -490,7 +494,15 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   const scenery = roadside(root, contacts, film);
   scarStone(root, contacts, film, seaRock);
 
-  const grove = groves(scatter, stems, leaves);
+  const orchard = orchardStems((x, z, pad) => allowed(x, z, pad) && !occupied.has(floor(x / 3.8) * 5000 + floor(z / 3.8)));
+  for (const t of orchard) shade(t.x, t.z, t.h * 0.42, 0.6);
+  const grove = groves(scatter, [...stems, ...orchard], leaves);
+  hedgerows((x, z, h, a, b) => {
+    const w = h * (0.9 + 0.4 * a), y = surveyHeightAt(x, z) - 0.08, tint = new T.Color(shades[floor(b * shades.length)]).convertLinearToSRGB().multiplyScalar(0.9 + 0.2 * a);
+    scatter.add(3, new T.Matrix4().compose(new V(x, y, z), new T.Quaternion().setFromAxisAngle(unitY, a * 6.28), new V(w, h, w)), tint);
+    shade(x, z, 1.5, 0.6);
+  });
+  farmstead(root);
   const wood = makeWood(root, contacts, (x, z, pad) => allowed(x, z, pad) && !grainAt(fieldIndex(x, z)), shade);
   dressTradeRoute(root);
   finish();
@@ -502,7 +514,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   scatter.build();
   const sward = distantGrass(root);
   const banks = margins(root, film, fast);
-  const flowers = meadowFlowers(root);
+  const flowers = meadowFlowers(root), sown = crops(root);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
     wasZ = Infinity;
@@ -522,6 +534,7 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     sward(p);
     banks(p);
     flowers(p);
+    sown(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);
     if (Math.abs(p.x - wasX) + Math.abs(p.z - wasZ) < 4) return;
