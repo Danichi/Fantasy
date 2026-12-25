@@ -122,6 +122,8 @@ export class Lookout {
     let best: Subject | null = null, bq = 1;
     const consider = (s: Subject) => {
       D.set(s.x - o.eye.x, 0, s.z - o.eye.z); const d = D.length(); D.y = s.y - sunk(d) - o.eye.y;
+      // (In the glass, that is: not merely somewhere above or below it.)
+      if (Math.abs(Math.asin(D.y / Math.hypot(d, D.y)) - Math.asin(o.dir.y)) > 0.07 + Math.max(0, s.y) / Math.max(d, 1)) return;
       const off = D.normalize().angleTo(o.dir), q = off / Math.max(0.022, Math.min(0.16, (s.r / d) * 1.1));
       if (q < bq) { bq = q; best = s; }
     };

@@ -278,6 +278,7 @@ export class Sailing {
   private glassView = new SpyglassView();
   spyglass = false;
   private fovWas = 62;
+  private pitchWas = 0.22;
   private tackSaid = -30001;
   private surfSaid = false;
   /** the shot in the guns, the last thunder broadside, the swivel's reload, a ram's cooldown */
@@ -1798,9 +1799,10 @@ export class Sailing {
     if (glass !== this.spyglass) {
       this.spyglass = glass;
       if (glass) {
-        this.fovWas = this.cam.fovBase;
-        this.cam.fovBase = 16;
-      } else this.cam.fovBase = this.fovWas;
+        this.fovWas = this.cam.fovBase; this.pitchWas = this.cam.pitch;
+        this.cam.fovBase = 16; this.cam.pitch = 0; // (up it comes, level with the horizon)
+      } else { this.cam.fovBase = this.fovWas; this.cam.pitch = this.pitchWas; }
+      this.cam.steady = glass;
     }
     // (You hold it clear of your own rigging: nothing of the ship you're on gets between.)
     const k = this.cam.camera, near = glass && ship && k.fov < 40 ? k.position.distanceTo(ship.pos) + ship.length * 0.75 : 0.08;
@@ -4035,7 +4037,7 @@ export class Sailing {
     this.lashed = null;
     if (this.spyglass) {
       this.spyglass = false;
-      this.cam.fovBase = this.fovWas; this.cam.camera.near = 0.08; this.cam.camera.updateProjectionMatrix();
+      this.cam.fovBase = this.fovWas; this.cam.steady = false; this.cam.camera.near = 0.08; this.cam.camera.updateProjectionMatrix();
     }
     this.player.vehicle = null;
     this.cam.extra = 0;

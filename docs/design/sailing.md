@@ -221,7 +221,7 @@ of smoke by day and a light by night, and gulls hang on the side the land lies.
 
 | Key | Does |
 | --- | --- |
-| Hold B | the spyglass: what it is, how far, what it's doing |
+| Hold B | the spyglass: what it is, how far, what it's doing. It comes up level and stays where you point it |
 | V | hail a ship within 180 m |
 
 **Other ships** have names, trades and roads (`LANES`, charted once for deep keels). There are

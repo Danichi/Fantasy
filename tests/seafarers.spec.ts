@@ -57,12 +57,21 @@ test('land is raised on the horizon, pencilled in with no name, and named throug
     out.before = mark();
     g.cam.yaw += Math.PI; L.seen.clear();
     for (let i = 0; i < 180; i++) { face(); g.stepSim(1); } out.raised = mark(); out.said = w.__said.filter((t: string) => /Land/.test(t));
+    // Pointed at the water under it, the glass tells you nothing; and it comes up level, and stays where it's put.
+    g.cam.pitch = 0.3; g.input.press('KeyB'); g.stepSim(1); out.level = g.cam.pitch; out.steady = g.cam.steady;
+    for (let i = 0; i < 120; i++) { face(); g.cam.pitch = 0.3; g.cam.update(1 / 60, g.player.pos, false); g.stepSim(1); } out.water = mark(); out.under = L.subject?.id ?? null;
+    g.input.release('KeyB'); g.stepSim(2); out.lowered = g.cam.steady;
     g.input.press('KeyB'); for (let i = 0; i < 150; i++) { face(); g.stepSim(1); } s.frame(0.016); out.caption = L.caption(c); out.view = (document.querySelector('.spyglass') as HTMLElement).style.opacity; out.words = document.querySelector('.spyglass-words')!.textContent; g.input.release('KeyB');
     g.stepSim(3); s.frame(0.016); out.closed = (document.querySelector('.spyglass') as HTMLElement).style.opacity; out.named = mark();
     const kept = JSON.parse(JSON.stringify(s.toJSON())); s.reset(); out.wiped = L.seen.size; L.fromJSON(kept.sights); out.back = mark();
     return out;
   });
   expect(r.before).toBeNull();
+  expect(r.level).toBe(0);
+  expect(r.steady).toBe(true);
+  expect(r.lowered).toBe(false);
+  expect(r.water).toBe('Unknown land');
+  expect(r.under).toBeNull();
   expect(r.raised).toBe('Unknown land');
   expect(r.said.length).toBeGreaterThan(0);
   expect(r.view).toBe('1');
