@@ -66,7 +66,7 @@ export class FarmLife {
   private orchardDay = new Map<string, number>();
   private fieldCooldown = new Map<string, number>();
   private soilMats = {
-    wild: new THREE.MeshStandardMaterial({ color: 0x9aa35c, roughness: 1, vertexColors: true }),
+    wild: new THREE.MeshStandardMaterial({ color: 0x7a7048, roughness: 1, vertexColors: true }),
     tilled: new THREE.MeshStandardMaterial({ color: 0x8a6244, roughness: 1, vertexColors: true }),
     wet: new THREE.MeshStandardMaterial({ color: 0x54392a, roughness: 0.6, vertexColors: true }),
   };

@@ -249,16 +249,16 @@ export function haycock(detail: 0 | 1 | 2) {
 export function lavender(detail: 0 | 1 | 2) {
   const g = new Leafwork(), r = mulberry32(2207), long = 0.72, wide = 0.5, seg = [6, 8, 9][detail], top = detail ? 0.36 : 0.52;
   const at = (i: number, t: number): P => { const a = (i / seg) * TAU, w = Math.sqrt(1 - t * t * 0.96); return [long * w * cos(a), top * t, wide * w * sin(a)]; };
-  const leaf = (t: number): C => (detail ? hex(0x7d8f62, 0.5 + 0.55 * t) : hex(t > 0.4 ? 0x7c63b8 : 0x6f8058, 0.72 + 0.35 * t));
+  const leaf = (t: number): C => hex(t > 0.4 ? (detail > 1 ? 0x7f7a96 : 0x7c5fc0) : 0x6f8058, 0.62 + 0.42 * t); // (in full flower the crown is all spikes)
   for (let i = 0; i < seg; i++) {
     const m = ((i + 0.5) / seg) * TAU, n = unit(cos(m), 0.7, sin(m));
     g.tri(at(i, 0), at(i + 1, 0.72), at(i + 1, 0), n, leaf(0), leaf(0.72), leaf(0)); g.tri(at(i, 0), at(i, 0.72), at(i + 1, 0.72), n, leaf(0), leaf(0.72), leaf(0.72));
     g.tri(at(i, 0.72), [0, top, 0], at(i + 1, 0.72), unit(cos(m) * 0.4, 1, sin(m) * 0.4), leaf(0.72), leaf(1), leaf(0.72));
   }
   if (!detail) return g.geometry();
-  for (let k = 0, n = detail > 1 ? 58 : 17; k < n; k++) {
+  for (let k = 0, n = detail > 1 ? 72 : 24; k < n; k++) {
     const a = k * 2.4, d = Math.sqrt((k + 0.5) / n), u = d * cos(a), v = d * sin(a), foot: P = [long * 0.5 * u, top * 0.6, wide * 0.5 * v], h = 0.3 + 0.13 * r(), out = 0.34;
-    const tip: P = [long * u * (0.62 + out * 0.8), top * 0.55 + h * (1.25 - 0.55 * d), wide * v * (0.62 + out)], l = detail > 1 ? 0.105 : 0.17, w = detail > 1 ? 0.0165 : 0.042, dir = unit(tip[0] - foot[0], tip[1] - foot[1], tip[2] - foot[2]), n0 = unit(u * 0.5, 1, v * 0.5);
+    const tip: P = [long * u * (0.62 + out * 0.8), top * 0.55 + h * (1.25 - 0.55 * d), wide * v * (0.62 + out)], l = detail > 1 ? 0.15 : 0.19, w = detail > 1 ? 0.025 : 0.048, dir = unit(tip[0] - foot[0], tip[1] - foot[1], tip[2] - foot[2]), n0 = unit(u * 0.5, 1, v * 0.5);
     const lo = hex(0x5b3f9c, 0.75 + 0.4 * r()), hi = hex(k % 5 ? 0x9a7be0 : 0xb89af0, 0.85 + 0.35 * r()), p = (t: number, s: number, q: number): P => [tip[0] + dir[0] * l * t + s * w * (q ? 0.2 : 1), tip[1] + dir[1] * l * t, tip[2] + dir[2] * l * t + s * w * (q ? 1 : 0.2)];
     if (detail > 1) g.tri([foot[0] - 0.004, foot[1], foot[2]], [foot[0] + 0.004, foot[1], foot[2]], tip, n0, hex(0x7f9466));
     for (const q of [0, 1]) { g.tri(p(-0.1, 0, q), p(0.35, 1, q), p(0.35, -1, q), n0, lo, lo); g.tri(p(0.35, -1, q), p(0.35, 1, q), p(1.05, 0, q), n0, lo, hi, hi); }

@@ -103,7 +103,7 @@ export function swaying(fade: string, give = 0.5) {
 /** How thickly flowers stand here, and which: broad drifts of one kind, frayed into the next. */
 function drift(x: number, z: number, roll: number, here = Math.max(...MEADOWS.map((m) => (hypot(x - m.x, z - m.z) < m.r ? m.at(x, z) : 0)))) {
   const thick = here && s(0.4, 0.62, fbm(x / 31 + 7, z / 27 - 3, 3)) * 0.88 + 0.12;
-  const n = (fbm(x / 58 - 11, z / 52 + 5, 2) - 0.18) * 8.5 + (roll - 0.5) * 1.5;
+  const n = (fbm(x / 58 - 11, z / 52 + 5, 2) - 0.18) * 8.5 + (roll - 0.5) * (hypot(x - RICHES.x, z - RICHES.z) < RICHES.r ? 5.5 : 1.5); // (Riches' own was sown by hand, everything together)
   return { thick: thick * here, kind: ((floor(n) % 5) + 5) % 5 };
 }
 

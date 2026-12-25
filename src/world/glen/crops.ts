@@ -126,6 +126,9 @@ function sheetMaterial() {
         float fine=1.-smoothstep(.06,.28,px),mid=1.-smoothstep(.22,1.1,px);
         // Two wheel marks every ten metres, where the cart goes in for the thistles.
         float lane=abs(abs(fract(rc.y/10.)*10.-5.)-.8);
+        // Close to, the surface has sunk to the ground: shaded earth and dropped straw between the stalks.
+        vec3 floor_=mix(vec3(.105,.074,.040),vec3(.175,.128,.072),clod*.55+grain*.45);
+        floor_=mix(floor_,vec3(.40,.31,.14),.55*step(.70,cropNoise(vec2(rc.x*5.+clod*4.,rc.y*21.))));
         vec3 c;
         if(kind<1.5){
           c=cornHue(vAt,kind,0.);
@@ -133,9 +136,6 @@ function sheetMaterial() {
           c*=mix(.86,.60+.56*heads,fine)*(1.-.16*mid*(1.-ridge(rc.y*2.)));
           c*=.90+.24*vGust+.10*(wide-.5);
           c=mix(c,vec3(.23,.19,.07),.62*mix(.3,1.,mid)*(1.-smoothstep(.12,.34,lane)));
-          // Close to, the surface has sunk to the ground: shaded earth and dropped straw between the stalks.
-          vec3 floor_=mix(vec3(.105,.074,.040),vec3(.175,.128,.072),clod*.55+grain*.45);
-          floor_=mix(floor_,vec3(.40,.31,.14),.55*step(.70,cropNoise(vec2(rc.x*5.+clod*4.,rc.y*21.))));
           c=mix(floor_,c*mix(.6,1.,smoothstep(.3,.75,vRow.z)),smoothstep(.04,.42,vRow.z));
           // Poppies along the plough's turn.
           float red=step(.80,cropNoise(vAt*3.7+8.))*(1.-smoothstep(.6,2.6,into))*smoothstep(.35,.6,cropNoise(vAt*.12));
@@ -165,7 +165,7 @@ function sheetMaterial() {
           c=mix(earth*mix(1.,.62,(1.-close)*(1.-smoothstep(leaf*.5,leaf*1.2,r))),green,cover_*close*.94);
           if(kind>5.5)c=mix(c,vec3(.62,.21,.03),close*step(.86,cropNoise(vAt*2.1+30.))*mix(.5,1.,mid));
         }
-        if(kind>5.5&&kind<6.5){c=flaxHue(vAt)*(.62+.6*mix(.5,grain,fine))*(.9+.2*vGust);c*=mix(.6,1.,smoothstep(.15,.7,vRow.z));}
+        if(kind>5.5&&kind<6.5){c=flaxHue(vAt)*(.62+.6*mix(.5,grain,fine))*(.9+.2*vGust);c=mix(floor_,c*mix(.6,1.,smoothstep(.3,.75,vRow.z)),smoothstep(.04,.42,vRow.z));}
         diffuseColor.rgb*=c*(.9+.2*tone);`);
   };
   return m;

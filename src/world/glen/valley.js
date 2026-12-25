@@ -598,7 +598,7 @@ export async function makeValley(renderer, fast) {
       v = road(x, z);
     let square = min(green(x, z), court(x, z) / 5.55) * 12;
     let trail = max(sm(0.75, -0.55, v), sm(12.6, 11.4, square), sm(2, 0.1, a));
-    let grain = fieldAt(x, z) ? (fieldAt(x, z).crop === 'hay' ? 0.3 : 1) : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
+    let grain = fieldAt(x, z) ? ({ wheat: 0.35, barley: 0.35, stubble: 0.35, hay: 0.3 }[fieldAt(x, z).crop] ?? 0) : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
     if (z > 84) {
       let factor = sm(84, 129, z);
       trail = sm(0.5, -0.22, v + 0.57 * factor) * (1 - 0.85 * sm(-1.16, -1.92, v));
