@@ -26,7 +26,6 @@ Models were simplified and their textures resized for real-time use.
 
 The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools/install-visual-assets.mjs`.
 
-- Stylized Nature MegaKit: https://quaternius.com/packs/stylizednaturemegakit.html
 - Animated creatures (wolf, stag, goblin, orc): Quaternius CC0 assets mirrored in the public `Claude-gaming-world` asset repository; see its CREDITS.md for attribution: https://github.com/Master-Coder-Sudo/Claude-gaming-world/blob/main/CREDITS.md
 - Individual nature models are fetched through Drawcall Market: https://market.drawcall.ai/
 

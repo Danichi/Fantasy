@@ -50,6 +50,7 @@ a lit stretch, or when you outrun them. Each beacon keeps one stretch
 - `land.ts` is the shape of it: the shoreline, the shelf the road runs on, the
   Ledge, the Wrong Wood's hollow and the stag's hill. A pure function of x and
   z, because the terrain worker runs it too.
+- `mile.ts` plants the Lavender Mile and the vines: whole bushes near, plain mounds far, all in one crowd.
 - `figures.ts` is what people drew on the land: the stag, the lavender rows,
   Saltreach's lane. The ground map (`glen/fields.ts`) paints them and the
   planting reads the same lines. Full red under full blue means cut chalk.

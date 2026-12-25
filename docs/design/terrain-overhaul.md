@@ -40,7 +40,7 @@ Trail guides use the ordinary interaction key. Reading one records a `terrain:se
 - `terrainHeight.ts`: original regional sampler plus the shared landscape shaping pass. Terrain workers use the same function.
 - `landscape.ts`: nearby water strips, trail strips, bridges, cairns and regional geology. Construction is capped at four features per 350 ms update. Nearby bridges load first on teleport. Geometry is split into short chunks and culled by distance; static geometry is batched by material.
 - Unloading removes owned geometry, colliders **and fixed bodies**. Interior/sandbox transitions unload the landscape. `__game.landscape.stats` exposes live chunk and collider counts for profiling.
-- `waterLevel.ts`, `GroundWindow`, `StylizedNature` and creature population consult the new local water/path data.
+- `waterLevel.ts`, `groundCover.ts`, `wildwood.ts` and creature population consult the new local water/path data.
 
 The far mesh now samples the authored world function everywhere. A per-tile coverage texture hides it only where detailed geometry has actually loaded, so pending worker jobs and teleports retain visible ground. This retains the existing terrain LOD system. Software-rendered browser timings are useful regression measurements, not a hardware performance guarantee. Use representative travel and GPU profiling before tightening minimum-spec claims.
 

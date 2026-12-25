@@ -65,7 +65,7 @@ Other regions (crypt, frontier, harbour) get their own small palettes, written d
 ## 5. Vegetation
 
 - **Grass** is the signature. Dense, knee-high (0.35 to 0.7 m), thin blades that fade from a dark root to bright tips. Visible wind gusts roll across fields as bright bands. The ground under the grass matches its colour, so the edge of the grass is invisible.
-- **Trees** have fat, soft canopies with spherised normals, so they shade like clouds rather than leaf noise. Stylised (Quaternius) models only.
+- **Trees** have fat, soft canopies with spherised normals, so they shade like clouds rather than leaf noise. They are grown in code (`src/world/glen/specimen.ts`); no pack models.
 - **Flowers** grow in clusters of one colour (white, yellow, violet), not scattered evenly.
 - **Undergrowth:** bushes, ferns and tall grass tufts collect around rocks, fences and walls.
 
@@ -110,7 +110,7 @@ an isolated approval model; the cast retains the existing style until approval.
 
 - Target 30 to 45 fps at 1080p, with dynamic resolution holding the rest.
 - Grass: about 120k blades near the player on Medium (40k on Low, 250k on High). Grass doesn't cast shadows.
-- Vegetation beyond 120 m uses impostors or merged low-LOD meshes.
+- Vegetation far off uses a simpler model of itself; on the skyline one crown stands for three (`src/world/glen/greenery.ts`).
 - Only the sun casts shadows, and the shadow box follows the player.
 
 ## 10. Checking work
