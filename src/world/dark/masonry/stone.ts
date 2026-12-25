@@ -9,11 +9,17 @@ export const SHAFT = { value: new THREE.Vector4(0, 0, 0.001, -100) };
 // Dressed stone in two casts: pale crusted limestone above the old tide line,
 // near-black below it, with a broken edge between and black tears run down
 // from every ledge. (Vertex colour: tint; alpha: the line's height / 64 m.)
+/** Great walls seen whole: a hundred metres off, the tears run together into broad stains, and it is the courses you see. */
+const FAR_TEAR = /* glsl */ `float awa=smoothstep(42.,125.,dDist); tear=mix(tear,smoothstep(.46,.80,dN(vec3(vDW.x*.42,vDW.y*.030,vDW.z*.42))*.7+dN(vec3(vDW.x*1.3,vDW.y*.07,vDW.z*1.3))*.38)*flank*.9,awa);`;
+const FAR_WALL = /* glsl */ `if(awa>.01){ float cy=vDW.y/1.55, row=floor(cy), fy=fract(cy), px=fwidth(cy), k=awa*flank*(1.-smoothstep(.35,.9,px));
+    col*=mix(1.,mix(.74,1.20,smoothstep(.28,.72,dN(vec3(vDW.x*.55,row*5.7+.5,vDW.z*.55)))),k);
+    col*=1.-k*.42*(1.-smoothstep(.05,.09+px,min(fy,1.-fy))); }`;
 const STONE = /* glsl */ `
 { float tide=vColor.a*SPAN+LOW, n1=dF(vDW*.55+3.), n2=dN(vDW*5.3);
   float up=smoothstep(-.13,.13,vDW.y-tide+(n1-.5)*1.7+(n2-.5)*.30);
   float flank=1.-smoothstep(.25,.7,abs(dBase.y));
   float tear=smoothstep(.50,.80,dN(vec3(vDW.x*2.9,vDW.y*.16,vDW.z*2.9))*.72+dN(vec3(vDW.x*9.,vDW.y*.34,vDW.z*9.))*.36)*flank;
+  FAR_TEAR
   float bed=dN(vec3(vDW.x*.6,vDW.y*6.5,vDW.z*.6)+n1*3.);
   vec3 grain=mix(vec3(1.),dHue,.82)*(.80+.40*n2);
   vec3 pale=mix(vec3(.255,.224,.192),vec3(.385,.350,.306),smoothstep(.3,.7,n1))*mix(.86,1.08,bed);
@@ -21,6 +27,7 @@ const STONE = /* glsl */ `
   vec3 black=mix(vec3(.026,.025,.029),vec3(.062,.057,.060),smoothstep(.3,.75,n1*.6+n2*.4));
   black=mix(black,vec3(.13,.118,.108),smoothstep(.62,.80,dN(vec3(vDW.x*3.3,vDW.y*.22,vDW.z*3.3)))*flank*.55);
   col=mix(black,pale,up)*grain;
+  FAR_WALL
   // Dirt in the joints. (Across a worn arris the normal blends from one face to the next and comes up short: that is the joint.)
   float seam=smoothstep(.015,.22,1.-length(vDN));
   col*=1.-seam*mix(.62,.30,smoothstep(.2,.8,dn.y));
@@ -43,9 +50,10 @@ const STONE = /* glsl */ `
 }`;
 
 export function courtStone(veins = 0.8, span: readonly [number, number] = [0, 64]) {
+  const own = span[0] !== 0; // (a place with great walls)
   return darkSurface({
     scan: 'rock', tile: 2.3, tint: 0xffffff, bump: 1.15, rough: 0.9, pars: 'uniform vec4 gShaft; uniform float gDown;', uniforms: { gShaft: SHAFT, gDown: SHAFT_DOWN },
-    extra: STONE.replace('SPAN', span[1].toFixed(1)).replace('LOW', `(${span[0].toFixed(1)})`).replace('VEIN', `{ float vn=dVein(vDW+11.,.011)*smoothstep(.55,.70,dN(vDW*.12+40.))*(1.-smoothstep(60.,150.,dDist)); col*=1.-.75*vn; dGlow+=vec3(.20,.09,1.)*vn*${veins.toFixed(2)}; }`),
+    extra: STONE.replace('FAR_TEAR', own ? FAR_TEAR : '').replace('FAR_WALL', own ? FAR_WALL : '').replace('SPAN', span[1].toFixed(1)).replace('LOW', `(${span[0].toFixed(1)})`).replace('VEIN', `{ float vn=dVein(vDW+11.,.011)*smoothstep(.55,.70,dN(vDW*.12+40.))*(1.-smoothstep(60.,150.,dDist)); col*=1.-.75*vn; dGlow+=vec3(.20,.09,1.)*vn*${veins.toFixed(2)}; }`),
     mat: { vertexColors: true },
   });
 }

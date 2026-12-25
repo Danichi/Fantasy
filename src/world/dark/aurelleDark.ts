@@ -244,7 +244,7 @@ add('cutting', (s, ash) => {
     }
   }
 }, { far: 700 });
-add('rim-road', (s, ash) => pilgrimRoad(s, ash, [round(232, -66), round(236, -52), round(236, -40), round(236, -24), round(238, -10), world(HEAD + 16, 0)], 26), { far: 260 });
+add('rim-road', (s, ash) => pilgrimRoad(s, ash, [round(232, -66), round(238, -54), round(245, -40), round(245, -24), round(241, -10), world(HEAD + 16, 0)], 26), { far: 260 });
 
 // ---- The floor ----
 /** The way down the middle, where the rift crosses it */

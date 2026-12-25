@@ -75,7 +75,7 @@ test('the dry harbour can be walked from the Sunwheel to its floor and up the se
     // From the Sunwheel along the road to the head of the great stair, and down it: five walls, five quays, the floor.
     const at = A.world, round = A.round, E = [0, 1, 2, 3, 4].map((i) => A.edge(i, 0));
     go(3706, -1062);
-    const road = walk([...A.CUTTING.slice(1), round(240, -68), round(236, -52), round(236, -24), at(E[0] + 16, 0)]);
+    const road = walk([...A.CUTTING.slice(1), round(240, -68), round(238, -54), round(245, -40), round(245, -24), round(241, -10), at(E[0] + 16, 0)]);
     const steps: [number, number][] = [at(E[0] + 14, 0)];
     for (const e of E) steps.push(at(e + 2, 0), at(e - 18, 0));
     go(...at(E[0] + 16, 0));
