@@ -1,3 +1,4 @@
+import { farPlaces } from './render/farPlaces';
 import { settle } from './render/settled';
 import { cameraWaterLevel } from './world/waterLevel';
 import { services as valleyServices, safeResume } from './world/glen/district';
@@ -2443,6 +2444,7 @@ async function boot() {
   await r.renderer.compileAsync(r.scene, r.camera);
   mark('shaders');
   // The towns and the country are built: plainer versions for far off, and no second copy of them in memory.
+  farPlaces(r.scene);
   for (const o of r.scene.children) if (SETTLED.has(o.name)) settle(o);
   last = performance.now();
   requestAnimationFrame(frame);

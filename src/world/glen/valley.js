@@ -481,6 +481,10 @@ export async function makeValley(renderer, fast) {
   // Everything built so far went in house by house. Weld it into one mesh per
   // material and square of ground, so the village is dozens of draws, not hundreds.
   function weld() {
+    if (stones.i.length) {
+      batches.rock = stones;
+      flush();
+    }
     const cell = 110,
       spot = new V(),
       byKind = new Map();
@@ -491,7 +495,7 @@ export async function makeValley(renderer, fast) {
     }
     loose.length = 0;
     for (let [k, list] of byKind) {
-      if (list.length < 2) continue;
+      if (list.length < 2 && k !== 'rock') continue;
       // Every square shares the one set of points, so from afar they can go in a single draw.
       let bins = new Map(),
         all = { v: [], n: [], uv: [], c: [] };
@@ -1291,6 +1295,21 @@ export async function makeValley(renderer, fast) {
     if (!a.has(k)) a.set(k, []);
     a.get(k).push([new M().compose(new V(x, y, z), q, new V(w, h, d)), color(c)]);
   }
+  const stones = { v: [], n: [], uv: [], c: [], i: [] };
+  function stone(g, m, c) {
+    let { position: p, normal: n, uv: u } = g.attributes,
+      nn = new T.Matrix3().setFromMatrix4(m),
+      base = stones.v.length / 3,
+      v = new V();
+    for (let i = 0; i < p.count; i++) {
+      stones.v.push(...v.fromBufferAttribute(p, i).applyMatrix4(m));
+      stones.n.push(...v.fromBufferAttribute(n, i).applyMatrix3(nn).normalize());
+      stones.uv.push(u.getX(i), u.getY(i));
+      stones.c.push(...c);
+      if (!g.index) stones.i.push(base + i);
+    }
+    if (g.index) for (let i of g.index.array) stones.i.push(base + i);
+  }
   // Every small thing in the village that there are many of: one crowd, so only
   // those in sight and big enough to see are drawn, plainer the smaller they look.
   const pieces = new Scatter('Village pieces', 24, 0),
@@ -1298,6 +1317,11 @@ export async function makeValley(renderer, fast) {
   function done() {
     for (let [g, variants] of groups)
       for (let [k, list] of variants) {
+        // (rocks come in many shapes with a few copies of each: as crowds they would be a draw for every shape)
+        if (k === 'rock') {
+          for (let [m, c] of list) stone(g, m, c);
+          continue;
+        }
         let id = pieceKinds.get(g)?.get(k);
         if (id === undefined) {
           id = pieceKinds.size * 100 + (pieceKinds.get(g)?.size ?? 0);
