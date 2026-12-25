@@ -90,7 +90,7 @@ void main(){
  if(sky)dist=3000.;
  // Interleaved gradient noise, moved on each frame by the golden ratio.
  float jitter=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715)))+turn*.61803399);
- float span=min(dist,REACH),sun=0.,all=0.,mist=0.;
+ float span=min(dist,REACH),sun=0.,open=0.,mist=0.;
  vec2 blown=vec2(airDrift,.32*airDrift)*.35;
  if(rays>.001||valleyMist>.01)for(int i=0;i<steps;i++){
   // Short steps near, long ones far: that is how a beam is seen.
@@ -105,11 +105,11 @@ void main(){
   }
   if(rays>.001){
    float rho=(thick.x*exp(-h*thick.y)+thick.z)*(.55+.45*wisps)*exp(-t*airFade);
-   if(rho>.00002){all+=rho*dt;sun+=rho*dt*lit(p)*(1.-cloudOver(p)*uClouds*.8);}
+   if(rho>.00002){open+=rho*dt;sun+=rho*dt*lit(p)*(1.-cloudOver(p)*uClouds*.8);}
   }
  }
  // Open sunlit air is only haze, and the haze is laid on already. A beam is light beside shade.
- sun*=mix(.3,1.,smoothstep(0.,.4,1.-sun/max(all,.00001)));
+ sun*=mix(.3,1.,smoothstep(0.,.4,1.-sun/max(open,.00001)));
  vec4 now=vec4(sun,mist*.009*valleyMist,z,lampAir(ray,dist,uCamPos,humid));
  vec4 last=previousVP*vec4(sky?ray*400.:wp-uCamPos,1.);
  vec2 uv=last.xy/max(.0001,last.w)*.5+.5;
