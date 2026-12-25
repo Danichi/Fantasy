@@ -110,7 +110,8 @@ for (const [n, g] of GONE.entries()) add(`fall-${n}`, (s, ash) => {
 /** What stands on the quays. [quay, bearing, metres in from its edge] */
 const onQuay = (i: number, a: number, back: number) => round(edge(i, a) + back, a);
 const radial = (a: number) => { const [x, z] = round(1, a); return Math.atan2(z - MID.z, x - MID.x); };
-const clear = (i: number, a: number, m: number) => STAIRS.every((t) => (t.i !== i && t.i !== i - 1) || Math.abs(t.a - a) * D * edge(i, a) > t.wide / 2 + m) && gone(i, a) < 0.5 && gone(i - 1, a) < 3;
+const STORES = [[1, -39], [2, -20], [3, -57], [1, 39], [3, 33], [2, -66], [1, -14], [3, 8.5]] as const;
+const clear = (i: number, a: number, m: number) => (m < 8 || STORES.every(([j, b]) => j !== i || Math.abs(b - a) * D * edge(i, a) > 11)) && STAIRS.every((t) => (t.i !== i && t.i !== i - 1) || Math.abs(t.a - a) * D * edge(i, a) > t.wide / 2 + m) && gone(i, a) < 0.5 && gone(i - 1, a) < 3;
 {
   let seed = 1;
   for (const [i, step, off, back, m0, m1] of [[1, 9.5, 4, 17, 9, 13], [2, 12, 8, 15.5, 8.5, 12], [3, 13.5, 3, 15, 8, 12]] as const) {
@@ -145,6 +146,19 @@ add('porch', (s, ash) => {
     if (row === 0 && noise3(k * 0.9, 5, 3) < 0.56 && s.r() < 0.6) { const [p, q] = onQuay(i, a, 18.5); s.stone([(x + p) / 2, y + 7.3, (z + q) / 2], [7.8, 0.6, 0.9], E(0, turn, 0), { rough: 0.05, bevel: 0.07, chip: 0.4, skew: 0.01 }); }
   }
   for (let k = 0; k < 5; k++) mound(ash, ...onQuay(i, mix(a0, a1, (k + 0.5) / 5), 20), 5, 2.2, 0.7, k);
+}, { far: 700 });
+// Store-towers, a storey or two of them left, and the needles that marked the berths.
+for (const [n, [i, a, h, whole]] of ([[1, -39, 19, 1], [2, -20, 17, 0], [3, -57, 16, 1], [1, 39, 21, 0], [3, 33, 15, 0], [2, -66, 15, 0], [1, -14, 16, 0], [3, 8.5, 13, 1]] as const).entries()) add(`store-${n}`, (s, ash) => {
+  const [x, z] = onQuay(i, a, 21), y = QUAYS[i]!;
+  framed(s, [x, y, z], -radial(a) - Math.PI / 2, () => tower(s, { x: 0, z: 0, y: 0, foot: [4.6, 4], head: [3.5, 3], h, tide: y + 5, course: 0.92, len: 1.75, band: 8.5, crown: !!whole, cuts: (sd) => (sd % 2 ? [] : [{ u0: 0.38, u1: 0.62, v0: 0.2, v1: 3.4 }, { u0: 0.42, u1: 0.58, v0: 9.6, v1: 11.6 }]), top: whole ? undefined : (sd, u) => h * (0.55 + 0.5 * noise3(u * 1.8 + sd * 1.3, n, 3)) }));
+  if (!whole) rubble(s, ...onQuay(i, a + 2.6, 15), 4.5, 60, 1.6, 0.9);
+  mound(ash, ...onQuay(i, a - 2, 15.5), 4, 2.4, 0.7, a);
+}, { far: 900 });
+add('needles', (s) => {
+  for (const [i, a, h] of [[4, -19, 15], [4, 20, 15], [2, 6, 12], [2, -9, 12], [4, 47, 13], [4, -63, 13]] as const) {
+    const [x, z] = onQuay(i, a, 7.4), y = QUAYS[i]!, t = -radial(a);
+    framed(s, [x, y, z], t, () => { for (const [w, y0, y1] of [[2.6, -0.3, 0.9], [2.1, 0.9, 1.7]] as const) s.stone([0, (y0 + y1) / 2, 0], [w, y1 - y0 - 0.02, w], E(0, 0, 0), { rough: 0.05, bevel: 0.08, chip: 0.4 }); s.tide = y + 4; tower(s, { x: 0, z: 0, y: 1.6, foot: [0.72, 0.72], head: [0.42, 0.42], h, tide: y + 4.5, course: 1.3, len: 1.6, top: (sd, u) => (a % 2 ? h : h * (0.7 + 0.2 * noise3(u * 2 + sd, a, 1))) }); });
+  }
 }, { far: 700 });
 // Bollards along every edge, worn by ropes that were never tied to them.
 for (let i = 1; i < 5; i++) add(`bollards-${i}`, (s) => {
@@ -189,7 +203,7 @@ add('sun-gate', (s, ash) => {
       tower(s, { x: cx, z: 0, y: 0, foot: [3.4, 2.9], head: [2.5, 2.1], h, tide: y + 5, course: 1.0, len: 1.9, band: 10.4, crown: true, top: k > 0 ? undefined : (sd, u) => h - 4.4 * smooth(0.35, 0.8, noise3(u * 1.7 + sd, 4, 2)) });
       s.sunwheel(new THREE.Matrix4().compose(V(cx, 7.4, -2.62), new THREE.Quaternion().setFromEuler(E(-Math.PI / 2 - 0.05, 0, 0)), V(1, 1, 1)), 1.55, 0.14, { field: true });
     }
-    // The lintel, and on it a wheel stood on its rim: twice a year, they said, the sun would hang in it.
+    // The lintel, and on it a wheel stood on its rim: twice a day, at dawn and at dusk, the sun hangs in it.
     s.tide = -10;
     for (const [w, h, dz, yy] of [[21, 1.7, 3.2, 12.3], [18.4, 1.0, 3.7, 13.65]] as const) for (let k = 0; k < 3; k++) s.stone([(k - 1) * (w / 3), yy, 0], [w / 3 - 0.03, h, dz], E(0, 0, s.rnd(-0.004, 0.004)), { rough: 0.05, bevel: 0.1, chip: 0.4, skew: 0.006 });
     s.solid([0, 12.6, 0], [10, 1.4, 1.6]);
@@ -266,8 +280,8 @@ for (const [n, [a, l, r]] of PAIRS.entries()) add(`lamplighters-${n}`, (s, ash) 
 const beach = (s: Mason, a: number, t: number, dy: number, rot: THREE.Euler, build: () => void) => { const [x, z] = world(a, t); framed(s, [x, FLOOR + dy, z], rot, build); };
 add('ship-great', (s, ash) => {
   // The biggest of them, over on her side against the pier, her deck to the way.
-  beach(s, 12, -112, 1.6, E(-0.035, SUNWARD + 0.22, -0.52, 'YXZ'), () => hull(s, { long: 66, beam: 17, high: 10.5, seed: 3, mast: 21, lost: (u, k, side) => (side > 0 ? 0.55 * smooth(0.42, 0.75, noise3(u * 4, k * 3, 7)) + 0.6 * smooth(0.75, 1, k) * noise3(u * 6, 2, 2) : smooth(0.55, 0.72, noise3(u * 3.4 + 2, k * 2.4, 3)) * 0.95) }));
-  for (const [a, t, rx, rz, h] of [[4, -121, 24, 8, 2.6], [26, -120, 18, 7, 2.0], [-14, -116, 12, 6, 1.6], [10, -102, 16, 4, 0.9]] as const) mound(ash, ...world(a, t), rx, rz, h, SUNWARD + Math.PI / 2 + 0.22);
+  beach(s, -30, -106, 1.6, E(-0.035, SUNWARD + 0.22, -0.52, 'YXZ'), () => hull(s, { long: 66, beam: 17, high: 10.5, seed: 3, mast: 21, lost: (u, k, side) => (side > 0 ? 0.55 * smooth(0.42, 0.75, noise3(u * 4, k * 3, 7)) + 0.6 * smooth(0.75, 1, k) * noise3(u * 6, 2, 2) : smooth(0.55, 0.72, noise3(u * 3.4 + 2, k * 2.4, 3)) * 0.95) }));
+  for (const [a, t, rx, rz, h] of [[-38, -115, 24, 8, 2.6], [-14, -113, 14, 6, 2.0], [-56, -112, 12, 6, 1.6], [-32, -96, 16, 4, 0.9]] as const) mound(ash, ...world(a, t), rx, rz, h, SUNWARD + Math.PI / 2 + 0.22);
 }, { far: 1100 });
 add('ship-dock', (s, ash) => {
   // One shored upright on her blocks, half built or half broken up.
@@ -283,17 +297,16 @@ add('ship-dock', (s, ash) => {
 }, { far: 1100 });
 add('ship-broken', (s, ash) => {
   // One that broke her back coming down, her two halves apart; the bow looks at the gate.
-  beach(s, -112, -84, 0.3, E(-0.2, SUNWARD + Math.PI - 0.5, 0.22, 'YXZ'), () => hull(s, { long: 56, beam: 14.5, high: 9, seed: 15, from: 0.02, lost: (u, k) => smooth(0.5, 0.75, noise3(u * 4, k * 3, 21)) * 0.8 + (u < 0.14 ? 0.5 : 0) }));
-  beach(s, -86, -100, -0.8, E(0.14, SUNWARD + Math.PI - 0.95, -0.34, 'YXZ'), () => hull(s, { long: 56, beam: 14.5, high: 9, seed: 16, to: -0.06, lost: (u, k) => smooth(0.45, 0.72, noise3(u * 4, k * 3, 27)) * 0.9 + (u > -0.2 ? 0.5 : 0) }));
-  for (const [a, t, r] of [[-98, -92, 9], [-116, -74, 7], [-80, -108, 8]] as const) { mound(ash, ...world(a, t), r * 1.4, r * 0.8, 1.5, a); rubble(s, ...world(a, t), 5, 30, 1.1, 0.3); }
+  beach(s, -116, -76, 0.3, E(-0.2, SUNWARD + Math.PI - 0.5, 0.22, 'YXZ'), () => hull(s, { long: 56, beam: 14.5, high: 9, seed: 15, from: 0.02, lost: (u, k) => smooth(0.5, 0.75, noise3(u * 4, k * 3, 21)) * 0.8 + (u < 0.14 ? 0.5 : 0) }));
+  beach(s, -96, -122, -0.8, E(0.14, SUNWARD + Math.PI - 0.95, -0.34, 'YXZ'), () => hull(s, { long: 56, beam: 14.5, high: 9, seed: 16, to: -0.06, lost: (u, k) => smooth(0.45, 0.72, noise3(u * 4, k * 3, 27)) * 0.9 + (u > -0.2 ? 0.5 : 0) }));
+  for (const [a, t, r] of [[-108, -92, 9], [-118, -72, 7], [-92, -124, 8]] as const) { mound(ash, ...world(a, t), r * 1.4, r * 0.8, 1.5, a); rubble(s, ...world(a, t), 5, 30, 1.1, 0.3); }
 }, { far: 1000 });
 add('leviathan', (s, ash) => {
   leviathan(s, [world(-70, 66), world(-52, 76), world(-28, 82), world(-2, 80), world(20, 70), world(38, 72)].map(([x, z]) => V(x, 0, z)), 12.5, G);
   for (const [a, t, r] of [[-46, 84, 9], [-20, 76, 10], [8, 82, 9], [-66, 72, 6]] as const) mound(ash, ...world(a, t), r * 1.5, r * 0.7, 1.1, a);
 }, { far: 1000 });
-for (const [n, [a, L, b]] of ([[-55, 74, -0.16], [36, 60, 0.12]] as const).entries()) add(`pier-${n}`, (s) => {
-  const p = round(edge(4, a) + 1.2, a), [x, z] = round(1, a), u = Math.atan2(MID.z - z, MID.x - x) + b;
-  pier(s, p, [p[0] + Math.cos(u) * L, p[1] + Math.sin(u) * L], QUAYS[4], FLOOR, 8.4, (i, m) => (n ? (i === 2 ? 0.05 : i === m - 1 ? 0.4 : 1) : i < 4 ? 1 : i === 4 ? 0.35 : i === m - 1 ? 0 : 0.6));
+for (const [n, [a, to]] of ([[-52, [-6, -80]], [36, [24, 52]]] as const).entries()) add(`pier-${n}`, (s) => {
+  pier(s, round(edge(4, a) + 1.2, a), world(to[0], to[1]), QUAYS[4], FLOOR, 8.4, (i, m) => (n ? (i === 2 ? 0.05 : i === m - 1 ? 0.4 : 1) : i < 4 ? 1 : i === 4 ? 0.35 : i === m - 1 ? 0 : 0.6));
 }, { far: 900 });
 
 // ---- The sea wall ----

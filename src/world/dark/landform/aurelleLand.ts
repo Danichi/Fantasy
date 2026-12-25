@@ -66,6 +66,23 @@ function benches(x: number, z: number) {
   const h = (noise3(x / 84, 1, z / 84) * 1 + noise3(x / 31, 4, z / 31) * 0.42 + noise3(x / 12, 6, z / 12) * 0.13) * 15 / 3.1, n = Math.floor(h);
   return (n + smooth(0.34, 0.66, h - n) * 0.86 + (h - n) * 0.14) * 3.1 - 9.5;
 }
+/** The tableland behind the old shore, bitten through where the sun goes down to it: how far (m) it stands over the ground. */
+export const BITE = { r: 415, half: 66, top: 74 };
+function tableland(x: number, z: number, r: number, a: number) {
+  if (r < 285 || a < -62 || a > 52) return 0;
+  const along = a * D * BITE.r, wander = wave(a / 6.3, 101) * 15 + wave(a / 2.1, 102) * 6 + wave(a / 0.8, 103) * 2.2, front = 352 + wander + 26 * smooth(0, 62, Math.abs(a)), d = r - front;
+  // Scree, a sheer face, a shelf, another face, the top.
+  const lip = BITE.top * (0.86 + 0.2 * noise3(x / 130, 8, z / 130)) + (noise3(x / 26, 9, z / 26) - 0.5) * 6;
+  let h = lip * (0.30 * smooth(-46, 0, d) ** 1.7 + 0.34 * smooth(-1.5, 5, d) + 0.05 * smooth(5, 17, d) + 0.31 * smooth(16, 21.5, d));
+  h *= smooth(200, 118, d + wave(a / 4, 104) * 14);
+  // Its two ends come down in broken steps.
+  const end = smooth(-60, -44, a) * smooth(50, 35, a) + (noise3(x / 38, 11, z / 38) - 0.5) * 0.3;
+  h *= smooth(0.12, 0.3, end) * 0.35 + smooth(0.42, 0.52, end) * 0.35 + smooth(0.66, 0.74, end) * 0.3;
+  // The bite: a clean round one, fluted by whatever took it.
+  const flute = Math.sin(along * 0.42 + noise3(x / 19, 3, z / 19) * 5) * 1.3, w = Math.abs(along) / (BITE.half + flute);
+  if (w < 1) h = Math.min(h, Math.max(0, lip * (1 - Math.sqrt(1 - w * w) * 1.12)) + (noise3(x / 11, 5, z / 11) - 0.5) * 1.5);
+  return h;
+}
 const crag = (x: number, z: number, k: number) => Math.abs(noise3(x / k, 5.3, z / k) * 2 - 1);
 
 /** The land in here is all its own; within `FADE` of the edges it becomes the living land's. */
@@ -102,7 +119,7 @@ export function aurelleShape(x: number, z: number, living: () => number) {
   } else if (r > R) {
     const out = r - R, sea = shore(a);
     // The old shore: level by the edge, then broken ground climbing away from it.
-    y = QUAYS[0] + smooth(14, 62, out) * benches(x, z) + smooth(60, 330, out) * 26 * smooth(70, 0, Math.abs(a + 8));
+    y = QUAYS[0] + smooth(14, 62, out) * benches(x, z) + tableland(x, z, r, a);
     const quay = smooth(FROM - 5, FROM, a) * smooth(TO + 5, TO, a);
     if (quay < 1) y += (1 - quay) * (crag(x, z, 21) * 8 - 2.5 + wave(a / 11, 91) * 4) * smooth(0, 14, out) * smooth(MOUTH, MOUTH - 16, Math.abs(a));
     // Down onto the wall's own head at the two ends.

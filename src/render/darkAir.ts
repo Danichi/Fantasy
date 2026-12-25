@@ -77,7 +77,7 @@ export class DarkAir {
     if (u) {
       (u.uHazeColor.value as THREE.Color).copy(a.haze).lerp(b.haze, night);
       (u.uSunColor.value as THREE.Color).copy(a.glow).lerp(b.glow, night);
-      u.uHaze.value = L(a.thick, b.thick, night);
+      u.uHaze.value = L(a.thick, b.thick, night) * (0.55 + 0.45 * AIR_FLOOR.mist);
       u.uClear.value = 1; // (the living world's blue distance has no place here)
       u.uMist.value = 0;
       u.uClouds.value = 0;

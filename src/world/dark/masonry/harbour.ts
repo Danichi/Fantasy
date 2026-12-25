@@ -220,11 +220,11 @@ export function leviathan(m: Mason, line: THREE.Vector3[], tall: number, ground:
     for (const s of [-1, 1]) {
       const v = noise3(i * 1.7, s * 4, 8), pts: [number, number, number, number, number][] = [], k = v > 0.78 ? 0.42 : v > 0.7 ? 0.7 : 1, lean = m.rnd(-0.12, 0.12);
       for (let j = 0; j <= 10; j++) {
-        const a = (j / 10) * k, h = Math.sin(a * 2.6) * big, o = (1 - Math.cos(a * 2.05)) * big * 0.62 * (1 - 0.32 * smooth(0.6, 1, a)) + r * 0.7, th = mix(0.36, 0.13, a) * (tall / 9);
+        const a = (j / 10) * k, h = (1 - Math.cos(a * 1.95)) * 0.74 * big, o = Math.sin(a * 2.62) * big * 0.6 + r * 0.7, th = mix(0.36, 0.13, a) * (tall / 9);
         pts.push([p.x + side.x * s * o + t.x * (h * (0.16 + lean)), y + r * 0.5 + h, p.z + side.z * s * o + t.z * (h * (0.16 + lean)), th * 1.5, th]);
       }
       m.limb(pts, V(t.x, 0, t.z).normalize(), { tint: m.rnd(0.86, 1.08) });
-      const f = pts[4]!;
+      const f = pts[6]!;
       m.solid([f[0], f[1] - big * 0.3, f[2]], [0.35, big * 0.45, 0.35]);
       // (or it lies where it fell)
       if (k < 1) { const x = p.x + side.x * s * big * 0.95, z = p.z + side.z * s * big * 0.95, y1 = ground(x, z); m.limb([[x, y1 + 0.1, z, 0.3, 0.2], [x + side.x * s * 1.6 + t.x, y1 + 0.55, z + side.z * s * 1.6 + t.z, 0.26, 0.18], [x + side.x * s * 3.1 + t.x * 1.4, y1 + 0.1, z + side.z * s * 3.1 + t.z * 1.4, 0.12, 0.1]], UP); }
