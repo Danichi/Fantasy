@@ -163,6 +163,8 @@ export class Strip {
       if ((k & 1023) === 0 && performance.now() - t0 > 4) { yield; t0 = performance.now(); }
     }
     normals();
+    // Its two ends are tucked under the land they meet: no light gets in between.
+    for (const a of [0, rows - 1]) for (let b = 0; b < across; b++) P[(a * across + b) * 3 + 1]! -= 0.6;
     yield;
     const out: THREE.BufferGeometry[] = [], per = Math.max(2, Math.round(chunk / fine));
     for (let a0 = 0; a0 < rows - 1; a0 += per) {
