@@ -535,7 +535,7 @@ export class OrcMob implements Target {
     }
 
     if (!this.grounded) this.vel.y -= GRAV * dt;
-    else this.vel.y = Math.max(Math.min(this.vel.y, 0) - 2 * dt, -2); // (held down, never gathering speed)
+    else this.vel.y = Math.max(Math.min(this.vel.y, 0) - 2 * dt, -0.35); // (held down, but not so hard that it drags him back on a climb)
 
     // A man standing still on firm ground needs no moving.
     const still = !!this.duty && this.state === 'idle' && this.grounded && Math.hypot(this.vel.x, this.vel.z) < 0.03;

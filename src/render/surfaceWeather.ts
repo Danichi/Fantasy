@@ -1,4 +1,5 @@
 import { fieldMap } from './grassSnow';
+import { sheetGL } from '../world/glen/country';
 import * as T from 'three';
 import { trackGL, trackUniforms } from '../world/glen/tracks';
 
@@ -12,7 +13,7 @@ export function surfaceUniforms() {
     windStrength: { value: 0 },
   };
 }
-export const surfaceGL = /* glsl */ `
+export const surfaceGL = sheetGL + /* glsl */ `
 ${trackGL}
 // reservoirs holds wetness, snowpack, standing water and frost
 uniform sampler2D fieldCover;
@@ -75,9 +76,9 @@ vec3 surfaceWeather(vec3 col,vec3 wp,vec3 ray,vec3 n,float dist,float continuity
  float cover=smoothstep(.025,.68,layer+.22*(fine-.5)*min(1.,reservoirs.y*5.));
  // Blend from local roof detail into the same canopy shade used by
  // grass. Tall branches admit drifting snow even in their lee.
- vec2 fieldUV=(p+768.)/vec2(3456.,1408.);
+ vec2 fieldUV=landUV(p);
  float canopy=0.;
- if(textureSize(fieldCover,0).x>1 && all(lessThan(abs(fieldUV-.5),vec2(.5))))
+ if(textureSize(fieldCover,0).x>1 && landEdge(p)>0.)
    canopy=1.-smoothstep(.24,.97,textureLod(fieldCover,fieldUV,1.).a);
  float local=open+(1.-open)*.48*canopy*branches;
  float snowAccess=mix(local,1.-.57*canopy,smoothstep(8.,17.,dist)*canopy);

@@ -1,5 +1,5 @@
 import { erodedRise } from './geology';
-import { beckBridges, beckHalf, campShelves, CRYPT_AT, fenPools, greyBeck, quarryDrift, quarryLake } from '../glen/glenlands';
+import { beckBridges, beckHalf, campShelves, CRYPT_AT, blackBeck, fenPools, GRAVEWOOD_AT, gravewoodReach, greyBeck, quarryDrift, quarryLake } from '../glen/glenlands';
 // Authored landforms and water share this pure index with the terrain worker.
 // Ground stays a heightfield; bridge decks and natural arches are separate solids.
 import { ROAD_POLYS, CROWN_SITES, crownSitePoint, roadPoint } from '../roadData';
@@ -14,7 +14,7 @@ import { macroElevAt, SEA_LEVEL, GW, WORLD_X0, WORLD_Z0, CELL } from '../worldMa
 export type Point = readonly [number, number];
 export type Knot = readonly [number, number, number];
 export type Height = (x: number, z: number) => number;
-export const TERRAIN_REVISION = 7;
+export const TERRAIN_REVISION = 8;
 const clamp = (n: number) => Math.max(0, Math.min(1, n));
 const smooth = (a: number, b: number, n: number) => {
   const t = clamp((n - a) / (b - a));
@@ -117,6 +117,7 @@ export const WATERCOURSES: Watercourse[] = [
     current: 0.35,
   },
   { id: 'greybeck', name: 'Grey Beck', knots: greyBeck, width: beckHalf, depth: 0.75, bank: 2, current: 0.22 },
+  { id: 'blackbeck', name: 'The Black Beck', knots: blackBeck, width: beckHalf, depth: 0.75, bank: 2, current: 0.05 },
   {
     id: 'lantern',
     name: 'Lantern Beck',
@@ -255,7 +256,7 @@ export interface BankExit {
   end: Point;
   level: number;
 }
-const glenWater = (id: string) => id === 'greybeck' || id === quarryLake.id || fenPools.some((p) => p.id === id);
+const glenWater = (id: string) => id === 'greybeck' || id === 'blackbeck' || id === quarryLake.id || fenPools.some((p) => p.id === id);
 export const BANK_EXITS: BankExit[] = [
   // The Glen's shallow pools and beck can be waded out of anywhere.
   ...PONDS.filter((p) => !glenWater(p.id)).flatMap((p) =>
@@ -297,8 +298,9 @@ export const TRAILS: Trail[] = [
       [-470, 72],
       [-560, 20],
       [-592, -120],
-      [-566, -256],
-      [-492, -338],
+      [-584, -286],
+      [-530, -326],
+      [-470, -356],
       [-402, -388],
       [-330, -382],
       [-300, -350],
@@ -332,7 +334,7 @@ export const TRAILS: Trail[] = [
     points: [
       [557, 98],
       [650, -120],
-      [650, -400],
+      [668, -290],
       [900, -450],
       [1150, -300],
       [1160, -60],
@@ -357,15 +359,35 @@ export const TRAILS: Trail[] = [
     id: 'gravewood-high',
     name: 'Gravewood Rim',
     points: [
-      [-230, 80],
-      [-440, 170],
-      [-520, 330],
-      [-470, 480],
-      [-270, 490],
-      [-240, 350],
-      [-340, 306],
+      [503, -225],
+      [592, -318],
+      [720, -356],
+      [866, -420],
+      [908, -560],
+      [850, -704],
+      [736, -712],
+      [694, -650],
+      [700, -584],
     ],
     hint: 'Stay on the rim for the long approach. The stone steps descend toward the graveyard gate.',
+  },
+  {
+    id: 'beck-meadow',
+    name: 'Beck Meadow Walk',
+    points: [
+      [-230, 80],
+      [-252, 142],
+      [-292, 206],
+      [-334, 268],
+      [-336, 330],
+      [-300, 360],
+      [-240, 368],
+      [-186, 342],
+      [-130, 338],
+      [-70, 310],
+      [-18, 314],
+    ],
+    hint: 'Through the open flowers beside the Grey Beck, and out by Fenwater Bridge.',
   },
   {
     id: 'crown-high',
@@ -511,7 +533,6 @@ const anchors: [number, number, number][] = [
   [-180, -262, 40],
   [-480, -980, 55],
   [-1100, -1460, 65],
-  [-340, 330, 35],
   [76, 98, 40],
   [98, -74, 45],
   [-80, 90, 40],
@@ -537,6 +558,8 @@ for (const a of anchors) protectedSites.add(a, ...bounds([[a[0], a[1]]], a[2] + 
 /** 0 on existing foundations/road centres, smooth apron out to the new terrain. */
 export function landscapeWeight(x: number, z: number) {
   let w = 1;
+  // The Gravewood keeps its own basin, whatever the hills round it do.
+  if (Math.abs(x - GRAVEWOOD_AT[0]) < 290 && Math.abs(z - GRAVEWOOD_AT[1]) < 270) w *= smooth(0.95, 1.25, gravewoodReach(x, z));
   // Port Aurelle's whole country is authored in portCity.ts, and the chalk bay beside it in port/coast.ts.
   const port = portWeight(x, z);
   if (port > 0.3) return 0;

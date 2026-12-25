@@ -272,10 +272,10 @@ export class Realm {
   }
 
   /** A kit dungeon's door in the overworld: where you come back out, facing which way. */
-  registerKit(def: KitDungeonDef, door: THREE.Vector3, out: THREE.Vector3, yaw: number, label: string) {
+  registerKit(def: KitDungeonDef, door: THREE.Vector3, out: THREE.Vector3, yaw: number, label: string, enabled = () => true) {
     this.kitExits[def.id] = { pos: out.clone(), yaw };
     this.overworldInteractables.push({
-      pos: door, radius: 3.2, label: () => label, enabled: () => true,
+      pos: door, radius: 3.2, label: () => label, enabled,
       action: () => void this.enterKit(def, 1, 'entrance'),
     });
   }

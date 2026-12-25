@@ -55,8 +55,9 @@ export const ROAD_SPECS: RoadSpec[] = [
   },
   {
     id: 'crypt', name: 'The Road to Riches', kind: 'lane',
-    // Leaves the river road at the fork, then climbs the coombe to the crypt under the Scar.
-    pts: [[0, -TOWN_R + 6], [6, -150], [-4, -225], [2, -296], [-26, -334], [-66, -366], [-90, -377], [-107, -388], [-112, -402], [-112, -423]],
+    // Leaves the river road at the fork, runs west under the Scar past the old
+    // quarry, goes over the pass at its end, and drops to the crypt behind.
+    pts: [[0, -TOWN_R + 6], [6, -150], [-4, -225], [-50, -224], [-100, -222], [-150, -222], [-205, -214], [-262, -222], [-312, -244], [-368, -240], [-424, -240], [-474, -252], [-522, -258], [-556, -271], [-582, -284], [-596, -314], [-594, -358], [-618, -369], [-635, -380], [-640, -394], [-640, -415]],
   },
   {
     id: 'kings', name: 'The King\'s Road', kind: 'kings',
@@ -102,13 +103,13 @@ export const ROAD_SPECS: RoadSpec[] = [
     // The northern forest road toward the elven woods.
     id: 'forest', name: 'The Greenwood Road', kind: 'lane',
     // Follows the river through its gap in the Scar.
-    pts: [[2, -296], [22, -346], [6, -398], [-22, -446], [-32, -510], [-50, -566], [-96, -630], [-160, -700], [-300, -900], [-520, -1150], [-900, -1500], [-940, -1730], [-1730, -2290], [-2842, -2931]],
+    pts: [[-4, -225], [2, -296], [22, -346], [6, -398], [-22, -446], [-32, -510], [-50, -566], [-96, -630], [-160, -700], [-300, -900], [-520, -1150], [-900, -1500], [-940, -1730], [-1730, -2290], [-2842, -2931]],
     gate: { at: [-160, -700], reason: 'An elven marker stone stands across the road: none pass into the Verdant Woods without a guide.' },
   },
   {
-    // Off the logging road, south through the fields into the dead wood.
+    // North off the King's Road at Millbrook, up the dale behind the hills and into the dead wood.
     id: 'gravewood', name: 'The Gravewood Trail', kind: 'trail',
-    pts: [[-230, 80], [-252, 142], [-292, 206], [-324, 262], [-338, 296], [-340, 306]],
+    pts: [[557, 98], [549, 0], [522, -90], [502, -160], [503, -225], [518, -290], [545, -360], [562, -430], [588, -500], [628, -556], [664, -590], [690, -597], [700, -584]],
   },
   {
     // Spur trails off the King's Road.

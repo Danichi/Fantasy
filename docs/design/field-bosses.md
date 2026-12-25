@@ -32,7 +32,7 @@ Named beasts that keep a territory somewhere in Cresha. Code: `src/bosses/`.
 |---|---|---|
 | Old Greyjaw | North-west pines above Elder Glen (-370, -210), at night | built |
 | The White Stag | Deep woods west of the Glen (-300, -20), dawn and dusk, about one day in two; a hunt | built |
-| Brine-Maw | The cove north of Gull Ridge (2182, -156), at low tide (3:00 to 6:30 and 15:00 to 18:30) | built |
+| Brine-Maw | The cove under the Ledge on the coast road (2568, -362), at low tide (3:00 to 6:30 and 15:00 to 18:30) | built |
 | Mother Ooze | The mire below the mill (215, 140), always | built |
 | The Hollow Thane | The Barrow of the Old Kings on the Crown Road, at night | built |
 | The Rust Knight | Old battlefield off the Crown Road past Kingsmile (about -2383, -854), always; the armour of a lost champion | built |

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { GroundWindow } from './groundWindow';
 import { onGraphics, Q } from '../core/settings';
 import { allGlen } from './grass';
+import { sheetGL } from './glen/country';
 import { mulberry32 } from '../core/math';
 import { FLOWER_GLSL } from './flowerNoise';
 
@@ -121,12 +122,13 @@ export class Flowers {
           uniform vec2 uCenter, uGroundOrigin; uniform float uTime, uGroundSize, uTile;
           uniform sampler2D uGround;
           varying vec2 vFUv; varying float vKind; varying float vStem;
+          ${sheetGL}
           ${FLOWER_GLSL}`,
         )
         .replace(
           '#include <begin_vertex>',
           `vec2 world = uCenter + mod(aOff.xy - uCenter + uTile * 0.5, uTile) - uTile * 0.5;
-          if(world.x >= -768. && world.x < 2552. && world.y >= -768. && world.y < 640.){
+          if(landEdge(world) > 0.){
             gl_Position=vec4(2.,2.,2.,1.);
             return;
           }

@@ -1,6 +1,7 @@
 import { waterMaterial } from '../../render/waterOptics';
 import * as THREE from 'three';
 import { SEA_SHEET } from '../port/coast';
+import { coastShore } from '../coast/land';
 import { worldHeightFn } from '../terrainHeight';
 import { macroTexture, SEA_LEVEL, WORLD_X0, WORLD_Z0, GW, GH } from '../worldMap';
 import { SKY } from '../../render/sky';
@@ -89,6 +90,25 @@ function harbourSheet() {
   return harbourChart;
 }
 
+/** The Drowned Coast's shallows, on the same scale. West of the city's sheet and a little under it. */
+const COAST_SHEET = { x: 2440, z: -1060, w: 1264, h: 1824, step: 8 };
+let coastChart: THREE.DataTexture | null = null;
+function coastSheet() {
+  if (coastChart) return coastChart;
+  const { x, z, w, h, step } = COAST_SHEET, nx = Math.round(w / step), nz = Math.round(h / step);
+  const data = new Uint8Array(nx * nz);
+  for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+    const px = x + (i + 0.5) * step, pz = z + (j + 0.5) * step;
+    const y = pz < 640 && coastShore(px, pz).d > 34 ? 6 : worldHeightFn(px, pz);
+    data[j * nx + i] = Math.max(0, Math.min(255, Math.round(((y - BED0) / BEDS) * 255)));
+  }
+  coastChart = new THREE.DataTexture(data, nx, nz, THREE.RedFormat);
+  coastChart.magFilter = coastChart.minFilter = THREE.LinearFilter;
+  coastChart.unpackAlignment = 1;
+  coastChart.needsUpdate = true;
+  return coastChart;
+}
+
 /** The puffs of wind, as the boats feel them (sail/breeze.ts). */
 function gustSheet() {
   const t = new THREE.DataTexture(new Uint8Array(GUST_CHART), GUST_SIZE, GUST_SIZE, THREE.RedFormat);
@@ -108,6 +128,8 @@ export class Ocean {
     uWorld: { value: new THREE.Vector4(WORLD_X0, WORLD_Z0, GW, GH) },
     tHarbour: { value: null as THREE.Texture | null },
     uHarbour: { value: new THREE.Vector4(SEA_SHEET.x, SEA_SHEET.z, SEA_SHEET.w, SEA_SHEET.h) },
+    tCoast: { value: null as THREE.Texture | null },
+    uCoast: { value: new THREE.Vector4(COAST_SHEET.x, COAST_SHEET.z, COAST_SHEET.w, COAST_SHEET.h) },
     uSunDir: { value: new THREE.Vector3(0, 1, 0) },
     uSky: { value: SKY.zenith.clone() },
     uHorizon: { value: SKY.horizon.clone() },
@@ -126,6 +148,7 @@ export class Ocean {
   constructor(scene: THREE.Scene, sunDir: THREE.Vector3) {
     this.uniforms.tMacro.value = macroTexture();
     this.uniforms.tHarbour.value = harbourSheet();
+    this.uniforms.tCoast.value = coastSheet();
     this.uniforms.uSunDir.value = sunDir; // follows the world clock
     const mat = new THREE.ShaderMaterial({
       uniforms: this.uniforms,
@@ -152,7 +175,7 @@ export class Ocean {
           gl_Position = projectionMatrix * viewMatrix * vec4(wp, 1.0);
         }`,
       fragmentShader: /* glsl */ `
-        uniform sampler2D tMacro, tHarbour; uniform vec4 uWorld, uHarbour; uniform vec3 uSunDir, uSky, uHorizon, uWind;
+        uniform sampler2D tMacro, tHarbour, tCoast; uniform vec4 uWorld, uHarbour, uCoast; uniform vec3 uSunDir, uSky, uHorizon, uWind;
         uniform sampler2D tGust, tWake; uniform vec2 uGust, uWake;
         uniform float uTime, uDim, uAmp, uStorm, uHeight, uNight;
         varying vec3 vW; varying vec3 vN; varying float vCalm; varying float vCrest;
@@ -173,6 +196,11 @@ export class Ocean {
           float e00 = texture2D(tMacro, (i0 + 0.5) / uWorld.zw).b, e10 = texture2D(tMacro, (i0 + vec2(1.5, 0.5)) / uWorld.zw).b;
           float e01 = texture2D(tMacro, (i0 + vec2(0.5, 1.5)) / uWorld.zw).b, e11 = texture2D(tMacro, (i0 + 1.5) / uWorld.zw).b;
           float elev = -80.0 + mix(mix(e00, e10, f.x), mix(e01, e11, f.x), f.y) * 800.0;
+          // So has the drowned coast.
+          vec2 cuv = (vW.xz - uCoast.xy) / uCoast.zw;
+          vec2 cin = min(cuv, 1.0 - cuv) * uCoast.zw;
+          float coast = smoothstep(0.0, 60.0, min(cin.x, cin.y));
+          if (coast > 0.0) elev = mix(elev, ${BED0.toFixed(1)} + texture2D(tCoast, cuv).r * ${BEDS.toFixed(1)}, coast);
           // Port Aurelle's waters have a finer chart (its quays hide whatever runs under the land).
           vec2 huv = (vW.xz - uHarbour.xy) / uHarbour.zw;
           vec2 hin = min(huv, 1.0 - huv) * uHarbour.zw;
@@ -182,6 +210,7 @@ export class Ocean {
             if (bed < -13.5) bed = min(bed, elev);
             elev = mix(elev, bed, charted);
           }
+          charted = max(charted, coast);
           // Only where the map has sea: inland hollows and river beds stay dry.
           if (elev > mix(${(SEA_LEVEL + 1.4).toFixed(2)}, 5.5, charted)) discard;
           float depth = max(0.0, ${SEA_LEVEL.toFixed(2)} - elev);
@@ -217,8 +246,11 @@ export class Ocean {
           // Off Port Aurelle the bed is pale chalk and weed: green glass over the
           // shallows of the basin, a cool slate blue in the dredged harbour.
           vec2 hq = (vW.xz - uHarbour.xy) / uHarbour.zw;
-          float home = smoothstep(0.0, 0.12, min(min(hq.x, hq.y), min(1.0 - hq.x, 1.0 - hq.y)));
+          float home = max(coast, smoothstep(0.0, 0.12, min(min(hq.x, hq.y), min(1.0 - hq.x, 1.0 - hq.y))));
           shallow = mix(shallow, vec3(0.022, 0.125, 0.105), home); mid = mix(mid, vec3(0.009, 0.07, 0.078), home); deep = mix(deep, vec3(0.01, 0.058, 0.076), home);
+          // Old Aurelle lies under a sheltered yard of clear green water, where nothing breaks.
+          float town = 1.0 - smoothstep(0.72, 1.12, length((vW.xz - vec2(2668.0, 228.0)) / vec2(186.0, 166.0)));
+          shallow = mix(shallow, vec3(0.035, 0.235, 0.205), town);
           vec3 water = mix(shallow, mid, smoothstep(0.6, 4.5, depth));
           water = mix(water, deep, smoothstep(3.6, 9.0, depth) * home);
           water = mix(water, deep, smoothstep(4.5, 34.0, depth));
@@ -230,7 +262,7 @@ export class Ocean {
           float sss = crestN * (0.35 + back * 0.65) * (1.0 - uDim * 0.8) * smoothstep(-0.05, 0.15, uSunDir.y);
           water += vec3(0.03, 0.36, 0.32) * sss * 0.35;
           // Shallow water shows a little of the bright sand beneath.
-          water = mix(water, vec3(0.5, 0.62, 0.5), smoothstep(1.2, 0.2, depth) * 0.25);
+          water = mix(water, vec3(0.5, 0.62, 0.5), smoothstep(1.2, 0.2, depth) * 0.25 * (1.0 - 0.7 * town));
           // The water's own colour is daylight in it: at night it goes dark, lit only by the sky it mirrors.
           water *= mix(1.0, 0.14, uNight);
 
@@ -263,7 +295,7 @@ export class Ocean {
           float streak = smoothstep(0.8, 0.92, vnoise(vec2(along.x * 0.025 - uTime * 0.6, along.y * 1.3))) * smoothstep(0.35, 1.0, rough) * 0.45 * near;
           // Shore foam: bands that roll in over the shallows and break.
           float bands = smoothstep(0.55, 0.95, sin(depth * 5.0 - uTime * 1.6 + fn * 3.0) * 0.5 + 0.5);
-          float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12);
+          float shore = smoothstep(1.4, 0.05, depth) * (0.45 + bands * 0.55) * smoothstep(0.2, 0.45, fn + 0.12) * (1.0 - 0.93 * town);
           // Churned foam breaks up as it ages; the bow's crests carry a thin white lip.
           float churned = 0.0, lip = 0.0;
           if (wk.r + wk.g > 0.01) {
@@ -281,7 +313,7 @@ export class Ocean {
           col = mix(col, uHorizon * (1.0 - uDim * 0.4), smoothstep(900.0, 9000.0, viewDist) * 0.55);
           // Shallow water is clear enough to see the sand beneath.
           float alpha = mix(0.6, 0.97, smoothstep(0.3, 3.5, depth));
-          alpha = max(alpha, foam);
+          alpha = max(alpha - 0.1 * town, foam);
           gl_FragColor = vec4(col, alpha);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>

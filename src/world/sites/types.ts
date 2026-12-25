@@ -15,6 +15,7 @@ export type SiteKind =
   | 'well' | 'graves' | 'hideout' | 'hermit' | 'bridge' | 'statue' | 'beacon' | 'hives' | 'orchard'
   | 'championCamp' | 'darkScar' | 'fallenStar' | 'chapel' | 'fairyRing' | 'spring' | 'hollowTree'
   | 'cache' | 'vault' | 'lookout' | 'shepherd' | 'charcoal' | 'players' | 'skirmish' | 'duel' | 'gallows'
+  | 'coastBeacon' | 'saltreach' | 'ledge' | 'hulks' | 'oldAurelle' | 'wreckers' | 'chalkStag'
   | 'drownedTower' | 'sinkhole' | 'hangingTree' | 'wrongCircle' | 'mine';
 
 /** One placed site. */
@@ -101,6 +102,8 @@ export interface SiteHooks {
   /** the moon is full tonight; nights until it is */
   fullMoon: () => boolean;
   moonIn: () => number;
+  /** the last blow's words across the screen (a boss down, a beacon lit) */
+  banner?: (text: string) => void;
 }
 
 /** A site while it's built. */
@@ -151,7 +154,7 @@ export interface SiteType {
   minFar?: number;
   /** keep within this of a road (the wrecked caravans) */
   nearRoad?: number;
-  /** stands at this exact spot (the discovery sites); count is 1 */
-  at?: { x: number; z: number; yaw: number };
+  /** stands at this exact spot, or these (the discovery sites, the coast's) */
+  at?: { x: number; z: number; yaw: number } | { x: number; z: number; yaw: number }[];
   build(c: SiteCtx): SiteLive;
 }

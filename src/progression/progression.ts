@@ -18,7 +18,7 @@ export const XP_FOR_KIND: Record<string, [xp: number, gold: number]> = {
   elfSpider: [95, 18], elfBlightWolf: [130, 25], elfBlightedElder: [1100, 240], starwarden: [1300, 300],
   green: [12, 3], blue: [26, 6], magma: [30, 8], cave: [22, 5], armour: [48, 14], orc: [420, 0], dummy: [0, 0],
   rat: [4, 1], dire: [140, 30], bandit: [34, 12], watchGuard: [0, 0], banditChief: [260, 120],
-  zombie: [28, 5], skeleton: [32, 7], abomination: [650, 240],
+  zombie: [28, 5], skeleton: [32, 7], drowned: [34, 8], harbourmaster: [820, 260], abomination: [650, 240],
   // the White Mountains
   rockTroll: [380, 90], coldhand: [40, 14], vargaColdhand: [700, 240],
   // the wilds (roaming; "Elite" = elite affixes) — a danger bonus is paid on top via the reward hook
@@ -28,7 +28,7 @@ export const XP_FOR_KIND: Record<string, [xp: number, gold: number]> = {
   wildGoblin: [20, 6], wildGoblinElite: [80, 24], wildOrc: [60, 18], wildOrcElite: [200, 60],
   wildWisp: [45, 10], wildWispElite: [160, 45], hollowKnight: [90, 30], briarling: [16, 3], briarlingElite: [60, 15], exileOrc: [50, 12],
   // the camps round the Old Crypt
-  scarOrc: [44, 12], scarChief: [240, 90], scarWarden: [320, 130],
+  scarOrc: [44, 12], scarChief: [240, 90], scarHewer: [260, 95], scarWarden: [320, 130],
   // the woods bosses
   bristleback: [700, 200], gnarlbark: [1100, 320], greymane: [1200, 360], thornhorn: [1600, 480], ulgra: [1800, 560],
   // the Road to Riches and the Sanctum Below

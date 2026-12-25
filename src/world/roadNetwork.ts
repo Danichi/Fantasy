@@ -237,7 +237,7 @@ export function buildRoadFurniture(scene: THREE.Scene, m: WorldMats, talk: (who:
     [-3722, -1048, [['KINGSBRIDGE · THE WILDLANDS', -1.53], ['CROWN QUAY', -2.3], ['ROYAL CAPITAL', 1.6]]],
     [-3424, -820, [["QUEEN'S ROAD · SUNSPIRE", 0.03], ['ROYAL CAPITAL', Math.PI]]],
     [-3186, 548, [['ROYAL CAPITAL', -2.98], ['SUNSPIRE', -1.47], ['ELDER GLEN', 1.7]]],
-    [-9, -303, [['GREENWOOD ROAD · ELVEN WOODS', 2.75], ['THE OLD CRYPT (ORCS)', -2.5], ['ELDER GLEN', 0]]],
+    [-11, -217, [['GREENWOOD ROAD · ELVEN WOODS', Math.PI], ['THE OLD CRYPT (ORCS)', -Math.PI / 2], ['ELDER GLEN', 0]]],
     [24, 505, [['SOUTHERN MARCHES', 0.2], ['ELDER GLEN', Math.PI]]],
     [1046, 132, [['LANTERN CAMP', -0.1], ['PORT AURELLE', Math.PI / 2], ['ELDER GLEN', -Math.PI / 2]]],
     [1874, 150, [['HOLLOW RIDGE (DANGER)', -0.1], ['PORT AURELLE', Math.PI / 2]]],
@@ -245,7 +245,7 @@ export function buildRoadFurniture(scene: THREE.Scene, m: WorldMats, talk: (who:
     [2432, 116, [['PORT AURELLE · COAST ROAD', 2.75], ['ELDER GLEN', -Math.PI / 2]]],
     [636, 104, [['CHAPEL OF THE DAWN', 0.2]]],
     [341, 74, [['OLD KING\'S ROAD MINE', Math.PI], ['ELDER GLEN', -Math.PI / 2 - 0.25], ['PORT AURELLE', Math.PI / 2 - 0.1]]],
-    [-238, 90, [['THE GRAVEWOOD (DANGER)', -0.34], ['ELDER GLEN', Math.PI / 2 - 0.2]]],
+    [551, 86, [['THE GRAVEWOOD (DANGER)', Math.PI], ['ELDER GLEN', -Math.PI / 2 - 0.1], ['PORT AURELLE', Math.PI / 2 - 0.1]]],
   ];
   for (const [x, z, arms] of signs) {
     const y = heightAt(x, z);
