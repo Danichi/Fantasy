@@ -35,7 +35,7 @@ coastal rescue work, a new HUD, explicit swimming controls and voyage restoratio
 | Monsters | Sea serpent, sharks, the Kraken, the Crab Colossus, the Siren Choir, the Storm Wyrm, Old Teeth, the Leviathan; trophies and materials | `seaThreats.ts`, `seaMonsters.ts` |
 | Ports | Port Aurelle, the Crown Quay, and five island harbours (Azure Haven, Emerald Cove, Wrecker's Rest, Sunken Spire, Ashen Port) with harbourmasters, traders, townsfolk and lighthouses to relight | `islandPorts.ts`, `islandPortsData.ts` |
 | Trade | Sixteen goods with sliding prices; cargo in the hold; Maritime Guild cargo and courier contracts; contraband, fences and the customs cutter | `trade.ts`, `sailing.ts` |
-| The voyage | Dolphins, whales, flotsam, bottles with treasure maps (dig or dive), waterspouts, glowing seas, castaways, shoals with great fish, passing merchantmen; pearl beds; the Port Aurelle Regatta against Captain Marisol Quint | `seaEvents.ts`, `regatta.ts` |
+| The voyage | Dolphins, whales, flotsam, bottles with treasure maps (dig or dive), waterspouts, glowing seas, castaways, shoals with great fish; the other ships, weather and landfalls of `sailing.md` §9; pearl beds; the Port Aurelle Regatta against Captain Marisol Quint | `seaEvents.ts`, `seaLife.ts`, `regatta.ts` |
 | Quests | Sea Legs, The Serpent of the Open Sea, The Black Tide, Captain Rook Calloway | `src/quests/seaQuests.ts` |
 | Charts | Your ships, wrecks, lit lighthouses, storms, contract ports, treasure, sea routes and currents on the world map | `src/ui/worldMap.ts` |
 | Swimming | Swim anywhere, dive (hold C), breath, drowning, armour drag, floating wreckage, the Draught of Gills | `src/player/player.ts` |

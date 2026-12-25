@@ -1,7 +1,7 @@
-# Sailing, rebuilt (design v1, phases 1 to 3)
+# Sailing, rebuilt (design v1, phases 1 to 4)
 
 Replaces the sailing model, helm, camera, decks and docking of `boating.md` §5 for every
-hull, from the rowboat to the galleon. Trade, islands, storms, monsters, crew, skills and saves are unchanged.
+hull, from the rowboat to the galleon. Trade, islands, monsters, crew, skills and saves are unchanged.
 
 ## 1. The aim: weighty adventure
 
@@ -15,7 +15,7 @@ phase: is it fun with nothing else to do?
 | 1 | One perfect boat: the skiff in Port Aurelle's bay | built |
 | 2 | Bigger ships: walkable decks, ropes and wheel, a crew you see working | built |
 | 3 | Combat: aimed guns, holes to patch, falling masts | built |
-| 4 | Weather as an event, finding things by eye, other traffic | next |
+| 4 | Weather as an event, finding things by eye, other traffic | built |
 
 ## 2. The wind (`src/sail/breeze.ts`)
 
@@ -191,3 +191,54 @@ and makes good her planking once the holes are stopped.
 until you turn hard or cross to their other side; more dangerous ones start nearer the mark.
 They patch, pump and cut away wreckage like you. They strike when the hull is shot through,
 the hold is flooding, the masts are gone or too few are left to fight.
+
+## 9. The wider sea (`src/world/sea/`: `seaState.ts`, `stormSky.ts`, `horizon.ts`, `lookout.ts`, `traffic.ts`, `company.ts`, `seaLife.ts`)
+
+Everything out there can be seen from far off, and is worth something once you've seen it.
+
+**Weather is a place.** It forms upwind of you, a mile or more away, and comes down on the
+wind, or goes by. You see it standing on the water, and you have time to choose.
+
+| | Size | Moves | Does |
+| --- | --- | --- | --- |
+| Squall | 230 to 380 m | fast | sharp-edged: on you all at once, over in a few minutes |
+| Gale | 480 to 740 m | slowly | works up; big seas, lightning, rogue waves |
+| Fog bank | 380 to 680 m | drifts | no wind, no waves, and you can't see your own bow wave |
+
+First the wind drops (about two radii out). Then the gust front, a line of torn water running
+ahead of the rain. Reef in the lull. Thunder comes late by the speed of sound. `forecast()`
+says how near one will pass and when; the masthead calls each once, and the glass repeats it.
+
+**The far horizon.** The game draws to 1,700 m. Beyond that, land and sails are folded into a
+thin shell just inside the limit, so they look the right size in the right place out to
+4,600 m, and sink with the curve of the sea: hilltops first, topsails before hulls.
+
+**Finding places by eye.** An island goes on your chart in pencil when it's raised: your own
+eyes have to be turned that way, a crew looks every way at once. It has no name until you
+hold the spyglass on it for a second, or sail up to it, or a passing master tells you. Fog,
+rain and dark shorten how far anyone sees; hills hide what's behind them. A town is a thread
+of smoke by day and a light by night, and gulls hang on the side the land lies.
+
+| Key | Does |
+| --- | --- |
+| Hold B | the spyglass: what it is, how far, what it's doing |
+| V | hail a ship within 180 m |
+
+**Other ships** have names, trades and roads (`LANES`, charted once for deep keels). There are
+fifteen on passage, a few fishermen on their grounds and the Crown's brig on her beat. Within
+560 m each is a real ship, sailed by the same wind and water as yours, three at most; past
+that a few hundred triangles. Hail one for news (all of it true), a look at her hold, or the
+loan of a carpenter.
+
+**What they think of you.** Firing on one, or telling her to heave to, is piracy. She runs, and
+strikes when she's hurt; you take the cargo or the strongbox. Each robbery adds one to your
+infamy, a sinking two more, and time wears it off (one every forty minutes).
+
+| Infamy | |
+| --- | --- |
+| 1 | the customs cutter meets you at a Crown port and wants paying |
+| 2 | honest ships won't answer, and turn away |
+| 3 | HMS Resolute comes for you |
+
+Pirates rob them too. Put yourself between, or sink her, and the master pays you and your name
+is the better for it.

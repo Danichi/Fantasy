@@ -191,7 +191,17 @@ vFlooded=flooded; vWN = normal;`);
         '#include <map_fragment>',
         `if (uHole.z > 0.0) {
           vec2 tile = floor(vWPos.xz / ${TILE.toFixed(1)}) - uTileRect.xy;
-          if (all(greaterThanEqual(tile,vec2(0.0))) && all(lessThan(tile,uTileRect.zw)) && texture2D(tTileCoverage,(tile+0.5)/uTileRect.zw).r > 0.5) discard;
+          if (all(greaterThanEqual(tile,vec2(0.0))) && all(lessThan(tile,uTileRect.zw)) && texture2D(tTileCoverage,(tile+0.5)/uTileRect.zw).r > 0.5) {
+            // A cliff just past the loaded ground begins, on this coarse grid, on this side of its
+            // edge: that slope stays, or a hill seen over water has a bite out of its foot.
+            bool edge = false;
+            if (vWPos.y > 0.0 && distance(vWPos.xz,cameraPosition.xz) > 900.0) for (int k=0;k<4;k++) {
+              vec2 by = k==0?vec2(110.0,0.0):k==1?vec2(-110.0,0.0):k==2?vec2(0.0,110.0):vec2(0.0,-110.0);
+              vec2 next = floor((vWPos.xz+by)/${TILE.toFixed(1)})-uTileRect.xy;
+              if (texture2D(tTileCoverage,(next+0.5)/uTileRect.zw).r < 0.5) edge = true;
+            }
+            if (!edge) discard;
+          }
         }
         // The valley owns this finer grid. A narrow skirt overlaps the streamed tiles.
         if (vWPos.x > -173. && vWPos.x < 177. && vWPos.z > -144. && vWPos.z < 183.) discard;

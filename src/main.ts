@@ -120,7 +120,10 @@ import { regionAt } from './world/worldMap';
 import { targets } from './combat/targets';
 import { Ocean } from './world/sea/ocean';
 import * as seaState from './world/sea/seaState';
-const { updateSea } = seaState;
+import { FarLand, seaward } from './world/sea/horizon';
+import { StormSky } from './world/sea/stormSky';
+import { SignsOfLand } from './world/sea/seaLife';
+const { updateSea, localWeather } = seaState;
 import { Sailing, seamanshipLevel } from './world/sea/sailing';
 import { SeamanshipPanel } from './ui/seamanshipPanel';
 import { buildIslandPorts } from './world/sea/islandPorts';
@@ -405,6 +408,14 @@ async function boot() {
   const flowers = new Flowers(r.scene, ground);
   const ambient = new Ambient(r.scene);
   const ocean = new Ocean(r.scene, SUN_DIR);
+  let farLand: FarLand | null = null, stormSky: StormSky | null = null, signs: SignsOfLand | null = null, clearAir = 1;
+  /** The other ships' sails, the towns' smoke and lamps: everything you'd see from a deck that's too far off to be real. */
+  const seaSigns = (on: boolean, dt = 0, light?: typeof time.state & { haze: THREE.Color }, w?: typeof weather.p) => {
+    if (on && !signs && r.sky) signs = new SignsOfLand(r.scene);
+    if (light && w) sailing.company.traffic.draw(r.camera.position, on, light, w);
+    const s = light ?? time.state;
+    signs?.update(dt, on, { night: s.night, murk: 1 - clearAir, sky: s.hemiSky, wind: seaState.SEA.windDir, wanted: on ? sailing.lamps() : [], px: r.renderer.getPixelRatio() });
+  };
   // Living world: clock, weather, rain and snow, ambience.
   const time = new WorldTime();
   time.fromJSON(saveData?.world?.time);
@@ -489,6 +500,7 @@ async function boot() {
       grass.mesh.visible = !h;
       ambient.setVisible(!h);
       ocean.setVisible(!h);
+      if (h) { stormSky?.hide(); if (farLand) farLand.mesh.visible = false; seaSigns(false); }
       precip.setVisible(!h);
       questUI?.setVisible(!h);
       foraging?.setVisible(!h);
@@ -702,6 +714,8 @@ async function boot() {
     waypoint: () => worldMap.pins[worldMap.pins.length - 1] ?? null,
     signal: (id) => { quests.signal(id); },
     reveal: (x, z, rr) => discovery.revealAround(x, z, rr),
+    sketch: (x, z, rr) => discovery.sketchAround(x, z, rr),
+    clear: () => clearAir,
     dayLengthSec: () => time.dayLengthMin * 60,
     sleep: () => {
       time.skipTo(7);
@@ -2155,7 +2169,7 @@ async function boot() {
         }
       }
     }
-    hud.prompt(!player.adventure.busy && best ? best.label() : null);
+    hud.prompt(!player.adventure.busy && best && !sailing.spyglass ? best.label() : null);
     if (dialogue.open) hud.prompt(null);
     else if (best && input.wasPressed('interact')) best.action();
     spells.update(STEP);
@@ -2292,12 +2306,33 @@ async function boot() {
     if (worldRunning) time.update(dt);
     const here = realm.mode === 'dungeon' ? 'cresha' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z);
     weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here, time.hour);
-    const ts = time.state, wp = weather.p;
+    const ts = time.state, wp = realm.mode === 'overworld' ? localWeather(weather.p, player.pos.x, player.pos.z) : weather.p;
     if (realm.mode === 'overworld') {
       r.applyTime(dt, ts, wp);
       gravewood.atmosphere(r, player.pos);
       desert?.atmosphere(r);
       precip.update(dt, r.camera.position, wp);
+      // What the sea shows you from far off: weather standing on the water, land over the edge.
+      const offing = !realm.interior && seaward(player.pos.x, player.pos.z);
+      if (offing && r.sky) farLand ??= new FarLand(r.scene);
+      const air = r.post?.finalMat.uniforms, light = { ...ts, haze: r.haze };
+      r.offing += ((offing ? 1 : 0) - r.offing) * Math.min(1, dt * 0.6);
+      farLand?.update(r.camera.position, offing, light, wp);
+      clearAir = Math.max(0.04, 1 - wp.fog * 0.75 - wp.rain * 0.3);
+      sailing.offshore = offing;
+      seaSigns(offing, simDt, light, wp);
+      // In a fog bank the sky goes too, and the sea with it.
+      const bank = r.offing * Math.max(0, Math.min(1, (wp.fog - 0.55) * 0.95 + wp.rain * 0.15));
+      if (air) air.uMist.value = Math.max(air.uMist.value, bank * 0.94);
+      r.sky?.setMurk(bank, r.haze);
+      ocean.setMurk(r.offing * (wp.fog * 0.0045 + wp.rain * 0.0012), r.haze);
+      if (r.sky && (stormSky || seaState.STORMS.length)) {
+        if (!stormSky) {
+          stormSky = new StormSky(r.scene, r.sky.air.cloudField.value);
+          stormSky.onFlash = (k) => r.lightning(k); stormSky.onThunder = (k) => sound.world.thunder(k);
+        }
+        stormSky.update(simDt, r.camera.position, !realm.interior, light, wp);
+      }
       ocean.setConditions(wp.wind, ts.zenith, ts.horizon, wp.cloud, ts.night);
       grass.setWind(0.45 + wp.wind * 1.35);
       terrain.setWet(wp.wet);
@@ -2503,6 +2538,7 @@ async function boot() {
     (window as any).__game = {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
+      get stormSky() { return stormSky; }, get farLand() { return farLand; },
       THREE, r, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)

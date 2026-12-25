@@ -113,6 +113,10 @@ export class Renderer {
     }
   }
 
+  /** out at sea (0..1): nothing between you and the horizon but air */
+  offing = 0;
+  /** the colour distance goes, in this light and weather */
+  readonly haze = new THREE.Color();
   private envT = 0;
   private readonly capturedSun=new THREE.Vector3();
   private capturedCloud=0;
@@ -130,7 +134,7 @@ export class Renderer {
     this.flash = Math.max(0, this.flash - dt * 3.5);
     const flash = this.flash > 0.02 ? this.flash * (0.6 + 0.4 * Math.sin(this.flash * 40)) : 0;
     SUN_DIR.copy(s.lightDir);
-    const cloudDim = 1 - w.cloud * 0.62 - w.fog * 0.15;
+    const cloudDim = 1 - w.cloud * 0.62 - Math.min(1, w.fog) * 0.15;
     // Port Aurelle stands in clean sea air: in fair weather the sky deepens and the sun comes through stronger.
     const port = 1 - THREE.MathUtils.smoothstep(Math.hypot(this.camera.position.x - PORT_CIRCLE.x, this.camera.position.z - PORT_CIRCLE.z), PORT_CIRCLE.r + 200, PORT_CIRCLE.r + 1100);
     const clean = port * (1 - Math.min(1, w.fog + w.rain + w.snow));
@@ -151,6 +155,9 @@ export class Renderer {
     this.sun.shadow.normalBias = 0.05 + low * low * 0.16;
     this.sun.shadow.bias = -0.0004 - low * 0.0008;
     this.sky?.setState(s.sunDir, s.moonDir, s.night, w.cloud, flash, s.moonPhase,w.wind,w.fog,w.wet);
+    this.haze.copy(s.haze).lerp(new THREE.Color(0.6, 0.64, 0.7).lerp(new THREE.Color(0.3, 0.34, 0.42), THREE.MathUtils.smoothstep(w.cloud, 0.72, 1)).multiplyScalar(1 - s.night * 0.8), Math.min(1, w.cloud * 0.55 + w.fog * 0.6));
+    // (Over the sea by night, distance is grey as well as dark: a deep blue shore looks lit from inside.)
+    if (this.offing > 0) this.haze.lerp(new THREE.Color().setScalar((this.haze.r + this.haze.g + this.haze.b) * 0.14), s.night * 0.8 * this.offing);
     if (this.post) {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
       this.post.water.uniforms.waterRain.value = w.rain;
@@ -159,9 +166,8 @@ export class Renderer {
       grassSnow.value = this.post.outdoors ? w.pack ?? 0 : 0;
       u.reservoirs.value.set(w.wet,w.pack??0,w.pools??0,w.ice??0);
       u.windStrength.value=w.wind;u.dew.value=w.dew??0;
-      const haze = (u.uHazeColor.value as THREE.Color).copy(s.haze);
       const stormy = THREE.MathUtils.smoothstep(w.cloud, 0.72, 1);
-      haze.lerp(new THREE.Color(0.6, 0.64, 0.7).lerp(new THREE.Color(0.3, 0.34, 0.42), stormy).multiplyScalar(1 - s.night * 0.8), Math.min(1, w.cloud * 0.55 + w.fog * 0.6));
+      (u.uHazeColor.value as THREE.Color).copy(this.haze);
       (u.uSunColor.value as THREE.Color).copy(s.sunColor);
       u.uHaze.value = 0.00061 + w.fog * 0.0045 + w.rain * 0.0015 + w.snow * 0.003;
       // Off Port Aurelle the wind comes clean off the sea: in fair weather the
@@ -171,12 +177,13 @@ export class Renderer {
       u.uExposure.value = s.exposure * (1 + 0.08 * u.uClear.value * (1 - s.night)) * (1 - stormy * 0.26) * (1 + flash * 0.8);
       u.uClouds.value = 0.85 * (1 - w.cloud * 0.8) * (1 - s.night) * (1 - 0.6 * u.uClear.value);
     } else if (this.scene.fog instanceof THREE.Fog) {
-      this.scene.fog.color.copy(s.haze);
-      this.scene.fog.near = 140 * (1 - w.fog * 0.85);
+      this.scene.fog.color.copy(s.haze).lerp(this.haze, this.offing);
+      const murk = Math.min(1, w.fog);
+      this.scene.fog.near = 140 * (1 - murk * 0.85);
       const distance = Math.max(Math.abs(this.camera.position.z), Math.abs(this.camera.position.x - 900) - 900);
       const valley = 1 - THREE.MathUtils.smoothstep(distance, 520, 960);
-      this.scene.fog.near += 260 * port * (1 - w.fog);
-      this.scene.fog.far = (850 + 620 * valley + 2600 * port) * (1 - w.fog * 0.7);
+      this.scene.fog.near += 260 * port * (1 - murk);
+      this.scene.fog.far = (850 + 620 * valley + 2600 * Math.max(port, this.offing * 0.75)) * (1 - murk * (0.7 + 0.18 * this.offing));
     }
     this.renderer.toneMappingExposure = 1.06 * s.exposure;
     // Refresh the image-based ambient light now and then as the sky changes.
