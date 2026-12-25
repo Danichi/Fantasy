@@ -9,6 +9,7 @@ const layers = [
   ['grass', 96, 118, 58],
   ['rock', 136, 128, 117],
 ] as const;
+const forget = (t: T.Texture) => void ((t as T.DataArrayTexture).image.data = null as never);
 export function groundLayers(aniso: number) {
   function texture(data: Uint8Array, size: number) {
     const t = new T.DataArrayTexture(data, size, size, layers.length);
@@ -48,7 +49,7 @@ export function groundLayers(aniso: number) {
     uniform.value.dispose();
     uniform.value = texture(data, size);
     // (38 MB, and nobody reads it again once the graphics card has it)
-    uniform.value.onUpdate = (t) => void ((t as T.DataArrayTexture).image.data = null as never);
+    uniform.value.onUpdate = forget;
   });
   return {
     uniform,

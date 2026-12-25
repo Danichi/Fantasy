@@ -482,11 +482,11 @@ export async function makeValley(renderer, fast) {
   // material and square of ground, so the village is dozens of draws, not hundreds.
   function weld() {
     if (stones.i.length) {
-      batches.rock = stones;
+      batches.rock = { ...stones };
       flush();
+      for (let k in stones) stones[k] = [];
     }
-    const cell = 110,
-      spot = new V(),
+    const spot = new V(),
       byKind = new Map();
     for (let [k, obj] of loose) {
       if (obj.parent !== scene) continue; // (a gate's boards, which swing)
@@ -496,6 +496,8 @@ export async function makeValley(renderer, fast) {
     loose.length = 0;
     for (let [k, list] of byKind) {
       if (list.length < 2 && k !== 'rock') continue;
+      // (the river's rocks in smaller squares, so only those near by are drawn in full)
+      const cell = k === 'rock' ? 40 : 110;
       // Every square shares the one set of points, so from afar they can go in a single draw.
       let bins = new Map(),
         all = { v: [], n: [], uv: [], c: [] };
@@ -1319,7 +1321,12 @@ export async function makeValley(renderer, fast) {
       for (let [k, list] of variants) {
         // (rocks come in many shapes with a few copies of each: as crowds they would be a draw for every shape)
         if (k === 'rock') {
-          for (let [m, c] of list) setStone(g, m, c);
+          let less = thinned(g, 0.4),
+            pebble = thinned(g, 0.2);
+          for (let [m, c] of list) {
+            let wide = m.getMaxScaleOnAxis();
+            setStone(wide > 0.7 ? g : wide > 0.1 ? less : pebble, m, c);
+          }
           continue;
         }
         let id = pieceKinds.get(g)?.get(k);

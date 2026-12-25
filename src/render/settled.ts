@@ -83,7 +83,12 @@ const simple = (g: T.BufferGeometry) =>
 function next() {
   while (waiting.length && loan < 16e6) ask();
 }
-function ask() {
+/**
+ * The same surface with fewer triangles between its points: for each slack, the
+ * triangles left when nothing may move further than that, or null if that saves
+ * too little. `look` is a normal and a colour for each point.
+ */
+export function plainer(at: Float32Array, look: Float32Array, index: Uint32Array, slack: number[], done: (levels: FarAnswer['levels']) => void) {
   if (!worker) {
     worker = new Worker(new URL('./farShape.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = ({ data }: MessageEvent<FarAnswer>) => {
@@ -99,6 +104,12 @@ function ask() {
       waiting.length = 0;
     };
   }
+  const size = at.byteLength * 3 + index.byteLength, id = ++asked;
+  loan += size;
+  out.set(id, { size, done });
+  worker.postMessage({ id, at, look, index, slack } satisfies FarAsk, [at.buffer, look.buffer, index.buffer]);
+}
+function ask() {
   const { shape, meshes } = waiting.shift()!, p = shape.attributes.position, n = shape.attributes.normal, c = shape.attributes.tint ?? shape.attributes.color;
   if (!p.array || !meshes.some((m) => m.parent)) return;
   // (only the points this shape uses: tiles of a bigger surface share theirs)
@@ -109,14 +120,11 @@ function ask() {
     if (n) look[i * 6] = n.getX(v), look[i * 6 + 1] = n.getY(v), look[i * 6 + 2] = n.getZ(v);
     if (c) look[i * 6 + 3] = c.getX(v), look[i * 6 + 4] = c.getY(v), look[i * 6 + 5] = c.getZ(v);
   });
-  const scale = Math.max(...meshes.map((m) => m.matrixWorld.getMaxScaleOnAxis())) || 1, id = ++asked;
-  const size = at.byteLength * 3 + index.byteLength;
-  loan += size;
-  out.set(id, { size, done(levels) {
+  const scale = Math.max(...meshes.map((m) => m.matrixWorld.getMaxScaleOnAxis())) || 1;
+  plainer(at, look, index, SLACK.map((s) => s / scale), (levels) => {
     ready(shape, meshes, levels.map((l) => l && (p.count < 65536 ? Uint16Array.from(l, (v) => used[v]) : l.map((v) => used[v]))));
     if (shape.userData.settled) letGo(shape);
-  } });
-  worker.postMessage({ id, at, look, index, slack: SLACK.map((s) => s / scale) } satisfies FarAsk, [at.buffer, look.buffer, index.buffer]);
+  });
 }
 
 function ready(shape: T.BufferGeometry, meshes: T.Mesh[], levels: (Uint16Array | Uint32Array | null)[]) {

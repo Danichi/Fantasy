@@ -1,6 +1,5 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { settle } from './settled';
+import { plainer } from './settled';
 import { beforeView } from './view';
 
 // A camp, a mill or a tomb is a dozen or more materials, so a dozen or more
@@ -8,8 +7,8 @@ import { beforeView } from './view';
 // textures is down to its one average colour anyway. So beyond FAR a place is
 // drawn as a single mesh in those colours, and its own meshes step aside.
 //
-// The far mesh is made the moment a place is first far off, from what stands
-// there then, and made again if anything there has moved, come or gone. What
+// The far mesh is made when a place is first far off, from what stands there
+// then, and made again if anything there has moved, come or gone. What
 // glows, is see-through or has its own shader is still drawn by itself.
 
 const AFAR = ', from afar';
@@ -73,41 +72,58 @@ function markOf(roots: T.Object3D[]) {
 }
 
 function build(p: Place) {
-  const shapes: T.BufferGeometry[] = [], colour = new T.Color(), v = new T.Vector3();
-  p.aside = [];
+  const at: number[] = [], look: number[] = [], index: number[] = [], aside: T.Mesh[] = [], v = new T.Vector3(), base = new T.Color(), turned = new T.Matrix3();
   for (const root of p.roots) root.traverseVisible((o) => {
     const m = o as T.Mesh;
     if (!m.isMesh || !plain(m)) return;
-    const a = m.material as T.MeshStandardMaterial, tone = a.map ? average(a.map) : WHITE, g = m.geometry;
+    const a = m.material as T.MeshStandardMaterial, tone = a.map ? average(a.map) : WHITE, { position, normal, color } = m.geometry.attributes, first = at.length / 3, flip = m.matrixWorld.determinant() < 0;
     if (!tone) return;
-    const base = colour.copy(a.color).multiply(tone), own = a.vertexColors ? g.attributes.color : null, n = g.attributes.position.count, tint = new Float32Array(n * 3), at = new Float32Array(n * 3), facing = new Float32Array(n * 3), turned = new T.Matrix3().getNormalMatrix(m.matrixWorld);
-    for (let i = 0; i < n; i++) {
-      v.fromBufferAttribute(g.attributes.position, i).applyMatrix4(m.matrixWorld).toArray(at, i * 3);
-      v.fromBufferAttribute(g.attributes.normal, i).applyMatrix3(turned).normalize().toArray(facing, i * 3);
-      tint[i * 3] = base.r * (own ? own.getX(i) : 1);
-      tint[i * 3 + 1] = base.g * (own ? own.getY(i) : 1);
-      tint[i * 3 + 2] = base.b * (own ? own.getZ(i) : 1);
+    base.copy(a.color).multiply(tone);
+    turned.getNormalMatrix(m.matrixWorld);
+    const own = a.vertexColors ? color : null;
+    for (let i = 0; i < position.count; i++) {
+      v.fromBufferAttribute(position, i).applyMatrix4(m.matrixWorld);
+      at.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(normal, i).applyMatrix3(turned).normalize();
+      look.push(v.x, v.y, v.z, base.r * (own ? own.getX(i) : 1), base.g * (own ? own.getY(i) : 1), base.b * (own ? own.getZ(i) : 1));
     }
-    const s = new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(at, 3)).setAttribute('normal', new T.BufferAttribute(facing, 3)).setAttribute('color', new T.BufferAttribute(tint, 3));
-    const index = g.index ? Uint32Array.from(g.index.array) : Uint32Array.from({ length: n }, (_, i) => i);
+    const list = m.geometry.index?.array, n = list?.length ?? position.count, from = index.length;
+    for (let i = 0; i < n; i++) index.push(first + (list ? list[i] : i));
     // (mirrored parts are wound the other way round)
-    if (m.matrixWorld.determinant() < 0) for (let i = 0; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
-    s.setIndex(new T.BufferAttribute(index, 1));
-    shapes.push(s);
-    p.aside.push(m);
+    if (flip) for (let i = from; i < index.length; i += 3) [index[i], index[i + 1]] = [index[i + 1], index[i]];
+    aside.push(m);
   });
-  if (p.far) {
-    p.far.removeFromParent();
-    p.far.geometry.dispose();
-    p.far = null;
-  }
-  if (shapes.length < 3) return void (p.aside = []);
-  p.far = new T.Mesh(mergeGeometries(shapes)!, material());
-  p.far.name = (p.roots[0].name || 'A place') + AFAR;
-  p.far.visible = false;
-  p.far.raycast = () => {};
-  scene!.add(p.far);
-  settle(p.far);
+  drop(p);
+  if (aside.length < 3) return;
+  const mark = p.mark, all = Uint32Array.from(index);
+  // It is never seen from nearer than BACK, so only a plain version is kept, and only its own points.
+  plainer(Float32Array.from(at), Float32Array.from(look), all.slice(), [BACK / 1500], ([level]) => {
+    if (p.mark !== mark || !places.includes(p)) return; // (it changed meanwhile)
+    const kept = level ?? all, seat = new Map<number, number>(), order = Uint32Array.from(kept, (k) => (seat.has(k) || seat.set(k, seat.size), seat.get(k)!)), n = seat.size;
+    const points = new Float32Array(n * 3), facing = new Int8Array(n * 4), tint = new Uint16Array(n * 4);
+    for (const [k, i] of seat) for (let c = 0; c < 3; c++) {
+      points[i * 3 + c] = at[k * 3 + c];
+      facing[i * 4 + c] = Math.round(look[k * 6 + c] * 127);
+      tint[i * 4 + c] = Math.round(Math.min(1, look[k * 6 + 3 + c]) * 65535);
+    }
+    for (let i = 3; i < tint.length; i += 4) tint[i] = 65535;
+    const g = new T.BufferGeometry().setAttribute('position', new T.BufferAttribute(points, 3)).setAttribute('normal', new T.BufferAttribute(facing, 4, true)).setAttribute('color', new T.BufferAttribute(tint, 4, true));
+    g.setIndex(new T.BufferAttribute(n < 65536 ? Uint16Array.from(order) : order, 1));
+    p.far = new T.Mesh(g, material());
+    p.far.name = (p.roots[0].name || 'A place') + AFAR;
+    p.far.visible = false;
+    p.far.raycast = () => {};
+    p.aside = aside;
+    scene!.add(p.far);
+  });
+}
+/** Back to its own meshes, and no far mesh. */
+function drop(p: Place) {
+  if (p.on) show(p, false);
+  p.aside = [];
+  p.far?.removeFromParent();
+  p.far?.geometry.dispose();
+  p.far = null;
 }
 let scene: T.Object3D | null = null;
 const WHITE = new T.Color(1, 1, 1);
@@ -116,7 +132,7 @@ const material = () => (shared ??= new T.MeshStandardMaterial({ vertexColors: tr
 
 function show(p: Place, on: boolean) {
   p.on = on;
-  if (p.far) p.far.visible = on;
+  p.far!.visible = on;
   for (const m of p.aside) m.layers.set(on ? ASIDE : 0);
 }
 
@@ -163,27 +179,24 @@ function farPlace(roots: T.Object3D[]) {
 
 beforeView((eye) => {
   turn++;
-  let made = 0;
   for (let i = 0; i < places.length; i++) {
     const p = places[i];
     if (p.times > 6 || !p.roots.some((o) => o.parent)) {
-      if (p.far) p.far.removeFromParent(), p.far.geometry.dispose();
-      for (const m of p.aside) m.layers.set(0);
+      drop(p);
       places.splice(i--, 1);
       continue;
     }
     const far = p.roots.some((o) => o.visible && o.parent) && p.box.distanceToPoint(eye) > (p.on ? BACK : FAR);
     // (one place a frame is looked over for changes)
-    if (far && ((!p.on && !made) || (p.on && turn % places.length === i))) {
+    if (far && turn % places.length === i) {
       const mark = markOf(p.roots);
       if (mark !== p.mark) {
-        show(p, false);
-        build(p);
         p.mark = mark;
         p.times++;
-        made++;
+        build(p);
       }
     }
-    if (far !== p.on && (!far || !Number.isNaN(p.mark))) show(p, far);
+    const on = far && !!p.far;
+    if (on !== p.on) show(p, on);
   }
 });
