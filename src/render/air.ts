@@ -67,7 +67,7 @@ uniform float waterLevel;
 uniform mat4 uProjInv,uCamWorld,previousVP;
 uniform vec3 uCamPos;
 uniform vec4 thick; // near the ground, one over how fast it thins upward, at every height, height of the ground
-uniform float valleyMist,airDrift,turn,valid,rays,uClouds,humid;
+uniform float valleyMist,airDrift,turn,valid,rays,uClouds,humid,airFade;
 uniform int steps;
 varying vec2 vUv;
 float lit(vec3 p){
@@ -104,12 +104,12 @@ void main(){
    mist+=exp(-max(0.,p.y-2.)*.087)*wisps*dt;
   }
   if(rays>.001){
-   float rho=(thick.x*exp(-h*thick.y)+thick.z)*(.55+.45*wisps)*exp(-t*.0065);
+   float rho=(thick.x*exp(-h*thick.y)+thick.z)*(.55+.45*wisps)*exp(-t*airFade);
    if(rho>.00002)sun+=rho*dt*lit(p)*(1.-cloudOver(p)*uClouds*.8);
   }
  }
  vec4 now=vec4(sun,mist*.009*valleyMist,z,lampAir(ray,dist,uCamPos,humid));
- vec4 last=previousVP*vec4(sky?uCamPos+ray*400.:wp,1.);
+ vec4 last=previousVP*vec4(sky?ray*400.:wp-uCamPos,1.);
  vec2 uv=last.xy/max(.0001,last.w)*.5+.5;
  if(valid>.5&&last.w>0.&&all(greaterThan(uv,vec2(0.)))&&all(lessThan(uv,vec2(1.)))){
   vec4 was=textureLod(history, uv, 0.);
@@ -139,6 +139,10 @@ vec4 airAt(vec2 uv,float z){
 
 const soft = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
 type Pass = (m: T.ShaderMaterial, t: T.WebGLRenderTarget) => void;
+
+/** How the beams look: `strength` in the picture, how thick the air is `always`, with the sun `low`, among `trees`, in a harbour (`sea`); `fade` keeps them near, one over metres. */
+export const SUNBEAMS = { strength: 0.34, always: 0.0012, low: 0.0056, trees: 0.0045, sea: 0.0018, fade: 0.018 };
+const shift = new T.Matrix4();
 
 export class Air {
   /** a third of the picture's width and height */
@@ -178,7 +182,7 @@ export class Air {
       uniforms: {
         ...this.cloudUniforms,
         ...Object.fromEntries(['farShade', 'farSpace', 'sunVisibility', 'lightSpace', 'tDepth', 'tNoise', 'uProjInv', 'uCamWorld', 'uCamPos', 'uClouds', 'lamps', 'glow', 'lampCount', 'shaftBox', 'shaftPower', 'shaftCount', 'waterDepthMap', 'waterLevel'].map((k) => [k, s[k]])),
-        steps: { value: 12 }, history: { value: null }, previousVP: { value: new T.Matrix4() }, thick: { value: new T.Vector4(0.002, 1 / 24, 0.0002, 0) },
+        steps: { value: 12 }, airFade: { value: 0.018 }, history: { value: null }, previousVP: { value: new T.Matrix4() }, thick: { value: new T.Vector4(0.002, 1 / 24, 0.0002, 0) },
         valleyMist: s.valleyMist, airDrift: s.airDrift, turn: { value: 0 }, valid: { value: 0 }, rays: { value: 0 }, humid: { value: 0 },
       },
     });
@@ -227,9 +231,11 @@ export class Air {
     u.rays.value = rays;
     u.thick.value.copy(thick);
     u.humid.value = humid;
+    u.airFade.value = SUNBEAMS.fade;
     u.turn.value = this.turn = (this.turn + 1) % 64;
     u.valid.value = +this.live;
-    u.previousVP.value.copy(this.vp);
+    // (measured from the eye: far from the middle of the world a shader's sums are too coarse)
+    u.previousVP.value.copy(this.vp).multiply(shift.makeTranslation(camera.position));
     u.history.value = this.was.texture;
     pass(m, this.now);
     this.uniforms.tAir.value = this.now.texture;

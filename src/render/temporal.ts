@@ -14,7 +14,8 @@ const quad = 'varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0
 const resolve = /* glsl */ `
 varying vec2 vUv;
 uniform sampler2D frame,history,depth,water;
-uniform mat4 currentInv,previousVP;
+uniform mat4 turn;     // this frame's screen to the last one's, as one step: the world is too wide for a shader's sums
+uniform vec4 depthRow; // what makes a depth metres
 uniform vec2 size,full,shift; // small picture, whole picture (pixels); this frame's offset (share of the picture)
 uniform float valid,rate;
 vec3 past(vec2 uv){
@@ -49,10 +50,9 @@ void main(){
  float ground=texelFetch(depth,clamp(cell,ivec2(0),top),0).r,wet=texelFetch(water,clamp(cell,ivec2(0),top),0).r;
  bool surface=wet<ground;
  if(surface)z=min(z,wet);
- vec4 world=currentInv*vec4(vUv*2.-1.,z*2.-1.,1.);
- vec4 last=previousVP*world;
+ vec4 seen=vec4(vUv*2.-1.,z*2.-1.,1.),last=turn*seen;
  vec2 uv=last.xy/max(.00001,last.w)*.5+.5;
- float linear=1./max(world.w,.00001);
+ float linear=1./max(dot(depthRow,seen),.00001);
  soft/=softW;
  gl_FragColor=vec4(soft,min(linear,64000.));
  if(valid<.5||last.w<=0.||any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.))))return;
@@ -93,6 +93,7 @@ void main(){
  col+=g*(.0035+grain*smoothstep(0.,.17,dot(m,vec3(.3,.55,.15))));
  gl_FragColor=vec4(max(col,0.),1.);
 }`;
+const inverse = new T.Matrix4();
 const target = () => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false });
 // Offsets that fill a pixel evenly however many of them are used (Halton, bases 2 and 3).
 const halton = (i: number, base: number) => {
@@ -117,13 +118,14 @@ export class Temporal {
   private projection = new T.Matrix4();
   /** this frame's view, without the offset */
   readonly vp = new T.Matrix4();
+  private before = new T.Matrix4();
   private uniforms = {
     frame: { value: this.frame.texture },
     history: { value: this.history.texture },
     depth: { value: null as T.Texture | null },
     water: { value: null as T.Texture | null },
-    currentInv: { value: new T.Matrix4() },
-    previousVP: { value: new T.Matrix4() },
+    turn: { value: new T.Matrix4() },
+    depthRow: { value: new T.Vector4() },
     size: { value: new T.Vector2(1, 1) },
     full: { value: new T.Vector2(1, 1) },
     shift: { value: new T.Vector2() },
@@ -185,7 +187,9 @@ export class Temporal {
     u.depth.value = depth;
     u.water.value = water;
     u.history.value = this.history.texture;
-    u.currentInv.value.copy(this.vp).invert();
+    const back = inverse.copy(this.vp).invert().elements;
+    u.depthRow.value.set(back[3], back[7], back[11], back[15]);
+    u.turn.value.multiplyMatrices(this.before, inverse);
     u.valid.value = +this.live;
     // The first frames after a cut are averaged evenly.
     this.age = this.live ? this.age + 1 : 0;
@@ -198,6 +202,6 @@ export class Temporal {
     pass(this.present, null);
     [this.history, this.next] = [this.next, this.history];
     this.live = true;
-    u.previousVP.value.copy(this.vp);
+    this.before.copy(this.vp);
   }
 }

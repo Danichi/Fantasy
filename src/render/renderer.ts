@@ -1,4 +1,5 @@
 import { grassSnow } from './grassSnow';
+import { SUNBEAMS } from './air';
 import { mirrorNear, renderRiverMirror } from './riverMirror';
 import { closeView, nearFirst, openView } from './view';
 import * as THREE from 'three';
@@ -211,9 +212,9 @@ export class Renderer {
     a.sunny = day * broken * m.smoothstep(up, -0.02, 0.1);
     // (moonlight is a breath of the same)
     a.rays = Math.max(a.sunny, s.night * 0.16 * s.moonLight * broken);
-    const thick = 0.00055 + 0.0021 * low + 0.0016 * this.shaded + 0.0007 * port * low + 0.004 * w.fog + 0.0008 * (w.dew ?? 0);
+    const thick = SUNBEAMS.always + SUNBEAMS.low * low + SUNBEAMS.trees * this.shaded + SUNBEAMS.sea * port * low + 0.004 * w.fog + 0.0008 * (w.dew ?? 0);
     a.thick.set(thick, 1 / m.lerp(26, 15, low), 0.00006 + 0.00016 * low, this.groundY);
-    a.strength = 0.34;
+    a.strength = SUNBEAMS.strength;
     a.humid = Math.min(1, w.fog + 0.5 * w.rain + 0.25 * (w.dew ?? 0));
     a.reach = c.position.y > this.groundY + 14 || (port > 0.5 && c.position.y > 16) ? 330 : 190;
     // Ambient and sun as the materials get them, for the shadows laid on afterwards (render/farShadow.ts).
