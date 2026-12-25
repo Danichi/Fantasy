@@ -47,6 +47,8 @@ export function groundLayers(aniso: number) {
     });
     uniform.value.dispose();
     uniform.value = texture(data, size);
+    // (38 MB, and nobody reads it again once the graphics card has it)
+    uniform.value.onUpdate = (t) => void ((t as T.DataArrayTexture).image.data = null as never);
   });
   return {
     uniform,

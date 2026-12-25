@@ -1305,14 +1305,14 @@ export async function makeValley(renderer, fast) {
           pieceKinds.get(g).set(k, id);
           let round = g.type === 'SphereGeometry' || g === fruit;
           let kind = { name: 'Village ' + k + ' pieces', material: material(k), reach: 1400, shadowFrom: 99 };
-          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: lowBough }, { geometry: g, within: 15 }] });
+          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: farBough, every: 2 }, { geometry: lowBough, within: 45 }, { geometry: g, within: 12 }] });
           else {
             let n = (g.index ?? g.attributes.position).count / 3;
             pieces.kind(id, {
               ...kind,
               reach: round ? (g === pippin ? 47 : 62) : 1400,
               size: 1,
-              tiers: n < 40 ? [{ geometry: g }] : [{ geometry: thinned(g, 0.12) }, { geometry: thinned(g, 0.4), within: 120 }, { geometry: g, within: 48 }],
+              tiers: g === twig ? [{ geometry: stick }, { geometry: g, within: 40 }] : n < 40 ? [{ geometry: g }] : [{ geometry: thinned(g, 0.12) }, { geometry: thinned(g, 0.4), within: 120 }, { geometry: g, within: 48 }],
             });
           }
         }
@@ -1524,7 +1524,8 @@ export async function makeValley(renderer, fast) {
   // The intermediate mesh preserves each individual leaf position and orientation.
   const mids = new Map(sprays.map((g, i) => [g, shoot([12, 10, 14][i], i, false, true)]));
   const woodShoot = shoot(9, 3);
-  const twig = new T.CylinderGeometry(0.39, 1, 1, 6, 1, true);
+  const twig = new T.CylinderGeometry(0.39, 1, 1, 6, 1, true),
+    stick = new T.CylinderGeometry(0.39, 1, 1, 3, 1, true);
   function limb(p, q, radius) {
     let seg = q.clone().sub(p),
       mid = q.clone().lerp(p, 0.5);
@@ -1546,8 +1547,8 @@ export async function makeValley(renderer, fast) {
   {
     let kind = (id, tiers) => boughs.kind(id, { name: 'Boughs', material: material('leaf'), reach: 1400, shadowFrom: 99, tiers });
     let far = { geometry: farBough, every: 3 },
-      low = { geometry: lowBough, within: 130 };
-    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 62 }, { geometry: mids.get(g), within: 36 }, { geometry: g, within: 15 }]));
+      low = { geometry: lowBough, within: 112 };
+    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 52 }, { geometry: mids.get(g), within: 30 }, { geometry: g, within: 13 }]));
     kind(3, [far, low, { geometry: distantSpray, within: 56 }, { geometry: woodShoot, within: 11 }]);
   }
   function leafFlush() {

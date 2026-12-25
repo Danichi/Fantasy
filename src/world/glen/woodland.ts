@@ -337,7 +337,11 @@ export function makeWood(
       }
     trunkOf(s, kind, x, z);
   }
-  for (const { name, parts } of stands.values()) limbs(mergeGeometries(parts)!, name);
+  for (const { name, parts } of stands.values()) {
+    limbs(mergeGeometries(parts)!, name);
+    // (a trunk's own shape is only for bumping into from here on)
+    for (const p of parts) for (const k of Object.keys(p.attributes)) if (k !== 'position') p.deleteAttribute(k);
+  }
   // Stagger changes per spray. Stable world-space matrices and a wide
   // transition zone keep neighbouring crowns from changing in unison.
   const lastEye = new V(Infinity, Infinity, Infinity);

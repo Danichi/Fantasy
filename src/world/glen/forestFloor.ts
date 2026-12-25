@@ -2,7 +2,7 @@
 // windfall with fungi. Twelve-metre plots are grown around the walker from the
 // canopy survey and let go again behind them.
 import { Scatter, type Block } from '../scatter';
-import { thinned } from '../thinned';
+import { sparser, thinned } from '../thinned';
 import * as T from 'three';
 import { mulberry32, fbm } from '../../core/math';
 import { surveyHeightAt } from '../terrainHeight';
@@ -34,7 +34,7 @@ export function forestFloor(root: T.Group, fast: boolean) {
   }
   // One crowd for the whole floor: plain versions beyond a few steps, and nothing behind the walker.
   const crowd = new Scatter('Forest floor plots', PLOT, 0), white = new T.Color(1, 1, 1);
-  models.forEach((geometry, id) => crowd.kind(id, { name: 'Glen understory', material: id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, reach: 999, shadowFrom: 9, tiers: id === 7 ? [{ geometry }] : [{ geometry: thinned(geometry, 0.3) }, { geometry, within: 13 }] }));
+  models.forEach((geometry, id) => crowd.kind(id, { name: 'Glen understory', material: id < 2 ? cushion : id === 7 ? [bark, leaf] : leaf, reach: 999, shadowFrom: 9, tiers: id === 7 ? [{ geometry }] : [{ geometry: [2, 3, 6, 8, 9].includes(id) ? sparser(geometry, 3) : thinned(geometry, 0.3) }, { geometry, within: 13 }] }));
   root.add(crowd.build().group);
   const plots = new Map<string, Block | null>();
   function grow(i: number, j: number) {

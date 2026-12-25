@@ -13,7 +13,8 @@ import type { FarAnswer, FarAsk } from './farShape.worker';
 // - Once a shape is on the graphics card, the copy of it in memory is dropped.
 //
 // A geometry that something will read again (to build collision, merge or edit)
-// says so with `userData.keep = true`, and keeps its arrays.
+// says so with `userData.keep = true`, and keeps its arrays; with 'shape' it
+// keeps only its points and triangles.
 
 /** How far a surface may move in each version (metres), and how far off that is too little to see. */
 const SLACK = [0.03, 0.1, 0.32], PIXELS = 1500;
@@ -57,7 +58,7 @@ export function settle(root: T.Object3D, { far = true, drop = true } = {}) {
   for (const [shape, meshes] of byShape) {
     if (known.has(shape)) continue;
     known.add(shape);
-    if (drop && !shape.userData.keep) for (const a of parts(shape)) {
+    if (drop) for (const a of parts(shape)) {
       a.onUpload(sent);
       holders.set(a, (holders.get(a) ?? 0) + 1);
     }
@@ -200,10 +201,10 @@ const sent = function (this: T.BufferAttribute) {
 const forget = function (this: T.BufferAttribute) {
   (this as { array: unknown }).array = null;
 };
-const parts = (g: T.BufferGeometry) => ([g.index, ...Object.values(g.attributes)] as (T.BufferAttribute | null)[]).filter((a): a is T.BufferAttribute => !!a?.isBufferAttribute && !!a.array && a.usage === T.StaticDrawUsage);
+/** What may be dropped of a shape. */
+const parts = (g: T.BufferGeometry) => ((g.userData.keep === true ? [] : g.userData.keep ? Object.entries(g.attributes).filter(([k]) => k !== 'position').map(([, a]) => a) : [g.index, ...Object.values(g.attributes)]) as (T.BufferAttribute | null)[]).filter((a): a is T.BufferAttribute => !!a?.isBufferAttribute && !!a.array && a.usage === T.StaticDrawUsage);
 /** Drop the memory copy of a shape once it has been sent to the graphics card. Small ones are left: builders like to reuse those. */
 function letGo(g: T.BufferGeometry, least = 24000) {
-  if (g.userData.keep) return;
   if (!g.boundingSphere) g.computeBoundingSphere();
   if (!g.boundingBox) g.computeBoundingBox();
   for (const a of parts(g)) {

@@ -39,3 +39,44 @@ export function packed(g: T.BufferGeometry, index: ArrayLike<number>) {
   out.computeBoundingSphere();
   return out;
 }
+
+/**
+ * A tree or bush with one leaf in `each`, and those larger, so the crown keeps
+ * its bulk from further off. Leaves are the loose pieces of up to 12 triangles
+ * that are small next to the whole (so not a plain trunk).
+ */
+export function sparser(g: T.BufferGeometry, each: number, grow = Math.sqrt(each)) {
+  const p = g.getAttribute('position'), index = g.index!.array, root = Int32Array.from({ length: p.count }, (_, i) => i);
+  const top = (v: number) => {
+    while (root[v] !== v) v = root[v] = root[root[v]];
+    return v;
+  };
+  for (let i = 0; i < index.length; i += 3) (root[top(index[i + 1])] = top(index[i])), (root[top(index[i + 2])] = top(index[i]));
+  const pieces = new Map<number, number[]>();
+  for (let i = 0; i < index.length; i += 3) {
+    const k = top(index[i]);
+    if (!pieces.has(k)) pieces.set(k, []);
+    pieces.get(k)!.push(index[i], index[i + 1], index[i + 2]);
+  }
+  g.computeBoundingBox();
+  const most = g.boundingBox!.getSize(new T.Vector3()).length() * 0.3, size = new T.Vector3(), box = new T.Box3();
+  const kept: number[] = [], out = g.clone(), q = out.getAttribute('position'), c = new T.Vector3(), v = new T.Vector3();
+  let n = 0;
+  for (const piece of pieces.values()) {
+    box.makeEmpty();
+    for (const i of piece) box.expandByPoint(v.fromBufferAttribute(p, i));
+    const leaf = piece.length <= 36 && box.getSize(size).length() < most;
+    if (leaf && n++ % each) continue;
+    kept.push(...piece);
+    if (!leaf) continue;
+    const points = [...new Set(piece)];
+    c.set(0, 0, 0);
+    for (const i of points) c.add(v.fromBufferAttribute(p, i));
+    c.divideScalar(points.length);
+    for (const i of points) {
+      v.fromBufferAttribute(p, i).sub(c).multiplyScalar(grow).add(c);
+      q.setXYZ(i, v.x, v.y, v.z);
+    }
+  }
+  return packed(out, kept);
+}
