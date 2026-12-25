@@ -9,8 +9,10 @@
 // share). Textures go from 4K to 2K, which is still two texels to a pixel at the
 // closest the camera comes.
 //
-// Reads the sculpts: assets-src/bodies/, and for the hero the full model the
-// character creator shows. The copies for further off are passed on as they are.
+// Reads the sculpts: for the hero the full model the character creator shows, and
+// for the rest assets-src/bodies/, which is not in the repository. Get them back with
+//   git show 9ef6b19c:public/assets/creatures/wolf.glb > assets-src/bodies/wolf.glb
+// and the same for public/assets/characters/orc.glb and grukk.glb. The copies for further off are passed on as they are.
 import fs from 'node:fs';
 import sharp from 'sharp';
 import { NodeIO } from '@gltf-transform/core';
