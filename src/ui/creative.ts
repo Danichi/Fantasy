@@ -9,7 +9,8 @@ import { cameraWaterLevel } from '../world/waterLevel';
 // the time and the weather with a click, to look at the sky, clouds, light,
 // water and wet ground. The game keeps running underneath (water, wind,
 // clouds, people) but you take no damage and trigger nothing: your character
-// waits where you left them, unless you land somewhere new.
+// waits where you left them, unless you land somewhere new. In the Dark it is
+// the same: the tether holds, the dead stay down, and there is no weather to set.
 //
 //   Mouse        drag to look (or Tab to capture the mouse)
 //   WASD         fly, in the direction you look
@@ -18,6 +19,7 @@ import { cameraWaterLevel } from '../world/waterLevel';
 //   T            next time of day      [ / ]   an hour back / on
 //   P            stop / start the clock
 //   C            next weather          R       puddles     N   snow cover   X   clear snow
+//   V            cross into the Dark, or back out of it, right where you are
 //   H            hide the panel        G       land here   F8  leave
 
 export interface CreativeDeps {
@@ -28,7 +30,11 @@ export interface CreativeDeps {
   /** where your character is now */
   playerPos(): THREE.Vector3;
   /** put your character down here (landing) */
-  land(at: THREE.Vector3): void;
+  land(at: THREE.Vector3, eye: THREE.Vector3): void;
+  /** are you in the Dark */
+  dark?(): boolean;
+  /** go across to the other world above this ground; false if that can't be now */
+  cross?(under: THREE.Vector3): boolean;
   /** called on the way in (true) and out (false): hide the HUD, freeze the character, release the mouse */
   onToggle(active: boolean): void;
   /** whether creative mode can open now (not in a dungeon, a cutscene...) */
@@ -73,6 +79,7 @@ export class CreativeMode {
   private hidden = false;
   private fov = 0;
   private fovSlider!: HTMLInputElement;
+  private weatherRow!: HTMLDivElement;
 
   constructor(private d: CreativeDeps) {
     this.panel = document.createElement('div');
@@ -129,7 +136,7 @@ export class CreativeMode {
     for (const [name, h] of HOURS) button(t, name, () => this.setHour(h)).dataset.hour = String(h);
     button(t, 'Stop clock', () => (d.time.paused = !d.time.paused), 'P').dataset.role = 'pause';
     // Weather.
-    const w = row('Weather');
+    const w = (this.weatherRow = row('Weather'));
     for (const [name, kind] of SKIES) button(w, name, () => this.setWeather(kind)).dataset.sky = kind ?? 'auto';
     button(w, 'Puddles', () => (this.puddles = !this.puddles), 'R').dataset.role = 'puddles';
     button(w, 'Snow cover', () => (this.snowCover = !this.snowCover), 'N').dataset.role = 'snow';
@@ -150,6 +157,7 @@ export class CreativeMode {
       d.camera.updateProjectionMatrix();
     };
     c.append(fl, this.fovSlider);
+    button(c, 'Enter the Dark', () => this.cross(), 'V').dataset.role = 'cross';
     button(c, 'Land here', () => this.landHere(), 'G');
     button(c, 'Hide panel', () => this.hide(true), 'H');
     button(c, 'Leave', () => this.toggle(false), 'F8');
@@ -159,7 +167,7 @@ export class CreativeMode {
     const help = document.createElement('div');
     help.className = 'help';
     help.textContent =
-      'Drag to look · Tab captures the mouse · WASD fly · Space/E up · Ctrl/Q down · Shift fast · Alt slow · Wheel speed · T time · [ ] hour · P clock · C weather · R puddles · N snow · X clear snow · H hide · G land · F8 leave';
+      'Drag to look · Tab captures the mouse · WASD fly · Space/E up · Ctrl/Q down · Shift fast · Alt slow · Wheel speed · T time · [ ] hour · P clock · C weather · R puddles · N snow · X clear snow · V the Dark · H hide · G land · F8 leave';
     this.panel.append(help);
     document.body.append(this.panel);
     const tag = document.createElement('div');
@@ -231,7 +239,7 @@ export class CreativeMode {
   toggle(on = !this.active) {
     if (on === this.active) return;
     if (on && !this.d.canOpen()) {
-      this.d.toast('Creative mode opens in the open world (not underground, indoors, at sea or in a scene).');
+      this.d.toast('Creative mode opens in the open world and in the Dark (not underground, indoors, at sea or in a scene).');
       return;
     }
     this.active = on;
@@ -262,6 +270,8 @@ export class CreativeMode {
 
   private key(code: string) {
     const d = this.d;
+    // (no weather in the Dark)
+    if (this.dark && /^Key[CRNX]$/.test(code)) return;
     if (code === 'KeyT') {
       const next = HOURS.find(([, h]) => h > d.time.hour + 0.01) ?? HOURS[0];
       this.setHour(next[1]);
@@ -276,6 +286,7 @@ export class CreativeMode {
     else if (code === 'KeyX') this.clearSnow();
     else if (code === 'KeyH') this.hide(!this.hidden);
     else if (code === 'KeyG') this.landHere();
+    else if (code === 'KeyV') this.cross();
     else if (code === 'Tab') {
       if (document.pointerLockElement === d.canvas) document.exitPointerLock();
       else void d.canvas.requestPointerLock?.();
@@ -326,12 +337,20 @@ export class CreativeMode {
     } else this.d.toast('Snow cleared.');
   }
 
+  private get dark() {
+    return !!this.d.dark?.();
+  }
+
+  private cross() {
+    if (!this.d.cross?.(this.focus)) this.d.toast('You can\'t cross from here just now.');
+  }
+
   private landHere() {
     const at = new THREE.Vector3(this.eye.x, 0, this.eye.z);
     const ground = heightAt(at.x, at.z);
     const water = cameraWaterLevel(at.x, at.z);
     at.y = Math.max(ground, water ?? -1e9) + 0.3;
-    this.d.land(at);
+    this.d.land(at, this.eye);
     this.d.toast('You land where you were looking from.');
     this.toggle(false);
   }
@@ -340,7 +359,11 @@ export class CreativeMode {
     const d = this.d,
       h = d.time.hour;
     this.clock.textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
+    const dark = this.dark;
+    this.weatherRow.style.display = dark ? 'none' : '';
+    (document.getElementById('creative-tag') as HTMLElement).textContent = dark ? 'CREATIVE · THE DARK' : 'CREATIVE';
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('button')) {
+      if (b.dataset.role === 'cross') b.textContent = dark ? 'Leave the Dark' : 'Enter the Dark';
       if (b.dataset.sky) b.classList.toggle('on', (d.weather.forced ?? 'auto') === b.dataset.sky);
       if (b.dataset.role === 'pause') {
         b.classList.toggle('on', d.time.paused);

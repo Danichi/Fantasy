@@ -595,13 +595,14 @@ export class DarkWorld {
     return f;
   }
 
-  update(dt: number, player: Player) {
-    const p = player.pos;
+  /** `look`: someone flies over it all in creative mode; load what is under them, and wake nothing. */
+  update(dt: number, player: Player, look: THREE.Vector3 | null = null) {
+    const p = look ?? player.pos;
     this.stream(p);
     this.dress(p);
     if (!onMap(p.x, p.z)) return;
     // The scars keep their knights, and two shades each.
-    for (const s of SCARS) {
+    if (!look) for (const s of SCARS) {
       const c = this.memorySpots.get(s.id);
       if (!c || c.distanceTo(p) > 95) continue;
       const lvl = this.d.level(c.x, c.z) + 4 + SCARS.indexOf(s);
@@ -613,7 +614,7 @@ export class DarkWorld {
       }
     }
     // Packs rise when you come within 110 m.
-    if (this.foes.size < 14)
+    if (!look && this.foes.size < 14)
       for (const pack of this.packs.values()) {
         if (pack.foes.length || Math.hypot(pack.x - p.x, pack.z - p.z) > 110) continue;
         const lvl = this.d.level(pack.x, pack.z) + 2;
@@ -658,7 +659,7 @@ export class DarkWorld {
     this.fireLight.intensity = best ? 7 * (0.85 + Math.sin(performance.now() / 140) * 0.15) : 0;
     if (best) this.fireLight.position.copy(best).y += 1.6;
     // What you see first in each mirror.
-    for (const s of this.mirrors)
+    if (!look) for (const s of this.mirrors)
       if (s.seen && !this.tether.flags[s.seen.flag] && Math.hypot(s.x - p.x, s.z - p.z) < s.r + 30) {
         this.tether.flags[s.seen.flag] = true;
         this.d.toast(s.seen.text);

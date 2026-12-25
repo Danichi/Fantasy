@@ -46,6 +46,8 @@ interface Hooks {
   wardlight(x: number, z: number): boolean;
   /** the living world's hour (0..24) and how much of night it is (0..1) */
   clock(): { hour: number; night: number };
+  /** where creative mode's camera flies (the ground under it), or null while you walk */
+  explorer(): THREE.Vector3 | null;
   /** scene objects that stay in view in the Dark (you, the sky, the weather of particles) */
   keepVisible(): (THREE.Object3D | null | undefined)[];
 }
@@ -203,6 +205,50 @@ export class DarkJourney {
     this.sync();
     h.save();
     return true;
+  }
+  /** Creative mode: across from wherever you fly, and back again. No wheel is needed, and none is earned. */
+  crossFlying(under: THREE.Vector3) {
+    const h = this.h;
+    if (this.crossing.active || h.realm.busy || h.blocked() || h.player.dead || !onMap(under.x, under.z)) return false;
+    if (this.active) {
+      const at = this.anchor!.clone();
+      const back = () => {
+        h.prepareLiving(at);
+        at.y = Math.max(at.y, heightAt(at.x, at.z) + 0.3);
+        this.finish(at, '');
+      };
+      if (this.instant) back();
+      else this.crossing.begin('out', () => this.active && back());
+      return true;
+    }
+    if (h.realm.mode !== 'overworld') return false;
+    if (h.player.vehicle || h.player.mounted || h.player.swimming) {
+      h.toast('Stand on dry ground and dismount before crossing.');
+      return false;
+    }
+    const to = under.clone();
+    const over = () => {
+      const near = this.nodes().reduce((a, b) => (Math.hypot(a.pos.x - to.x, a.pos.z - to.z) <= Math.hypot(b.pos.x - to.x, b.pos.z - to.z) ? a : b));
+      this.anchor = h.player.pos.clone();
+      this.tether.begin(near.id, to.x, to.z);
+      if (!this.openWorld()) return this.tether.end();
+      this.warning = 0;
+      this.sync();
+      h.save();
+    };
+    this.prepare();
+    if (this.instant) over();
+    else this.crossing.begin('in', over);
+    return true;
+  }
+  /** Where you'd come to stand, dropped from here: on a roof or a ledge if there is one. */
+  landing(eye: THREE.Vector3) {
+    const at = this.world!.at(eye.x, eye.z, 0.3);
+    this.world!.warm(at);
+    physics.step(1 / 60);
+    const drop = physics.castRay(eye, new THREE.Vector3(0, -1, 0), 900);
+    if (drop) at.y = Math.max(at.y, eye.y - drop + 0.3);
+    return at;
   }
   private openWorld(still = false) {
     const h = this.h,
@@ -433,7 +479,11 @@ export class DarkJourney {
     return true;
   }
   update(dt: number) {
-    if (!this.active || !this.world || this.crossing.active || this.h.player.dead || this.h.menuOpen()) return;
+    if (!this.active || !this.world || this.crossing.active || this.h.player.dead) return;
+    // (creative mode: the tether holds, and nothing there minds you)
+    const look = this.h.explorer();
+    if (look) return this.world.update(dt, this.h.player, look);
+    if (this.h.menuOpen()) return;
     const run = this.tether.run!,
       p = this.h.player.pos;
     run.x = p.x;

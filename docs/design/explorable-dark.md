@@ -160,6 +160,12 @@ which is then kept. Death skips the crossing. Tests cross at once
   Exhaustion does this automatically. Death uses the normal death screen, then
   returns you to the entry.
 
+- **Creative mode** (F8) works here too. Fly anywhere, set the hour, land (G) on
+  the ground or on top of whatever is under you. The tether holds and the dead
+  stay down while you fly. **V**, or *Enter the Dark* on the panel, crosses from
+  wherever you are flying in either world, with no Sunwheel; nothing is attuned
+  by it, and going back leaves your hero where they were.
+
 ## Tether rules
 
 Unchanged: capacity starts at 90 seconds and grows with living wheels

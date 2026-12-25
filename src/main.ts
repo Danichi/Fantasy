@@ -1416,6 +1416,7 @@ async function boot() {
     darkLand: (on) => { terrain.setDark(on); if (on) terrain.group.visible = true; },
     clock: () => ({ hour: time.hour, night: time.state.night }),
     wardlight: (x, z) => lanterns.litNear(x, z, 7),
+    explorer: () => (creative.active ? creative.focus : null),
     keepVisible: () => [player.char.root, r.sky?.mesh, fx.drops.mesh],
     mapMode: open => {
       input.releaseAll();
@@ -2060,10 +2061,13 @@ async function boot() {
     time,
     weather,
     playerPos: () => player.pos,
-    land: (at) => {
+    land: (at, eye) => {
       terrain.warm(at);
-      landscape.warm(at);
-      terrainDressing.warm(at);
+      if (darkJourney?.active) at.copy(darkJourney.landing(eye));
+      else {
+        landscape.warm(at);
+        terrainDressing.warm(at);
+      }
       player.teleport(at);
       cam.snapTo(at);
     },
@@ -2079,7 +2083,9 @@ async function boot() {
       if (on) input.exitLock();
       else input.requestLock();
     },
-    canOpen: () => realm.mode === 'overworld' && !realm.interior && !realm.busy && !sailing.aboard && !player.dead,
+    dark: () => !!darkJourney?.active,
+    cross: (under) => !!darkJourney?.crossFlying(under),
+    canOpen: () => (realm.mode === 'overworld' || !!darkJourney?.active) && !darkJourney?.crossing.active && !realm.interior && !realm.busy && !sailing.aboard && !player.dead,
     toast: (t) => hud.toast(t),
   });
   if (new URLSearchParams(location.search).has('creative')) setTimeout(() => creative.toggle(true), 1200);
