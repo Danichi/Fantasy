@@ -32,6 +32,7 @@ interface Block {
   r: number;
   kinds: Map<number, Patch>;
   shown: boolean;
+  tag?: string;
 }
 /** One kind's items in one block. */
 interface Patch {
@@ -75,8 +76,8 @@ export class Scatter {
     if (!list) b.set(id, (list = []));
     list.push({ m, c });
   }
-  /** Everything is added: pack it, and start following the camera. */
-  build() {
+  /** Everything is added: pack it, and start following the camera. (Land that comes and goes is built a piece at a time, each with a `tag` to drop it by.) */
+  build(tag?: string) {
     const box = new T.Box3(), one = new T.Sphere(), part = new T.Box3(), total = new Map<number, number>();
     for (const kinds of this.raw.values()) {
       box.makeEmpty();
@@ -100,15 +101,22 @@ export class Scatter {
         total.set(id, (total.get(id) ?? 0) + list.length);
       }
       box.getBoundingSphere(one);
-      this.blocks.push({ x: one.center.x, y: one.center.y, z: one.center.z, r: one.radius + 2, kinds: out, shown: false });
+      this.blocks.push({ x: one.center.x, y: one.center.y, z: one.center.z, r: one.radius + 2, kinds: out, shown: false, tag });
     }
     this.raw.clear();
     for (const [id, k] of this.kinds) {
-      if (!total.get(id)) continue;
+      if (!total.get(id) || this.crowds.has(id)) continue;
       this.crowds.set(id, k.tiers.map(({ geometry }, t) => this.crowd(k, geometry, t, 64)));
     }
+    this.stale = true;
+    if (this.stop.length) return this;
     this.stop.push(beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
     return this;
+  }
+  /** Let go of what was built with this tag. */
+  drop(tag: string) {
+    this.blocks = this.blocks.filter((b) => b.tag !== tag);
+    this.stale = true;
   }
   private crowd(k: ScatterKind, geometry: T.BufferGeometry, tier: number, room: number): Crowd {
     const mesh = new T.InstancedMesh(geometry, k.material, room);

@@ -21,9 +21,9 @@ import { channel, bankWidth, roadZ, inCountry, ROAD_END } from './country';
 import { coastRoadAt } from '../coast/land';
 import { plantCoast } from '../coast/planting';
 import { plots, prepareFields, fieldTime, roadMask, fieldIndex, grainAt } from './fields';
-import { cragModel, limestone } from './limestone';
+import { cragModel } from './limestone';
+import { greenery } from './greenery';
 import { shrubModel } from './botany';
-import { wildMaterial } from './specimen';
 import { species, type Species } from './species';
 import { groves } from './groves';
 import { forestFloor } from './forestFloor';
@@ -65,17 +65,14 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
   const root = new T.Group();
   root.name = 'Elder Glen to Port Aurelle';
   parent.add(root);
+  // Turf and flowers grow on past the borders of the country.
+  const open = new T.Group();
+  open.name = 'Turf';
+  parent.add(open);
   const { shade, finish } = prepareFields();
   const r = mulberry32(623092),
-    sun = new V(),
-    night = { value: 0 },
-    rain = { value: 0 },
-    film = { value: 0 };
+    { sun, night, rain, film, breath, leaves, stone } = greenery();
   const contacts = new RockContacts();
-  const stone = limestone(film),
-    breath = { value: 1 },
-    leaves = wildMaterial(sun, night, rain, breath);
-  leaves.uniforms.clock = fieldTime;
   // One crowd for the whole country: a draw for each model and distance, not
   // for each patch of land (world/scatter.ts).
   const scatter = new Scatter('Trees, hedges and stone', 72);
@@ -512,28 +509,33 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
     cell.items.clear();
   }
   scatter.build();
-  const sward = distantGrass(root);
+  const sward = distantGrass(open);
   const banks = margins(root, film, fast);
-  const flowers = meadowFlowers(root), sown = crops(root);
+  const flowers = meadowFlowers(open), sown = crops(root);
   const foam = fallSpray(root, r, night);
   let wasX = Infinity,
-    wasZ = Infinity;
-  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3, moisture = wet, gust = 1) {
+    wasZ = Infinity,
+    wasHere = true;
+  function update(dt: number, p: T.Vector3, dark: number, wet: number, light: T.Vector3, moisture = wet, gust = 1, here = true) {
     fieldTime.value += dt;
     sun.copy(light);
     night.value = dark;
     rain.value = wet;
     film.value = Math.max(wet, moisture);
     breath.value = gust;
+    sward(p);
+    flowers(p);
+    // Out of sight of it all: one last round, to take up what was laid for the walker, and rest.
+    root.visible = here;
+    if (!here && !wasHere) return;
+    wasHere = here;
     foam(p);
     grove(p);
     litter(p, moisture);
     scenery(p);
     wood(p, gust, moisture);
     contacts.update(p);
-    sward(p);
     banks(p);
-    flowers(p);
     sown(p);
     if(tracks.begin(dt,p,moisture) && Math.abs(p.y-surveyHeightAt(p.x,p.z))<2.65)
       tracks.press(p.x,p.z,.49,.89);

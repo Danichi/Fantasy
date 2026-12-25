@@ -114,7 +114,10 @@ function distant(kind: Species) {
   return f.mesh();
 }
 /** tier 0 far silhouette, then the specimen's own three levels. */
+const models = new Map<string, T.BufferGeometry>();
 export function woodModel(kind: TreeKind, tier: number) {
-  if (kind >= 19) return dead(kind, tier - 1);
-  return tier === 0 ? distant(kind as Species) : living(kind as Species, tier - 1);
+  const id = kind + ':' + tier;
+  let g = models.get(id);
+  if (!g) models.set(id, (g = kind >= 19 ? dead(kind, tier - 1) : tier === 0 ? distant(kind as Species) : living(kind as Species, tier - 1)));
+  return g;
 }

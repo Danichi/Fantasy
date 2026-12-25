@@ -129,7 +129,6 @@ const { updateSea } = seaState;
 import { Sailing, seamanshipLevel } from './world/sea/sailing';
 import { SeamanshipPanel } from './ui/seamanshipPanel';
 import { buildIslandPorts } from './world/sea/islandPorts';
-import { GroundWindow } from './world/groundCover';
 import { SkillsUI } from './ui/skills';
 import { DISC, DISCIPLINES } from './paths/data';
 import { ROSTER_HOOKS } from './paths/roster/engine';
@@ -138,11 +137,9 @@ import { SkillRuntime } from './paths/skills';
 import { CharPreview } from './ui/charPreview';
 import { events } from './core/events';
 import { buildWorld } from './world/props';
-import { Grass } from './world/grass';
 import { River } from './world/water';
-import { StylizedNature } from './world/stylizedNature';
+import { Wildwood } from './world/wildwood';
 import { DarkJourney } from './world/dark/journey';
-import { Flowers } from './world/flowers';
 import { Rewards, XP_FOR_KIND } from './progression/progression';
 import { levelScale } from './creatures/creature';
 import { Population, zoneLevel } from './creatures/population';
@@ -296,19 +293,12 @@ async function boot() {
   skillRt.recompute();
   const world = await buildWorld(r.scene, r.renderer, fx);
   mark('world');
-  const ground = new GroundWindow(terrain.splat);
-  ground.prime(spawn);
-  const grass = new Grass(r.scene, ground);
-  grass.setSunDir(SUN_DIR);
-  mark('grass');
   const river = new River(r.scene, world.valley.waterMaterial);
   mark('river');
   // Heights along the roads and across the port, computed in parallel first.
   await prefetchTiles(buildTiles());
   mark('tilePrefetch');
   const { farm, orchards, valley } = world;
-  ground.prime(spawn);
-  mark('dressing');
   const kingsRoad = buildKingsRoad(r.scene, world.mats, fx);
   mark('kingsRoad');
   // The Crown Road to the capital: its outpost, hamlet, inn, camps and barrow (hooks wired once the HUD exists).
@@ -334,7 +324,7 @@ async function boot() {
   // The Royal Capital: its skyline now, the city itself streamed in as you come near.
   const capital = new RoyalCapital(r.scene, world.mats, fx);
   mark('capital');
-  const stylizedNature = new StylizedNature(r.scene, r.renderer, world.village);
+  const wildwood = new Wildwood(r.scene);
   // Sites (world/sites/): the points of interest across Cresha, placed clear of everything above.
   let lanternSpots: LanternSpot[] = [];
   /** where map caches and treasure must not go (world/cartography.ts) */
@@ -404,12 +394,9 @@ async function boot() {
     }
     console.info(`[lanterns] placed ${lanternSpots.length} in ${(performance.now() - t0).toFixed(0)} ms`);
   }
-  stylizedNature.clearings = [...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...coast.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
-  await stylizedNature.ready;
-  mark('natureLoad');
-  stylizedNature.warm(spawn, spawn);
-  mark('stylizedNature');
-  const flowers = new Flowers(r.scene, ground);
+  wildwood.clearings = [...lanternSpots.map((l) => [l.x, l.z, l.style === 'tall' || l.style === 'nook' ? 3.2 : 2.2] as [number, number, number]), ...sites.clearings, [DROWNED_MERE.x, DROWNED_MERE.z, DROWNED_MERE.r + 14], [SINKHOLE.x, SINKHOLE.z, SINKHOLE.r + 8], ...WILDS_CLEARINGS, ...roadLife.clearings, MEADOW_CLEARING, ...farm.clearings, ...LANDMARK_CLEARINGS, ...ORC_CAMP_CLEARINGS, ...RAID_CLEARINGS, ...kingsRoad.clearings, ...port.clearings, ...coast.clearings, ...islands.clearings, ...capital.clearings, ...crownRoad.clearings, Gravewood.clearing, MINE_CLEARING, ...BOSS_DEFS.filter((d) => d.clearing).map((d) => [d.home.x, d.home.z, d.clearing!] as [number, number, number]), ...population.dens.map((d) => [d.x, d.z, 8] as [number, number, number])];
+  wildwood.warm(spawn, spawn);
+  mark('wildwood');
   const ambient = new Ambient(r.scene);
   const ocean = new Ocean(r.scene, SUN_DIR);
   // Living world: clock, weather, rain and snow, ambience.
@@ -429,7 +416,7 @@ async function boot() {
   /** Systems built after the realm that hide with the overworld. */
   const hideHooks: ((hidden: boolean) => void)[] = [];
   void ocean;
-  mark('flowers');
+  mark('weather');
   const rewards = new Rewards(r.scene, player.prog);
   events.on('enemyDied', ({ at, kind, level }) => {
     const [xp, gold] = XP_FOR_KIND[kind] ?? [10, 2];
@@ -492,7 +479,6 @@ async function boot() {
       darkJourney?.setLivingVisible(!h);
       valley.group.visible = !h;
       terrain.group.visible = !h;
-      grass.mesh.visible = !h;
       ambient.setVisible(!h);
       ocean.setVisible(!h);
       precip.setVisible(!h);
@@ -505,9 +491,8 @@ async function boot() {
       roadLife.setVisible(!h);
       for (const f of hideHooks) f(h);
       encounters?.setVisible(!h);
-      flowers.mesh.visible = !h;
       river.mesh.visible = !h;
-      stylizedNature.setVisible(!h && stylizedNature.loaded);
+      wildwood.setVisible(!h);
       gravewood.setVisible(!h);
       microDiscoveries?.setVisible(!h);
       fieldLife?.setVisible(!h);
@@ -1085,12 +1070,10 @@ async function boot() {
   events.on('equipmentChanged', () => questUI.refresh());
   farmLife.fromJSON(saveData?.world?.farm);
   landmarks.fromJSON(saveData?.world?.landmarks);
-  ground.prime(player.pos); // pick up the new grass masks (plot, coop, quarry)
   player.onTeleport = (p) => {
     if (realm.mode !== 'overworld') return;
     terrain.warm(p);
-    ground.prime(p);
-    stylizedNature.warm(p, p);
+    wildwood.warm(p, p);
   };
   // Resume where the player left off in the overworld (v6 saves).
   const resume = saveData?.world?.pos;
@@ -1255,11 +1238,11 @@ async function boot() {
     storm: (on) => (weather.forced = on ? 'storm' : null),
   });
   realm.overworldInteractables.push(...mtn.mountains.interactables);
-  stylizedNature.clearings.push(...mtn.mountains.clearings);
+  wildwood.clearings.push(...mtn.mountains.clearings);
   const landscape = new Landscape({ scene: r.scene, flags: worldFlags, toast: text => hud.toast(text), save: () => save() });
   worldFlags['terrain:revision'] = TERRAIN_REVISION;
   realm.overworldInteractables.push(...landscape.interactables);
-  stylizedNature.clearings.push(...landscape.clearings);
+  wildwood.clearings.push(...landscape.clearings);
   const warmLandscape = player.onTeleport;
   player.onTeleport = p => { warmLandscape?.(p); if (realm.mode === 'overworld' && !realm.interior) landscape.warm(p); };
   // The Verdant Woods: streamed forest districts and canopy.
@@ -1278,7 +1261,7 @@ async function boot() {
   });
   { const previous = player.onTeleport; player.onTeleport = p => { previous?.(p); if (realm.mode === 'overworld' && !realm.interior) elves.warm(); }; }
   realm.overworldInteractables.push(...elves.interactables);
-  stylizedNature.clearings.push(...elves.clearings);
+  wildwood.clearings.push(...elves.clearings);
   hideHooks.push(hidden => elves.setVisible(!hidden));
   // Island interiors stream independently of their permanent harbours.
   const archipelagos = new Archipelagos({
@@ -1298,7 +1281,7 @@ async function boot() {
     },
   });
   realm.overworldInteractables.push(...archipelagos.interactables);
-  stylizedNature.clearings.push(...archipelagos.clearings);
+  wildwood.clearings.push(...archipelagos.clearings);
   {
     const mountainRest = sailing.onCharterRest;
     sailing.onCharterRest = () => {
@@ -1372,7 +1355,7 @@ async function boot() {
     wildWheels: () => sites.of('stone').map(s => ({ id: 'stone:' + s.id, name: `Sunwheel Stone ${s.n + 1}`, kind: 'stone', pos: new THREE.Vector3(s.x, heightAt(s.x, s.z), s.z) })),
     prepareLiving: at => { terrain.warm(at); landscape.warm(at); terrainDressing.warm(at); archipelagos.warm(at); elves.warm(at); },
     worldDeps: {
-      treesNear: (x, z, rr) => stylizedNature.treesNear(x, z, rr),
+      treesNear: (x, z, rr) => wildwood.treesNear(x, z, rr),
       level: (x, z) => zoneLevel(x, z, () => 0.5),
       toast: (t) => hud.toast(t),
       read: (title, text) => dialogue.show('In the Dark', title, text, [{ label: 'Leave it.', run: () => dialogue.close() }]),
@@ -1398,7 +1381,7 @@ async function boot() {
       if (open) input.exitLock(); else if (!input.uiMode) input.requestLock();
     },
   });
-  stylizedNature.clearings.push(...darkJourney.clearings);
+  wildwood.clearings.push(...darkJourney.clearings);
   // ---- The Lost Lanterns (world/lostLanterns.ts): relit across the world and the Dark; told of at the Temple's Sunwheel ----
   const lanternFestival = { on: () => false };
   const lanterns = new LostLanterns({
@@ -1422,7 +1405,7 @@ async function boot() {
     };
   }
   const traversalView = new TraversalView(r.scene, player, r.camera, input);
-  const terrainDressing = new TerrainDressing(r.scene, (x, z, radius) => stylizedNature.canPlace(x, z, radius));
+  const terrainDressing = new TerrainDressing(r.scene, (x, z, radius) => wildwood.canPlace(x, z, radius));
   {
     const previous = player.onTeleport;
     player.onTeleport = p => {
@@ -1432,14 +1415,14 @@ async function boot() {
   }
   hideHooks.push(hidden => terrainDressing.setVisible(!hidden));
   fieldLife = new FrontierLife({
-    scene:r.scene,mats:world.mats,player,fx,flags:worldFlags,avoid:stylizedNature.clearings,
+    scene:r.scene,mats:world.mats,player,fx,flags:worldFlags,avoid:wildwood.clearings,
     save:()=>save(),toast:text=>hud.toast(text),talk:(name,title,text,options)=>dialogue.show(name,title,text,options),close:()=>dialogue.close(),
     give:(id,n)=>giveItem(id,n),has:(id,n)=>countItem(id)>=n,take:(id,n)=>{if(countItem(id)<n)return false;takeItem(id,n);return true;},
     gold:()=>player.prog.gold,addGold:n=>player.prog.addGold(n),xp:n=>player.prog.addXp(n),ink:(x,z,radius)=>discovery.inkAround(x,z,radius),
     rumor:(id,x,z,text)=>{if(!discovery.marks.some(m=>m.rumour==='field:'+id))discovery.addMark({kind:'rumour',x:x+35,z:z-25,r:100,rumour:'field:'+id,text,glyph:'camp',color:'#876c45'});},
   });
   realm.overworldInteractables.push(...fieldLife.interactables);
-  stylizedNature.clearings.push(...fieldLife.clearings);
+  wildwood.clearings.push(...fieldLife.clearings);
   questUI.fieldNotes=()=>fieldLife?.notes()??[];
   const baseSiteMarks = worldMap.siteMarkers;
   // ---- The calendar's festivals (world/calendar.ts, world/festivals.ts) ----
@@ -1692,7 +1675,7 @@ async function boot() {
     ? new PerfOverlay({
       renderer: r.renderer,
       terrainTiles: () => terrain.tileCount,
-      vegetationTiles: () => stylizedNature.tileCount,
+      vegetationTiles: () => wildwood.tileCount,
       physicsBodies: () => physics.world.bodies.len(),
       actors: () => targets.size,
       region: () => (realm.mode === 'dungeon' ? 'dungeon' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z)),
@@ -2291,9 +2274,7 @@ async function boot() {
     trail.update(dt);
     updateSnare(player);
     r.camera.getWorldDirection(player.aimDir);
-    if (realm.mode === 'overworld') ground.update(r.camera.position);
-    grass.update(dt, r.camera.position, creative.active ? creative.focus : renderPos);
-    ambient.update(r.camera.position);
+    ambient.update(dt, r.camera.position);
     // Sea simulation advances on the fixed step; rendering reads the same clock.
     ocean.update(dt, r.camera.position);
     // Time of day and weather drive the sky, light, water, grass and sound.
@@ -2309,7 +2290,6 @@ async function boot() {
       desert?.atmosphere(r);
       precip.update(dt, r.camera.position, wp);
       ocean.setConditions(wp.wind, ts.zenith, ts.horizon, wp.cloud, ts.night);
-      grass.setWind(0.45 + wp.wind * 1.35);
       terrain.setWet(wp.wet);
       STYLE.wet.value = wp.wet; // wet walls, roofs and stone turn dark and glossy (render/stylize.ts)
       ambient.setNight(ts.night);
@@ -2368,9 +2348,8 @@ async function boot() {
       if (!paused) updateSanctum(dt);
     }
     worldMap.setRegionLabel(`${regionName} · ${time.label.split(', ')[1]} ${time.moonGlyph}`);
-    flowers.update(dt, r.camera.position);
     if (realm.mode === 'overworld' || realm.mode === 'dark') terrain.update(r.camera.position, streamPos());
-    if (realm.mode === 'overworld' || realm.mode === 'dark') stylizedNature.update(dt, r.camera.position, streamPos());
+    if (realm.mode === 'overworld' || realm.mode === 'dark') wildwood.update(dt, r.camera.position, streamPos());
     input.endFrame();
     hud.update(dt, player.lock?.id ?? null);
     sailing.frame(dt);
@@ -2515,7 +2494,7 @@ async function boot() {
     (window as any).__game = {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
-      THREE, r, coast, drownedWalk, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, stylizedNature, grass, ground, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, coast, drownedWalk, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, wildwood,  world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay

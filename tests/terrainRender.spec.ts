@@ -1,5 +1,5 @@
 import { test, expect } from './fixtures';
-test('production terrain, grass tufts, woodland and outcrops render without shader errors', async ({ page }, info) => {
+test('production terrain, turf, woodland and outcrops render without shader errors', async ({ page }, info) => {
   test.setTimeout(600_000);
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
@@ -16,14 +16,12 @@ test('production terrain, grass tufts, woodland and outcrops render without shad
       P = await import('/src/physics/physics.ts' as string),
       T = await import('/src/world/terrain.ts' as string),
       H = await import('/src/world/terrainHeight.ts' as string),
-      G = await import('/src/world/grass.ts' as string),
-      GW = await import('/src/world/groundWindow.ts' as string),
-      N = await import('/src/world/stylizedNature.ts' as string),
-      D = await import('/src/world/landscape/dressing.ts' as string),
-      S = await import('/src/core/settings.ts' as string);
+      G = await import('/src/world/glen/sward.ts' as string),
+      N = await import('/src/world/wildwood.ts' as string),
+      V = await import('/src/render/view.ts' as string),
+      D = await import('/src/world/landscape/dressing.ts' as string);
     await P.physics.init();
     H.initTerrainData();
-    S.Q.grassBlades = 38000;
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xaacbdf);
     scene.fog = new THREE.FogExp2(0xaacbdf, 0.001);
@@ -38,10 +36,8 @@ test('production terrain, grass tufts, woodland and outcrops render without shad
     sun.position.set(-80, 120, 40);
     scene.add(sun);
     const terrain = new T.Terrain(scene, renderer),
-      ground = new GW.GroundWindow(terrain.splat),
-      grass = new G.Grass(scene, ground),
-      nature = new N.StylizedNature(scene, renderer);
-    await nature.ready;
+      turf = G.distantGrass(scene),
+      nature = new N.Wildwood(scene);
     const dressing = new D.TerrainDressing(scene, (x: number, z: number, r: number) => nature.canPlace(x, z, r));
     const camera = new THREE.PerspectiveCamera(65, 1000 / 650, 0.1, 2300);
     (window as any).preview = (x: number, z: number, dx: number, dz: number) => {
@@ -49,12 +45,15 @@ test('production terrain, grass tufts, woodland and outcrops render without shad
       camera.position.copy(p).add(new THREE.Vector3(0, 2.8, 0));
       camera.lookAt(x + dx, H.heightAt(x + dx, z + dz) + 2, z + dz);
       terrain.warm(p);
-      ground.prime(p);
-      grass.update(0.5, p, p);
       nature.warm(p, p);
       dressing.warm(p);
+      for (let k = 0; k < 400; k++) turf(p);
+      camera.updateMatrixWorld();
+      V.openView(scene, camera, false);
       renderer.render(scene, camera);
-      return { height: p.y, rocks: dressing.stats, nature: nature.loaded, programs: renderer.info.programs?.length };
+      V.closeView(scene);
+      const drawn = (name: string) => { let n = 0; scene.traverse((o: any) => { if (o.name.startsWith(name) && o.visible) n += o.count ?? o.geometry.instanceCount; }); return n; };
+      return { height: p.y, rocks: dressing.stats, trees: drawn('Trees'), turf: drawn('Meadow clumps'), programs: renderer.info.programs?.length };
     };
   });
   for (const [label, x, z, dx, dz] of [
@@ -66,7 +65,8 @@ test('production terrain, grass tufts, woodland and outcrops render without shad
     console.log(label, r);
     await page.screenshot({ path: info.outputPath(`${label}.png`) });
     expect(r.rocks.instances).toBeGreaterThan(20);
-    expect(r.nature).toBe(true);
+    expect(r.trees).toBeGreaterThan(20);
+    if (label !== 'mountains') expect(r.turf).toBeGreaterThan(2000);
   }
   expect(errors).toEqual([]);
 });

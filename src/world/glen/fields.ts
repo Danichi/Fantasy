@@ -536,7 +536,7 @@ export const countryGL = `
  }`;
 
 // Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.
-export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
+export function facet(x: number, z: number, at: (x: number, z: number) => number): [y: number, dx: number, dz: number] {
   let a = 2 * Math.floor(x * 0.5),
     originZ = 2 * Math.floor(z * 0.5);
   let dir = 2;
@@ -548,6 +548,11 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
   const h = at(a, originZ),
     dx = (at(a + dir, originZ) - h) / dir,
     dz = (at(a, originZ + dir) - h) / dir;
+  return [h + dx * (x - a) + dz * (z - originZ), dx, dz];
+}
+/** Height, slopes, wear and sunlight at a point of the country. */
+export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
+  const [y, dx, dz] = facet(x, z, at);
   // Match the GPU's texel centres. Hard nearest-cell reads left square bites
   // out of the verge, and treating ambient shade as wear made bald tree rings.
   const glen = onGlenSheet(x, z), box = glen ? b : c2;
@@ -564,7 +569,7 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
   const blend = (a: number, c: number, d: number, e: number) => ((a + (c - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) / 255;
   const path = blend(wear(i), wear(right), wear(i + down), wear(right + down));
   const sun = blend(pixels[4 * i + 3], pixels[4 * right + 3], pixels[4 * (i + down) + 3], pixels[4 * (right + down) + 3]);
-  return [h + dx * (x - a) + dz * (z - originZ), dx, dz, path, sun];
+  return [y, dx, dz, path, sun];
 }
 
 // Both terrain passes share a strip of colour at the edge of the fine village mesh.
