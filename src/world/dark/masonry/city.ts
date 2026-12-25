@@ -54,7 +54,7 @@ export interface RampartSpec {
 const BATTER = 0.13;
 /** A battered wall with a terrace behind it: big courses, a paved walk along its head, buttresses, what is left of a parapet. */
 export function rampart(m: Mason, w: RampartSpec) {
-  const L = w.line.length, Y = w.level + 0.06, lost = w.lost ?? (() => 0);
+  const L = w.line.length, Y = w.level + 0.06, lost = (s: number) => ((w.open ?? []).some(([a, b]) => s > a - 1.5 && s < b + 1.5) ? 0 : w.lost?.(s) ?? 0); // (never where a stair comes up)
   let low = 1e9;
   for (let i = 0; i <= 12; i++) { const [x, z, nx, nz] = w.line.at((L * i) / 12); low = Math.min(low, heightAt(x + nx * 2.4, z + nz * 2.4)); }
   const y0 = low - 0.8, H = Y - y0, out = (v: number) => BATTER * (H - v);

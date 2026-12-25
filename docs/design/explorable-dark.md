@@ -1,7 +1,7 @@
 # The explorable Dark
 
 Rebuilt 2026-12-24 (new sky, land, forest, water and crossing; the Gravewood
-built out first). The Dark is the world's shadow: **the same land, in the same
+built out first, then Elder Glen on 2026-12-25). The Dark is the world's shadow: **the same land, in the same
 place**, crimson by day and black by night. The mechanics are as before:
 crossing at any Sunwheel, the tether, emerging at other wheels, the seven
 memories, the chart, and saving and resuming a run.
@@ -75,12 +75,31 @@ which is then kept. Death skips the crossing. Tests cross at once
 - **The canyon** (west, under the scarp). Red beds, two storeys of mesa, a rift
   with violet at the bottom of it. A path marked with cairns goes in at the
   south end, down the east wall to the floor, and out at the north end.
+- **The river city** (Elder Glen). Where the village stands there was once a
+  city: three walled terraces stepping up from the west bank of the river.
+  You arrive at the Sunwheel under its western wall. A stair climbs to the
+  highest terrace: a processional way between seated giants broken off at the
+  shins, a violet fire, a keep split to the root, and a stone wheel standing on
+  the edge with the whole city below it. The second terrace has the granaries,
+  domed drums with the grain still in them, turned to stone. The lowest has the
+  avenue, houses worn down to their corners, and the **threshing court**, a
+  sunken wheel of paving with one millstone still in its trough. The avenue
+  goes out through a pylon gate onto a bridge whose last span has fallen: the
+  slabs of it are the way down to the far bank. Upstream, the river wall has
+  gone into the water. Four packs of the dead hold the open places.
+- **The stone wheat** (the hill south of the city). The wheat of the endless
+  day, petrified where it stood, taller than you are. A sunwheel 80 m across is
+  trodden into it: rim, spokes and hub are paths. A lane leads in from the city.
+- **The First Wound** (north-east of the river). A crater with a black lake in
+  it. A gap in the rim and a line of slabs lead to the island, ringed with
+  leaning splinters, where the memory is. A row of marker stones comes to it
+  from another great wheel, toppled among bronze shields.
 - **Wild ruins.** About one in two 300 m cells holds one: a broken round keep,
   a colonnade, a great arch over nothing, a fallen giant whose face was cut
   away, a huddle of burned shacks round a violet fire, an obelisk, a toppled
   Sunwheel half sunk in the ground, or a gallows. They're solid near you and
   you can climb them.
-- **Mirrors of the living places.** Every town, city, castle and port has a
+- **Mirrors of the living places.** Every other town, city, castle and port has a
   ruined mirror where it stands: a broken ring of wall, burned shacks, graves,
   a fallen statue and a violet fire. Some are special:
 
@@ -167,6 +186,15 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
   changes. All of it is made ready a few milliseconds at a time from the first
   touch of a Sunwheel. Keep all land above -30: below that the game thinks you
   fell out of the world.
+  Elder Glen's terraces and crater (`landform/glenLand.ts`) are simpler: the
+  same tiles with other heights. The ground can only step up over two metres,
+  so every step is hidden inside a wall wide enough to walk on. The crater's
+  lake is water the living world doesn't have; `waterSurfaceAt` asks for it.
+- **Masonry** (`dark/masonry/`): `Mason` lays single stones; `build.ts` and
+  `city.ts` make walls, towers, ramparts, stairs, granaries and houses of them;
+  `relics.ts` has the great wheels, shields and pilgrims' roads. A place is a
+  list of parts (`place.ts`), each laid twice at once: worn stones for near,
+  and the same as plain blocks (a sixth of the triangles) beyond 38 m.
 - **The forest's makes** (`dark/wilds.ts`): each kind of tree or stone has up
   to four, finest first. Near the end of one's reach the next is let in grain
   by grain, so nothing pops.
@@ -174,7 +202,7 @@ Sunwheels and Wardlights hold it while no enemy is within 15 m.
   sampled from three sides in world space, with lichen, the pale-over-black
   tide line and the violet veins, so no two stones match.
 - `dark-lab.html` (dev server only): the Dark without the game round it, open in
-  seconds. `?with=wilds,gravewood,land,water,skyline`, `?night=0..1`, `?hour=0..24`;
+  seconds. `?with=wilds,gravewood,glen,land,water,skyline`, `?night=0..1`, `?hour=0..24`;
   `lab.look(x, z, h, tx, tz, th, fov)` in the console stands you somewhere.
 - `dark/ruins.ts`: the ruin kit. Every ruin is built in world coordinates,
   each piece grounded where it stands, and merged into one mesh per material.
@@ -189,4 +217,5 @@ walking, damage, pausing, an obstructed exit, emerging, a scar's knight and
 memory, travel far across the map, saving, reloading, exhaustion, death and
 cleanup. `tests/darkSky.spec.ts` covers the clock, the sky's two faces and the
 crossing itself. `tests/gravewoodDark.spec.ts` walks a real player down the shaft
-and back, through the canyon and up the terraces.
+and back, through the canyon and up the terraces; `tests/elderGlenDark.spec.ts`
+does the same for the city, the wheat and the crater.

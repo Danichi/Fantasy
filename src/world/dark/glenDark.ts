@@ -34,7 +34,7 @@ export const GLEN_WHEEL: [number, number] = [-125, 0];
 
 const n1 = (x: number, s: number) => noise3(x, s, 2.5);
 /** where a wall's head has crumbled: a bite here and there */
-const worn = (seed: number, much = 1) => (s: number) => Math.max(0, n1(s * 0.09 + seed, seed) - 0.66) * 14 * much + (n1(s * 0.5, seed + 4) > 0.86 ? 0.8 : 0);
+const worn = (seed: number, much = 1) => (s: number) => Math.min(1.8, Math.max(0, n1(s * 0.09 + seed, seed) - 0.66) * 14 * much) + (n1(s * 0.5, seed + 4) > 0.86 ? 0.8 : 0);
 
 type HouseAt = [x: number, z: number, w: number, d: number, turn: number, h: number, seed: number];
 const houses = (s: Mason, all: HouseAt[]) => all.forEach((h) => house(s, ...h));
@@ -129,6 +129,21 @@ add('bridge', (s, ash) => {
   mound(ash, 94, z + 4, 4, 2, 0.5, 0.4);
 }, { far: 900 });
 
+// Where two walls meet there was a tower. Some have kept more than others.
+add('corner-towers', (s) => {
+  const corner = (x: number, z: number, foot: number, up: number, foundation: number, seed: number, whole: boolean) => {
+    const y = foundation - 0.8, h = up - y;
+    tower(s, { x, z, y, foot: [foot, foot], head: [foot * 0.78, foot * 0.78], h, tide: mix(foundation, up, 0.42), course: 0.78, len: 1.6, crown: whole, top: (sd, u) => h - Math.max(0, noise3(sd * 4 + u * 2.6, seed, 5) - (whole ? 0.7 : 0.3)) * (whole ? 6 : 12) });
+    rubble(s, x + foot + 1.6, z + foot * 0.6, 3, 34, 1.4, 0.8);
+  };
+  corner(F1(SOUTH[0]) - 2.6, SOUTH[0] - 1, 4.6, T1 + 5.5, 0.2, 3, false);
+  corner(F2(SOUTH[1]) - 2.4, SOUTH[1] - 2.2, 4.1, T2 + 6.5, T1, 7, true);
+  corner(F2(NORTH[1]) - 2.4, NORTH[1] + 2.4, 4.1, T2 + 4, T1, 11, false);
+  corner(F3(NORTH[2]) - 2.4, NORTH[2] + 2.4, 3.8, T3 + 7, T2, 13, true);
+  corner(F3(SOUTH[2]) - 2.4, SOUTH[2] - 2.4, 3.8, T3 + 3.6, T2, 17, false);
+  corner(WEST[2] + 2.6, NORTH[2] + 2.6, 4.3, T3 + 5, 6, 19, false);
+}, { far: 1100 });
+
 // ---- The lowest terrace ----
 add('avenue', (s) => {
   paving(s, F2(AXIS) + 13, GATE_X - 5.5, AXIS - 5, AXIS + 5, (x) => mix(0.86, 0.66, smooth(20, 40, Math.abs(x - 26))));
@@ -145,13 +160,13 @@ add('avenue-pillars', (s) => {
   }
 }, { far: 420 });
 add('threshing-court', (s, ash, _bronze, grain) => {
-  const { x, z, r, deep } = COURT, y = T1 - deep, top = T1 + 0.08, at = (a: number, d: number): [number, number] => [x + Math.cos(a) * d, z + Math.sin(a) * d];
+  const { x, z, r, deep } = COURT, k = r / 11, y = T1 - deep, top = T1 + 0.08, at = (a: number, d: number): [number, number] => [x + Math.cos(a) * d, z + Math.sin(a) * d];
   const way = [0.35, 0.35 + Math.PI];
   const onWay = (a: number, w: number) => way.some((b) => Math.abs(Math.atan2(Math.sin(a - b), Math.cos(a - b))) * r < w);
   s.tide = y + 1.5;
   s.courses({ F: (u, v) => { const [px, pz] = at(u * Math.PI * 2, r); return V(px, y - 0.5 + v, pz); }, inward: (u) => V(Math.cos(u * Math.PI * 2), 0, Math.sin(u * Math.PI * 2)), width: Math.PI * 2 * r, height: deep + 0.5, depth: 1.1, course: 0.62, len: 1.35, skip: (u) => onWay(u * Math.PI * 2, 1.7) });
   // The kerb: broad slabs right round (the land drops away underneath them), and a low broken wall on it.
-  for (const [r0, r1, n] of [[r - 0.15, r + 1.9, 36], [r + 1.92, r + 3.9, 40], [r + 3.92, r + 5.6, 44]] as const) for (let i = 0; i < n; i++) {
+  for (const [r0, r1, n] of [[r - 0.15, r + 1.9, 36], [r + 1.92, r + 3.3, 40], [r + 3.32, r + 4.7, 44]] as const) for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2 + 0.0015, a1 = ((i + 1) / n) * Math.PI * 2 - 0.0015;
     if (r0 < r + 3 && onWay((a0 + a1) / 2, 1.5)) continue;
     s.tide = s.r() < 0.2 ? 60 : -10;
@@ -161,14 +176,14 @@ add('threshing-court', (s, ash, _bronze, grain) => {
   }
   for (let i = 0; i < 16; i++) { const a = ((i + 0.5) / 16) * Math.PI * 2; if (onWay(a, 2.6)) continue; const [px, pz] = at(a, r + 2.8); s.solid([px, (top + y) / 2, pz], [2.85, (top - y) / 2, 2.85], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
   s.tide = -10;
-  for (let i = 0; i < 40; i++) { const a = ((i + 0.5) / 40) * Math.PI * 2, k = noise3(Math.cos(a) * 2, 5, Math.sin(a) * 2); if (onWay(a, 2.8) || k < 0.4) continue; const [px, pz] = at(a, r + 0.75), h = k > 0.62 ? 1.35 : 0.75; s.stone([px, top + h / 2 - 0.02, pz], [0.9, h, 1.8], E(0, -a, 0), { rough: 0.06, bevel: 0.08, chip: 0.4, skew: 0.02 }); s.solid([px, top + h / 2, pz], [0.45, h / 2, 0.92], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
+  for (let i = 0; i < 40; i++) { const a = ((i + 0.5) / 40) * Math.PI * 2, w = noise3(Math.cos(a) * 2, 5, Math.sin(a) * 2); if (onWay(a, 2.8) || w < 0.4) continue; const [px, pz] = at(a, r + 0.75), h = w > 0.62 ? 1.35 : 0.75; s.stone([px, top + h / 2 - 0.02, pz], [0.9, h, 1.5], E(0, -a, 0), { rough: 0.06, bevel: 0.08, chip: 0.4, skew: 0.02 }); s.solid([px, top + h / 2, pz], [0.45, h / 2, 0.77], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
   for (const a of way) { const [px, pz] = at(a, r - 3.4); steps(s, { x: px, z: pz, turn: Math.PI / 2 - a, wide: 3, y0: y, y1: T1 + 0.05, run: 4.8, cheek: 0.6, tide: y + 1 }); const [qx, qz] = at(a, r + 3.4); s.stone([qx, T1 - 0.45, qz], [4.4, 1.1, 5], E(0, -a, 0), { bevel: 0.05, tint: 0.85 }); s.solid([qx, T1 - 0.46, qz], [2.2, 0.55, 2.5], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); }
   // Its floor is the wheel: a rim, spokes, a hub, and the trough the stones ran in.
-  for (const [r0, r1, n, pale] of [[8.2, 10.9, 30, 0], [6.6, 8.15, 26, 1], [1.7, 6.55, 16, 0]] as const) for (let i = 0; i < n; i++) {
+  for (const [r0, r1, n, pale] of [[8.2 * k, r - 0.1, 30, 0], [6.6 * k, 8.2 * k - 0.05, 26, 1], [1.7 * k, 6.6 * k - 0.05, 16, 0]] as const) for (let i = 0; i < n; i++) {
     const a0 = (i / n) * Math.PI * 2 + 0.003, a1 = ((i + 1) / n) * Math.PI * 2 - 0.003, spoke = n === 16 && i % 2 === 0, c: P3[] = [], dy = pale ? -0.2 : s.rnd(-0.02, 0.03);
     s.tide = pale || spoke ? -10 : 60;
     if (s.r() < 0.06) continue;
-    for (let k = 0; k < 8; k++) { const [px, pz] = at(k & 1 ? a1 : a0, k & 4 ? r1 : r0); c.push([px, k & 2 ? y + 0.26 + dy : y - 0.3, pz]); }
+    for (let q = 0; q < 8; q++) { const [px, pz] = at(q & 1 ? a1 : a0, q & 4 ? r1 : r0); c.push([px, q & 2 ? y + 0.26 + dy : y - 0.3, pz]); }
     s.hexa(c, { rough: 0.02, bevel: 0.04, chip: 0.2, tint: pale || spoke ? 1.02 : 1.6 });
   }
   s.solid([x, y + 0.02, z], [r * 0.72, 0.22, r * 0.72]);
@@ -182,12 +197,12 @@ add('threshing-court', (s, ash, _bronze, grain) => {
     s.lathe([[R - 0.12, half + 0.08], [0.5, half + 0.08], [0, half - 0.1]], 44, f.clone().multiply(new THREE.Matrix4().makeRotationX(Math.PI)), { wobble: 0.02 });
     for (const k of [0, Math.PI]) s.sunwheel(f.clone().multiply(new THREE.Matrix4().makeRotationX(k)).multiply(new THREE.Matrix4().makeTranslation(0, half + 0.05, 0)), R * 0.72, 0.09, { tint: 1.06 });
   };
-  { const a = 2.1, [px, pz] = at(a, 7.35), f = new THREE.Matrix4().compose(V(px, y + 2.3, pz), new THREE.Quaternion().setFromEuler(E(0, -a, 0)).multiply(new THREE.Quaternion().setFromEuler(E(0, 0, Math.PI / 2 - 0.05))), V(1, 1, 1)); mill(f, 2.25, 0.6); s.solid([px, y + 2.3, pz], [0.68, 2.2, 1.6], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); const [bx, bz] = at(a, 3.7); s.stone([bx, y + 2.35, bz], [6.6, 0.42, 0.42], E(0, -a, 0), { rough: 0.04, bevel: 0.06, chip: 0.4 }); }
-  { const [px, pz] = at(-1.15, 7.6), f = new THREE.Matrix4().compose(V(px, y + 0.98, pz), new THREE.Quaternion().setFromEuler(E(0.26, 0.4, 0.1)), V(1, 1, 1)); mill(f, 2.25, 0.6); s.solid([px, y + 0.9, pz], [1.7, 0.6, 1.7], new THREE.Quaternion().setFromEuler(E(0.26, 0.4, 0.1))); }
+  { const a = 2.1, R = 1.95, [px, pz] = at(a, 7.35 * k), f = new THREE.Matrix4().compose(V(px, y + R + 0.05, pz), new THREE.Quaternion().setFromEuler(E(0, -a, 0)).multiply(new THREE.Quaternion().setFromEuler(E(0, 0, Math.PI / 2 - 0.05))), V(1, 1, 1)); mill(f, R, 0.52); s.solid([px, y + R, pz], [0.6, R, 1.4], new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), -a)); const [bx, bz] = at(a, 3.7 * k); s.stone([bx, y + R + 0.05, bz], [6.6 * k, 0.4, 0.4], E(0, -a, 0), { rough: 0.04, bevel: 0.06, chip: 0.4 }); }
+  { const [px, pz] = at(-1.15, 7.4 * k), f = new THREE.Matrix4().compose(V(px, y + 0.98, pz), new THREE.Quaternion().setFromEuler(E(0.26, 0.4, 0.1)), V(1, 1, 1)); mill(f, 1.95, 0.52); s.solid([px, y + 0.9, pz], [1.5, 0.52, 1.5], new THREE.Quaternion().setFromEuler(E(0.26, 0.4, 0.1))); }
   // What they were threshing.
-  for (const [a, d, rx, h] of [[2.9, 8.6, 2.2, 0.9], [-0.35, 7.6, 1.7, 0.6], [1.3, 9.2, 1.8, 0.8], [-2.2, 5, 1.5, 0.35]] as const) { const [px, pz] = at(a, d); mound(grain, px, pz, rx, rx * 0.8, h + 0.25, a); }
-  mound(ash, ...at(-2.5, 8.5), 3, 1.8, 0.7, 0.5);
-  rubble(s, ...at(0.9, 9), 1.8, 14, 0.8, 0.3);
+  for (const [a, d, rx, h] of [[2.9, 8.6, 2.2, 0.9], [-0.35, 7.6, 1.7, 0.6], [1.3, 9.2, 1.8, 0.8], [-2.2, 5, 1.5, 0.35]] as const) { const [px, pz] = at(a, d * k); mound(grain, px, pz, rx, rx * 0.8, h + 0.25, a); }
+  mound(ash, ...at(-2.5, 8.5 * k), 3, 1.8, 0.7, 0.5);
+  rubble(s, ...at(0.9, 9 * k), 1.8, 14, 0.8, 0.3);
 }, { far: 420 });
 add('lower-houses-south', (s) => { houses(s, [[17, 28, 12, 9, 0.05, 2.8, 2], [33, 28.5, 10, 9, -0.08, 2.2, 5], [47, 32, 9, 9, 0.12, 1.8, 7], [9, 41, 11, 8, 0.1, 3, 9], [27, 43, 10, 8, 0, 2, 12], [44, 44, 9, 7, -0.1, 1.6, 14]]); }, { far: 380 });
 add('lower-houses-mid', (s) => { houses(s, [[27, -5, 10, 8.5, 0.04, 3, 3], [10, -9, 10, 8, -0.04, 2.6, 6], [27.5, -17, 7, 8, 0.1, 2.2, 8], [-5.5, -16, 6, 8, 0, 2.4, 11]]); }, { far: 380 });
@@ -374,7 +389,6 @@ add('wound', (s, ash) => {
   // The stone that remembers.
   s.tide = -10;
   s.lathe([[1.5, -0.3], [1.5, 0.5], [1.32, 0.66], [1.05, 0.7], [0.9, 0.95], [0, 0.98]], 28, new THREE.Matrix4().makeTranslation(x, G(x, z), z), { wobble: 0.05 });
-  s.solid([x, G(x, z) + 0.35, z], [1.1, 0.5, 1.1]);
   mound(ash, ...at(1, 9), 5, 3, 0.4, 1);
 }, { far: 700 });
 

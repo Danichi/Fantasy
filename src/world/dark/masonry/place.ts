@@ -44,7 +44,7 @@ export async function layParts(parts: readonly Part[], seed: number, keepOff: [n
 }
 
 /** how far off (m from its edge) worn stones can be told from plain ones */
-const CLOSE = 62;
+const CLOSE = 38;
 let mats: Record<Mat, THREE.Material> | null = null;
 
 export class Stones {

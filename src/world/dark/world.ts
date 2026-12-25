@@ -18,6 +18,7 @@ import type { Tether } from './tether';
 import { DarkScenery } from './scenery';
 import { wheelBronze } from './masonry/stone';
 import { gravewoodClaims } from './gravewoodDark';
+import { DARK_U } from '../../render/darkSky';
 import { GLEN_FIRE } from './glenDark';
 import { GLEN_PACKS, glenClaims } from './landform/glenLand';
 import { RuinKit, ruin, mirror, ruinMats, weathered, RUIN_KINDS, RUIN_R, type Ruin, type MirrorKind, type RuinKind } from './ruins';
@@ -168,7 +169,17 @@ export class DarkWorld {
   private mats = ruinMats();
   private crackMat = new THREE.MeshBasicMaterial({ color: 0x6a3cff, side: THREE.DoubleSide, transparent: true, opacity: 0.75, blending: THREE.AdditiveBlending, depthWrite: false });
   private glow = wheelBronze();
-  private echo = new THREE.MeshBasicMaterial({ color: 0x9bdce3 });
+  /** A memory: a drop of the living world's own daylight, turning over on itself. */
+  private echo = new THREE.ShaderMaterial({
+    uniforms: DARK_U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    vertexShader: `uniform float dkTime; varying vec3 vN,vV,vO; void main(){ vO=position; vec3 q=position; q.y+=sin(dkTime*.9+modelMatrix[3].x)*.09; vec4 p=modelViewMatrix*vec4(q,1.); vN=normalMatrix*normal; vV=-p.xyz; gl_Position=projectionMatrix*p; }`,
+    fragmentShader: `uniform float dkTime; varying vec3 vN,vV,vO;
+      void main(){ float f=max(0.,dot(normalize(vN),normalize(vV))); vec3 p=vO*3.4; float t=dkTime*.35;
+        for(int i=0;i<4;i++) p+=.62*sin(p.yzx*1.35+t+float(i)*1.7);
+        float w=pow(.5+.5*sin(p.x+p.y*.7),3.), core=pow(f,7.), halo=pow(f,2.2);
+        vec3 c=vec3(.20,.50,.56)*halo*(.16+.55*w)+vec3(.95,1.02,.86)*core*(.55+.35*w)+vec3(.95,.72,.38)*halo*w*.10;
+        gl_FragColor=vec4(c*smoothstep(0.,.25,f),1.); }`,
+  });
   /** Soft at its edges, and lost in the sky as it climbs. */
   private shaftMat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
@@ -373,7 +384,7 @@ export class DarkWorld {
     this.orb(id, cx, cz);
   }
   private orb(id: string, cx: number, cz: number) {
-    const orb = new THREE.Mesh(new THREE.IcosahedronGeometry(0.65, 1), this.echo);
+    const orb = new THREE.Mesh(new THREE.SphereGeometry(0.85, 40, 26), this.echo);
     this.geos.push(orb.geometry);
     orb.position.set(cx, heightAt(cx, cz) + 1.6, cz);
     orb.name = 'memory:' + id;

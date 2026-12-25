@@ -11,7 +11,7 @@ import { darkGL } from './surfaces';
 
 const STEP = 1.18, CELL = 16;
 /** how far each make of a clump is worn, nearest first */
-const REACH = [13, 40, 130, 520];
+const REACH = [7, 28, 70, 520];
 
 /** A clump of stalks, `n` of them, each with its ear. fine 0: ears of set grains; 1: ribbed ears; 2: ears as spindles; 3: a few blades. */
 function clump(seed: number, n: number, fine: number) {
@@ -131,13 +131,13 @@ export class StoneWheat {
     });
     const mat = material();
     this.makes = ([[17, 13, 0], [17, 11, 1], [17, 9, 2], [17, 5, 3]] as const).map(([seed, n, fine], i) => {
-      const g = clump(seed, n, fine), max = Math.min(total, [900, 5200, total, total][i]!), fade = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), mesh = new THREE.InstancedMesh(g, mat, max);
+      const g = clump(seed, n, fine), max = Math.min(total, [260, 2600, total, total][i]!), fade = new THREE.InstancedBufferAttribute(new Float32Array(max), 1), mesh = new THREE.InstancedMesh(g, mat, max);
       fade.setUsage(THREE.DynamicDrawUsage);
       g.setAttribute('fade', fade);
       mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       mesh.frustumCulled = false;
       mesh.receiveShadow = true;
-      mesh.castShadow = i === 1 || i === 2;
+      mesh.castShadow = i < 2;
       mesh.count = 0;
       mesh.name = 'wheat-' + fine;
       this.group.add(mesh);

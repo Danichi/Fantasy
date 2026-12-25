@@ -30,7 +30,7 @@ export const FACES = [(z: number) => valleyRiver(z) - 10.8 - 1.5 * Math.cos(z * 
 export const SOUTH = [50, 46, 24] as const, NORTH = [-120, -116, -96] as const, WEST = [-60, -66, -84] as const;
 
 /** The threshing court, sunk in the lowest terrace. */
-export const COURT = { x: 3, z: -38, r: 11, deep: 2.8 };
+export const COURT = { x: 5.5, z: -38, r: 9.2, deep: 2.8 };
 /** where the river wall has gone into the river: how much of it, 0..1 */
 export const fallen = (z: number) => smooth(-76, -92, z) * smooth(-126, -112, z);
 /** a slide of broken wall from the second terrace down to the first */
@@ -77,7 +77,7 @@ function wound(x: number, z: number, was: number) {
   if (r0 > W.out) return was;
   const a = Math.atan2(dz, dx), ca = Math.cos(a), sa = Math.sin(a), r = r0 + wave(ca * 2.2 + 5, 3 + sa) * 2.4;
   // Fluted, as if by teeth.
-  const flute = Math.sin(a * 23 + noise3(ca * 2, sa * 2, 4) * 7) * 0.9 * smooth(W.shore, W.shore + 6, r) * (1 - smooth(W.rim - 3, W.rim + 5, r));
+  const flute = Math.sin(a * 23 + noise3(ca * 2, sa * 2, 4) * 7) * 0.9 * smooth(W.shore + 1, W.shore + 11, r) * (1 - smooth(W.rim - 3, W.rim + 5, r));
   const lip = Math.max(was, 16 + noise3(ca * 3, 7, sa * 3) * 5) + 1.8;
   let y: number;
   if (r < W.shore) y = mix(W.level + 2 + (noise3(x * 0.2, 1, z * 0.2) - 0.5) * 0.4, W.level - 3.4, smooth(W.isle, W.isle + 5.5, r)) + 3.6 * smooth(W.shore - 7, W.shore, r);
@@ -98,7 +98,7 @@ export function glenShape(x: number, z: number, was: number) {
 }
 /** Water the living world doesn't have: the lake in the crater. */
 export function glenWater(x: number, z: number, ground: number): number | null {
-  return ground < WOUND.level && Math.hypot(x - WOUND.x, z - WOUND.z) < WOUND.shore + 3 ? WOUND.level : null;
+  return ground < WOUND.level && Math.hypot(x - WOUND.x, z - WOUND.z) < WOUND.shore + 9 ? WOUND.level : null;
 }
 
 /** The stone wheat: a hill of it south of the city, with a sunwheel trodden in it. */
