@@ -22,6 +22,7 @@ const RELIEF_GROUND: Record<number, [number, number, number]> = {
 /** Places grass is cut back: garden beds, yards, quarry floors (circle r or box hx/hz). */
 export const GRASS_MASKS: { x: number; z: number; r?: number; hx?: number; hz?: number; amount: number; tint?: number }[] = [];
 
+const COAST = new Set<number>([RELIEF.deep, RELIEF.shelf, RELIEF.beach, RELIEF.shore]);
 const STEP = 2, SQUARE = 32, N = SQUARE / STEP + 1, MOST = 700;
 const squares = new Map<number, Float32Array>();
 
@@ -53,7 +54,8 @@ function survey(i: number, j: number) {
     }
     // Thinner on steep ground and at the tideline; none on a road.
     let grow = Math.max(0, Math.min(1, (1.1 - slope) / 0.6)) * (1 - roadCoverage(x, z));
-    if (h < SEA_LEVEL + 0.5) (flower = 0), (grow *= 0.3 * Math.max(0, (h - SEA_LEVEL) * 2));
+    // (inland plains may lie as low as the sea and never see it)
+    if (h < SEA_LEVEL + 0.5 && COAST.has(reliefAt(x, z))) (flower = 0), (grow *= 0.3 * Math.max(0, (h - SEA_LEVEL) * 2));
     out[k] = grass * grow;
     out[k + 1] = flower * grow;
     out[k + 2] = tint;

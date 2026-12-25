@@ -22,6 +22,7 @@ test('production terrain, turf, woodland and outcrops render without shader erro
       D = await import('/src/world/landscape/dressing.ts' as string);
     await P.physics.init();
     H.initTerrainData();
+    (await import('/src/world/glen/fields.ts' as string)).prepareFields(); // (the country's painted survey, which the turf reads)
     const scene = new THREE.Scene();
     scene.background = new THREE.Color(0xaacbdf);
     scene.fog = new THREE.FogExp2(0xaacbdf, 0.001);

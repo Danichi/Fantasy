@@ -2965,7 +2965,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       const shadeDensity = town ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (!town && y < 4.2 && X > 2470 && strandAt(X, Z, y) > 0.3 + 0.6 * hash(key + 41, base + 77)) continue;
-      if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
+      if ((y < (town ? 0.3 : 0.68) && X > -700) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
       const bankGrowth = town ? 1 : shoreGrowth(X, Z);
       if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;
       let colour = hash(key + 21, base + 3);

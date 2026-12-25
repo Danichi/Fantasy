@@ -116,7 +116,7 @@ export function distantGrass(root: T.Group) {
       if (village && (Math.hypot(x, z) < 103 || valleyRoad(x, z) < 0.4 || Math.abs(x - valleyRiver(z)) < 12)) continue;
       const [y, dx, dz, path, sun] = countrySoil(x, z, heightAt);
       if (y < 4.2 && x > 2470 && strandAt(x, z, y) > 0.3 + 0.6 * r()) continue;
-      if (y < 0.79 || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
+      if ((y < 0.79 && x > -700) || path > 0.36 || Math.abs(dx) + Math.abs(dz) > 1.06) continue;
       const seed=r();
       if (fieldAt(x, z) || dug(x, z)) continue; // (glen/crops.ts)
       const shade=village?0:cover(x,z);
