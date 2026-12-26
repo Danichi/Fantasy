@@ -1,7 +1,7 @@
 # Rigging the orc and the orc warlord
 
 Turns the two raw models (one closed surface each, no skeleton) into
-`public/assets/characters/orc.glb` and `grukk.glb`: the same surface and
+`assets-src/bodies/orc.glb` and `grukk.glb` (which `tools/thin-bodies.mjs` then makes light enough to play with): the same surface and
 textures bound to the hero's 65-joint skeleton, so every clip the hero has works
 on them. The orc's cleaver stays in his fist. The warlord is cut into parts: his
 sword (a loose object that fits the hand's grip), the bow on his back, a second

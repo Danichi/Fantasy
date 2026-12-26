@@ -57,4 +57,4 @@ Cut and layered by `tools/audio/` from recordings published on OpenGameArt.org u
 
 ## The adventurer and the wolf
 
-- The main character (`public/assets/characters/adventurer.glb`) and the wolf (`public/assets/creatures/wolf.glb`) are models supplied by the project's owner. Their surfaces and textures are used as they came; `tools/rig-hero/` and `tools/rig-wolf/` added the skeletons, seams and distance copies.
+- The main character (`public/assets/characters/adventurer.glb`) and the wolf (`public/assets/creatures/wolf.glb`) are models supplied by the project's owner. Their surfaces and textures are used as they came; `tools/rig-hero/` and `tools/rig-wolf/` added the skeletons, seams and distance copies, and `tools/thin-bodies.mjs` the lighter bodies seen in play (`adventurer-full.glb` is the main character as made).

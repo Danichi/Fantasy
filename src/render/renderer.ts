@@ -1,3 +1,4 @@
+import './sharedImages';
 import { grassSnow } from './grassSnow';
 import { mirrorNear, renderRiverMirror } from './riverMirror';
 import { closeView, openView } from './view';

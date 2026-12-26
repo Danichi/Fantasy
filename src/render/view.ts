@@ -9,7 +9,7 @@ import { Q } from '../core/settings';
 // - whoever keeps a crowd of copies (world/scatter.ts) is told where to look.
 
 /** The camera's sight for this frame. */
-export const VIEW = { eye: new T.Vector3(), frustum: new T.Frustum(), open: false };
+export const VIEW = { eye: new T.Vector3(), frustum: new T.Frustum(), open: false, /** drawing a small reflection: leave out what would be tiny in it, and towns over the hills */ small: false };
 /** Things nearer than this are never taken out for being off screen: they may cast a shadow into it. */
 const NEAR = 105;
 /** Still things nearer than this have their positions refreshed every frame anyway. */
@@ -32,8 +32,9 @@ T.Frustum.prototype.intersectsObject = function (object: T.Object3D) {
   const geometry = (object as T.Mesh).geometry;
   if (own === undefined && geometry.boundingSphere === null) geometry.computeBoundingSphere();
   sphere.copy(((own === undefined ? geometry.boundingSphere : (object as T.InstancedMesh).boundingSphere) as T.Sphere)).applyMatrix4(object.matrixWorld);
-  const e = VIEW.eye, c = sphere.center, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, d2 = x * x + y * y + z * z, s = sphere.radius / Q.speck;
+  const e = VIEW.eye, c = sphere.center, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, d2 = x * x + y * y + z * z, s = sphere.radius / (VIEW.small ? Q.speck * 3 : Q.speck);
   if (d2 > s * s && d2 > 100) return false;
+  if (VIEW.small && d2 > 810000 && sphere.radius < 150) return false;
   return this.intersectsSphere(sphere);
 };
 

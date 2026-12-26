@@ -1,7 +1,7 @@
 # Rigging the wolf
 
 Turns the raw model (one 1.5 million triangle surface, no skeleton, mouth shut)
-into `public/assets/creatures/wolf.glb`: the same surface and textures bound to a
+into `assets-src/bodies/wolf.glb` (which `tools/thin-bodies.mjs` then makes light enough to play with): the same surface and textures bound to a
 35-joint skeleton (`src/creatures/wolf/rig.ts`), the lips parted so the jaw
 opens, the inside of a mouth (palate, tongue, teeth), and three thinner copies
 for distance. How it moves is `src/creatures/wolf/motion.ts`.

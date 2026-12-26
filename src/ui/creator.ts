@@ -1,7 +1,7 @@
 import './creator.css';
 import * as THREE from 'three';
 import type { Hair } from '../npc/charBuilder';
-import { buildHero, isAdventurer } from '../player/heroBody';
+import { buildHero, forgetSculpt, isAdventurer } from '../player/heroBody';
 import { addOriginParts, fitHeight, shapeBones, type PartsHandle } from '../npc/charParts';
 import { kitLook, partsLook } from '../origins/hero';
 import { ORIGINS, ORIGIN_IDS, cleanLook, defaultLook, randomName, type OriginLook } from '../origins/data';
@@ -107,6 +107,7 @@ export class CharacterCreator {
       this.renderer.forceContextLoss();
       this.renderer = null;
     }
+    forgetSculpt();
   }
 
   /** Change the look (also what tests drive). */
@@ -204,7 +205,7 @@ export class CharacterCreator {
     this.ready = (async () => {
       await new Promise((r) => setTimeout(r, 90)); // let a slider settle
       if (token !== this.token) return;
-      const built = await buildHero(kitLook(look), ['idle']);
+      const built = await buildHero(kitLook(look), ['idle'], true);
       if (token !== this.token || !this.open) return;
       const bone = (n: string) => built.bones.get(n);
       shapeBones(bone, look);

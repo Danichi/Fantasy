@@ -104,15 +104,32 @@ reads `G`/`Q` as it draws or listens with `onGraphics`. Choices are kept in
 localStorage under `graphics`. `?quality=verylow|low|balanced|medium|high` picks a
 preset for one visit (`medium` is "High" in the menu, `high` is "Ultra").
 
-The hero is always drawn as made unless the player picks the light copy; no
-preset touches that option.
+The hero in play has 150,000 triangles (`adventurer.glb`): the sculpt's shape, with
+the rest of its 1.5 million painted into the normal map. The sculpt itself
+(`adventurer-full.glb`, 19 MB) is only fetched by the character creator, the one
+place the camera gets close enough to tell. The big creatures were made the same
+way (`tools/thin-bodies.mjs`). The light copy is the player's own choice; no preset
+touches that option.
 
 Rules that keep the frame cheap:
 
 - **Many copies of a model** go through `src/world/scatter.ts`: one draw per model
   and distance for the whole country, filled each time the view changes from the
   blocks of land in sight. Trees, rocks, hedges, crops and the village's leaves use
-  it. Do not make an instanced mesh per patch of land.
+  it. Do not make an instanced mesh per patch of land. A model gets three to five
+  versions (`src/world/thinned.ts`: `thinned` for solid things, `sparser` for
+  leaves, which keeps the bulk of a crown), a plainer one for its shadow, and its
+  plainest in the river's mirror.
+- **Finished scenery** (`src/render/settled.ts`): once the world is built, a worker
+  makes far versions of the big one-off meshes, each used from where its error is
+  under a pixel, and squares of a town become one draw from 480 m. The copies of
+  their points in memory are dropped once the graphics card has them. A geometry
+  that is read again later must say so with `userData.keep`.
+- **Places** (`src/render/farPlaces.ts`): a camp, mill, ruin or tomb that stands by
+  itself is one draw in its average colours beyond 380 m, instead of 10 to 50.
+  Nothing has to register.
+- **Pictures** are shared by address (`src/render/sharedImages.ts`): loading the same
+  file twice puts it on the graphics card once.
 - **Still things out of sight** are taken out whole before each frame by
   `src/render/view.ts`, which also skips anything that would be a speck, and only
   updates positions of what moves or is near. Nothing has to register; anything
@@ -135,7 +152,33 @@ processor time, not frame rates):
 | Hill above the village | 1,951 | 530 | 12.4M | 6.6M | 15.5 ms | 5.6 ms |
 | Northern woods | 2,776 | 764 | 13.7M | 6.2M | 33.2 ms | 6.9 ms |
 
-1.5M of the triangles in every row are the hero.
+The hero was 1.5M of the triangles in every row of that table.
+
+### Budgets
+
+No spot should need more than 2M triangles or 350 draws at High (`medium`), all
+passes together. Not everywhere is there yet. Measured at 1280x720:
+
+| Spot | Draws before | now | Triangles before | now |
+| --- | --- | --- | --- | --- |
+| Village square | 626 | 402 | 6.7M | 3.7M |
+| Fields west of the village | 983 | 666 | 8.9M | 4.8M |
+| King's road farms | 1,073 | 600 | 28.8M | 3.8M |
+| Orc country | 795 | 524 | 6.9M | 3.2M |
+| Saltreach | 353 | 291 | 3.5M | 1.8M |
+| Port Aurelle, quay | 506 | 462 | 5.0M | 2.8M |
+| Port Aurelle, town | 253 | 233 | 4.6M | 3.1M |
+
+The meadow and the old grass are 0.5M to 1.5M of what is left at every spot but
+Saltreach. Pictures on the graphics card went from about 2.2 GB to 1.5 GB. The
+page's memory is 813 MB when play starts (884 before) and about 780 MB after a
+visit to all seven spots (998 before); the aim is 450 MB.
+
+What a thing may cost: the hero 150,000 triangles, a creature 60,000 (the rock
+troll is still 80,000), anything beyond 100 m a few hundred, a place beyond
+380 m one draw. A model that needs a far version gets it from `thinned.ts`. Look
+at what is left of it before using it: a share that is too small takes trunks and
+branches first.
 
 ## Cost
 
