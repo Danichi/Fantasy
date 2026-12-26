@@ -247,20 +247,31 @@ export function haycock(detail: 0 | 1 | 2) {
 }
 /** One lavender bush, a metre and a half along the row: grey-green cushion, purple spikes fanned over it. */
 export function lavender(detail: 0 | 1 | 2) {
-  const g = new Leafwork(), r = mulberry32(2207), long = 0.72, wide = 0.5, seg = [6, 8, 9][detail], top = detail ? 0.43 : 0.52;
+  const g = new Leafwork(), r = mulberry32(2207), seg = [6, 7, 9][detail], long = detail ? 0.56 : 0.72, wide = detail ? 0.38 : 0.5, top = detail ? 0.34 : 0.52;
   const at = (i: number, t: number): P => { const a = (i / seg) * TAU, w = Math.sqrt(1 - t * t * 0.96); return [long * w * cos(a), top * t, wide * w * sin(a)]; };
-  const leaf = (t: number): C => hex(t > 0.4 ? (detail > 1 ? 0x7f7a96 : 0x7c5fc0) : 0x6f8058, 0.62 + 0.42 * t); // (in full flower the crown is all spikes)
+  // (far off the bush is all flower; near, its heart is the shade under leaves and spikes)
+  const leaf = (t: number): C => (detail ? hex(0x5d6c4a, 0.42 + 0.4 * t) : hex(t > 0.4 ? 0x7c5fc0 : 0x6f8058, 0.62 + 0.42 * t));
   for (let i = 0; i < seg; i++) {
     const m = ((i + 0.5) / seg) * TAU, n = unit(cos(m), 0.7, sin(m));
     g.tri(at(i, 0), at(i + 1, 0.72), at(i + 1, 0), n, leaf(0), leaf(0.72), leaf(0)); g.tri(at(i, 0), at(i, 0.72), at(i + 1, 0.72), n, leaf(0), leaf(0.72), leaf(0.72));
     g.tri(at(i, 0.72), [0, top, 0], at(i + 1, 0.72), unit(cos(m) * 0.4, 1, sin(m) * 0.4), leaf(0.72), leaf(1), leaf(0.72));
   }
   if (!detail) return g.geometry();
-  for (let k = 0, n = detail > 1 ? 72 : 24; k < n; k++) {
-    const a = k * 2.4, d = Math.sqrt((k + 0.5) / n), u = d * cos(a), v = d * sin(a), foot: P = [long * 0.5 * u, top * 0.6, wide * 0.5 * v], h = 0.19 + 0.11 * r(), out = 0.34;
-    const tip: P = [long * u * (0.62 + out * 0.8), top * 0.55 + h * (1.25 - 0.55 * d), wide * v * (0.62 + out * 0.8)], l = detail > 1 ? 0.15 : 0.19, w = detail > 1 ? 0.025 : 0.048, dir = unit(tip[0] - foot[0], tip[1] - foot[1], tip[2] - foot[2]), n0 = unit(u * 0.5, 1, v * 0.5);
+  /** a place on the bush and the way things grow from it: `d` 0 at the crown, 1 at the skirt */
+  const spring = (k: number, d: number): [P, P] => {
+    const a = k * 2.4 + 0.3 * r(), low = Math.sqrt(1 - d * d * 0.9), foot: P = [long * d * cos(a) * 0.9, top * low * 0.9, wide * d * sin(a) * 0.9];
+    return [foot, unit(cos(a) * d * 0.9, 0.62 + 0.5 * low, sin(a) * d * 0.9)];
+  };
+  // Narrow grey leaves, all the way round.
+  for (let k = 0, n = detail > 1 ? 84 : 22; k < n; k++) {
+    const [f, o] = spring(k + 0.5, 0.25 + 0.75 * Math.sqrt((k + 0.5) / n)), l = 0.13 + 0.09 * r(), w = detail > 1 ? 0.013 : 0.035, side = unit(-o[2] - 0.001, 0, o[0]);
+    g.tri([f[0] - side[0] * w, f[1] - 0.03, f[2] - side[2] * w], [f[0] + side[0] * w, f[1] - 0.03, f[2] + side[2] * w], [f[0] + o[0] * l, f[1] + o[1] * l, f[2] + o[2] * l], unit(o[0], 1, o[2]), hex(0x66764f, 0.7), hex(0x66764f, 0.7), hex(0x9aab7c, 0.8 + 0.3 * r()));
+  }
+  for (let k = 0, n = detail > 1 ? 96 : 34; k < n; k++) {
+    const [f, dir] = spring(k, Math.sqrt((k + 0.5) / n)), h = 0.13 + 0.12 * r(), tip: P = [f[0] + dir[0] * h, f[1] + dir[1] * h, f[2] + dir[2] * h];
+    const l = detail > 1 ? 0.105 : 0.15, w = detail > 1 ? 0.0145 : 0.033, n0 = unit(dir[0] * 0.6, 1, dir[2] * 0.6);
     const lo = hex(0x5b3f9c, 0.75 + 0.4 * r()), hi = hex(k % 5 ? 0x9a7be0 : 0xb89af0, 0.85 + 0.35 * r()), p = (t: number, s: number, q: number): P => [tip[0] + dir[0] * l * t + s * w * (q ? 0.2 : 1), tip[1] + dir[1] * l * t, tip[2] + dir[2] * l * t + s * w * (q ? 1 : 0.2)];
-    if (detail > 1) g.tri([foot[0] - 0.007, foot[1], foot[2]], [foot[0] + 0.007, foot[1], foot[2]], tip, n0, hex(0x7f9466));
+    if (detail > 1) g.tri([f[0] - 0.004, f[1], f[2]], [f[0] + 0.004, f[1], f[2]], tip, n0, hex(0x7f9466));
     for (const q of [0, 1]) { g.tri(p(-0.1, 0, q), p(0.35, 1, q), p(0.35, -1, q), n0, lo, lo); g.tri(p(0.35, -1, q), p(0.35, 1, q), p(1.05, 0, q), n0, lo, hi, hi); }
   }
   return g.geometry();
