@@ -3,6 +3,7 @@ import type RAPIER from '@dimforge/rapier3d-compat';
 import { physics } from '../../../physics/physics';
 import { heightAt } from '../../terrainHeight';
 import { PORT_ORIGIN, type P2 } from '../../portCity';
+import { Grove } from './grove';
 import { Charts, GRAIN, texels } from './charts';
 import { LAYER, PortLight, STREET, solidMaterial, underPortLight, type Solid } from './surface';
 import { CLOTH, CLOTH_SIZE, FITTINGS, FITTINGS_SIZE, LEAVES, LEAVES_SIZE, Boards, clothMaterial, fittingsMaterial, foliageMaterial, type Cell, type Cloth, type Fitting, type Leaf } from './atlas';
@@ -131,6 +132,10 @@ export class Mason {
   charts: Charts | null = new Charts();
   /** metres between two spots of baked light */
   grain = 0.6;
+  /** what stands solid in the city: [u, v, half width, half depth, yaw] */
+  readonly stands: [number, number, number, number, number][] = [];
+  /** the city's trees */
+  grove: Grove | null = new Grove();
   /** pieces laid now are small things, not drawn from further than this many metres (0: always) */
   private reach = 0;
   /** keep what can be walked on apart from the rest (hulls whose collision is their own shape) */
@@ -170,7 +175,7 @@ export class Mason {
 
   // ---- raw faces -------------------------------------------------------------------
   private buffer(mat: Mat, x: number, z: number) {
-    const kind = mat in LAYER ? (this.walks && (mat === 'planks' || mat === 'timber' || mat === 'ashlar' || mat === 'rubble') ? 'walked' : 'solid') : mat, far = this.reach, size = far ? NEAR_CHUNK : CHUNK;
+    const kind = mat in LAYER ? (this.walks && (mat === 'planks' || mat === 'timber' || mat === 'ashlar' || mat === 'rubble') ? 'walked' : 'solid') : mat, far = this.reach, size = far && far < 100 ? NEAR_CHUNK : CHUNK;
     const [u, v] = this.uv(x, z), key = kind + '|' + Math.floor(u / size) + '|' + Math.floor(v / size) + (far ? '|' + far : '');
     let b = this.buffers.get(key);
     if (!b) this.buffers.set(key, (b = new Buffer()));
@@ -572,6 +577,7 @@ export class Mason {
   // ---- solidity, lights, finish ------------------------------------------------------------
   /** A box collider standing on y (no mesh). */
   solid(w: number, h: number, d: number, x: number, y: number, z: number, yaw = 0) {
+    if (this.charts) { const [u, v] = this.uv(x, z); this.stands.push([u, v, w / 2, d / 2, this.f.yaw + yaw]); }
     const c = physics.addBox(this.world(x, y + h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.f.yaw + yaw, 0)));
     this.colliders.push(c);
     return c;
@@ -590,6 +596,7 @@ export class Mason {
   private near: { mesh: THREE.Mesh; reach: number }[] = [];
   /** Turn every buffer into a mesh. Call once, after everything is laid. */
   finish() {
+    this.grove?.crowd.build(this.root.name || 'port');
     for (const [key, b] of this.buffers) {
       if (!b.k) continue;
       const [kind, , , far] = key.split('|'), solid = kind === 'solid' || kind === 'walked', mat = (solid ? 'plain' : kind) as Mat, g = new THREE.BufferGeometry();
@@ -617,7 +624,7 @@ export class Mason {
   /** Another yard on the same ground, sharing this one's materials: a village down the coast. */
   static beside(from: Mason, name: string): Mason {
     const m = Object.create(Mason.prototype) as Mason, f: Frame = { u: 0, v: 0, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, reach: 0, walks: true });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, grove: from.grove, reach: 0, walks: true });
     m.root.name = name;
     m.root.position.copy(from.root.position);
     m.root.updateMatrixWorld(true);
@@ -626,7 +633,7 @@ export class Mason {
   /** Build something that moves (a ship, a cart) with this yard's materials, about its own origin: a free group of merged meshes. */
   static model(from: Mason, name: string, fn: (m: Mason) => void): THREE.Group {
     const m = Object.create(Mason.prototype) as Mason, half = CHUNK / 2, f: Frame = { u: half, v: half, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, reach: 0, walks: from.walks });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, grove: null, reach: 0, walks: from.walks });
     fn(m);
     for (const mesh of m.finish()) { mesh.geometry.translate(-half, 0, -half); from.models.push(mesh.geometry); }
     m.root.name = name;
@@ -649,7 +656,7 @@ export class Mason {
     for (const m of this.built) m.geometry.dispose();
     for (const g of this.models) g.dispose();
     for (const o of this.owned) o.dispose();
-    if (this.charts) this.light.dispose();
+    if (this.charts) { this.light.dispose(); this.grove?.crowd.group.removeFromParent(); this.grove?.crowd.dispose(); }
     this.root.removeFromParent();
   }
 }

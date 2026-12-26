@@ -61,6 +61,9 @@ async function gather() {
       kind.push(mat === 'solid' ? 0 : mat === 'cloth' ? 1 : 2);
     }
   }
+  // Crowns of trees: rough balls that let some of the light through.
+  const crowns = m.grove.crowns, ball = [[0, 1, 0], [1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1], [0, -1, 0]];
+  for (let i = 0; i < crowns.length; i += 5) for (let k = 0; k < 4; k++) for (const pole of [0, 5]) { for (const c of [ball[pole], ball[1 + k], ball[1 + ((k + 1) % 4)]]) at.push(crowns[i] - 4080 + c[0] * crowns[i + 3], crowns[i + 1] + c[1] * crowns[i + 4], crowns[i + 2] + 1200 + c[2] * crowns[i + 3]); tone.push(0.12); kind.push(2); }
   // The ground, on the terrain's own two-metre grid.
   const [ox, oz] = [4080, -1200];
   for (let v = -620; v < 340; v += 2) for (let u = -340; u < 520; u += 2) {

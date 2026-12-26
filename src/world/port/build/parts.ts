@@ -2,6 +2,7 @@ import { mulberry32 } from '../../../core/math';
 import { type P2 } from '../../portCity';
 import { Mason, TINT, mix, tone, type Colour, type Mat, type V3 } from './mason';
 import type { Cloth, Leaf } from './atlas';
+import { doorstep, downpipe, markedCrate, pottedPlant } from './wares';
 
 // Port Aurelle's pattern book: what the city repeats. Everything works in the
 // mason's current frame (x along, z out, y up) and stands on the y it is given.
@@ -16,6 +17,7 @@ export const NEAR = 90, MID = 170;
 // ---- green things ------------------------------------------------------------------------
 /** Italian cypress: the dark flames on every slope. */
 export function cypress(m: Mason, x: number, y: number, z: number, h = 9, r = seeded(x * 3 + z)) {
+  if (m.grove) { m.grove.add('cypress', m.world(x, y, z), h * 1.05); return; }
   const w = h * (0.2 + r() * 0.05), t = mix(TINT.leaf, TINT.leafDark, r());
   m.cyl('timber', 0.16, 0.1, h * 0.2, x, y - 0.2, z, 6, { tint: TINT.dark, cap: false });
   m.lathe('plain', [[w * 0.12, h * 0.06], [w * 0.36, h * 0.2], [w * 0.34, h * 0.5], [w * 0.18, h * 0.8], [0, h * 0.97]], x, y, z, 7, { tint: [0x1b2a17, 0x24371d, 0x2c4224, 0x34502a, 0x3d5c30] });
@@ -23,6 +25,7 @@ export function cypress(m: Mason, x: number, y: number, z: number, h = 9, r = se
 }
 /** A round-headed street tree. `kind` olive is lower, silver and open. */
 export function tree(m: Mason, x: number, y: number, z: number, h = 7, kind: 'broad' | 'olive' = 'broad', r = seeded(x * 5 + z * 3)) {
+  if (m.grove) { m.grove.add(kind, m.world(x, y, z), h * 1.12); return; }
   const olive = kind === 'olive', trunk = h * (olive ? 0.34 : 0.42), lean = (r() - 0.5) * 0.8, top: V3 = [x + lean, y + trunk, z + (r() - 0.5) * 0.6], R = h * (olive ? 0.42 : 0.36);
   m.beam('timber', [x, y - 0.3, z], top, h * 0.06, h * 0.06, olive ? TINT.silver : TINT.oak, 7);
   for (let i = 0; i < (olive ? 6 : 8); i++) {
@@ -33,6 +36,7 @@ export function tree(m: Mason, x: number, y: number, z: number, h = 7, kind: 'br
 }
 /** Shrubs and garden green, a low clump. */
 export function bush(m: Mason, x: number, y: number, z: number, s = 1.2, id: Leaf = 'broad', tint: Colour = TINT.leaf) {
+  if (m.grove && (id === 'broad' || id === 'ivy')) { m.grove.add('bush', m.world(x, y, z), s * 0.95); return; }
   for (let k = 0; k < 3; k++) m.leaves(id, s * 1.5, s * 1.1, x, y - s * 0.12, z, (k / 3) * Math.PI + x, tint);
 }
 /** A sheet of ivy or creeper on a wall face at z (facing +z). */
@@ -338,6 +342,14 @@ export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
     if (ridgeAlongX) for (let i = 0; i < n; i++) { const x = n === 1 ? 0 : -span / 2 + (i / (n - 1)) * span, z = half - 0.75; dormer(m, x, y + 0.75 * slope - 0.1, z, 1.35 / slope + 0.2, 1.3, wall === 'rubble' ? 'ashlar' : wall, tint); }
   }
   for (let i = 0; i < (o.chimneys ?? 1 + Math.floor(r() * 2)); i++) chimney(m, (i ? -1 : 1) * ow * (roof === 'gable' ? 0.42 : 0.3), y + 0.2, -od * 0.12 * (i ? -1 : 1), rise + 1.1 + r() * 0.5, 1 + Math.floor(r() * 2.4), tone(tint, 0.9));
+  // Pipes, tie irons and the things people keep by their door.
+  if (!o.plain) {
+    const q = seeded((o.n ?? 1) + 0.5), side = q() < 0.5 ? -1 : 1;
+    downpipe(m, side * (w / 2 - 0.22), y - 0.2, 0.05, zf); if (q() < 0.5) downpipe(m, side * (w / 2 - 0.3), y - 0.2, 0.05 - Math.min(1, foots), -zf - 0.17);
+    m.small(MID, () => { if (wall !== 'plaster' && floors > 1) for (const s of [-1, 1]) m.box('metal', 0.07, 0.62, 0.05, s * w * 0.36, fh * (floors - 1) + 0.2, zf + 0.02, { tint: TINT.iron }); });
+    if (front === 'home') { const a = doorAt - 0.95, b = doorAt + 0.95; if (a + w / 2 > 1.2) doorstep(m, -w / 2 + 0.3, a, 0, zf + 0.12, q); if (w / 2 - b > 1.2) doorstep(m, b, w / 2 - 0.3, 0, zf + 0.12, q); }
+    else if (front === 'shop') { const n = Math.round(w / 3); for (let i = 0; i < n; i++) { const x = -w / 2 + 2.3 + (i / n) * (w - 2.6), k = q(); m.at(x, zf + 0.62, 0, 0, () => (k < 0.3 ? basket(m, 0, 0, 0, 1, pick(q, [0xe8862a, 0xc23a26, 0x9db33a, 0xc48a45])) : k < 0.5 ? markedCrate(m, 0, 0, 0, 0.62, (q() - 0.5) * 0.3, Math.floor(q() * 8)) : k < 0.66 ? sack(m, 0, 0, 0, 0.9, pick(q, [0xe5d9b8, 0xd89a2a, 0x6e5a2c])) : k < 0.8 ? pottedPlant(m, 0, 0, 0, 1.4, q) : barrel(m, 0, 0, 0, 0.75))); } }
+  }
   if (o.solid !== false) m.solid(w, H + rise * 0.6 + foots, d, 0, -foots, 0);
   return { door: [front === 'shop' ? -w / 2 + 1.05 : doorAt, zf + 1.1] as P2, height: y + rise, floors };
 }

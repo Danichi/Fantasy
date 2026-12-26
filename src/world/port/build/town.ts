@@ -1,7 +1,9 @@
 import { ACADEMY_FRAME, BELVEDERE, CASTLE_FRAME, PARADE, PLAZA_RECT, STREETS, along, shoreAt, streetAt, localGround, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import type { Cloth } from './atlas';
+import type { V3 } from './mason';
 import { TINT, gardenWall, house, seeded, type HouseOpts } from './parts';
+import { bunting, washing } from './wares';
 
 // The town houses that fill the slopes and streets. Lots are laid along every
 // street from the plan: walk both kerbs, set a house wherever one fits between
@@ -150,5 +152,19 @@ export function buildTown(y: PortYard) {
       if (!infill) y.door(h.door[0], 0.1, h.door[1], { kind: o.front === 'shop' ? 'shop' : 'home', name: l.street === 'lowTown' || l.street === 'lowCross' ? 'A Lantern Ward Lodging' : hill ? 'An Academy Heights House' : 'A Merchant’s House', w: Math.round(l.w), d: Math.round(l.d), floors: 2 });
     });
   }
+  overhead(y);
   m.grain = 0.6;
+}
+/** Lines across the narrow streets, wall to wall: washing in the lanes, flags on the streets that show themselves off. */
+function overhead(y: PortYard) {
+  const { m } = y, r = seeded(515);
+  for (const [id, gap, what] of [['lowTown', 8, 'washing'], ['lowCross', 8, 'washing'], ['northLow', 9, 'washing'], ['northMid', 9, 'washing'], ['spitNorth', 10, 'washing'], ['spit', 16, 'washing'], ['gate', 11, 'flags'], ['exchange', 13, 'flags'], ['southStep', 7, 'flags'], ['rise', 15, 'flags']] as const) {
+    const st = STREETS.find((s) => s.id === id)!;
+    for (const p of along(st.pts, gap, gap * 0.6)) {
+      const reach = (side: 1 | -1) => { for (let d = st.half; d < st.half + 2.6; d += 0.2) if (builtOver(p.u - p.dir[1] * side * d, p.v + p.dir[0] * side * d)) return d; return 0; }, a = reach(1), b = reach(-1);
+      if (!a || !b || r() < 0.12) continue;
+      const h = p.y + 5.3 + r() * 1.3, slant = (r() - 0.5) * 3, A: V3 = [p.u - p.dir[1] * a, h, p.v + p.dir[0] * a], B: V3 = [p.u + p.dir[1] * b + p.dir[0] * slant, h + (r() - 0.5) * 0.8, p.v - p.dir[0] * b + p.dir[1] * slant];
+      if (what === 'washing') washing(m, A, B, r); else bunting(m, A, B, 0.8);
+    }
+  }
 }

@@ -19,6 +19,8 @@ export class PortYard {
   readonly stateGroups = new Map<string, THREE.Group>();
   /** tree-free discs in world metres */
   readonly clearings: [number, number, number][] = [];
+  /** city metres of every door that opens */
+  readonly doorsteps: [number, number][] = [];
   readonly timings: Record<string, number> = {};
   private made: { dispose(): void }[] = [];
   constructor(readonly m: Mason, readonly kit: PortKit, readonly mats: WorldMats) {}
@@ -27,6 +29,7 @@ export class PortYard {
   door(x: number, y: number, z: number, info: DoorInfo, yaw = 0) {
     const { w = 12, d = 10, floors = 2, ...extra } = info, g = new THREE.Object3D();
     g.position.copy(this.m.world(x, y, z));
+    this.doorsteps.push([g.position.x - PORT_ORIGIN[0], g.position.z - PORT_ORIGIN[1]]);
     g.rotation.y = this.m.yaw + yaw;
     return registerDoor(g, new THREE.Vector3(), { w, d, floors, roof: 'slate', seed: Math.round(Math.abs(g.position.x * 7 + g.position.z * 3)) }, extra);
   }

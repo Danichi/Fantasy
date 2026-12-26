@@ -15,6 +15,7 @@ import { Q } from '../../core/settings';
 import { Ocean } from '../sea/ocean';
 import { SEA, dangerAt, dangerWaves } from '../sea/seaState';
 import { prefetchTiles } from '../tilePool';
+import { greenery } from '../glen/greenery';
 import { PORT_ORIGIN } from '../portCity';
 import { buildPortAurelle, type PortQuarter } from '../portAurelle';
 
@@ -62,6 +63,8 @@ async function yard() {
     SEA.amp = dangerWaves(dangerAt(eye.x, eye.z));
     ocean.update(dt, eye);
     port.update(dt, time.state.night);
+    // (in the game the countryside sees to the leaves' light)
+    const g = greenery(); g.sun.copy(time.state.lightDir); g.night.value = time.state.night; g.rain.value = weather.p.wet;
     r.render(dt, null);
   };
   const keys = new Set<string>(), held = (k: string) => Number(keys.has('Key' + k));
