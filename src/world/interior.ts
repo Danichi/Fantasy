@@ -7,6 +7,11 @@ import type { Door, InteriorKind } from './doors';
 import type { Interactable } from '../dungeon/instance';
 import { sunwheelTexture } from './glenLandmarks';
 import { inPortZone } from './portCity';
+import { aurelleRoom } from './rooms/aurelle';
+import { Dresser } from './rooms/dress';
+import { RoomKit } from './rooms/kit';
+import { RoomLight, type RoomLook } from './rooms/light';
+import type { Room } from './rooms/shell';
 
 /** Raked sand for the Sandbox floor (a little grain and a few rake lines). */
 function sandTexture() {
@@ -229,7 +234,9 @@ export class Interior {
     const sm = sharedMats();
     this.cloth = sm.cloth;
     this.windowMat = sm.window;
-    if (kind === 'sandbox') {
+    if (this.builtRoom()) {
+      this.spawn = this.at(0, this.D / 2 - 1.5);
+    } else if (kind === 'sandbox') {
       this.sandboxFloor();
       this.spawn = this.at(0, 8);
     } else if (kind === 'sanctum') {
@@ -253,7 +260,7 @@ export class Interior {
       this.spawn = this.at(0, this.D / 2 - 1.1);
       this.furnish();
     }
-    if (kind !== 'sandbox') this.lightUp();
+    if (kind !== 'sandbox' && !this.light) this.lightUp();
     // The way out is always first so doorway interactions remain reliable even when
     // a furnished room has nearby inspection hotspots.
     const exit = kind === 'undercity' ? this.at(0, this.D / 2 - 4.2) : this.at(0, this.D / 2 - 0.5);
@@ -263,6 +270,40 @@ export class Interior {
       enabled: () => true,
       action: onLeave,
     });
+  }
+
+  /** the room's own light, where it has one (world/rooms/light.ts) */
+  private light: RoomLight | null = null;
+  /** when the room is fit to be seen: its furniture is in and its light solved */
+  get ready() { return this.light?.ready ?? Promise.resolve(); }
+  /** the same, for the tools */
+  lightReady() { return this.ready; }
+  get stats() { return this.light?.stats; }
+
+  /** The rooms built with world/rooms: planned one by one, with baked light. False: this door has an older room. */
+  private builtRoom() {
+    const { door, kind } = this;
+    if (kind !== 'cabin' && !inPortZone(door.pos.x, door.pos.z)) return false;
+    const solid = (w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0) => {
+      if (w > 0.001) this.colliders.push(physics.addBox(this.at(x, z, y), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ'))));
+    };
+    const kit = new RoomKit(`${kind} ${door.name ?? ''} ${door.spec.seed}`, door.spec.seed * 7 + 11, (name, at) => {
+      const o = new THREE.Object3D();
+      o.name = name;
+      o.position.copy(at);
+      this.group.add(o);
+    });
+    const look: RoomLook = {}, r: Room = {
+      k: kit, d: new Dresser(kit, solid), W: this.W, D: this.D, door, look, solid,
+      seat: (x, z, yaw, seated = true) => { this.seats.push({ pos: this.at(x, z), yaw, seated }); },
+      keeper: (x, z, yaw, y = 0, seated = false) => { this.keeperSpot = { pos: this.at(x, z, y), yaw, seated }; },
+      spot: (name, x, z, yaw, y = 0, seated = false) => { this.spots[name] = { pos: this.at(x, z, y), yaw, seated }; },
+      inspect: (x, z, label, text) => this.inspectProp(x, z, label, text),
+      station: (kind, x, z, where) => this.station(kind, x, z, where),
+    };
+    if (!aurelleRoom(r, kind)) return false;
+    this.light = new RoomLight(kit, this.group, this.scene, look);
+    return true;
   }
 
   /** Local room coordinates (x across, z from back to front door) to world. */
@@ -1951,7 +1992,8 @@ export class Interior {
   }
 
   /** Lights by the hour outside: bright windows by day, a glow at dusk, dark at night. */
-  setDaylight(day: number) {
+  setDaylight(day: number, hour = 12) {
+    if (this.light) return this.light.setHour(hour, 1 - day);
     this.windowMat.color.setRGB(0.08, 0.1, 0.18).lerp(new THREE.Color(1.0, 0.94, 0.8), day);
     const sun = Math.pow(Math.max(0, day), 1.5);
     for (const b of this.sunBeams) {
@@ -1965,6 +2007,7 @@ export class Interior {
 
   update(dt: number) {
     this.t += dt;
+    if (this.light) return this.light.update(dt);
     for (const b of this.sunBeams) b.beam.uniforms.uT.value = this.t;
     // Dust drifting in the sunbeams.
     if (this.motes && this.motes.mat.opacity > 0.01) {
@@ -1994,6 +2037,7 @@ export class Interior {
   }
 
   dispose() {
+    this.light?.dispose();
     for (const b of this.sunBeams) {
       b.light.shadow.dispose();
       b.beam.dispose();

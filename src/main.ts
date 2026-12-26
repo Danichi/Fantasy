@@ -881,7 +881,7 @@ async function boot() {
       if(it.spots.cabinChest)extras.push({pos:it.spots.cabinChest.pos,radius:1.8,label:()=> 'Open the cargo and crew ledger',enabled:()=>true,action:()=>sailing.openCabin()});
       if(it.spots.cabinBunk)extras.push({pos:it.spots.cabinBunk.pos,radius:1.8,label:()=> 'Rest in the captain’s bunk',enabled:()=>true,action:()=>sailing.restInCabin()});
     }
-    it.setDaylight(1 - time.state.night);
+    it.setDaylight(1 - time.state.night, time.hour);
     const herbTable = herbalism.interiorStation(it);
     if (herbTable) extras.push(herbTable);
     if (it.kind === 'sanctum') fillSanctum(it, extras);
@@ -2396,7 +2396,7 @@ async function boot() {
       boss: hud.bossUp,
     });
     if (realm.interior) {
-      realm.interior.setDaylight(1 - ts.night);
+      realm.interior.setDaylight(1 - ts.night, time.hour);
       if (!paused) updateSanctum(dt);
     }
     worldMap.setRegionLabel(`${regionName} · ${time.label.split(', ')[1]} ${time.moonGlyph}`);

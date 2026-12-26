@@ -164,7 +164,7 @@ export class RoomLight {
     if (r.solved) this.stats.solved = r.solved; else this.stats.relight = r.took;
     this.baked = r;
     const map = (data: Uint16Array, old: THREE.Texture | null) => {
-      if (old && old.image?.data?.length === data.length && old !== ROOM.tLamp.value) { old.image.data = data; old.needsUpdate = true; return old; }
+      if (old && (old.image as { data?: Uint16Array }).data?.length === data.length && old !== ROOM.tLamp.value) { (old.image as { data: Uint16Array }).data = data; old.needsUpdate = true; return old; }
       const t = new THREE.DataTexture(data, this.plan.mw, this.plan.mh, THREE.RGBAFormat, THREE.HalfFloatType);
       t.minFilter = t.magFilter = THREE.LinearFilter;
       t.needsUpdate = true;

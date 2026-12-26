@@ -11,7 +11,6 @@ type V3 = [number, number, number];
 const { BRASS, IRON, STEEL } = METAL;
 const TALL: WindowStyle = { w: 1.7, y0: 0.95, y1: 5.3, arch: 0.85, cols: 4, rows: 6, sill: false };
 const CASE: WindowStyle = { w: 1.25, y0: 0.95, y1: 2.45, cols: 3, rows: 3 };
-const LEAD: WindowStyle = { w: 1.1, y0: 1.0, y1: 2.5, arch: 0.55, cols: 4, rows: 6, iron: true };
 const OAK: Look = { tint: '#9c8268' };
 /** n places evenly along a wall, `half` long either side of its middle. */
 const along = (n: number, half: number, off = 0) => Array.from({ length: n }, (_, i) => off - half + (2 * half * (i + 0.5)) / n);
