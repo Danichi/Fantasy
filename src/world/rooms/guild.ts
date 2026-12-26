@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inPortZone } from '../portCity';
-import { along, OAK, on, rack } from './aurelle';
+import { along, casks, dummy, hung, OAK, on, rack } from './aurelle';
 import { CLOTH } from './dress';
 import { pictured } from './shade';
 import { railing, shell, stair, tableSet, type Room } from './shell';
@@ -55,12 +55,15 @@ export function guild(r: Room) {
   const tw = Math.min(W - 7, 5.5);
   for (const z of [front - 5.2, front - 2.6]) tableSet(r, -0.6, z, tw, 1.0, 0, { laid: 1 });
   d.rug(right - 2.4, front - 3.4, 1.9, 2.6, 0, 1); k.at(right - 2.4, front - 1.7, Math.PI, () => d.settle());
+  casks(r, left + 5.2, front - 1.3); casks(r, right - 5.4, front - 4.6); dummy(r, left + 3.4, front - 1.4);
+  d.rug(-0.6, front - 3.9, tw + 1.6, 4.6, 0, 3);
+  hung(r, [[-4, gz + 0.06], [3.4, gz + 0.06], [6.6, gz + 0.06]], UP - 0.45);
   d.barrel(right - 0.7, front - 0.7); d.barrel(right - 1.5, front - 0.6, 0, 0.9); d.crate(left + 0.8, front - 0.8, 0.7); k.prop('basket', left + 1.6, 0, front - 0.6, 0.4);
   on(r, 'w', front - 2.2, () => { rack(r, 2.4, ['sabre', 'axe', 'estoc', 'mace'], 1.6); }); on(r, 's', left + 1.3, () => d.pegs(1.2, 3));
   // Up on the gallery: the Hunt Map.
   k.at(0.6, back + GD / 2 + 0.2, 0, () => {
     k.box('joinery', 3.7, 0.08, 2.5, 0, UP + 0.8, 0, OAK); for (const x of [-1, 1]) { for (const z of [-1, 1]) k.box('joinery', 0.13, 0.76, 0.13, x * 1.6, UP + 0.38, z * 1.0, OAK); k.box('joinery', 0.08, 0.1, 1.9, x * 1.6, UP + 0.2, 0, OAK); } k.box('joinery', 3.2, 0.1, 0.08, 0, UP + 0.2, 0, OAK);
-    k.picture(pictured('hunt map', () => b.map), ALL, 3.4, 2.2, 0, UP + 0.846, 0, 0, 0, -Math.PI / 2);
+    k.picture(pictured('hunt map', () => b.map), ALL, 3.4, 2.2, 0, UP + 0.846, 0, -Math.PI / 2);
     for (let i = 0; i < 7; i++) { const x = (k.rnd() - 0.5) * 2.8, z = (k.rnd() - 0.5) * 1.7; k.cyl('plain', 0.004, 0.09, x, UP + 0.89, z, { tint: '#c0b8a8', metal: 1, rough: 0.4 }, 5); k.lathe('plain', [[0, 0], [0.02, 0.012], [0.02, 0.028], [0, 0.04]], x, UP + 0.93, z, { tint: '#b01a14', rough: 0.35 }, 8); }
     d.candelabrum(-1.45, UP + 0.845, -0.85, 3, 0, 2.6); d.candelabrum(1.45, UP + 0.845, -0.8, 3, 0, 2.6); k.prop('compass', 1.2, UP + 0.845, 0.7, 0.4); d.scroll(-1.2, UP + 0.845, 0.85, 0.5, 0.2); d.stack(1.4, UP + 0.845, 0.2, 3);
   });

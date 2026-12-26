@@ -175,7 +175,8 @@ void main() {
   gl_FragColor = vec4( col * uBurn, 1.0 );
 }`;
 
-const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor } as const;
+// (the picture's alpha says how polished a thing is, render/stylize.ts: leave it alone)
+const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
 let quad: { scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial } | null = null;
 let half: THREE.WebGLRenderTarget | null = null;
 

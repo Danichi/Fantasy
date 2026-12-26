@@ -265,6 +265,8 @@ export function surface(name: string): THREE.MeshStandardMaterial {
   let m: THREE.MeshStandardMaterial;
   if (name === 'plain' || name === 'cloth') {
     m = roomed(new THREE.MeshStandardMaterial({ map: white, metalness: 0, roughness: 1, side: name === 'cloth' ? THREE.DoubleSide : THREE.FrontSide }));
+  } else if (name === 'water') {
+    m = roomed(new THREE.MeshStandardMaterial({ map: white, metalness: 0, roughness: 1 }), ['ROOM_MIRROR']);
   } else if (name === 'props' || name === 'leaves') {
     const skin = made.get(name === 'props' ? 'leaves' : 'props');
     m = new THREE.MeshStandardMaterial({ map: skin?.map ?? picture('props_c', true, false), normalMap: skin?.normalMap ?? picture('props_n', false, false), roughness: 1 });

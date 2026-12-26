@@ -127,6 +127,26 @@ function library(r: Room) {
   r.inspect(2.6, back + 5.6, 'Read the open folio', 'A chronicle of the summoned. Four heroes in eighty years, twenty years apart, each arriving “as the old wheel turns”. The margins are crowded with a later hand: Sunwheel stones, Elder Glen, the Gravewood. Someone here has been asking the same questions you are.');
 }
 
+/** What a kitchen hangs in the smoke: hams, herbs, onions, from a beam at height y. */
+export function hung(r: Room, at: [number, number][], y: number) {
+  const { k, d } = r;
+  for (const [x, z] of at) for (let i = 0; i < 4; i++) {
+    const px = x + (i - 1.5) * 0.24 + (k.rnd() - 0.5) * 0.08, kind = Math.floor(k.rnd() * 3.4), l = 0.12 + k.rnd() * 0.14;
+    k.cord('plain', [[px, y, z], [px, y - l, z]], 0.004, { tint: '#8a7650', solid: false }, 4);
+    if (kind === 0) { k.lathe('leather', [[0, 0], [0.05, 0.02], [0.105, 0.12], [0.1, 0.2], [0.045, 0.31], [0.025, 0.4], [0.034, 0.43], [0, 0.44]], px, y - l - 0.43, z, { tint: '#d8a08a', rough: 0.6, solid: false }, 14); }
+    else if (kind === 1) for (let j = 0; j < 9; j++) k.prop('onion', px + (k.rnd() - 0.5) * 0.09, y - l - 0.05 - j * 0.042, z + (k.rnd() - 0.5) * 0.09, j, { rx: k.rnd() * 3 });
+    else { for (let j = 0; j < 34; j++) { const t = Math.sqrt(k.rnd()), a = k.rnd() * 6.283, w = 0.03 + t * 0.09; d.leaf(px + Math.cos(a) * w * k.rnd(), y - l - t * 0.34, z + Math.sin(a) * w * k.rnd(), 0.035 + k.rnd() * 0.025); } }
+  }
+}
+/** A cask stood on end for a table: a candle, two mugs, a stool or two. */
+export function casks(r: Room, x: number, z: number) {
+  const { k, d } = r;
+  d.barrel(x, z, 0, 1.12); const y = 0.98;
+  k.cyl('boards', 0.42, 0.04, x, y - 0.02, z, { tint: '#b39c84' }, 22);
+  d.candles(x, y, z, 2, 1.3); d.mug(x + 0.22, y, z + 0.1); d.mug(x - 0.16, y, z + 0.2); if (k.rnd() < 0.6) k.prop('crock', x - 0.12, y, z - 0.18, k.rnd() * 6, { s: 0.7 }); else d.bottle(x + 0.1, y, z - 0.2);
+  for (const a of [k.rnd() * 6.283, k.rnd() * 6.283 + 2]) k.prop('stool', x + Math.cos(a) * 0.75, 0, z + Math.sin(a) * 0.75, a, { s: [0.86, 1.35, 0.86] });
+}
+
 /** A tavern: bar along the back, hearth to the east, tables in the window light. `sea` for how much of the harbour hangs from its beams. */
 function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; tint: string }) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2, H = o.cellar ? 2.9 : 3.9, hz = back + D * 0.42;
@@ -161,6 +181,9 @@ function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; 
   if (W > 13) spots.push([W * 0.15, 2.5, -0.2]);
   if (!o.kitchen) for (const [x, z, a] of spots) tableSet(r, x, z, 1.75, 0.92, a);
   else for (const x of [-W * 0.27, W * 0.08]) tableSet(r, x, 1.4, 4.6, 1.05, Math.PI / 2 * 0 + 0, { laid: 1 });
+  if (!o.kitchen && W > 12) { casks(r, W * 0.12, back + 3.6); casks(r, left + 3.6, D / 2 - 1.2); }
+  if (!o.cellar) hung(r, [[bx - 1.8, back + 1.45], [bx + 0.2, back + 1.45], [bx + 2.0, back + 1.45], [right - 2.6, hz + 0.2]], H - 0.12);
+  k.prop('basket', bx + len / 2 - 0.2, 0, bz + 0.75, 0.4); k.prop('bucket', right - 0.75, 0, hz + 1.75, 0.4, { s: 0.75 }); k.prop('broom', right - 0.35, 0, back + 1.5, -1.2); d.sack(left + 0.5, 0, back + 3.0); d.sack(left + 0.62, 0, back + 3.5, 0.9);
   // Overhead and on the walls.
   if (!o.cellar) { d.wheel(-0.4, 2.62, 0.9, H, 0.85, 10, 13); if (W > 12) d.lantern(left + 1.75, 2.35, -D * 0.2, H, 5); }
   else for (const [x, z] of [[-W * 0.22, 0.6], [W * 0.16, 2.4]]) { d.lantern(x, 2.3, z, 4.4, 8, '#cdeea0'); }
@@ -313,7 +336,7 @@ function assembly(r: Room) {
   r.keeper(0, back + 3.1, 0);
   r.inspect(0, back + 1, 'Read the cadet duty board', 'A rotating duty: harbour patrol, witness escort, infirmary supplies and night signal watch. Training continues beyond the ring.');
 }
-function dummy(r: Room, x: number, z: number) {
+export function dummy(r: Room, x: number, z: number) {
   const { k } = r;
   k.at(x, z, 0.3, () => {
     k.cyl('joinery', 0.05, 1.7, 0, 0.85, 0, OAK, 8); for (const a of [0, Math.PI / 2]) k.box('joinery', 0.9, 0.08, 0.1, 0, 0.04, 0, OAK, 0, a);
@@ -445,7 +468,7 @@ function fishMarket(r: Room) {
 /** Slipway smithies and the foundry. */
 function smithy(r: Room, foundry: boolean) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour' }, haze: 2.0, lampsByDay: 1 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour' }, haze: 1.1, lampsByDay: 1 });
   shell(r, { h: 4.3, ridge: 6.6, wall: 'brick', wallLook: { tint: foundry ? '#9a8a7c' : '#b3a494' }, floor: foundry ? 'flags' : 'boards', floorLook: { tint: '#8d8378' }, ceiling: 'open', doorW: 2.2, doorH: 3.0, skirting: false, skylights: foundry ? [[-W * 0.22, 0.6, 1.6, 2.2]] : [], windows: { w: { at: along(2, D / 2 - 0.8), s: { w: 1.9, y0: 1.3, y1: 3.5, arch: 0.8, cols: 6, rows: 5, iron: true, sill: false } } } });
   k.at(0, back, 0, () => d.hearth(foundry ? 3.4 : 2.7, 4.6, true)); r.station('forge', 0, back + 1.55, 'the forge');
   // The bellows, the hood, the anvil on its stump, and hot iron waiting.

@@ -146,13 +146,13 @@ export class RoomLight {
     if (look.underground) { this.sunColor.setScalar(0); this.skyColor.setScalar(0); this.groundColor.setScalar(0); return; }
     this.sunColor.setRGB(1, 0.92, 0.77).lerp(new THREE.Color(1, 0.66, 0.34), low).multiplyScalar(22 * lit);
     if (moon) this.sunColor.add(new THREE.Color(0.42, 0.6, 1).multiplyScalar(0.7 * (night - 0.5) * 2));
-    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(13 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
-    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(6 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
+    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(17 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
+    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(8 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
     this.glass(1);
     this.air?.sun(this.sunDir, this.sunColor, (look.haze ?? 1) * 0.0085 * (moon ? 1.6 : 1));
   }
   /** How bright the view through the windows is drawn: to the eye it is dimmed until you can make it out, to mirrors it is what it is. */
-  private glass(k: number) { lightOutlook(seenSky.copy(this.skyColor).multiplyScalar(0.17 * k)); }
+  private glass(k: number) { lightOutlook(seenSky.copy(this.skyColor).multiplyScalar(0.13 * k)); }
   private lampLevel() { return THREE.MathUtils.lerp(this.look.lampsByDay ?? 0.5, 1, this.night); }
 
   private async relight(first = false) {

@@ -41,7 +41,7 @@ export interface Placed { name: PropName; m: THREE.Matrix4; tint: THREE.Color; r
 const TEXEL = 0.19;
 const col = new THREE.Color();
 /** Wood, stone and plaster have their own colour: a tint only leans on it. Paint and cloth are the tint. */
-const tinted = (s: string) => s !== 'plain' && s !== 'cloth' && s !== 'linen' && s !== 'damask';
+const tinted = (s: string) => s !== 'plain' && s !== 'water' && s !== 'cloth' && s !== 'linen' && s !== 'damask';
 const soften = (c: THREE.Color) => c.setRGB(Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b));
 
 

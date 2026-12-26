@@ -23,7 +23,7 @@ export function undercity(r: Room) {
   const wall = (x: number, z: number, w: number, dd: number, h = TOP) => { k.box('brick', w, h + 1, dd, x, (h - 1) / 2, z, ROCK); r.solid(w, h + 1, dd, x, (h - 1) / 2, z); };
   const slab = (w: number, dd: number, x: number, z: number) => { k.box('flags', w, 0.2, dd, x, -0.1, z, { tint: '#9aa09c', edge: 0 }); r.solid(w, 0.2, dd, x, -0.1, z); };
   const water = (x: number, z: number, w: number, dd: number) => {
-    k.sheet('plain', Math.round(w * 2), Math.round(dd * 2), (a, b) => [x + (a - 0.5) * w, -0.35 + 0.006 * Math.sin(a * w * 5 + b * 3) * Math.sin(b * dd * 4), z + (0.5 - b) * dd], { tint: '#0b1a1a', rough: 0.03, solid: false }, [w, dd]);
+    k.sheet('water', Math.round(w * 4), Math.round(dd * 4), (a, b) => [x + (a - 0.5) * w, -0.35 + 0.006 * Math.sin(a * w * 5 + b * 3) * Math.sin(b * dd * 4), z + (0.5 - b) * dd], { tint: '#14302c', rough: 0.04, solid: false }, [w, dd]);
     k.block(w, 0.1, dd, x, -0.42, z, 0, [0.03, 0.05, 0.05]);
     r.solid(w, 0.2, dd, x, -0.7, z); // the bed: shallow, you can climb out
     for (const s of [-1, 1]) { k.box('flags', w + 0.2, 0.75, 0.1, x, -0.42, z + s * (dd / 2 + 0.05), { tint: '#6d756c', edge: 0 }); k.box('flags', 0.1, 0.75, dd + 0.2, x + s * (w / 2 + 0.05), -0.42, z, { tint: '#6d756c', edge: 0 }); }
