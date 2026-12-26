@@ -93,7 +93,7 @@ export function shell(r: Room, o: Shell) {
     d.trusses(W, D, H, top, o.beams ?? Math.max(2, Math.round(D / 3.2)));
   } else vault(r, H, o.ridge ?? H + 2, o.ceilLook);
 }
-function portal(r: Room, c: V3, u: V3, v: V3, hw: number, hh: number, panes: number) {
+export function portal(r: Room, c: V3, u: V3, v: V3, hw: number, hh: number, panes: number) {
   const n: V3 = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
   r.k.portals.push({ c, u, v, n, hw, hh, clear: 0.8, arch: 0, bars: [(hw * 2) / panes, (hh * 2) / 3, 0], view: 0 });
   // Iron glazing bars across the hole.

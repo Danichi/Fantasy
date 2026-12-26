@@ -7,6 +7,8 @@ import { arcade, column, railing, shell, stair, tableSet, type Room } from './sh
 // story: what the place is for, who was just here, what is seen from its
 // windows. The words people read on inspecting things live here too.
 
+import { undercity } from './under';
+
 type V3 = [number, number, number];
 const { BRASS, IRON, STEEL } = METAL;
 const TALL: WindowStyle = { w: 1.7, y0: 0.95, y1: 5.3, arch: 0.85, cols: 4, rows: 6, sill: false };
@@ -699,7 +701,8 @@ export function aurelleRoom(r: Room, kind: string): boolean {
   if (kind === 'cabin') cabin(r);
   else if (kind === 'lighthouse') signal(r);
   else if (kind === 'library') library(r);
-  else if (kind === 'undercity' || kind === 'guild') return false;
+  else if (kind === 'undercity') undercity(r);
+  else if (kind === 'guild') return false;
   else if (n === 'Your Room at the Salty Anchor') yourRoom(r);
   else if (is('Merchants’ Exchange')) exchange(r);
   else if (is('Citadel')) chartRoom(r);

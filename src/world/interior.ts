@@ -235,7 +235,7 @@ export class Interior {
     this.cloth = sm.cloth;
     this.windowMat = sm.window;
     if (this.builtRoom()) {
-      this.spawn = this.at(0, this.D / 2 - 1.5);
+      this.spawn = kind === 'undercity' ? this.cellarDoor() : this.at(0, this.D / 2 - 1.5);
     } else if (kind === 'sandbox') {
       this.sandboxFloor();
       this.spawn = this.at(0, 8);
@@ -247,7 +247,7 @@ export class Interior {
       this.spawn = this.at(0, this.D / 2 - 1.6);
     } else if (kind === 'undercity') {
       this.undercity();
-      this.spawn = door.name?.includes('Vaults') ? this.at(-8,3) : door.name?.includes('Pump House') ? this.at(-7,-12) : this.at(0, this.D / 2 - 5.2);
+      this.spawn = this.cellarDoor();
     } else if (kind === 'throne' || kind === 'temple' || kind === 'library' || kind === 'lighthouse') {
       this.grandShell();
       this.spawn = this.at(0, this.D / 2 - 1.6);
@@ -304,6 +304,12 @@ export class Interior {
     if (!aurelleRoom(r, kind)) return false;
     this.light = new RoomLight(kit, this.group, this.scene, look);
     return true;
+  }
+
+  /** Which of the ways down into the undercity you took. */
+  private cellarDoor() {
+    const n = this.door.name ?? '';
+    return n.includes('Vaults') ? this.at(-8, 3) : n.includes('Pump House') ? this.at(-7, -12) : this.at(0, this.D / 2 - 5.2);
   }
 
   /** Local room coordinates (x across, z from back to front door) to world. */
