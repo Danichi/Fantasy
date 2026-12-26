@@ -357,7 +357,9 @@ vFlooded=flooded; vWN = normal;`);
             setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(2.05, 1.84, 1.42), inPort);
             col = mix(col, setts, wC);
             // (worn smooth by feet: it takes a sheen toward the light)
+            #ifdef SURFACE_GLOSS
             surfaceGloss = wC * mix(.1, .34, inPort);
+            #endif
           }
         }
 
