@@ -11,13 +11,13 @@ import type { FX } from '../../fx/particles';
 // Life on the open sea (docs/design/boating.md §11): every minute or two of
 // sailing, something: floating cargo, a bottle with a treasure map in it, a
 // waterspout to steer clear of, the sea glowing blue at night, survivors on
-// a raft, a boiling shoal with a great fish in it for the harpoon, a
-// merchantman passing on her way.
+// a raft, a boiling shoal with a great fish in it for the harpoon. (The other
+// ships are always there: traffic.ts.)
 
 const surface = (x: number, z: number) => SEA_LEVEL + waveAt(x, z).y;
 const mat = (color: number, extra: Partial<THREE.MeshStandardMaterialParameters> = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.55, ...extra });
 
-export type SeaEventId = 'flotsam' | 'bottle' | 'waterspout' | 'bloom' | 'survivors' | 'shoal' | 'merchant';
+export type SeaEventId = 'flotsam' | 'bottle' | 'waterspout' | 'bloom' | 'survivors' | 'shoal';
 
 /** What an event can do (Sailing supplies it). */
 export interface EventCtx {
@@ -289,34 +289,8 @@ export class Shoal extends SeaEvent {
   }
 }
 
-// ---- a merchantman passing ---------------------------------------------------------------
-
-class Merchant extends SeaEvent {
-  readonly id = 'merchant' as const;
-  constructor(scene: THREE.Scene, fx: FX, at: THREE.Vector3, readonly ship: Ship, private yaw: number) {
-    super(scene, fx, at);
-    ship.yaw = yaw;
-    ship.pos.copy(at);
-    ship.sailSet = 1;
-    ship.anchored = false;
-    ship.place();
-  }
-  update(dt: number, ship: Ship | null, ctx: EventCtx) {
-    this.t += dt;
-    this.once(ctx, `A merchantman, the ${this.ship.name}, passes on her way and dips her flag to you.`);
-    this.ship.update(dt, { rudder: 0, sail: 1, sheet: null, reef: false, anchor: false, row: 0 }, { skill: 0.6, assisted: true });
-    this.ship.yaw = this.yaw;
-    this.pos.copy(this.ship.pos);
-    if (this.t > 90 || (ship && ship.pos.distanceTo(this.pos) > 900)) this.done = true;
-  }
-  dispose() {
-    this.ship.dispose();
-    super.dispose();
-  }
-}
-
-/** Raise a sea event near the ship. `makeShip` builds a passing merchantman. */
-export function makeSeaEvent(id: SeaEventId, scene: THREE.Scene, fx: FX, ship: Ship, bigGame: boolean, makeShip: () => Ship, forcedAt?:THREE.Vector3): SeaEvent {
+/** Raise a sea event near the ship. */
+export function makeSeaEvent(id: SeaEventId, scene: THREE.Scene, fx: FX, ship: Ship, bigGame: boolean, forcedAt?:THREE.Vector3): SeaEvent {
   const ahead = (d: number, side = 0) => forcedAt?.clone()??ship.pos.clone().add(new THREE.Vector3(Math.sin(ship.yaw) * d + Math.cos(ship.yaw) * side, 0, Math.cos(ship.yaw) * d - Math.sin(ship.yaw) * side));
   switch (id) {
     case 'flotsam': return new Flotsam(scene, fx, ahead(110, (seaRandom() - 0.5) * 60), false);
@@ -325,11 +299,6 @@ export function makeSeaEvent(id: SeaEventId, scene: THREE.Scene, fx: FX, ship: S
     case 'bloom': return new Bloom(scene, fx, forcedAt?.clone()??ship.pos.clone());
     case 'survivors': return new Survivors(scene, fx, ahead(140, (seaRandom() - 0.5) * 80));
     case 'shoal': return new Shoal(scene, fx, ahead(130, (seaRandom() - 0.5) * 80), bigGame);
-    case 'merchant': {
-      const side = seaRandom() < 0.5 ? -1 : 1;
-      const at = ahead(260, side * 200);
-      return new Merchant(scene, fx, at, makeShip(), ship.yaw + side * 1.9);
-    }
   }
 }
 

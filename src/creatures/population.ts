@@ -6,7 +6,7 @@ import { PLACE_DEFS, pxToWorld, regionAt, reliefAt, RELIEF } from '../world/worl
 import { heightAt, roadDist, RIVER_LEVEL, TOWN_R } from '../world/terrainHeight';
 import { events } from '../core/events';
 import { SITES as ISLAND_SITES } from '../world/islands/layout';
-import { GRASS_MASKS } from '../world/groundWindow';
+import { GRASS_MASKS } from '../world/groundCover';
 import type { Creature } from './creature';
 import type { FX } from '../fx/particles';
 import type { Player } from '../player/player';

@@ -314,11 +314,24 @@ export function setGroundOverride(fn: typeof groundOverride) {
   groundOverride = fn;
 }
 
+/** In the Dark a few places are not shaped like the living land (dark/landform). */
+let darkHeight: ((x: number, z: number) => number) | null = null;
+/** and what water it has of its own (null: only the living world's) */
+export let darkWater: ((x: number, z: number) => number | null) | null = null;
+export function setDarkGround(fn: typeof darkHeight, water: typeof darkWater = null) {
+  darkHeight = fn;
+  darkWater = water;
+}
+
 export function heightAt(x: number, z: number) {
   if (groundOverride) {
     const g = groundOverride(x, z);
     if (g !== null) return g;
   }
+  return darkHeight ? darkHeight(x, z) : livingHeightAt(x, z);
+}
+/** The living land's own height, wherever you are. */
+export function livingHeightAt(x: number, z: number) {
   const H = WORLD_SIZE / 2;
   if (heights && Math.abs(x) < H - 1 && Math.abs(z) < H - 1) {
     const fx = (x + H) / HSTEP, fz = (z + H) / HSTEP;

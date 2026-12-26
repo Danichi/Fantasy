@@ -20,7 +20,7 @@ Drag to look. Use the left and right arrows for stops, WASD to move, Shift to mo
 
 - The ordered X coordinates and tangents in `roadData.ts` drive the elevation profile, road paint, cart routes and tree clearance. Check both traffic lanes after changing a bend.
 - `glen/country.ts` contains the regional terrain functions shared by the terrain worker and the main thread. `terrainHeight.ts` cuts the main river and confluence after the village blend. Keep bridge deck heights separate from the bed used for swimming. Terrain revision 4 uses the existing save migration path.
-- `glen/fields.ts` rasterizes the shared crop, pasture, road and shade map. Under the road, the pasture channel stores lateral distance for the wheel tracks. Close grass follows the terrain triangles. The clumps in `glen/sward.ts` overlap the blades and fade into the wind pattern on the terrain.
+- `glen/fields.ts` rasterizes the shared crop, pasture, road and shade map. The grain plots worth ploughing are sown from `glen/cropland.ts` (see `elder-glen.md`); the steep ones are pasture. Under the road, the pasture channel stores lateral distance for the wheel tracks. Close grass follows the terrain triangles. The clumps in `glen/sward.ts` overlap the blades and fade into the wind pattern on the terrain.
 - `glen/countryside.ts` batches scenery in 72 m cells. Tree crowns persist as the density of individual leaves changes. The distant northern peaks belong to the sky. The closer ridges and cascades are world geometry.
 - `glen/masonry.ts` builds the streamed bridge. `glen/wayside.ts` places road furniture and dresses the existing inn. The customs house is an exterior landmark.
 

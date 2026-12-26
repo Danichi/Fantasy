@@ -3,6 +3,9 @@ import { audio } from '../../audio/engine';
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import RAPIER from '@dimforge/rapier3d-compat';
+import { Scatter } from '../scatter';
+import { wildBush, wildTree } from '../glen/greenery';
+import { species, type Species } from '../glen/species';
 import { StaticBatch } from '../cityKit';
 import { worldUV, type WorldMats } from '../buildings';
 import { heightAt } from '../terrainHeight';
@@ -71,6 +74,7 @@ export class SiteKit {
   private fires: { light: THREE.PointLight; flame: THREE.Object3D; base: number; t: number; at: THREE.Vector3 }[] = [];
   private t = 0;
   private built = false;
+  private green: Scatter | null = null;
 
   /** Builds are in world space; `o` is the site's origin and `yaw` its facing. */
   constructor(readonly scene: THREE.Scene, readonly m: WorldMats, private fx: FX, readonly o: THREE.Vector3, readonly yaw: number, seed: number) {
@@ -113,6 +117,13 @@ export class SiteKit {
     o.position.copy(this.at(x, z, y));
     o.rotation.y = this.yaw + ry;
     this.batch.addObject(o);
+  }
+  /** A living tree (its kind from glen/species.ts) or a mound of leaves, `h` metres tall and `w` wide, `y` off the ground. */
+  grow(kind: Species | 'leaves', x: number, z: number, h: number, w = h, y = -0.015 * h, hex: number = kind === 'leaves' ? 0x5c7a35 : species[kind].foliage) {
+    const id = kind === 'leaves' ? 3 : kind, turn = this.rnd() * 6.28, c = new THREE.Color(hex).convertLinearToSRGB().multiplyScalar(0.85 + 0.3 * this.rnd());
+    if (!this.green) this.green = new Scatter('Site greenery', 60);
+    this.green.kind(id, kind === 'leaves' ? wildBush(700) : wildTree(kind));
+    this.green.add(id, new THREE.Matrix4().compose(this.at(x, z, y), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), turn), new THREE.Vector3(w, h, w)), c);
   }
   /** A mesh kept apart from the batch (it moves, glows or comes and goes). */
   live(o: THREE.Object3D) {
@@ -227,6 +238,7 @@ export class SiteKit {
   finish() {
     if (this.built) return;
     this.built = true;
+    if (this.green) this.group.add(this.green.build().group);
     for (const mesh of this.batch.build(this.group)) {
       mesh.castShadow = mesh.receiveShadow = true;
       this.meshes.push(mesh);
@@ -248,6 +260,7 @@ export class SiteKit {
   private hushes: (() => void)[] = [];
   dispose() {
     for (const hush of this.hushes) hush();
+    this.green?.dispose();
     this.scene.remove(this.group);
     for (const c of this.colliders) physics.removeStatic(c);
     this.colliders = [];

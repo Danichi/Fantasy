@@ -14,6 +14,7 @@ import { basket, beacons } from './beacons';
 import { HOUSES, saltreach } from './saltreach';
 import { hulks } from './hulks';
 import { oldAurelle } from './oldAurelle';
+import { lavenderMile } from '../mile';
 import { HEAD_TOWER, LAMP_Y, barrow, lavenderFarm, wreckers } from './hills';
 
 // The Drowned Coast's buildings, raised once with the world and always there
@@ -117,6 +118,7 @@ export class DrownedCoast {
     raise('the Hulks', hulks);
     raise('Old Aurelle', oldAurelle);
     raise('Wreckers’ Head', wreckers);
+    lavenderMile(this.root);
     raise('the barrow', barrow);
     raise('the lavender farm', lavenderFarm);
     this.clearings.push([3345, -1306, 104], [3352, -1102, 40], [3410, -1090, 48], [3462, -1090, 50], [3515, -1070, 50], [3565, -1052, 46], [3606, -1036, 34], ...HOUSES.map(([x, z]) => [x, z, 9] as [number, number, number]), [PLACES.saltreach.x, PLACES.saltreach.z + 20, 44], ...BEACONS.map((b) => [b.x, b.z, 8] as [number, number, number]), [PLACES.wreckers.x, PLACES.wreckers.z, 27], [BARROW.x, BARROW.z + 4, 12], [FARM.x - 3, FARM.z + 3, 21], [TUNNEL.foot.x, TUNNEL.foot.z, 6], [PLACES.hulks.x + 20, PLACES.hulks.z - 20, 70]);

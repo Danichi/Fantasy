@@ -1,4 +1,5 @@
 import { withStandIns } from './standIns';
+import { VIEW } from './view';
 import * as T from 'three';
 import { G, Q } from '../core/settings';
 
@@ -61,9 +62,9 @@ export class RiverMirror {
     if (
       !full &&
       this.target &&
-      ++this.frame % 2 &&
-      eye.distanceToSquared(this.lastEye) < 0.09 &&
-      camera.quaternion.angleTo(this.lastRotation) < 0.04
+      ++this.frame % 3 &&
+      eye.distanceToSquared(this.lastEye) < 0.36 &&
+      camera.quaternion.angleTo(this.lastRotation) < 0.1
     )
       return;
     this.lastEye.copy(eye);
@@ -108,9 +109,11 @@ export class RiverMirror {
     this.water.visible = this.foam.visible = false;
     try {
       renderer.setRenderTarget(this.target);
+      VIEW.small = true;
       withStandIns(() => renderer.render(scene, m));
       u.riverImage.value = this.target.texture;
     } finally {
+      VIEW.small = false;
       renderer.setRenderTarget(previous);
       this.water.visible = visible;
       this.foam.visible = foam;

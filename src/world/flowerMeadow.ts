@@ -2,12 +2,12 @@ import * as THREE from 'three';
 import { heightAt } from './terrainHeight';
 import { buildHouse, type WorldMats } from './buildings';
 import { physics } from '../physics/physics';
-import { mulberry32 } from '../core/math';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 import { buildKey } from './gravewoodKey';
 import type { FX } from '../fx/particles';
 import type { Interactable } from '../dungeon/instance';
 
+// (The flowers themselves: glen/beckMeadow.ts; the oak: glen/farmstead.ts.)
 // The Road to Riches (the road from Elder Glen to the crypt): beside its first
 // stretch, north of the village, a meadow so thick with flowers it looks
 // painted, and an empty cottage in the middle of it. Nothing points you here. The Gravewood
@@ -34,13 +34,11 @@ export class FlowerMeadow {
   readonly group = new THREE.Group();
   private keyMesh = buildKey();
   private shown = true;
-  private flowerMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75, side: THREE.DoubleSide });
   private t = 0;
 
   constructor(scene: THREE.Scene, mats: WorldMats, private fx: FX, private player: { pos: THREE.Vector3 }, private hooks: MeadowHooks) {
     scene.add(this.group);
     GRASS_MASKS.push({ x: MEADOW.x, z: MEADOW.z, r: MEADOW.r, amount: 0.35 });
-    this.buildMeadow();
     this.buildCottage(mats);
     this.keyMesh.position.set(KEY.x, heightAt(KEY.x, KEY.z) + 0.05, KEY.z);
     this.group.add(this.keyMesh);
@@ -61,51 +59,6 @@ export class FlowerMeadow {
     return !this.hooks.flags.gwUnlocked && !this.hooks.count('gravewoodKey');
   }
 
-  // ---- the meadow -----------------------------------------------------------------------------
-
-  private buildMeadow() {
-    const rnd = mulberry32(4207);
-    // Thousands of flowers: a stem, a cup of petals, a bright heart.
-    const petal = new THREE.ConeGeometry(0.09, 0.08, 6, 1, true);
-    petal.rotateX(Math.PI);
-    const stem = new THREE.CylinderGeometry(0.008, 0.01, 0.34, 3);
-    const col = new THREE.Color();
-    const PETALS = [0xf2d84a, 0xe8505a, 0xf6f2ea, 0xb070e0, 0xf08a3a, 0x7aa8f0, 0xf48ac0];
-    const N = 3600;
-    const flower = new THREE.BufferGeometry();
-    const pos: number[] = [], colors: number[] = [];
-    const push = (g: THREE.BufferGeometry, m: THREE.Matrix4, c: THREE.Color) => {
-      const n = g.index ? g.toNonIndexed() : g;
-      const p = n.getAttribute('position');
-      const v = new THREE.Vector3();
-      for (let i = 0; i < p.count; i++) {
-        v.fromBufferAttribute(p, i).applyMatrix4(m);
-        pos.push(v.x, v.y, v.z);
-        colors.push(c.r, c.g, c.b);
-      }
-    };
-    const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3();
-    for (let i = 0; i < N; i++) {
-      const a = rnd() * Math.PI * 2, r = Math.sqrt(rnd()) * MEADOW.r;
-      const x = MEADOW.x + Math.cos(a) * r, z = MEADOW.z + Math.sin(a) * r;
-      if (Math.hypot(x - HOUSE.x, z - HOUSE.z) < 5) continue;
-      const y = heightAt(x, z);
-      const sc = 0.7 + rnd() * 0.8;
-      q.setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.3, rnd() * 6.28, (rnd() - 0.5) * 0.3));
-      s.setScalar(sc);
-      m.compose(new THREE.Vector3(x, y + 0.17 * sc, z), q, s);
-      push(stem, m, col.setHex(0x4a8a30));
-      m.compose(new THREE.Vector3(x, y + 0.36 * sc, z), q, s);
-      push(petal, m, col.setHex(PETALS[Math.floor(rnd() * PETALS.length)]).multiplyScalar(0.9 + rnd() * 0.2));
-    }
-    flower.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    flower.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-    flower.computeVertexNormals();
-    const mesh = new THREE.Mesh(flower, this.flowerMat);
-    mesh.receiveShadow = true;
-    this.group.add(mesh);
-  }
-
   private buildCottage(mats: WorldMats) {
     const { group, half } = buildHouse({ w: 6.5, d: 5.5, floors: 1, roof: 'thatch', seed: 7731 }, mats);
     const y = heightAt(HOUSE.x, HOUSE.z) - 0.1;
@@ -114,31 +67,16 @@ export class FlowerMeadow {
     group.traverse((o) => ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = (o as THREE.Mesh).receiveShadow = true)));
     this.group.add(group);
     physics.addBox(new THREE.Vector3(HOUSE.x, y + half.y, HOUSE.z), half, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), HOUSE.yaw));
-    // A swing on the old oak by the cottage, and a fence of daisies.
-    const oak = new THREE.Group();
-    const bark = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 });
-    const leaves = new THREE.MeshStandardMaterial({ color: 0x4f8a34, roughness: 0.9 });
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 5, 8), bark);
-    trunk.position.y = 2.5;
-    const crown = new THREE.Mesh(new THREE.IcosahedronGeometry(3.2, 1), leaves);
-    crown.position.y = 6;
-    crown.scale.set(1.2, 0.8, 1.2);
-    const bough = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.18, 3.4, 6), bark);
-    bough.rotation.z = Math.PI / 2;
-    bough.position.set(1.6, 4.2, 0);
-    for (const sz of [-0.3, 0.3]) {
-      const rope = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 3, 4), new THREE.MeshStandardMaterial({ color: 0xc8b088 }));
-      rope.position.set(2.4, 2.7, sz);
-      oak.add(rope);
-    }
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.05, 0.8), bark);
-    seat.position.set(2.4, 1.2, 0);
-    oak.add(trunk, crown, bough, seat);
-    const ox = HOUSE.x - 9, oz = HOUSE.z + 6;
-    oak.position.set(ox, heightAt(ox, oz), oz);
-    oak.traverse((o) => ((o as THREE.Mesh).isMesh && ((o as THREE.Mesh).castShadow = true)));
-    this.group.add(oak);
-    physics.addCylinder(new THREE.Vector3(ox, heightAt(ox, oz) + 2.5, oz), 2.5, 0.5);
+    // A swing on the old oak by the cottage.
+    const ox = HOUSE.x - 9, oz = HOUSE.z + 6, oy = heightAt(ox, oz), swing = new THREE.Group();
+    const rope = new THREE.MeshStandardMaterial({ color: 0xc8b088, roughness: 1 }), bark = new THREE.MeshStandardMaterial({ color: 0x5a4028, roughness: 1 });
+    const add = (g: THREE.BufferGeometry, m: THREE.Material, x: number, y: number, z: number) => { const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = true; swing.add(o); };
+    add(new THREE.CylinderGeometry(0.1, 0.2, 3.6, 7).rotateZ(Math.PI / 2 - 0.14), bark, 1.5, 3.95, 0);
+    for (const sz of [-0.3, 0.3]) add(new THREE.CylinderGeometry(0.014, 0.014, 3.2, 5), rope, 2.4, 2.5, sz);
+    add(new THREE.BoxGeometry(0.3, 0.05, 0.8), bark, 2.4, 0.9, 0);
+    swing.position.set(ox, oy, oz);
+    this.group.add(swing);
+    physics.addCylinder(new THREE.Vector3(ox, oy + 2.5, oz), 2.5, 0.42);
   }
 
   update(dt: number) {

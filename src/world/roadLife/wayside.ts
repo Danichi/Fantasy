@@ -3,7 +3,7 @@ import { heightAt } from '../terrainHeight';
 import { physics } from '../../physics/physics';
 import { roadPoint } from '../roadData';
 import { Kit } from './kit';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { RL_FRAMES, RL_SITES, WARDLIGHTS, RL_MILESTONES, milestonePoint, type RlFrame } from './paths';
 import type { WorldMats } from '../buildings';
 import type { FX } from '../../fx/particles';

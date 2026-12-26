@@ -135,23 +135,57 @@ export function dangerAt(x: number, z: number) {
 /** Everyday wave multiplier for a danger tier (before the wind). */
 export const dangerWaves = (danger: number) => 0.55 + danger * 0.5;
 
-// ---- storm cells -----------------------------------------------------------------------------
+// ---- weather on the water (docs/design/sailing.md §9) -----------------------------------------
 
-export interface StormCell { x: number; z: number; r: number; vx: number; vz: number; power: number; life: number }
+/** A squall is small, quick and sharp-edged; a gale is broad and slow; a fog bank has no wind in it at all. */
+export type CellKind = 'squall' | 'gale' | 'fog';
+export interface StormCell { x: number; z: number; r: number; vx: number; vz: number; power: number; life: number; kind?: CellKind; /** seconds since it formed */ age?: number; /** its own shape */ seed?: number }
 
-/** Storm cells over the sea: they form in wild water, drift with the wind, and die out. */
+/** The weather out there now: it forms upwind, drifts over the sea in plain sight, and dies out. */
 export const STORMS: StormCell[] = [];
-let stormClock = 0;
+const FIRST_WEATHER = 150;
+let stormClock = FIRST_WEATHER;
+const ease = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+/** How grown a cell is: it builds over a quarter of a minute, and thins away at the end. */
+export const cellGrown = (c: StormCell) => Math.min(1, c.life / 30) * Math.min(1, ((c.age ?? 99) + 4) / 18);
 
 /** Storm strength at a point from the cells (0..1). */
 export function cellStormAt(x: number, z: number) {
   let s = 0;
   for (const c of STORMS) {
+    if (c.kind === 'fog') continue;
     const d = Math.hypot(x - c.x, z - c.z);
-    if (d < c.r) s = Math.max(s, c.power * (1 - Math.pow(d / c.r, 2)) * Math.min(1, c.life / 30));
+    // (A squall is on you all at once; a gale works itself up.)
+    if (d < c.r) s = Math.max(s, c.power * (1 - Math.pow(d / c.r, c.kind === 'squall' ? 5 : 2)) * cellGrown(c));
   }
   return s;
 }
+/** How thick the fog lies at a point (0..1). */
+export function fogAt(x: number, z: number) {
+  let f = 0;
+  for (const c of STORMS) if (c.kind === 'fog') f = Math.max(f, c.power * cellGrown(c) * (1 - ease(0.7, 1.08, Math.hypot(x - c.x, z - c.z) / c.r)));
+  return f;
+}
+
+/**
+ * The air round a storm: first a lull, as it draws breath; then the gust front, cold wind
+ * running out ahead of the rain. `gust` 0..1 with its direction, `lull` 0..1.
+ */
+export function outflowAt(x: number, z: number, out = { gust: 0, lull: 0, x: 0, z: 0 }) {
+  out.gust = out.lull = out.x = out.z = 0;
+  for (const c of STORMS) {
+    if (c.kind === 'fog') continue;
+    const dx = x - c.x, dz = z - c.z, d = Math.hypot(dx, dz) || 1, q = d / c.r;
+    if (q > 2.1) continue;
+    const v = Math.hypot(c.vx, c.vz) || 1, ahead = 0.45 + 0.55 * Math.max(0, (dx * c.vx + dz * c.vz) / (d * v)), k = c.power * cellGrown(c) * ahead;
+    const gust = k * ease(1.42, 1.14, q) * (0.25 + 0.75 * ease(0.3, 0.95, q));
+    out.lull = Math.max(out.lull, k * ease(2.1, 1.75, q) * ease(1.34, 1.5, q));
+    if (gust > out.gust) { out.gust = gust; out.x = dx / d; out.z = dz / d; }
+  }
+  return out;
+}
+const breath = { gust: 0, lull: 0, x: 0, z: 0 };
 
 /** Wind at a point: direction it blows toward and speed (m/s), with gusts. */
 export function windAt(x: number, z: number, t = SEA.t) {
@@ -159,11 +193,49 @@ export function windAt(x: number, z: number, t = SEA.t) {
   // The puffs you can see on the water (sail/breeze.ts), with a little flutter in them.
   const puff = gustAt(x, z), gust = gustFactor(puff) + 0.03 * Math.sin(t * 1.3 + x * 0.01);
   const base = 3 + SEA.wind * 9 + dangerAt(x, z) * 0.9;
-  const speed = (base + storm * 12) * gust;
+  let speed = (base + storm * 12) * gust;
   // Storms veer the wind: it swings back and forth every half minute or so.
   const veer = storm * 0.6 * Math.sin(t * 0.21 + z * 0.002);
   const a = Math.atan2(SEA.windDir.y, SEA.windDir.x) + veer + (puff - 0.3) * 0.1;
-  return { dir: new THREE.Vector2(Math.cos(a), Math.sin(a)), speed, gust };
+  const dir = new THREE.Vector2(Math.cos(a), Math.sin(a));
+  if (STORMS.length) {
+    const o = outflowAt(x, z, breath);
+    speed *= (1 - 0.55 * o.lull) * (1 - 0.5 * fogAt(x, z));
+    if (o.gust > 0.01) {
+      speed += o.gust * 7.5;
+      // (Never quite dead against the wind that was: the two would cancel and leave her nowhere to go.)
+      dir.x += o.x * o.gust * 0.9; dir.y += o.z * o.gust * 0.9;
+      if (dir.lengthSq() < 0.05) dir.set(Math.cos(a), Math.sin(a)); else dir.normalize();
+    }
+  }
+  return { dir, speed, gust };
+}
+
+/** The sky, the rain and the murk where you stand: the country's own weather with whatever lies overhead on top. */
+export function localWeather<W extends { cloud: number; rain: number; fog: number; wind: number; storm: number }>(w: W, x: number, z: number): W {
+  if (!STORMS.length) return w;
+  let cover = 0, rain = 0, storm = 0;
+  for (const c of STORMS) {
+    if (c.kind === 'fog') continue;
+    const q = Math.hypot(x - c.x, z - c.z) / c.r, k = cellGrown(c);
+    cover = Math.max(cover, k * (1 - ease(0.95, 1.7, q)));
+    rain = Math.max(rain, k * Math.min(1, 0.35 + c.power * 0.7) * (1 - ease(0.7, 1.02, q)));
+    storm = Math.max(storm, k * c.power * (1 - ease(0.6, 1.1, q)) * (c.kind === 'squall' ? 0.6 : 1));
+  }
+  const fog = fogAt(x, z);
+  if (cover + rain + fog < 0.002) return w;
+  const gust = outflowAt(x, z, breath).gust;
+  return { ...w, cloud: Math.max(w.cloud, cover, fog * 0.7), rain: Math.max(w.rain, rain), fog: Math.max(w.fog, fog * 1.7, rain * 0.75), storm: Math.max(w.storm, storm), wind: Math.max(w.wind * (1 - fog * 0.6), storm * 0.9, gust * 0.8) };
+}
+
+/** When a cell will reach a point, if it holds its course: metres to its edge now, how near its heart will pass, seconds till the rain. */
+export function forecast(c: StormCell, x: number, z: number, vx = 0, vz = 0) {
+  const dx = c.x - x, dz = c.z - z, ux = c.vx - vx, uz = c.vz - vz, u2 = ux * ux + uz * uz, d = Math.hypot(dx, dz);
+  const t = u2 < 1e-4 ? 0 : Math.max(0, -(dx * ux + dz * uz) / u2), miss = Math.hypot(dx + ux * t, dz + uz * t);
+  let eta = Infinity;
+  if (d < c.r) eta = 0;
+  else if (miss < c.r && u2 > 1e-4) eta = t - Math.sqrt(Math.max(0, (c.r * c.r - miss * miss) / u2));
+  return { edge: Math.max(0, d - c.r), miss, eta };
 }
 
 /**
@@ -179,30 +251,43 @@ export function updateSea(dt: number, camera: THREE.Vector3, weather: { wind: nu
   driftBreeze(dt, SEA.windDir.x, SEA.windDir.y, SEA.wind);
   const danger = dangerAt(camera.x, camera.z);
   SEA.danger += (danger - SEA.danger) * Math.min(1, dt * 0.5);
-  // Storm cells: in wild water they form every few minutes ahead of the wind.
+  // Weather: it builds upwind, far enough off to be seen and thought about, and comes down on the wind (or goes by).
   stormClock -= dt;
   if (stormClock <= 0) {
-    stormClock = 60 + seaRandom() * 120;
-    if (danger >= 2.5 && STORMS.length < 3 && seaRandom() < 0.25 + (danger - 2.5) * 0.25) {
-      const a = seaRandom() * Math.PI * 2, d = 700 + seaRandom() * 900;
-      STORMS.push({ x: camera.x + Math.cos(a) * d, z: camera.z + Math.sin(a) * d, r: 280 + seaRandom() * 320, vx: SEA.windDir.x * 6, vz: SEA.windDir.y * 6, power: 0.6 + seaRandom() * 0.4, life: 240 + seaRandom() * 300 });
+    stormClock = 170 + seaRandom() * 230;
+    if (danger >= 0.7 && STORMS.length < 3 && weather.storm < 0.5) {
+      const q = seaRandom(), wild = Math.max(0, danger - 1.5), fog = SEA.wind < 0.45 ? 0.16 : 0.04, squall = 0.3 + danger * 0.07, gale = Math.min(0.32, wild * 0.12);
+      const kind: CellKind | null = q < fog ? 'fog' : q < fog + squall ? 'squall' : q < fog + squall + gale ? 'gale' : null;
+      if (kind) sendWeather(kind, camera.x, camera.z);
     }
   }
   for (const c of STORMS) {
     c.x += c.vx * dt;
     c.z += c.vz * dt;
     c.life -= dt;
+    c.age = (c.age ?? 99) + dt;
   }
-  for (let i = STORMS.length - 1; i >= 0; i--) if (STORMS[i].life <= 0 || Math.hypot(STORMS[i].x - camera.x, STORMS[i].z - camera.z) > 4000) STORMS.splice(i, 1);
+  for (let i = STORMS.length - 1; i >= 0; i--) if (STORMS[i].life <= 0 || Math.hypot(STORMS[i].x - camera.x, STORMS[i].z - camera.z) > 5200) STORMS.splice(i, 1);
   const storm = Math.max(weather.storm * 0.75 + weather.rain * 0.15, cellStormAt(camera.x, camera.z)) * Math.min(1, 0.35 + danger * 0.2);
   SEA.storm += (storm - SEA.storm) * Math.min(1, dt * 0.15);
   const amp = dangerWaves(SEA.danger) * (0.7 + SEA.wind * 0.8);
   SEA.amp += (amp - SEA.amp) * Math.min(1, dt * 0.3);
 }
 
+/** Weather on its way to a point: it rises upwind and bears down, a little to one side. */
+export function sendWeather(kind: CellKind, x: number, z: number, away?: number) {
+  const wx = SEA.windDir.x, wz = SEA.windDir.y, n = seaRandom, seed = n() * 100;
+  const c: StormCell = kind === 'fog' ? { x, z, r: 380 + n() * 300, vx: wx * 2.6, vz: wz * 2.6, power: 0.8 + n() * 0.2, life: 520 + n() * 260, kind, age: 0, seed }
+    : kind === 'squall' ? { x, z, r: 230 + n() * 150, vx: wx * 9.5, vz: wz * 9.5, power: 0.5 + n() * 0.3, life: 420 + n() * 180, kind, age: 0, seed }
+    : { x, z, r: 480 + n() * 260, vx: wx * 6.5, vz: wz * 6.5, power: 0.7 + n() * 0.3, life: 620 + n() * 300, kind, age: 0, seed };
+  const d = away ?? (kind === 'fog' ? c.r + 500 + n() * 400 : c.r + 1500 + n() * 700), side = (n() - 0.5) * (kind === 'fog' ? 500 : 1100);
+  c.x += -wx * d - wz * side; c.z += -wz * d + wx * side;
+  STORMS.push(c);
+  return c;
+}
 /** Put a storm right here (quests, tests). */
 export function brewStorm(x: number, z: number, r = 500, power = 1) {
-  STORMS.push({ x, z, r, vx: SEA.windDir.x * 4, vz: SEA.windDir.y * 4, power, life: 600 });
+  STORMS.push({ x, z, r, vx: SEA.windDir.x * 4, vz: SEA.windDir.y * 4, power, life: 600, kind: 'gale' });
 }
 
 // ---- ocean currents ------------------------------------------------------------------------

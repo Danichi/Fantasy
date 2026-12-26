@@ -66,6 +66,7 @@ export function planter(m: Mason, x: number, y: number, z: number, kind: 'trough
 export function lantern(m: Mason, x: number, y: number, z: number, s = 1, chain = 0) {
   m.small(MID, () => {
   if (chain) m.beam('metal', [x, y, z], [x, y + chain, z], 0.035, 0.035, TINT.iron);
+  m.flame(x, y - 0.54 * s, z);
   m.lathe('metal', [[0.03, -0.02], [0.05, -0.12], [0.24, -0.26], [0.22, -0.28]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 6, { tint: TINT.iron, flat: true });
   m.lamp(x, y - 0.55 * s, z, s);
   m.lathe('glow', [[0.13, -0.78], [0.18, -0.29]].map(([r, h]) => [r * s, h * s] as P2), x, y, z, 6, { tint: TINT.glass, flat: true });

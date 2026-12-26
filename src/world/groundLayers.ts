@@ -9,6 +9,7 @@ const layers = [
   ['grass', 96, 118, 58],
   ['rock', 136, 128, 117],
 ] as const;
+const forget = (t: T.Texture) => void ((t as T.DataArrayTexture).image.data = null as never);
 export function groundLayers(aniso: number) {
   function texture(data: Uint8Array, size: number) {
     const t = new T.DataArrayTexture(data, size, size, layers.length);
@@ -47,6 +48,8 @@ export function groundLayers(aniso: number) {
     });
     uniform.value.dispose();
     uniform.value = texture(data, size);
+    // (38 MB, and nobody reads it again once the graphics card has it)
+    uniform.value.onUpdate = forget;
   });
   return {
     uniform,
@@ -59,10 +62,10 @@ export function groundLayers(aniso: number) {
 }
 export const groundGL = `
 uniform highp sampler2DArray tSurfaces;
-vec3 pavingAt(vec2 p){return texture(tSurfaces,vec3(p,0.)).rgb;}
-vec3 earthAt(vec2 p){return texture(tSurfaces,vec3(p,1.)).rgb;}
-vec3 turfAt(vec2 p){return texture(tSurfaces,vec3(p,2.)).rgb;}
-vec3 rockAt(vec2 p){return texture(tSurfaces,vec3(p,3.)).rgb;}`;
+vec3 pavingAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,0.),dx,dy).rgb;}
+vec3 earthAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,1.),dx,dy).rgb;}
+vec3 turfAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,2.),dx,dy).rgb;}
+vec3 rockAt(vec2 p,vec2 dx,vec2 dy){return textureGrad(tSurfaces,vec3(p,3.),dx,dy).rgb;}`;
 
 // Keep tile geometry, coverage and field colours even if a driver rejects the full shader.
 export function simpleGround(coverage: T.Texture | null, rect: T.Vector4, tileSize: number) {

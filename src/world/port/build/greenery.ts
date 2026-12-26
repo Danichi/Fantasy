@@ -10,7 +10,7 @@ import { builtOver } from './town';
 // Cypress, olive and garden: the green that threads the stone. Trees stand in
 // the gaps the houses leave, thicker up the slopes, never in a street, a court
 // or a doorway. The wild meadow and grass around belong to the world's own
-// vegetation (glen/stylizedNature.ts).
+// vegetation (world/wildwood.ts).
 export function buildGreenery(y: PortYard) {
   const { m } = y, r = seeded(4141), taken: [number, number, number][] = [];
   const free = (u: number, v: number, pad: number) => shoreAt(u, v).land > 5 && streetAt(u, v).edge > 1.2 && !builtOver(u, v, pad) && !taken.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2);

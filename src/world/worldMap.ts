@@ -147,7 +147,14 @@ export async function loadWorldMap() {
   correctMacro(macro.data, macro.w, macro.h);
   cells = macro.data;
   const img = { width: macro.w, height: macro.h };
-  macroTex = new THREE.DataTexture(new Uint8Array(cells.buffer.slice(0)), img.width, img.height, THREE.RGBAFormat);
+  // On the card, alpha says instead that a cell and its neighbours to the east and
+  // south are all of one kind: there the ground's shader needs one read, not four.
+  const sheet = new Uint8Array(cells.buffer.slice(0)), W = img.width, H = img.height;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+    const at = (a: number, b: number) => cells![(Math.min(H - 1, b) * W + Math.min(W - 1, a)) * 4 + 1], kind = at(i, j);
+    sheet[(j * W + i) * 4 + 3] = kind === at(i + 1, j) && kind === at(i, j + 1) && kind === at(i + 1, j + 1) ? 255 : 0;
+  }
+  macroTex = new THREE.DataTexture(sheet, img.width, img.height, THREE.RGBAFormat);
   macroTex.magFilter = macroTex.minFilter = THREE.NearestFilter;
   macroTex.flipY = false;
   macroTex.needsUpdate = true;

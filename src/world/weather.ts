@@ -180,6 +180,13 @@ export class Weather {
     }
   }
 
+  /** Melt all lying snow and ice at once, here and in every region remembered (creative mode). */
+  clearSnow() {
+    this.p.pack = 0;
+    this.p.ice = 0;
+    for (const g of this.surfaces.values()) g.pack = g.ice = 0;
+  }
+
   toJSON(): WeatherSave {
     if (this.region) this.surfaces.set(this.region, clean(this.p));
     return {

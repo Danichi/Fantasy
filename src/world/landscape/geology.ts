@@ -36,6 +36,9 @@ export function erodedRise(x: number, z: number, rise: number) {
 // w = silicate inclusions. Attenuate thin seams before the pixel footprint
 // becomes larger than a joint.
 export const strataGL = `
+#ifdef GROUND_NOISE
+#define fractureNoise latticeNoise
+#else
 float fractureNoise(vec2 coord){
   vec2 i=floor(coord),u=fract(coord);
   u=u*u*(3.-2.*u);
@@ -43,6 +46,7 @@ float fractureNoise(vec2 coord){
   h=fract(h*(h+33.33)*(h+11.91));
   return mix(mix(h.x,h.y,u.x),mix(h.z,h.w,u.x),u.y);
 }
+#endif
 vec4 rockFabric(vec3 q,float distanceM){
   vec2 w=q.xz+q.y*vec2(.21,-.13);
   float tilt=dot(q.xz,vec2(.095,-.057));
