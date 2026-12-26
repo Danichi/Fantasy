@@ -18,9 +18,9 @@ const H = 8.2, UP = 3.8, GD = 5.6; // height, the gallery's floor, its depth
 export function guild(r: Room) {
   const port = inPortZone(r.door.pos.x, r.door.pos.z);
   const { k, d, W, D } = r, back = -D / 2, front = D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: !!port ? 'roofs' : 'garden', e: 'street' }, mirror: 0.55, haze: 1.3, lampsByDay: 0.7 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: !!port ? 'roofs' : 'garden', e: 'street' }, mirror: 0.3, haze: 1.3, lampsByDay: 0.7 });
   const wz = along(3, D / 2 - 1.2, 0.8);
-  shell(r, { h: H - 1.8, ridge: H + 1.6, wall: 'flags', wallLook: { tint: '#d8cbb6' }, floor: 'waxed', floorLook: { tint: '#b8a48e' }, ceiling: 'open', thick: 0.5, doorW: 2.4, doorH: 3.3, panel: 1.3, windows: { w: { at: wz.slice(1), s: { w: 1.6, y0: 3.4, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, e: { at: [wz[1] - 0.2], s: { w: 1.6, y0: 3.5, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, s: { at: [-W / 2 + 3.4, W / 2 - 3.4], s: { w: 1.6, y0: 1.6, y1: 4.6, arch: 0.8, cols: 4, rows: 6, iron: true } } } });
+  shell(r, { h: H - 1.8, ridge: H + 1.6, wall: 'limewash', wallLook: { tint: '#dcc8a4' }, floor: 'waxed', floorLook: { tint: '#b8a48e' }, ceiling: 'open', thick: 0.5, doorW: 2.4, doorH: 3.3, panel: 1.3, windows: { w: { at: wz.slice(1), s: { w: 1.6, y0: 3.4, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, e: { at: [wz[1] - 0.2], s: { w: 1.6, y0: 3.5, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, s: { at: [-W / 2 + 3.4, W / 2 - 3.4], s: { w: 1.6, y0: 1.6, y1: 4.6, arch: 0.8, cols: 4, rows: 6, iron: true } } } });
   // The gallery on hewn posts.
   const gz = back + GD;
   k.box('joinery', W, 0.12, GD, 0, UP - 0.06, back + GD / 2, { tint: '#b8a28a', rough: 0.8 });
@@ -29,7 +29,7 @@ export function guild(r: Room) {
   for (const x of [left + 4.2, -2.2, 2.2, right - 1.2]) { k.beam('joinery', [x, 0, gz - 0.1], [x, UP - 0.4, gz - 0.1], 0.28, 0.28, OAK, 0.02); for (const s of [-1, 1]) k.beam('joinery', [x + s * 0.1, UP - 1.1, gz - 0.1], [x + s * 0.75, UP - 0.42, gz - 0.1], 0.13, 0.14, OAK); }
   // Trophies over the hearth, banners on the trusses, wheels of candles.
   for (const [x, i] of [[-W * 0.27, 0], [W * 0.27, 1]] as const) k.at(x, gz, 0, () => d.banner(1.3, 2.5, UP - 0.62 + 4.6, [CLOTH.indigo, CLOTH.madder][i], 2));
-  d.wheel(-W * 0.12, 4.0, front - 4, H + 1.2, 1.15, 14, 20); d.wheel(W * 0.2, 4.2, front - 5.6, H + 0.6, 0.95, 12, 14);
+  d.wheel(-W * 0.12, 4.0, front - 4, H + 1.2, 1.15, 14, 20); d.wheel(W * 0.2, 4.2, front - 5.6, H + 0.6, 0.95, 12, 18); d.lantern(left + 3.2, 2.7, back + 2.4, UP - 0.1, 6);
   // Its floor to walk on, its rail, and the stair up the left wall.
   const sx = left + 1.0, sw = 1.6, from = sx + sw / 2 + 0.2, steps = 15, run = 0.42;
   r.solid(W, 0.3, GD, 0, UP - 0.15, back + GD / 2); r.solid(right - from, 1.1, 0.12, (right + from) / 2, UP + 0.55, gz); railing(r, [from, gz - 0.05], [right, gz - 0.05], UP, 1.0, OAK);
@@ -54,7 +54,7 @@ export function guild(r: Room) {
   on(r, 'e', front - 3.4, () => { const m = d.hearth(2.6, H - 2.2); k.prop('shield', 0, 2.75, 0.72, 0); for (const q of [-1, 1]) k.prop('sabre', 0, 2.7, 0.68, 0, { rz: q * 0.75 }); d.candles(-0.7, m, 0.76, 3); k.prop('mantelClock', 0.6, m, 0.76); });
   const tw = Math.min(W - 7, 5.5);
   for (const z of [front - 5.2, front - 2.6]) tableSet(r, -0.6, z, tw, 1.0, 0, { laid: 1 });
-  d.rug(right - 2.4, front - 3.4, 1.9, 2.6, 0, 1); k.prop('settle', right - 2.4, 0, front - 1.7, Math.PI); r.solid(1.4, 1, 0.6, right - 2.4, 0.5, front - 1.7);
+  d.rug(right - 2.4, front - 3.4, 1.9, 2.6, 0, 1); k.at(right - 2.4, front - 1.7, Math.PI, () => d.settle());
   d.barrel(right - 0.7, front - 0.7); d.barrel(right - 1.5, front - 0.6, 0, 0.9); d.crate(left + 0.8, front - 0.8, 0.7); k.prop('basket', left + 1.6, 0, front - 0.6, 0.4);
   on(r, 'w', front - 2.2, () => { rack(r, 2.4, ['sabre', 'axe', 'estoc', 'mace'], 1.6); }); on(r, 's', left + 1.3, () => d.pegs(1.2, 3));
   // Up on the gallery: the Hunt Map.

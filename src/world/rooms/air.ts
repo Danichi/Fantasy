@@ -92,7 +92,7 @@ void main() {
   vec3 inv = 1.0 / ( d + vec3( 1e-6 ) );
   vec3 t0 = ( vec3( -hw, -hh, 0.02 ) - o ) * inv, t1 = ( vec3( hw, hh, uWinN[i].w ) - o ) * inv;
   vec3 lo = min( t0, t1 ), hi = max( t0, t1 );
-  float a = max( max( lo.x, lo.y ), max( lo.z, 0.0 ) ), b = min( min( hi.x, hi.y ), min( hi.z, stop ) );
+  float a = max( max( lo.x, lo.y ), max( lo.z, 0.45 ) ), b = min( min( hi.x, hi.y ), min( hi.z, stop ) );
   if ( b <= a ) discard;
   vec3 pa = o + d * a, pb = o + d * b, mid = ( pa + pb ) * 0.5;
   vec4 bars = uWinBars[i];

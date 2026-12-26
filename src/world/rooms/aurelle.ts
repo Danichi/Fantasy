@@ -33,7 +33,8 @@ export function notes(r: Room, w: number, h: number, y: number, n: number) {
 }
 /** A model ship, hung or standing. */
 export function ship(r: Room, x: number, y: number, z: number, ry: number, s = 1, hung = 0) {
-  const { k } = r, q = k.prop('ship', x, y, z, ry, { s });
+  // (the model is a real ship, nineteen metres and more: `s` is about its length here in metres)
+  const { k } = r, q = k.prop('ship', x, y, z, ry, { s: s / 19 });
   if (hung) for (const e of [-1, 1]) k.cord('plain', [[x + Math.cos(ry) * e * q.w * 0.25, y + q.h * 0.3, z - Math.sin(ry) * e * q.w * 0.25], [x, hung, z]], 0.005, { tint: '#6a5a44', solid: false }, 3);
 }
 /** Someone against the wall: a shelf unit that faces into the room from a side wall. */
@@ -129,14 +130,14 @@ function library(r: Room) {
 /** A tavern: bar along the back, hearth to the east, tables in the window light. `sea` for how much of the harbour hangs from its beams. */
 function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; tint: string }) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2, H = o.cellar ? 2.9 : 3.9, hz = back + D * 0.42;
-  Object.assign(r.look, o.cellar ? { sunFrom: 'w', views: { w: 'harbour' }, wet: 0.65, mirror: 0.7, haze: 1.7, lampsByDay: 0.85 } : { sunFrom: 'w', views: { w: 'harbour', s: 'street' }, mirror: 0.5, haze: 1.5, lampsByDay: 0.75 });
+  Object.assign(r.look, o.cellar ? { sunFrom: 'w', views: { w: 'harbour' }, wet: 0.65, mirror: 0.7, haze: 1.7, lampsByDay: 0.85 } : { sunFrom: 'w', views: { w: 'harbour', s: 'street' }, mirror: 0.28, haze: 1.5, lampsByDay: 0.75 });
   const wz = along(W > 12 ? 3 : 2, D / 2 - 0.5);
   if (o.cellar) shell(r, { h: H, wall: 'brick', wallLook: { tint: '#a8a49c' }, floor: 'flags', floorLook: { tint: '#9aa09c' }, ceiling: 'vault', ridge: 4.5, ceilLook: { tint: '#a89e8c' }, thick: 0.55, skirting: false, windows: { w: { at: wz, s: { w: 1.3, y0: 1.35, y1: 2.7, arch: 0.65, cols: 5, rows: 4, iron: true, ivy: 0.4 } } } });
   else shell(r, { h: H, wall: 'limewash', wallLook: { tint: '#ecd9b6' }, floor: 'waxed', floorLook: { tint: '#c8b8a4', rough: 1.1 }, ceiling: 'joists', panel: 1.05, panelLook: { tint: o.tint }, windows: { w: { at: wz, s: { ...CASE, w: 1.5, y1: 2.75, cols: 4, rows: 4, ivy: 0.3 } }, s: { at: [-W / 2 + 2.1, W / 2 - 2.1], s: { ...CASE, w: 1.3, y1: 2.5, cols: 3, rows: 4 } } } });
   // The hearth, and the settles drawn up to it.
   on(r, 'e', hz, () => { const m = d.hearth(o.kitchen ? 2.7 : 2.3, H); k.prop('mantelClock', 0, m, 0.75, 0); d.candle(-0.5, m, 0.76); d.jar(0.45, m, 0.76); d.jar(0.6, m, 0.8, 0.8); d.bottle(0.8, m, 0.76); if (o.sea) { k.prop('sabre', 0, 2.35, 0.68, 0.2, { rz: 0.5 }); } k.prop('stewpot', -0.15, 0.62, 0.42, 0, { s: 0.8 }); });
   r.station('kitchen', right - 1.6, hz, 'the tavern hearth');
-  if (!o.kitchen) for (const e of [-1, 1]) k.at(right - 2.3, hz + e * 1.35, e > 0 ? Math.PI : 0, () => { k.prop('settle', 0, 0, 0, 0); });
+  if (!o.kitchen) for (const e of [-1, 1]) k.at(right - 2.3, hz + e * 1.35, e > 0 ? Math.PI : 0, () => { d.settle(); });
   d.rug(right - 2.0, hz, 1.7, 2.0, 0.05, 3);
   // The bar, with casks racked behind it and bottles over them.
   const len = Math.min(W * 0.5, 6.4), bx = left + len / 2 + 0.75, bz = back + 1.75;
@@ -162,7 +163,7 @@ function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; 
   else for (const x of [-W * 0.27, W * 0.08]) tableSet(r, x, 1.4, 4.6, 1.05, Math.PI / 2 * 0 + 0, { laid: 1 });
   // Overhead and on the walls.
   if (!o.cellar) { d.wheel(-0.4, 2.62, 0.9, H, 0.85, 10, 13); if (W > 12) d.lantern(left + 1.75, 2.35, -D * 0.2, H, 5); }
-  else for (const [x, z] of [[-W * 0.22, 0.6], [W * 0.16, 2.4]]) { d.lantern(x, 2.3, z, 4.4, 8, '#7fe0a0'); }
+  else for (const [x, z] of [[-W * 0.22, 0.6], [W * 0.16, 2.4]]) { d.lantern(x, 2.3, z, 4.4, 8, '#cdeea0'); }
   for (const z of [hz - 2.3, hz + 2.4]) if (Math.abs(z) < D / 2 - 0.5) on(r, 'e', z, () => { d.sconce(1.95, false, 2.6); });
   if (o.sea) {
     ship(r, W * 0.2, H - 1.35, -0.8, 0.4, 1.25, H - 0.1);
@@ -293,7 +294,7 @@ function chartRoom(r: Room) {
 /** The Academy's mess and assembly hall. */
 function assembly(r: Room) {
   const { k, d, W, D } = r, back = -D / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: 'garden', e: 'garden' }, mirror: 0.5, haze: 1.2 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: 'garden', e: 'garden' }, mirror: 0.28, haze: 1.2 });
   const win = { ...TALL, y0: 1.7, y1: 4.4, iron: true, ivy: 0.5 };
   shell(r, { h: 4.6, ridge: 7.6, wall: 'limewash', floor: 'waxed', ceiling: 'open', thick: 0.5, panel: 1.5, doorW: 1.9, doorH: 2.9, windows: { w: { at: along(3, D / 2 - 0.8), s: win }, e: { at: along(3, D / 2 - 0.8), s: win } } });
   for (const x of [-W * 0.25, W * 0.25]) tableSet(r, x, 0.6, 1.1, 6.6, 0, { benches: false });
@@ -332,7 +333,7 @@ export function rack(r: Room, w: number, arms: ('axe' | 'mace' | 'estoc' | 'warH
 /** A counting house: the long counter, clerks' desks behind it, ledgers to the ceiling. */
 function countingHouse(r: Room, o: { view: 'harbour' | 'roofs' | 'street'; tint: string; counterZ: number; board: 'board' | 'chart' | 'notice' }) {
   const { k, d, W, D } = r, back = -D / 2, H = 4.2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: o.view, n: o.view }, mirror: 0.5, haze: 1.1, lampsByDay: 0.45 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: o.view, n: o.view }, mirror: 0.28, haze: 1.1, lampsByDay: 0.45 });
   shell(r, { h: H, wall: 'limewash', wallLook: { tint: '#e4dccb' }, floor: 'parquet', floorLook: { rough: 1.5 }, ceiling: 'joists', panel: 1.1, panelLook: { tint: o.tint }, windows: { w: { at: along(D > 9.5 ? 3 : 2, D / 2 - 0.6), s: { ...TALL, w: 1.35, y0: 1.2, y1: 3.4, arch: 0.6, cols: 3, rows: 5 } }, n: { at: [-W * 0.18, W * 0.18], s: { ...TALL, w: 1.35, y0: 1.2, y1: 3.4, arch: 0.6, cols: 3, rows: 5 } } } });
   k.at(0, o.counterZ, 0, () => { const L = W - 3.2, y = d.counter(L, { brass: true, d: 0.7 }); d.openBook(-L * 0.28, y, 0, 3.1); d.ink(-L * 0.18, y, -0.15); d.scales(L * 0.12, y, 0, 0.1); d.stack(L * 0.3, y, -0.05, 5); d.stack(L * 0.35, y, 0, 3); d.candelabrum(-L * 0.42, y, 0, 3, 0, 1.8); d.candelabrum(L * 0.43, y, 0, 3, 0, 1.8); for (let i = 0; i < 4; i++) d.paper(i % 2 ? 'list' : 'letter', 0.2, 0.28, -0.1 + i * 0.14, y + i * 0.001, 0.05 * i, k.rnd()); k.lathe('plain', [[0, 0], [0.05, 0], [0.052, 0.012], [0.045, 0.045], [0.012, 0.07], [0.014, 0.09], [0, 0.095]], L * 0.22, y, 0.1, BRASS, 14); });
   for (const x of [-W * 0.24, W * 0.18]) { k.at(x, back + 1.9, 0, () => { const y = d.table(1.9, 0.95); d.desk(1.8, 0.9, y, x > 0); }); k.prop('chair', x, 0, back + 1.15, 0.1); }
@@ -355,7 +356,7 @@ function customs(r: Room) {
 function coachHouse(r: Room) {
   const { k, d, W, D } = r, back = -D / 2;
   Object.assign(r.look, { sunFrom: 'w', views: { w: 'street', s: 'street' }, haze: 1.6 });
-  shell(r, { h: 3.8, ridge: 5.9, wall: 'worn', floor: 'flags', ceiling: 'open', doorW: 1.9, doorH: 2.7, windows: { w: { at: along(2, D / 2 - 0.8), s: { ...CASE, w: 1.6, y1: 2.9, cols: 4, rows: 4 } }, s: { at: [-W / 2 + 2, W / 2 - 2], s: { ...CASE, w: 1.5, y1: 2.8, cols: 4, rows: 4 } } } });
+  shell(r, { h: 3.8, ridge: 5.9, wall: 'limewash', wallLook: { tint: '#e2cda8' }, floor: 'flags', ceiling: 'open', doorW: 1.9, doorH: 2.7, windows: { w: { at: along(2, D / 2 - 0.8), s: { ...CASE, w: 1.6, y1: 2.9, cols: 4, rows: 4 } }, s: { at: [-W / 2 + 2, W / 2 - 2], s: { ...CASE, w: 1.5, y1: 2.8, cols: 4, rows: 4 } } } });
   k.at(0, back + 2, 0, () => { const L = W - 4, y = d.counter(L); d.openBook(-1, y, 0, 3.1); d.ink(-0.4, y, -0.1); d.candles(L / 2 - 0.4, y, 0); d.stack(1.2, y, 0, 3); k.prop('lanternWood', -L / 2 + 0.4, y, 0); });
   on(r, 'n', 0, () => { framed(r, 'board', 3.2, 1.5, 0, 2.05); }); on(r, 'n', -W / 2 + 1.7, () => framed(r, 'chart', 1.7, 1.2, 0, 2.0)); on(r, 'n', W / 2 - 1.5, () => d.pegs(1.6, 1.9));
   // Those waiting: benches, their trunks, a carriage wheel being mended.
@@ -382,7 +383,7 @@ function wheelOf(r: Room, x: number, y: number, z: number, q: number) {
 /** The bonded warehouse: racking to the trusses, daylight through the roof. */
 function warehouse(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', high: 18, views: { w: 'harbour' }, haze: 1.7, dust: 700, lampsByDay: 0.4 });
+  Object.assign(r.look, { sunFrom: 'w', high: 18, views: { w: 'harbour' }, haze: 1.7, dust: 700, lampsByDay: 0.8 });
   shell(r, { h: 5.0, ridge: 8.2, wall: 'brick', wallLook: { tint: '#c9b9a6' }, floor: 'flags', ceiling: 'open', thick: 0.45, doorW: 2.4, doorH: 3.2, skirting: false, skylights: along(3, D / 2 - 1.2).map((z) => [-W * 0.23, z, 1.9, 2.4]), windows: { w: { at: along(3, D / 2 - 1), s: { w: 1.5, y0: 2.6, y1: 4.5, arch: 0.75, cols: 5, rows: 5, iron: true, sill: false } } } });
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) {
     const x = s * (W / 2 - 1.7), z = back + 1.9 + i * 2.35;
@@ -499,7 +500,7 @@ export function runestone(r: Room) {
 /** The sail loft: a floor of canvas under a long roof, the light from both ends. */
 function sailLoft(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour', n: 'harbour' }, haze: 1.5, mirror: 0.35, lampsByDay: 0.35 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour', n: 'harbour' }, haze: 1.5, mirror: 0.28, lampsByDay: 0.35 });
   shell(r, { h: 3.0, ridge: 5.6, wall: 'boards', wallLook: { tint: '#c9b79c' }, floor: 'waxed', ceiling: 'open', windows: { w: { at: along(3, D / 2 - 0.6), s: { ...CASE, w: 1.7, y0: 0.9, y1: 2.6, cols: 5, rows: 4 } }, n: { at: [0], s: { w: 3.2, y0: 1.1, y1: 2.8, cols: 8, rows: 4, sill: false } } } });
   k.at(0, 0, 0, () => { const L = Math.max(3, W - 5), y = d.table(L, 2.7, { turned: false }); k.sheet('linen', 30, 16, (a, b) => { const x = (a - 0.5) * (L + 0.5), z = (b - 0.5) * 3.5, over = Math.max(0, Math.abs(z) - 1.36), end = Math.max(0, Math.abs(x) - L / 2); return [Math.sign(x) * Math.min(Math.abs(x), L / 2 + 0.02 + end * 0.1), y + 0.012 + 0.018 * Math.max(0, Math.sin(a * 17 + b * 4) * Math.sin(b * 9 + a * 6)) - over * 1.5 - end * 1.4, Math.sign(z) * Math.min(Math.abs(z), 1.38 + over * 0.12)]; }, { tint: '#e6dcc2', solid: false }, [L, 3.5], true);
     k.swag('plain', [-L / 2, y + 0.05, -1.0], [L / 2, y + 0.05, 0.9], 0, 0.012, { tint: '#7e2620', solid: false }); k.prop('compass', -0.8, y + 0.03, 0.4, 0.3); d.scroll(0.6, y + 0.03, -0.5, 0.7, 0.4, 0.03); d.stack(1.4, y + 0.03, 0.7, 3); d.candles(-1.6, y + 0.03, -0.7, 3); });
@@ -519,7 +520,7 @@ function sailLoft(r: Room) {
 function expedition(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
   Object.assign(r.look, { sunFrom: 'w', views: { w: 'roofs', n: 'roofs' }, haze: 1.2, lampsByDay: 0.6 });
-  shell(r, { h: 3.7, wall: 'worn', floor: 'waxed', panel: 1.0, panelLook: { tint: '#7f8a92' }, windows: { w: { at: along(2, D / 2 - 0.7), s: { ...CASE, w: 1.5, y1: 2.7, cols: 4, rows: 4, curtain: CLOTH.indigo } }, n: { at: [2.6], s: { ...CASE, w: 1.4, y1: 2.7, cols: 4, rows: 4 } } } });
+  shell(r, { h: 3.7, wall: 'limewash', wallLook: { tint: '#e2cda8' }, floor: 'waxed', panel: 1.0, panelLook: { tint: '#7f8a92' }, windows: { w: { at: along(2, D / 2 - 0.7), s: { ...CASE, w: 1.5, y1: 2.7, cols: 4, rows: 4, curtain: CLOTH.indigo } }, n: { at: [2.6], s: { ...CASE, w: 1.4, y1: 2.7, cols: 4, rows: 4 } } } });
   k.at(0, back + 2, 0, () => { const y = d.table(2.7, 1.35); d.desk(2.6, 1.3, y, true); k.prop('compass', 0.75, y, 0.4); });
   on(r, 'n', -1.3, () => framed(r, 'chart', 2.2, 1.55, 0, 2.15)); r.keeper(0, back + 3.2, Math.PI);
   on(r, 'e', 0.3, () => d.hearth(1.9, 3.7));
@@ -533,11 +534,11 @@ function expedition(r: Room) {
 }
 
 // ---- shops --------------------------------------------------------------------------------------------------------
-interface ShopStyle { wall?: 'limewash' | 'worn' | 'brick' | 'boards'; tint: string; floor?: 'waxed' | 'checker' | 'flags' | 'parquet'; back: string[]; west: string[]; east: string[]; view?: 'harbour' | 'roofs' | 'street'; curtain?: string; counter: (r: Room, y: number, len: number) => void; more: (r: Room) => void; mirror?: number; wheel?: boolean }
+interface ShopStyle { wall?: 'limewash' | 'brick' | 'boards'; tint: string; floor?: 'waxed' | 'checker' | 'flags' | 'parquet'; back: string[]; west: string[]; east: string[]; view?: 'harbour' | 'roofs' | 'street'; curtain?: string; counter: (r: Room, y: number, len: number) => void; more: (r: Room) => void; mirror?: number; wheel?: boolean }
 function shop(r: Room, o: ShopStyle) {
   const { k, d, W, D } = r, back = -D / 2, cz = back + D * 0.42, len = Math.min(W - 2.4, 5.2), H = 3.7;
   Object.assign(r.look, { sunFrom: 'w', views: { w: o.view ?? 'street', s: 'street' }, haze: 1.2, mirror: o.mirror ?? 0, lampsByDay: 0.5 });
-  shell(r, { h: H, wall: o.wall ?? 'worn', floor: o.floor ?? 'waxed', panel: o.wall === 'brick' ? 0 : 0.95, panelLook: { tint: o.tint }, windows: { w: { at: along(D > 9 ? 2 : 1, D / 2 - 1, 0.9), s: { ...CASE, w: 1.6, y1: 2.75, cols: 4, rows: 4, curtain: o.curtain } }, s: { at: [-(W / 4 + 0.55), W / 4 + 0.55], s: { w: Math.min(1.9, W / 2 - 1.4), y0: 0.8, y1: 2.7, cols: 5, rows: 4 } } } });
+  shell(r, { h: H, wall: o.wall ?? 'limewash', floor: o.floor ?? 'waxed', panel: o.wall === 'brick' ? 0 : 0.95, panelLook: { tint: o.tint }, windows: { w: { at: along(D > 9 ? 2 : 1, D / 2 - 1, 0.9), s: { ...CASE, w: 1.6, y1: 2.75, cols: 4, rows: 4, curtain: o.curtain } }, s: { at: [-(W / 4 + 0.55), W / 4 + 0.55], s: { w: Math.min(1.9, W / 2 - 1.4), y0: 0.8, y1: 2.7, cols: 5, rows: 4 } } } });
   k.at(0, cz, 0, () => { const y = d.counter(len, { tint: o.tint }); o.counter(r, y, len); });
   r.keeper(0, cz - 0.95, 0);
   on(r, 'n', 0, () => d.shelves(Math.min(W - 1.2, 5.6), 3.0, 0.4, o.back.length, (y, w, i, c) => d.stock(o.back[i], y, w, c, 0.38), { tint: o.tint, crown: true }));
@@ -566,7 +567,7 @@ function apothecary(r: Room) {
 }
 function chandlery(r: Room, o: { charts?: boolean; rings?: boolean; oysters?: boolean }) {
   const { W, D } = r, left = -W / 2, right = W / 2;
-  shop(r, { tint: o.rings ? '#5a4468' : o.oysters ? '#6d8a8a' : '#6a7a84', floor: o.oysters ? 'flags' : 'waxed', wall: o.oysters ? 'brick' : o.rings ? 'limewash' : 'worn', view: 'harbour', mirror: o.oysters ? 0.6 : 0.3, curtain: o.rings ? CLOTH.plum : undefined,
+  shop(r, { tint: o.rings ? '#5a4468' : o.oysters ? '#6d8a8a' : '#6a7a84', floor: o.oysters ? 'flags' : 'waxed', wall: o.oysters ? 'brick' : o.rings ? 'limewash' : 'limewash', view: 'harbour', mirror: o.oysters ? 0.6 : 0.3, curtain: o.rings ? CLOTH.plum : undefined,
     back: o.charts || o.rings ? ['scrolls', 'scrolls', 'books', 'scrolls', 'boxes', 'odds'] : o.oysters ? ['boxes', 'plates', 'bottles', 'bottles', 'jars'] : ['cloth', 'boxes', 'jars', 'tools', 'boxes', 'odds'],
     west: o.oysters ? ['jars', 'plates', 'jars', 'bottles'] : ['tools', 'boxes', 'scrolls', 'odds'], east: o.charts || o.rings ? ['books', 'scrolls', 'odds', 'boxes'] : ['boxes', 'cloth', 'jars', 'tools'],
     counter: ({ k, d }, y, len) => {
@@ -610,7 +611,7 @@ type HomeKind = 'merchant' | 'lodging' | 'keeper' | 'scholar' | 'goldsmith' | 'c
 function home(r: Room, kind: HomeKind) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2, H = 3.3, rich = kind === 'merchant' || kind === 'goldsmith' || kind === 'court' || kind === 'scholar', c = { merchant: CLOTH.madder, lodging: CLOTH.olive, keeper: CLOTH.indigo, scholar: CLOTH.plum, goldsmith: CLOTH.ochre, cloth: CLOTH.teal, captain: CLOTH.indigo, court: CLOTH.madder }[kind];
   Object.assign(r.look, { sunFrom: 'w', views: { w: kind === 'keeper' || kind === 'captain' ? 'harbour' : rich ? 'roofs' : 'street', s: 'street' }, haze: 1.15, mirror: rich ? 0.4 : 0, lampsByDay: 0.55 });
-  shell(r, { h: H, wall: rich ? 'limewash' : 'worn', wallLook: { tint: rich ? '#eadfca' : '#f0e4d0' }, floor: rich ? 'parquet' : 'waxed', floorLook: rich ? { rough: 1.6 } : {}, panel: rich ? 0.95 : 0, panelLook: { tint: kind === 'court' ? '#7d6f60' : '#8d8672' }, windows: { w: { at: along(D > 7.5 ? 2 : 1, D / 2 - 0.4), s: { ...CASE, w: 1.35, y1: 2.5, cols: 4, rows: 4, curtain: c, ivy: 0.55 } }, s: { at: [-(W / 4 + 0.45), W / 4 + 0.45], s: { ...CASE, w: 1.15, y1: 2.4, cols: 3, rows: 4 } } } });
+  shell(r, { h: H, wall: rich ? 'limewash' : 'limewash', wallLook: { tint: rich ? '#eadfca' : '#f0e4d0' }, floor: rich ? 'parquet' : 'waxed', floorLook: rich ? { rough: 1.6 } : {}, panel: rich ? 0.95 : 0, panelLook: { tint: kind === 'court' ? '#7d6f60' : '#8d8672' }, windows: { w: { at: along(D > 7.5 ? 2 : 1, D / 2 - 0.4), s: { ...CASE, w: 1.35, y1: 2.5, cols: 4, rows: 4, curtain: c, ivy: 0.55 } }, s: { at: [-(W / 4 + 0.45), W / 4 + 0.45], s: { ...CASE, w: 1.15, y1: 2.4, cols: 3, rows: 4 } } } });
   k.at(0.2, back, 0, () => { const m = d.hearth(1.95, H); if (rich) { k.prop('mantelClock', 0, m, 0.75, 0); for (const s of [-1, 1]) d.candelabrum(s * 0.62, m, 0.75, 1, 0, 1); d.painting(0, 2.55, false, 0.9); } else { d.jar(-0.6, m, 0.74); d.jar(-0.42, m, 0.76, 0.8); d.candle(0.1, m, 0.74, true, 0.9); k.prop('shell', 0.5, m, 0.75, 0.4, { s: 0.6 }); k.prop('pan', 0, 2.2, 0.68, 0, { rx: Math.PI / 2, s: 0.8 }); } k.prop('stewpot', 0.05, 0.6, 0.4, 0, { s: 0.7 }); });
   d.rug(0.1, 0.15, Math.min(3, W - 3), Math.min(2.2, D - 3), 0, { merchant: 0, lodging: 3, keeper: 1, scholar: 2, goldsmith: 0, cloth: 3, captain: 1, court: 2 }[kind]);
   k.prop(rich ? 'tubChair' : 'rocker', 1.0, 0, back + 2.1, -2.6 + 0.4); k.prop('stool', -0.6, 0, back + 1.9, 0.4);
@@ -635,8 +636,8 @@ function home(r: Room, kind: HomeKind) {
 }
 function yourRoom(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour', n: 'harbour' }, haze: 1.2, mirror: 0.35, lampsByDay: 0.55 });
-  shell(r, { h: 2.9, ridge: 4.6, wall: 'worn', wallLook: { tint: '#eee0c8' }, floor: 'waxed', ceiling: 'open', beams: 3, panel: 0.95, panelLook: { tint: '#7f8f8c' }, windows: { w: { at: along(2, D / 2 - 0.8), s: { ...CASE, w: 1.6, y0: 0.85, y1: 2.45, cols: 4, rows: 4, curtain: CLOTH.indigo, ivy: 0.5 } }, n: { at: [0.1], s: { ...CASE, w: 1.7, y0: 1.15, y1: 2.6, cols: 4, rows: 4 } } } });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: 'harbour', n: 'harbour' }, haze: 1.2, mirror: 0.28, lampsByDay: 0.55 });
+  shell(r, { h: 2.9, ridge: 4.6, wall: 'limewash', wallLook: { tint: '#eee0c8' }, floor: 'waxed', ceiling: 'open', beams: 3, panel: 0.95, panelLook: { tint: '#7f8f8c' }, windows: { w: { at: along(2, D / 2 - 0.8), s: { ...CASE, w: 1.6, y0: 0.85, y1: 2.45, cols: 4, rows: 4, curtain: CLOTH.indigo, ivy: 0.5 } }, n: { at: [0.1], s: { ...CASE, w: 1.7, y0: 1.15, y1: 2.6, cols: 4, rows: 4 } } } });
   k.at(right - 1.35, back + 1.55, 0, () => d.bed(CLOTH.indigo, 1.7)); k.prop('chest', left + 1.4, 0, back + 1.9, 0, { s: 1.15 }); r.solid(1.2, 0.7, 0.7, left + 1.4, 0.35, back + 1.9);
   k.at(0, back + 0.95, 0, () => { const y = d.table(1.7, 0.85); d.paper('chart', 1.0, 0.7, -0.05, y, 0, 0.05); k.prop('compass', 0.55, y, 0.12, 0.3); d.candelabrum(-0.68, y, -0.18, 3, 0, 2); d.ink(0.5, y, -0.2); d.stack(0.72, y, -0.1, 3); }); k.prop('chair', 0.1, 0, back + 1.85, Math.PI + 0.3); r.seat(0, back + 2.8, Math.PI);
   d.rug(0, 1, 3.4, 2.5, 0.03, 1); on(r, 'e', 1.3, () => d.hearth(1.75, 2.9)); k.prop('tubChair', right - 2.3, 0, 2.2, -2.2); k.prop('rocker', right - 2.4, 0, 0.35, -1.0);
@@ -647,7 +648,7 @@ function yourRoom(r: Room) {
 }
 function dormitory(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: 'garden', e: 'garden' }, haze: 1.2, mirror: 0.35 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: 'garden', e: 'garden' }, haze: 1.2, mirror: 0.28 });
   const win = { ...CASE, w: 1.2, y0: 1.2, y1: 3.0, arch: 0.6, cols: 3, rows: 5, ivy: 0.6 };
   shell(r, { h: 3.4, ridge: 5.6, wall: 'limewash', floor: 'waxed', ceiling: 'open', panel: 1.0, panelLook: { tint: '#6d7c88' }, windows: { w: { at: along(3, D / 2 - 0.8), s: win }, e: { at: along(3, D / 2 - 0.8), s: win } } });
   for (const s of [-1, 1]) for (const [i, z] of [back + 1.5, back + 4.2, back + 6.9].entries()) {
@@ -656,7 +657,7 @@ function dormitory(r: Room) {
     k.at(x, z, -s * Math.PI / 2, () => d.bed(i % 2 ? CLOTH.madder : CLOTH.indigo, 0.95)); k.prop('chest', s * (W / 2 - 2.65), 0, z, -s * Math.PI / 2, { s: 0.8 }); r.solid(0.5, 0.5, 0.8, s * (W / 2 - 2.65), 0.25, z);
     k.at(s * (W / 2 - 0.35), z + 1.15, 0, () => { k.prop('tabouret', 0, 0, 0, 0, { s: 0.75 }); d.candle(0, 0.47, 0, i !== 1, i !== 1 ? 1.1 : 0); if (i === 1) d.stack(0.05, 0.47, 0, 3); });
   }
-  k.at(0, 0.4, 0, () => { const y = d.table(1.1, 3.4); for (const z of [-1.2, 0, 1.1]) { d.openBook(-0.2, y, z, 1.5); d.stack(0.3, y, z + 0.3, 3); } k.prop('cards', 0.1, y, 0.5, 0.4); d.candelabrum(0, y, -0.55, 3, 0, 2); d.mug(0.3, y, 0.8); d.plate(0.2, y, -1.0); }); for (const s of [-1, 1]) k.at(s * 0.95, 0.4, Math.PI / 2, () => d.bench(3.0)); r.seat(-0.95, 0.2, Math.PI / 2); r.seat(0.95, 0.8, -Math.PI / 2);
+  k.at(0, 0.4, 0, () => { const y = d.table(1.1, 3.4); for (const z of [-1.2, 0, 1.1]) { d.openBook(-0.2, y, z, 1.5); d.stack(0.3, y, z + 0.3, 3); } d.cards(0.1, y, 0.15); d.candelabrum(0, y, -0.55, 3, 0, 2); d.mug(0.3, y, 0.8); d.plate(0.2, y, -1.0); }); for (const s of [-1, 1]) k.at(s * 0.95, 0.4, Math.PI / 2, () => d.bench(3.0)); r.seat(-0.95, 0.2, Math.PI / 2); r.seat(0.95, 0.8, -Math.PI / 2);
   on(r, 'n', 0, () => { notes(r, 2.6, 1.5, 2.0, 16); for (const s of [-1, 1]) k.at(s * 1.9, 0, 0, () => d.sconce(2.0)); }); on(r, 's', -W * 0.28, () => d.pegs(2.2, 1.8)); on(r, 's', W * 0.3, () => rack(r, 1.8, ['estoc', 'sabre', 'estoc', 'shield'], 1.7));
   d.wheel(0, 3.0, 0.4, 5.4, 0.8, 10, 12); d.rug(0, 0.4, 3.0, 4.6, 0, 1); d.bunting([-W / 2 + 0.3, 3.3, back + 0.6], [W / 2 - 0.3, 3.3, back + 0.6], 0.4, 16);
   r.inspect(0, back + 1, 'Read the cadets’ wall', 'Practice times, a bad drawing of Hadrik and a list of names beside the words WHO OWES BREAKFAST. Dorian’s name appears twice.');
@@ -665,7 +666,7 @@ function dormitory(r: Room) {
 /** The captain's cabin, astern: sloping lights over the wake. */
 function cabin(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'n', views: { n: 'harbour' }, haze: 1.3, mirror: 0.45, lampsByDay: 0.7 });
+  Object.assign(r.look, { sunFrom: 'n', views: { n: 'harbour' }, haze: 1.3, mirror: 0.3, lampsByDay: 0.7 });
   shell(r, { h: 2.7, wall: 'boards', wallLook: { tint: '#a8907a' }, floor: 'waxed', ceiling: 'joists', beams: 5, panel: 0.9, thick: 0.25, windows: { n: { at: along(Math.max(3, Math.round(W / 1.7)), W / 2 - 0.3), s: { w: 1.25, y0: 0.95, y1: 2.35, cols: 4, rows: 4, sill: false } } } });
   k.at(-1, -2 < back + 1.2 ? back + 1.4 : -2, 0, () => { const y = d.table(2.4, 1.35); d.desk(2.3, 1.3, y, true); k.prop('compass', 0.7, y, 0.3); });
   k.at(left + 0.85, back + 2.2, 0, () => d.bed(CLOTH.madder, 1.2)); shelfUnit(r, 'e', back + 2.5, 2.6, 2.1, ['scrolls', 'books', 'boxes', 'odds']);

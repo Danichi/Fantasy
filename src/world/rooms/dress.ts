@@ -13,7 +13,7 @@ type V3 = [number, number, number];
 export type Side = 'w' | 'e' | 'n' | 's';
 /** Colours of dyed cloth, book leather, glass and glaze. */
 export const CLOTH = { madder: '#7e2620', indigo: '#23395f', olive: '#4c5a2a', ochre: '#a9742a', plum: '#4e2744', cream: '#d8c9a4', teal: '#1f5a5c', rust: '#8c4524' };
-const LEATHER = ['#6b2a1c', '#23344f', '#2f452a', '#7a5226', '#3f2440', '#8a6a3c', '#1f3f42', '#571a1a', '#a08058', '#2c211a'];
+const LEATHER = ['#5e3324', '#3a4250', '#434a36', '#6e5234', '#4a3a3e', '#80684a', '#3a4a48', '#57302a', '#96806a', '#33291f', '#705a40', '#4d3a2a'];
 const GLASS = ['#1d3a22', '#2c4a2a', '#5a3312', '#1c2f3c', '#6a4a16', '#3b1a18', '#8aa39a'];
 const GLAZE = ['#c9b793', '#8a5a34', '#b7a98c', '#56707a', '#7a3f2a', '#d9d2c0', '#4c5e4a'];
 const IRON: Look = { tint: '#24262a', metal: 0.85, rough: 0.46 }, BRASS: Look = { tint: '#c79a4a', metal: 1, rough: 0.26 }, STEEL: Look = { tint: '#9a9ea4', metal: 1, rough: 0.3 };
@@ -478,6 +478,23 @@ export class Dresser {
     this.solid(w, h, d);
     k.note('table', 0, h, 0);
     return h;
+  }
+  /** A hand of cards laid down in the middle of a game, and the pack. */
+  cards(x: number, y: number, z: number) {
+    const { k } = this, card = (a: number, h: number, b: number, r: number, face: boolean) => { k.box('plain', 0.058, 0.0008, 0.088, a, y + h, b, { tint: face ? '#e6dcc4' : '#8a3428', edge: 0, solid: false }, 0, r); if (face) k.box('plain', 0.02, 0.0009, 0.026, a, y + h + 0.0004, b, { tint: k.rnd() < 0.5 ? '#a01818' : '#1a1616', edge: 0, solid: false }, 0, r + 0.78); };
+    for (let i = 0; i < 9; i++) card(x + 0.3, 0.001 + i * 0.0012, z - 0.12, 0.3 + k.rnd() * 0.06, false);
+    for (const [a, b, n, r] of [[-0.3, 0.16, 4, 0.3], [0.05, 0.24, 5, -0.2], [0.15, -0.26, 3, 2.9]]) for (let i = 0; i < n; i++) card(x + a + (i - n / 2) * 0.03, 0.001 + i * 0.001, z + b + Math.abs(i - n / 2) * 0.006, r + (n / 2 - i) * 0.16, k.rnd() < 0.7);
+  }
+  /** A settle: a bench with a high boarded back that keeps the draught off. */
+  settle(w = 1.5, h = 1.3) {
+    const { k } = this, look: Look = { tint: '#c4ae94', rough: 0.85 };
+    k.box('joinery', w, 0.045, 0.44, 0, 0.44, 0.02, look); k.box('joinery', w - 0.08, 0.3, 0.03, 0, 0.27, 0.2, { ...look, shade: 0.85 });
+    const n = Math.round(w / 0.19);
+    for (let i = 0; i < n; i++) k.box('joinery', w / n - 0.006, h - 0.1, 0.024, -w / 2 + (w * (i + 0.5)) / n, h / 2, -0.21, { ...look, shade: 0.88 + this.k.rnd() * 0.16 });
+    k.box('joinery', w + 0.08, 0.07, 0.07, 0, h, -0.21, look);
+    for (const s of [-1, 1]) { k.box('joinery', 0.05, h, 0.09, s * w / 2, h / 2, -0.2, look); k.box('joinery', 0.05, 0.62, 0.42, s * w / 2, 0.31, 0.02, look); k.box('joinery', 0.07, 0.04, 0.5, s * w / 2, 0.66, 0.02, look); }
+    k.box('linen', w * 0.44, 0.07, 0.4, -w * 0.24, 0.5, 0.03, { tint: '#8a5a48', edge: 0.03 });
+    this.solid(w, 1.0, 0.5);
   }
   bench(len: number, back = false) {
     const { k } = this, look: Look = { tint: '#bda58a' };

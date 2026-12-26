@@ -116,7 +116,9 @@ export class RoomLight {
     ROOM.uAirLo.value.fromArray(this.plan.lo);
     ROOM.uAirSize.value.set(...(this.plan.gap.map((g, k) => g * (this.plan.count[k] - 1)) as [number, number, number]));
     ROOM.uAirCount.value.fromArray(this.plan.count);
-    if (this.hour < 0) this.setHour(12, 0);
+    const hour = this.hour, night = this.night;
+    this.hour = -1;
+    this.setHour(hour < 0 ? 12 : hour, hour < 0 ? 0 : night);
     await this.relight(true);
     if (this.gone) return;
     if (stage) {
@@ -144,11 +146,13 @@ export class RoomLight {
     if (look.underground) { this.sunColor.setScalar(0); this.skyColor.setScalar(0); this.groundColor.setScalar(0); return; }
     this.sunColor.setRGB(1, 0.92, 0.77).lerp(new THREE.Color(1, 0.66, 0.34), low).multiplyScalar(22 * lit);
     if (moon) this.sunColor.add(new THREE.Color(0.42, 0.6, 1).multiplyScalar(0.7 * (night - 0.5) * 2));
-    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(9 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
-    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(4.5 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
-    lightOutlook(w2(this.skyColor));
-    this.air?.sun(this.sunDir, this.sunColor, (look.haze ?? 1) * 0.034 * (moon ? 1.6 : 1));
+    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(13 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
+    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(6 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
+    this.glass(1);
+    this.air?.sun(this.sunDir, this.sunColor, (look.haze ?? 1) * 0.0085 * (moon ? 1.6 : 1));
   }
+  /** How bright the view through the windows is drawn: to the eye it is dimmed until you can make it out, to mirrors it is what it is. */
+  private glass(k: number) { lightOutlook(seenSky.copy(this.skyColor).multiplyScalar(0.17 * k)); }
   private lampLevel() { return THREE.MathUtils.lerp(this.look.lampsByDay ?? 0.5, 1, this.night); }
 
   private async relight(first = false) {
@@ -218,6 +222,8 @@ export class RoomLight {
   }
 
   // ---- what the renderer asks of the room it is in ---------------------------------------------
+  /** The sun's shadow settings from before, given back on the way out. */
+  private outdoors: { sun: THREE.DirectionalLight; radius: number; bias: number; normalBias: number } | null = null;
   /** Point the sun in at the windows and fit its shadows to the room. */
   aim(sun: THREE.DirectionalLight) {
     const s = sun.shadow.camera, c = this.box.getCenter(v), dir = this.sunDir;
@@ -226,6 +232,7 @@ export class RoomLight {
     sun.intensity = 1;
     sun.target.position.copy(c);
     sun.position.copy(c).addScaledVector(dir, 40);
+    this.outdoors ??= { sun, radius: sun.shadow.radius, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias };
     sun.shadow.radius = 1.6;
     sun.shadow.bias = -0.0009;
     sun.shadow.normalBias = 0.012;
@@ -261,6 +268,7 @@ export class RoomLight {
     const shadows = r.shadowMap.needsUpdate, on = ROOM.uMirrorOn.value;
     ROOM.uMirrorOn.value = 0;
     pmrem ??= new THREE.PMREMGenerator(r);
+    this.glass(3);
     // (the sky's own picture size: another would make every material compile again)
     const size = (this.oldEnv?.image as { height?: number } | undefined)?.height ? Math.round((this.oldEnv!.image as { height: number }).height / 4) : 64;
     try {
@@ -273,6 +281,7 @@ export class RoomLight {
       for (const o of hidden) o.visible = true;
       r.shadowMap.needsUpdate = shadows;
       ROOM.uMirrorOn.value = on;
+      this.glass(1);
     }
   }
 
@@ -309,7 +318,9 @@ export class RoomLight {
     r.toneMapping = THREE.NoToneMapping;
     ROOM.tMirror.value = null;
     r.setRenderTarget(this.mirror);
+    this.glass(2.2);
     r.render(scene, m);
+    this.glass(1);
     r.setRenderTarget(was);
     r.toneMapping = tone;
     r.shadowMap.needsUpdate = shadows;
@@ -319,6 +330,7 @@ export class RoomLight {
 
   dispose() {
     this.gone = true;
+    if (this.outdoors) { const { sun, ...was } = this.outdoors; Object.assign(sun.shadow, was); }
     if (stage?.room === this) {
       stage.room = null;
       this.scene.environment = this.oldEnv;
@@ -333,6 +345,4 @@ export class RoomLight {
     clearRoom();
   }
 }
-/** The outdoors seen through glass is a little dimmer than the light it sends in: bright, but you can make it out. */
 const seenSky = new THREE.Color();
-function w2(c: THREE.Color) { return seenSky.copy(c).multiplyScalar(0.55); }

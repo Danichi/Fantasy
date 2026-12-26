@@ -77,7 +77,7 @@ class Heap {
     this.metal = Math.round((l.metal ?? 0) * 255);
     this.rough = c(l.rough ?? 1);
     this.glow = Math.min(255, Math.round(((l.glow ?? 0) / 24) * 255));
-    this.ao = Math.round((l.shade ?? 1) * 255);
+    this.ao = Math.min(255, Math.round((l.shade ?? 1) * 255));
   }
   vert(x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number, panel = -1, a = 0, b = 0) {
     if ((this.n + 1) * 3 > this.pos.length) this.grow();
@@ -431,7 +431,7 @@ export class RoomKit {
           return heap.vert(P.x, P.y, P.z, O.x, O.y, O.z, grain === 'v' ? ac : al, grain === 'v' ? al : ac);
         };
         const q0 = mk(f, f / 8), q1 = mk(g, (f + 0.9) / 8);
-        if (i) heap.quad(p0, p1, q1, q0);
+        if (i) heap.quad(p0, q0, q1, p1);
         p0 = q0; p1 = q1;
       }
     }

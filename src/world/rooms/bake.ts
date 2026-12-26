@@ -368,6 +368,12 @@ export class Solver {
       const l = this.bounce(this.lampE, 3), b = this.smooth(l.got);
       for (let i = 0; i < b.length; i++) b[i] += this.lampE[i];
       for (let i = 0; i < l.air.length; i++) l.air[i] += this.lampP[i];
+      // Eyes get used to a room: bring its lamps most of the way to the same level everywhere.
+      let sum = 0, many = 0;
+      for (let t = 0; t < n; t++) if (this.ok[t]) { sum += 0.3 * b[t * 3] + 0.55 * b[t * 3 + 1] + 0.15 * b[t * 3 + 2]; many++; }
+      const gain = sum ? Math.min(6, Math.max(0.6, Math.pow((0.75 * many) / sum, 0.75))) : 1;
+      for (let i = 0; i < b.length; i++) b[i] *= gain;
+      for (let i = 0; i < l.air.length; i++) l.air[i] *= gain;
       this.lampAir = l.air;
       lamp = this.map(b);
     }

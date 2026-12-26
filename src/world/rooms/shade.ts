@@ -171,7 +171,8 @@ const LIGHT = /* glsl */ `
       if ( uMirrorOn > 0.0 && wG.y > 0.9 ) {
         vec4 m = uMirror * vec4( vRoom, 1.0 );
         vec2 muv = m.xy / m.w * 0.5 + 0.5 + ( wN.xz - wG.xz ) * vec2( 0.16, 0.1 );
-        float blur = clamp( material.roughness * 1.6, 0.0, 1.0 );
+        // Under your feet it is crisp; what stands farther off the floor smears down it.
+        float blur = clamp( material.roughness * 1.9, 0.0, 1.0 );
         vec3 img = textureLod( tMirror, muv, blur * 5.0 ).rgb;
         radiance = mix( radiance, img, uMirrorOn * ( 1.0 - smoothstep( 0.42, 0.62, material.roughness ) ) );
       }

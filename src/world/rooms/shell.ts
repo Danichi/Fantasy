@@ -168,11 +168,12 @@ export function column(r: Room, x: number, z: number, h: number, rad = 0.26, loo
 export function arcade(r: Room, x: number, zs: number[], spring: number, top: number, deep = 0.42, look: Look = { tint: '#cdbfa8' }) {
   const { k } = r;
   for (let i = 0; i + 1 < zs.length; i++) {
-    const a = zs[i], b = zs[i + 1], m = (a + b) / 2, R = (b - a) / 2 - 0.2, n = 12;
+    const a = zs[i], b = zs[i + 1], m = (a + b) / 2, R = (b - a) / 2 - 0.2, n = 24;
     for (let j = 0; j < n; j++) {
-      const t0 = (j / n) * Math.PI, t1 = ((j + 1) / n) * Math.PI, z0 = m - Math.cos(t0) * R, z1 = m - Math.cos(t1) * R, y = spring + Math.min(Math.sin(t0), Math.sin(t1)) * R;
-      k.box('limewash', deep, top - y, z1 - z0 + 0.002, x, (top + y) / 2, (z0 + z1) / 2, { ...look, edge: 0 });
+      const t0 = (j / n) * Math.PI, t1 = ((j + 1) / n) * Math.PI, z0 = m - Math.cos(t0) * R, z1 = m - Math.cos(t1) * R, y = spring + Math.max(Math.sin(t0), Math.sin(t1)) * R;
+      k.box('limewash', deep - 0.01, top - y, z1 - z0 + 0.002, x, (top + y) / 2, (z0 + z1) / 2, { ...look, edge: 0 });
     }
+    for (const s of [-1, 1]) k.sheet('limewash', 24, 4, (u, v) => { const t = Math.PI * u, y = spring + Math.sin(t) * R; return [x + (s * deep) / 2, y + (top - y) * v, m - s * Math.cos(t) * -R]; }, { ...look, solid: false }, [R * 2, top - spring], false);
     const pts: V3[] = Array.from({ length: 17 }, (_, j) => { const t = (j / 16) * Math.PI; return [x, spring + Math.sin(t) * (R + 0.03), m - Math.cos(t) * (R + 0.03)]; });
     for (let j = 0; j < 16; j++) k.beam('plain', pts[j], pts[j + 1], deep + 0.1, 0.2, { tint: '#b3a48c', solid: false }, 0.002);
   }
