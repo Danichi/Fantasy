@@ -104,15 +104,32 @@ reads `G`/`Q` as it draws or listens with `onGraphics`. Choices are kept in
 localStorage under `graphics`. `?quality=verylow|low|balanced|medium|high` picks a
 preset for one visit (`medium` is "High" in the menu, `high` is "Ultra").
 
-The hero is always drawn as made unless the player picks the light copy; no
-preset touches that option.
+The hero in play has 150,000 triangles (`adventurer.glb`): the sculpt's shape, with
+the rest of its 1.5 million painted into the normal map. The sculpt itself
+(`adventurer-full.glb`, 19 MB) is only fetched by the character creator, the one
+place the camera gets close enough to tell. The big creatures were made the same
+way (`tools/thin-bodies.mjs`). The light copy is the player's own choice; no preset
+touches that option.
 
 Rules that keep the frame cheap:
 
 - **Many copies of a model** go through `src/world/scatter.ts`: one draw per model
   and distance for the whole country, filled each time the view changes from the
   blocks of land in sight. Trees, rocks, hedges, crops and the village's leaves use
-  it. Do not make an instanced mesh per patch of land.
+  it. Do not make an instanced mesh per patch of land. A model gets three to five
+  versions (`src/world/thinned.ts`: `thinned` for solid things, `sparser` for
+  leaves, which keeps the bulk of a crown), a plainer one for its shadow, and its
+  plainest in the river's mirror.
+- **Finished scenery** (`src/render/settled.ts`): once the world is built, a worker
+  makes far versions of the big one-off meshes, each used from where its error is
+  under a pixel, and squares of a town become one draw from 480 m. The copies of
+  their points in memory are dropped once the graphics card has them. A geometry
+  that is read again later must say so with `userData.keep`.
+- **Places** (`src/render/farPlaces.ts`): a camp, mill, ruin or tomb that stands by
+  itself is one draw in its average colours beyond 380 m, instead of 10 to 50.
+  Nothing has to register.
+- **Pictures** are shared by address (`src/render/sharedImages.ts`): loading the same
+  file twice puts it on the graphics card once.
 - **Still things out of sight** are taken out whole before each frame by
   `src/render/view.ts`, which also skips anything that would be a speck, and only
   updates positions of what moves or is near. Nothing has to register; anything
@@ -135,7 +152,11 @@ processor time, not frame rates):
 | Hill above the village | 1,951 | 530 | 12.4M | 6.6M | 15.5 ms | 5.6 ms |
 | Northern woods | 2,776 | 764 | 13.7M | 6.2M | 33.2 ms | 6.9 ms |
 
-1.5M of the triangles in every row are the hero.
+The hero was 1.5M of the triangles in every row of that table.
+
+### Budgets
+
+BUDGETS
 
 ## Cost
 
