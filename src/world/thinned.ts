@@ -43,7 +43,7 @@ export function packed(g: T.BufferGeometry, index: ArrayLike<number>) {
 /**
  * A tree or bush with one leaf in `each`, and those larger, so the crown keeps
  * its bulk from further off. Leaves are the loose pieces of up to 12 triangles
- * that are small next to the whole (so not a plain trunk).
+ * that are small next to the whole, and not wood.
  */
 export function sparser(g: T.BufferGeometry, each: number, grow = Math.sqrt(each)) {
   const p = g.getAttribute('position'), index = g.index!.array, root = Int32Array.from({ length: p.count }, (_, i) => i);
@@ -60,12 +60,13 @@ export function sparser(g: T.BufferGeometry, each: number, grow = Math.sqrt(each
   }
   g.computeBoundingBox();
   const most = g.boundingBox!.getSize(new T.Vector3()).length() * 0.5, size = new T.Vector3(), box = new T.Box3();
+  const wood = g.getAttribute('botany'); // (the glen's trees say which points are trunk and branch: glen/branchGeometry.ts)
   const kept: number[] = [], out = g.clone(), q = out.getAttribute('position'), c = new T.Vector3(), v = new T.Vector3();
   let n = 0;
   for (const piece of pieces.values()) {
     box.makeEmpty();
     for (const i of piece) box.expandByPoint(v.fromBufferAttribute(p, i));
-    const leaf = piece.length <= 36 && box.getSize(size).length() < most;
+    const leaf = piece.length <= 36 && box.getSize(size).length() < most && !(wood && Math.abs(wood.getY(piece[0]) - 1) < 0.1);
     if (leaf && n++ % each) continue;
     kept.push(...piece);
     if (!leaf) continue;
