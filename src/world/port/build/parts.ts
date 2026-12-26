@@ -102,7 +102,7 @@ export function sunwheel(m: Mason, x: number, y: number, z: number, R: number, t
 // ---- stonework --------------------------------------------------------------------------------------
 /** A pierced balustrade between two points (posts, turned balusters, moulded rail). Height ~1.05. */
 export function balustrade(m: Mason, a: V3, b: V3, o: { h?: number; tint?: Colour; posts?: number; solid?: boolean; mat?: Mat } = {}) {
-  const h = o.h ?? 1.05, t = o.tint ?? TINT.cream, dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz), dy = b[1] - a[1], yaw = Math.atan2(-dz, dx), bays = Math.max(1, Math.round(len / (o.posts ?? 3.2))), mat = o.mat ?? 'ashlar';
+  const h = o.h ?? 1.05, t = o.tint ?? TINT.cream, dx = b[0] - a[0], dz = b[2] - a[2], len = Math.hypot(dx, dz), dy = b[1] - a[1], yaw = Math.atan2(-dz, dx), bays = Math.max(1, Math.round(len / (o.posts ?? 3.2))), mat = o.mat ?? 'dressed';
   m.at(a[0], a[2], a[1], yaw, () => {
     for (let i = 0; i <= bays; i++) { const px = (i / bays) * len, py = (i / bays) * dy; m.box(mat, 0.42, h + 0.12, 0.42, px, py, 0, { tint: t }); m.box(mat, 0.54, 0.12, 0.54, px, py + h + 0.12, 0, { tint: tone(t, 1.02) }); }
     m.beam(mat, [0, 0.09, 0], [len, dy + 0.09, 0], 0.3, 0.2, tone(t, 0.95)); m.beam(mat, [0, h - 0.04, 0], [len, dy + h - 0.04, 0], 0.34, 0.16, t);
@@ -119,12 +119,12 @@ export function battlements(m: Mason, a: V3, b: V3, o: { h?: number; thick?: num
 /** A fluted column with a leafy capital. Total height h, shaft radius r. */
 export function column(m: Mason, x: number, y: number, z: number, h: number, r: number, o: { tint?: Colour; order?: 'corinthian' | 'plain' | 'gothic'; solid?: boolean; flutes?: boolean } = {}) {
   const t = o.tint ?? TINT.cream, order = o.order ?? 'corinthian', cap = r * (order === 'plain' ? 0.9 : 2.3), base = r * 0.9, stone = mix(t, 0xe6d6b4, 0.55), dk = tone(stone, 0.8);
-  m.box('ashlar', r * 2.9, r * 0.45, r * 2.9, x, y, z, { tint: t });
+  m.box('dressed', r * 2.9, r * 0.45, r * 2.9, x, y, z, { tint: t });
   m.lathe('plain', [[r * 1.36, r * 0.45], [r * 1.42, r * 0.58], [r * 1.18, r * 0.7], [r * 1.24, r * 0.82], [r * 1.02, base]], x, y, z, 16, { tint: stone });
   if (o.flutes !== false && order === 'corinthian') {
     const n = 18, y0 = y + base, y1 = y + h - cap;
-    for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU, b = ((i + 1) / (n * 2)) * TAU, r0 = r * (i % 2 ? 0.92 : 1), r1 = r * (i % 2 ? 1 : 0.92), k = 0.87, p = (q: number, rr: number, yy: number): V3 => [x + Math.cos(q) * rr, yy, z + Math.sin(q) * rr], c = [i % 2 ? dk : stone, i % 2 ? stone : dk]; m.face('ashlar', [p(b, r1, y0), p(a, r0, y0), p(a, r0 * k, y1), p(b, r1 * k, y1)], [c[1], c[0], c[0], c[1]]); }
-  } else m.lathe('ashlar', [[r, base], [r * 0.9, h - cap]], x, y, z, 14, { tint: t });
+    for (let i = 0; i < n * 2; i++) { const a = (i / (n * 2)) * TAU, b = ((i + 1) / (n * 2)) * TAU, r0 = r * (i % 2 ? 0.92 : 1), r1 = r * (i % 2 ? 1 : 0.92), k = 0.87, p = (q: number, rr: number, yy: number): V3 => [x + Math.cos(q) * rr, yy, z + Math.sin(q) * rr], c = [i % 2 ? dk : stone, i % 2 ? stone : dk]; m.face('dressed', [p(b, r1, y0), p(a, r0, y0), p(a, r0 * k, y1), p(b, r1 * k, y1)], [c[1], c[0], c[0], c[1]]); }
+  } else m.lathe('dressed', [[r, base], [r * 0.9, h - cap]], x, y, z, 14, { tint: t });
   const c = y + h - cap, k = r * 0.88;
   if (order === 'plain') m.lathe('plain', [[k, 0], [k * 1.1, cap * 0.2], [k * 1.35, cap * 0.7], [k * 1.35, cap]], x, c, z, 14, { tint: stone });
   else {
@@ -132,13 +132,13 @@ export function column(m: Mason, x: number, y: number, z: number, h: number, r: 
     // Two rows of curling acanthus and the corner volutes.
     for (const [row, n, y0, hh] of [[0, 8, 0.1, 0.42], [1, 8, 0.32, 0.46]] as const) for (let i = 0; i < n; i++) { const a = ((i + row * 0.5) / n) * TAU, ca = Math.cos(a), sa = Math.sin(a), q = (rr: number, yy: number, s: number): V3 => [x + ca * rr - sa * s, c + yy * cap, z + sa * rr + ca * s], w = k * 0.34; m.face('plain', [q(k * 1.06, y0, w), q(k * 1.06, y0, -w), q(k * 1.22, y0 + hh * 0.8, -w * 0.9), q(k * 1.22, y0 + hh * 0.8, w * 0.9)], [dk, dk, stone, stone]); m.face('plain', [q(k * 1.22, y0 + hh * 0.8, w * 0.9), q(k * 1.22, y0 + hh * 0.8, -w * 0.9), q(k * 1.5, y0 + hh, -w * 0.5), q(k * 1.5, y0 + hh, w * 0.5)], stone); m.face('plain', [q(k * 1.5, y0 + hh, w * 0.5), q(k * 1.5, y0 + hh, -w * 0.5), q(k * 1.4, y0 + hh * 0.8, 0)], dk); }
     for (let i = 0; i < 4; i++) { const a = (i + 0.5) * (TAU / 4); m.sphere('plain', r * 0.26, x + Math.cos(a) * k * 1.72, c + cap * 0.83, z + Math.sin(a) * k * 1.72, stone, 6); }
-    m.box('ashlar', r * 2.75, cap * 0.14, r * 2.75, x, c + cap * 0.86, z, { tint: t });
+    m.box('dressed', r * 2.75, cap * 0.14, r * 2.75, x, c + cap * 0.86, z, { tint: t });
   }
   if (o.solid !== false) m.solid(r * 2, h, r * 2, x, y, z);
 }
 /** A flight of steps rising along -z (away from you as you face the front): its foot at z, `rise` high. */
 export function steps(m: Mason, w: number, rise: number, x: number, y: number, z: number, o: { going?: number; tint?: Colour; mat?: Mat; cheeks?: boolean } = {}) {
-  const n = Math.max(1, Math.round(rise / 0.17)), r = rise / n, g = o.going ?? 0.34, t = o.tint ?? TINT.cream, mat = o.mat ?? 'ashlar', deep = n * g;
+  const n = Math.max(1, Math.round(rise / 0.17)), r = rise / n, g = o.going ?? 0.34, t = o.tint ?? TINT.cream, mat = o.mat ?? 'dressed', deep = n * g;
   for (let i = 0; i < n; i++) { const zz = z - i * g, yy = y + (i + 1) * r; const L = x - w / 2, R = x + w / 2, o = 0.035, lip = 0.055;
     // riser, the tread's nose standing out over it, the tread
     m.face(mat, [[L, yy - r, zz], [R, yy - r, zz], [R, yy - lip, zz], [L, yy - lip, zz]], tone(t, 0.8)); m.face(mat, [[L, yy - lip, zz], [R, yy - lip, zz], [R, yy - lip * 0.75, zz + o], [L, yy - lip * 0.75, zz + o]], tone(t, 0.5));
@@ -311,7 +311,7 @@ export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
       if (isFront && f === 0 && (front !== 'home' || Math.abs(x - doorAt) < 1.35)) continue;
       if (isFront && f === 1 && o.oriel && Math.abs(x) < 2.1) continue;
       if (!isFront && r() < 0.35) continue;
-      const lit = r() < 0.2, hh = f === floors - 1 && floors > 2 ? 1.25 : 1.6;
+      const lit = r() < 0.42, hh = f === floors - 1 && floors > 2 ? 1.25 : 1.6;
       if (upper || o.plain) m.decal(lit ? 'casementLit' : 'casement', upper ? 1.05 : 0.95, hh, x, f * fh + 1.15, zz + 0.04);
       else window(m, x, f * fh + 1.15, zz, 0.98, hh, { lit, shutters: isFront ? shutters : undefined, box: isFront && f === 1 && r() < 0.13 ? (r() < 0.5 ? 'white' : 'lavender') : undefined });
     }
@@ -320,7 +320,7 @@ export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
   if (!o.rowHouse) { sideWindows(d, w / 2, Math.PI / 2, false); sideWindows(d, w / 2, -Math.PI / 2, false); }
   sideWindows(w, zf, Math.PI, false);
   // The street front.
-  if (front === 'home') { frontDoor(m, doorAt, 0.5, zf, pick(r, ['plank', 'panel', 'arched'])); if (r() < 0.4 && !o.plain) wallLantern(m, doorAt + 1.05, 3, zf, 0.8); }
+  if (front === 'home') { frontDoor(m, doorAt, 0.5, zf, pick(r, ['plank', 'panel', 'arched'])); if (r() < 0.62 && !o.plain) wallLantern(m, doorAt + 1.05, 3, zf, 0.8); }
   else if (front === 'shop') {
     const n = Math.max(1, Math.round((w - 1.8) / 3)), bay = (w - 1.8) / n; frontDoor(m, -w / 2 + 1.05, 0.5, zf, 'panel', 1.05, 2.3);
     for (let i = 0; i < n; i++) { const x = -w / 2 + 1.85 + bay * (i + 0.5); m.decal('shopfront', bay * 0.86, 2.25, x, 0.5, zf + 0.03); m.box('ashlar', bay * 0.92, 0.24, 0.24, x, 2.76, zf + 0.04, { tint: TINT.pale }); }

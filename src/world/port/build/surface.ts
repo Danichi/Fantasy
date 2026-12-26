@@ -3,6 +3,7 @@ import { compressedGltf } from '../../../core/gltf';
 import { PORT_ORIGIN } from '../../portCity';
 import { roomsTexture } from './atlas';
 import { SUN_DIR } from '../../../render/renderer';
+import '../../../render/stylize'; // (its shared shading: rain, gloss)
 
 // One surface for everything solid in Port Aurelle: stone, slate, plaster,
 // timber, paving and metal are layers of two texture arrays, so a block of the
@@ -15,7 +16,7 @@ import { SUN_DIR } from '../../../render/renderer';
 // Sun, moon and sky themselves stay live.
 
 /** Layer of each surface in the arrays (the order of LAYERS in tools/port-surfaces.mjs). */
-export const LAYER = { ashlar: 0, rubble: 1, rock: 2, slate: 3, plaster: 4, timber: 5, planks: 6, paving: 7, setts: 8, plain: 9, metal: 10 } as const;
+export const LAYER = { ashlar: 0, rubble: 1, rock: 2, slate: 3, plaster: 4, timber: 5, planks: 6, paving: 7, setts: 8, plain: 9, metal: 10, /** the plain scan again, as cut and smoothed stone */ dressed: 11 } as const;
 export type Solid = keyof typeof LAYER;
 /** Added to a layer: this is street, whose uv is (metres from the middle of the way, metres in from its edge). */
 export const STREET = 32;
@@ -122,13 +123,14 @@ void portBounce(inout vec3 irradiance, inout vec3 ibl, inout vec3 radiance, vec3
   float sky = portLm.r, near = 1. - sky;
   vec3 stone = vec3(1., .80, .56);
   float open = sky * portAO;
-  irradiance = irradiance * (open + near * .17 * stone * portAO);
-  ibl = ibl * (open + near * .10 * stone * portAO);
+  irradiance = irradiance * (open * 1.3 + near * .34 * stone * portAO);
+  ibl = ibl * (open * 1.15 + near * .24 * stone * portAO);
   #if NUM_DIR_LIGHTS > 0
     float back = portLm.g * portLm.g * uPortSun.x + portLm.b * portLm.b * uPortSun.y;
     irradiance += directionalLights[0].color * stone * back * 1.15 * portAO;
   #endif
-  irradiance += vec3(1., .56, .22) * (portLm.a * portLm.a * uPortSun.z * 17.) * mix(1., portAO, .6);
+  irradiance += vec3(1., .56, .22) * (portLm.a * portLm.a * uPortSun.z * 26.) * mix(1., portAO, .6);
+  irradiance += vec3(.55, .62, .85) * uPortSun.z * (.02 + .10 * sky) * portAO;
   radiance *= mix(smoothstep(.05, .75, open), 1., .12);
 }
 `;
@@ -319,6 +321,8 @@ vec2 portDx, portDy;
     if (vTile.y + (texture2D(tPortNoise, w.xz * .16).r - .5) * 1.9 < -.55) discard;
     uv = L == ${LAYER.setts}. ? w.xz / 2.7 : w.xz / 3.3;
   }
+  bool dressed = L == ${LAYER.dressed}.;
+  if (dressed) { L = ${LAYER.plain}.; tint *= vec3(.80, .74, .63); }
   vec4 broad = texture2D(tPortNoise, w.xz * .013 + w.y * .009);
   vec4 fine = texture2D(tPortNoise, wall > .5 ? vec2(w.x * .72 + w.z * .69, w.y) * .11 : w.xz * .11);
   vec2 dx = dFdx(uv), dy = dFdy(uv);
@@ -333,9 +337,11 @@ vec2 portDx, portDy;
   portDx = dx; portDy = dy;
   vec4 c = textureGrad(tPortCol, vec3(uv, L), dx, dy), r = textureGrad(tPortRel, vec3(uv, L), dx, dy);
   float high = c.a, joint = 1. - smoothstep(.18, .5, high);
-  bool stone = L <= 4. || L == 7. || L == 8., wood = L == 5. || L == 6., slate = L == 3., metal = L == 10.;
+  bool stone = L <= 4. || L == 7. || L == 8. || dressed, wood = L == 5. || L == 6., slate = L == 3., metal = L == 10.;
   vec3 col = c.rgb * tint;
-  portRelief = slate ? 1.25 : L == 9. ? .5 : 1.1;
+  if (L <= 1.) col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .78) * vec3(1.26, 1.24, 1.22);
+  if (wood) { float g_ = dot(col, vec3(.3, .59, .11)); col = mix(vec3(g_) * vec3(1.05, 1., .93), col, .58) * 1.12; }
+  portRelief = slate ? 1.25 : L == 9. ? .7 : 1.1;
   portRough = r.b;
   portMetal = 0.;
   float lum = dot(c.rgb, vec3(.3, .59, .11));
@@ -350,10 +356,10 @@ vec2 portDx, portDy;
   if (wall > .01) {
     // Rain runs down from sills and ledges: long thin tongues, darkest where the wall sees less sky above.
     float run = texture2D(tPortNoise, vec2((w.x + w.z) * .21, w.y * .018)).a * .6 + texture2D(tPortNoise, vec2((w.x - w.z) * .083, w.y * .011 + .3)).b * .5;
-    grime = wall * smoothstep(.50, .78, run + (1. - sky) * .12) * (stone ? .62 : .34);
+    grime = wall * smoothstep(.50, .78, run + (1. - sky) * .12) * (stone ? .55 : .34);
   }
   // Dirt settles where rain does not wash: under eaves, in corners, at the foot of a wall.
-  grime = max(grime, (1. - smoothstep(.06, .52, sky + (fine.b - .5) * .25)) * (street ? .5 : .62));
+  grime = max(grime, (1. - smoothstep(.06, .52, sky + (fine.b - .5) * .25)) * (street ? .42 : .5));
   col *= mix(vec3(1.), slate ? vec3(.55, .56, .6) : vec3(.47, .42, .34), grime * (.55 + .45 * joint + .35 * (1. - lum)));
   // Edges and high faces of the stone are rubbed pale.
   if (stone && !street) col *= 1. + .13 * smoothstep(.62, .95, high) * (1. - grime);
@@ -386,14 +392,14 @@ vec2 portDx, portDy;
     col = mix(col, col * vec3(1.16, 1.12, 1.04), rut * high * .9);
     portRough = mix(portRough, .46, rut * smoothstep(.35, .8, high) * .9);
     // Sand and dust packed in the joints, swept to the edges; damp and moss in the gutter.
-    vec3 dust = vec3(.33, .27, .185) * (.75 + .5 * fine.a);
-    col = mix(col, dust, clamp(joint * .5 + smoothstep(1.3, .1, in_) * smoothstep(.35, .7, fine.g) * .75 + smoothstep(.62, .8, broad.g + fine.r * .3) * .35, 0., .85) * (1. - rut * .7));
+    vec3 dust = vec3(.30, .262, .20) * (.75 + .5 * fine.a);
+    col = mix(col, dust, clamp(joint * .5 + smoothstep(1.3, .1, in_) * smoothstep(.35, .7, fine.g) * .75 + smoothstep(.55, .95, broad.g + fine.r * .3) * .22, 0., .85) * (1. - rut * .7));
     float gutter = smoothstep(.95, .45, in_) * smoothstep(-.2, .25, in_);
     col *= 1. - .42 * gutter;
     portRelief *= 1. - .3 * rut;
     // Puddles lie where the stones have sunk: a few on a dry day, most of the street in the rain.
     float dip = broad.g * .46 + fine.r * .42 + .16 * gutter + .1 * rut;
-    pool = smoothstep(.665, .695, dip + wet * .17 - high * .07) * smoothstep(.985, .998, n.y);
+    pool = smoothstep(.69, .72, dip + wet * .19 - high * .07) * smoothstep(.985, .998, n.y);
   }
   // The harbour's wall: weed to the tide line, black slime over it, then a white bloom of salt.
   float tide = w.y + 1.2 + (fine.g - .5) * .7;
@@ -410,7 +416,7 @@ vec2 portDx, portDy;
   portRough = mix(portRough, wood ? .42 : .3, soak * .8);
   portRough = mix(portRough, .035, pool);
   portRelief *= 1. - .96 * pool;
-  surfaceGloss = max(pool * .95, soak * smoothstep(.75, .95, n.y) * .4 * smoothstep(.2, .6, high));
+  surfaceGloss = max(pool * .55, soak * smoothstep(.75, .95, n.y) * .4 * smoothstep(.2, .6, high));
   portAO = mix(1., r.a, .85) * mix(1., .72 + .28 * smoothstep(.1, .6, high), stone ? 1. : .5);
   // Relief fades before it can shimmer.
   portRelief *= 1. - .75 * smoothstep(30., 130., dist);

@@ -1,5 +1,6 @@
 import { AURELLE, BASIN_QUAY, CITY_QUAY, LADDERS, PIER_HALF, PIER_LINE, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, STREETS, along, localGround, shoreAt, streetAt, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
+import { gulls } from './gulls';
 import { boat, heap, oar, pot } from './basin-craft';
 import { TINT, tone, type V3 } from './mason';
 import { MID, NEAR, barrel, basket, bench, lampPost, pick, ropeCoil, seeded, type Rnd } from './parts';
@@ -23,7 +24,7 @@ export function buildDressing(y: PortYard) {
   const stand = (s: (typeof m.stands)[number]) => { const q = Math.hypot(s[2], s[3]); if (q > 60) return; for (let i = cell(s[0] - q); i <= cell(s[0] + q); i++) for (let j = cell(s[1] - q); j <= cell(s[1] + q); j++) { const k = i + ',' + j; (stands.get(k) ?? stands.set(k, []).get(k)!).push(s); } };
   m.stands.forEach(stand);
   /** Is there room for something `pad` metres round? */
-  const room = (u: number, v: number, pad: number) => !builtOver(u, v, pad * 0.75) && !keep.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2)
+  const room = (u: number, v: number, pad: number, square = false) => (square || !builtOver(u, v, pad * 0.75)) && !keep.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2)
     && !(stands.get(cell(u) + ',' + cell(v)) ?? []).some((s) => { const c = Math.cos(s[4]), t = Math.sin(s[4]), x = u - s[0], z = v - s[1]; return Math.abs(x * c - z * t) < s[2] + pad && Math.abs(x * t + z * c) < s[3] + pad; });
   const claim = (u: number, v: number, pad: number) => { keep.push([u, v, pad]); };
   const ground = (u: number, v: number) => localGround(u, v) + 0.03;
@@ -58,12 +59,12 @@ export function buildDressing(y: PortYard) {
     tavern: [['crab', 4], ['net', 4], ['fish', 4], ['cartFish', 2], ['casks', 2], ['rope', 2]], lowTown: [['casks', 2], ['pots', 3], ['baskets', 1], ['bench', 1]], lowCross: [['pots', 3], ['casks', 1], ['cartSacks', 1]],
     spit: [['crab', 2], ['pots', 2], ['net', 2]], spitNorth: [['net', 3], ['crab', 3], ['fish', 1]], castle: [['bench', 1], ['cartHay', 1]], highWay: [['bench', 1], ['pots', 1]], belvedere: [['bench', 1]],
   };
-  const GAP: Record<string, number> = { quay: 5, pier: 5, tavern: 4.6, exchange: 6, gate: 6, north: 7, lowTown: 6, northLow: 6, northMid: 6, spitNorth: 7, southStep: 5, bridgeHead: 6 };
+  const GAP: Record<string, number> = { quay: 3.4, pier: 4, tavern: 3, exchange: 4, gate: 3.6, north: 5, lowTown: 4, lowCross: 4.4, northLow: 4, northMid: 4, spitNorth: 4, southStep: 4, bridgeHead: 4, rise: 6, riseTop: 7, west: 7 };
   for (const [id, list] of Object.entries(TRADE)) {
     const st = STREETS.find((s) => s.id === id)!, total = list.reduce((a, [, w]) => a + w, 0), gap = GAP[id] ?? 14;
     for (const side of [1, -1] as const) for (const p of along(st.pts, gap, gap * (side > 0 ? 0.35 : 0.8))) {
       let k = r() * total; const [name] = list.find(([, w]) => (k -= w) < 0)!, [pad, make] = T[name], out = st.half - 0.35 + r() * 0.5 - pad * 0.45, u = p.u - p.dir[1] * side * out, v = p.v + p.dir[0] * side * out;
-      if (r() < 0.14 || !room(u, v, pad) || shoreAt(u, v).d < pad + 0.7) continue;
+      if (!room(u, v, pad) || shoreAt(u, v).d < pad + 0.7) continue;
       // (never in the mouth of another street)
       if (STREETS.some((q) => q !== st && q.pts.some((e) => Math.hypot(e[0] - u, e[1] - v) < q.half + 2.4)) || streetAt(u, v).id !== id) continue;
       const slope = Math.abs(localGround(u + p.dir[0], v + p.dir[1]) - localGround(u - p.dir[0], v - p.dir[1])) / 2;
@@ -72,6 +73,15 @@ export function buildDressing(y: PortYard) {
       claim(u, v, pad);
     }
   }
+  // ---- the Exchange square -------------------------------------------------------------------
+  const SQUARE = ['cartSacks', 'baskets', 'cargo', 'baskets', 'pots', 'cartHay', 'casks', 'baskets', 'cartCasks', 'bench'];
+  for (let i = 0, n = 0; i < 240 && n < 38; i++) {
+    const u = -44 + r() * 92, v = -16 + r() * 44, [pad, make] = T[SQUARE[n % SQUARE.length]];
+    // (the ways across it stay open: fountain to gate, to the stair, to the guild)
+    if (Math.abs(v - 9) < 2.2 || Math.abs(u + 28) < 1.8 || Math.abs(u - 36) < 2.6 || Math.hypot(u - 3, v - 4) < 9 || localGround(u, v) < 5.5 || !room(u, v, pad + 0.5, true)) continue;
+    make(u, v, Math.floor(r() * 4) * 1.57 + (r() - 0.5) * 0.5); claim(u, v, pad + 1.2); n++;
+  }
+  for (let i = 0; i < 26; i++) { const u = -12 + r() * 30, v = 5 + r() * 9; if (room(u, v, 0.3, true) && localGround(u, v) > 5.5) dove(m, u, ground(u, v), v, r() * 6.3); }
   // ---- the water's edge --------------------------------------------------------------------
   const edge = (line: readonly P2[], gap: number, list: string[], inward: number) => {
     for (const p of along(line, gap, gap * 0.5)) for (const s of [1, -1]) {
@@ -81,17 +91,22 @@ export function buildDressing(y: PortYard) {
       for (let i = 0; i < 2; i++) if (r() < 0.4) { const a = u + (r() - 0.5) * 5, b = v + (r() - 0.5) * 5; if (shoreAt(a, b).d > 0.4 && room(a, b, 0.2)) gull(m, a, ground(a, b), b, r() * 6.3); }
     }
   };
-  edge(CITY_QUAY, 7.5, ['cargo', 'rope', 'casks', 'cargo', 'net', 'timber'], 2.6);
-  edge(BASIN_QUAY, 5.5, ['crab', 'net', 'fish', 'rope', 'crab', 'net'], 2);
+  edge(CITY_QUAY, 5, ['cargo', 'rope', 'casks', 'cargo', 'net', 'timber'], 2.6);
+  edge(BASIN_QUAY, 4, ['crab', 'net', 'fish', 'rope', 'crab', 'net'], 2);
   for (const p of along(PIER_LINE, 9, 6)) for (const s of [1, -1]) {
     const [pad, make] = T[pick(r, ['cargo', 'casks', 'cargo', 'rope', 'timber', 'cartCasks'])], u = p.u - p.dir[1] * s * 17.6, v = p.v + p.dir[0] * s * 17.6;
     if (shoreAt(u, v).d > 2 && room(u, v, pad)) { make(u, v, Math.atan2(-p.dir[1], p.dir[0])); claim(u, v, pad); }
   }
+  gulls(y);
   // A skiff hauled out to be tarred, by the basin's south side.
   for (const [u, v, yaw] of [[111, 156.6, 0.4], [57, 155.8, -0.3]] as const) if (room(u, v, 2)) {
     m.at(u, v, ground(u, v) + 0.5, yaw, () => { boat(m, 4.4); oar(m, [-1.3, -0.45, -1.9], [-1.1, 0.35, 1.2]); }); for (const s of [-1, 1]) m.box('timber', 1.6, 0.5, 0.2, u + Math.sin(yaw) * s, ground(u, v), v + Math.cos(yaw) * s, { tint: TINT.dark });
     m.solid(1.8, 1.4, 4.4, u, ground(u, v), v, yaw); claim(u, v, 2.4);
   }
+}
+/** A pigeon about its business. */
+function dove(m: PortYard['m'], u: number, y: number, v: number, yaw: number) {
+  m.small(NEAR * 0.6, () => m.at(u, v, y, yaw, () => { m.sphere('plain', 0.075, 0, 0.14, 0, 0x7d8794, 6, 0.9); m.beam('plain', [0, 0.15, -0.04], [0, 0.12, -0.2], 0.07, 0.025, 0x5d6674); m.sphere('plain', 0.042, 0, 0.235, 0.07, 0x55706a, 6); }));
 }
 /** Crab pots stacked the way they come off the boat, their lines coiled beside them. */
 function crabPots(m: PortYard['m'], u: number, y: number, v: number, r: Rnd) {

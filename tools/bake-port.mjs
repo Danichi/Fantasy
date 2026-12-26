@@ -20,7 +20,7 @@ else if (process.argv[1]?.endsWith('bake-port.mjs')) await main();
 
 // ---- raising the city --------------------------------------------------------------
 /** The city is only geometry and drawn pictures, so it can be raised here in Node with a cardboard browser around it. */
-export async function raise(search = '?bakeport') {
+export async function raise(search = '?bakeport', before = async () => {}) {
   const { createServer } = await import('vite'), { default: sharp } = await import('sharp');
   const nothing = () => {}, el = () => {
     const e = { set src(_) { for (const f of e.ready ?? []) setTimeout(() => f.call(e, {})); }, width: 1, height: 1, style: {}, dataset: {}, classList: { add: nothing, remove: nothing, toggle: nothing }, addEventListener: (k, f) => { if (k === 'load') (e.ready ??= []).push(f); }, removeEventListener: nothing, appendChild: nothing, append: nothing, setAttribute: nothing, remove: nothing, querySelector: () => el(), querySelectorAll: () => [] };
@@ -42,6 +42,7 @@ export async function raise(search = '?bakeport') {
   compressedGltf.ktx2Loader.loadAsync = () => new Promise(nothing);
   step('modules'); await physics.init(); step('physics'); await loadWorldMap(); step('map');
   initTerrainData();step('terrain');
+  await before(load);
   const { buildPortAurelle } = await load('/src/world/portAurelle.ts'), mats = new Proxy({}, { get: (o, k) => (typeof k === 'string' ? (o[k] ??= new T.MeshStandardMaterial()) : undefined) });
   return { T, load, port: buildPortAurelle(new T.Scene(), mats, null), close: () => vite.close() };
 }
@@ -49,7 +50,7 @@ export async function raise(search = '?bakeport') {
 async function gather() {
   const { port, load, close } = await raise(), m = port.city, sink = m.charts.sink, { heightAt } = await load('/src/world/terrainHeight.ts'), { WorldTime } = await load('/src/world/worldTime.ts');
   // How bright each surface is, on average (tools/port-surfaces.mjs).
-  const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6], at = [], tone = [], kind = [];
+  const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6, 0.58], at = [], tone = [], kind = [];
   for (const mesh of m.root.children) {
     const [name, what] = (mesh.name ?? '').split(' '), g = mesh.geometry, mat = what?.split('|')[0];
     if (name !== 'port' || !['solid', 'cloth', 'foliage'].includes(mat)) continue;

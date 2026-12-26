@@ -1,6 +1,6 @@
 import type { Cloth } from './atlas';
 import { TINT, tone, type Colour, type Mason, type V3 } from './mason';
-import { MID, NEAR, barrel, basket, crate, pick, ropeCoil, sack, seeded, type Rnd } from './parts';
+import { MID, NEAR, barrel, basket, crate, lantern, pick, ropeCoil, sack, seeded, type Rnd } from './parts';
 
 // Small working things for the city's streets and quays: what people carry,
 // mend, dry, stack and leave lying. All of it is drawn only from near by.
@@ -99,8 +99,14 @@ export function bunting(m: Mason, a: V3, b: V3, sag = 0.7) {
   m.small(MID, () => {
     m.rope(a, b, sag, 0.03, 0xe8dcc0, 10);
     const L = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.floor(L / 0.55), at = (t: number, d = 0): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t) - d, a[2] + (b[2] - a[2]) * t];
-    for (let i = 0; i < n; i++) { const t = (i + 0.2) / n, u = (i + 0.85) / n, id: Cloth = (['plainNavy', 'linen', 'gold'] as const)[i % 3], mid = at((t + u) / 2, 0.42); m.cloth(id, [mid, mid, at(u, 0.01), at(t, 0.01)]); }
+    for (let i = 0; i < n; i++) { const t = (i + 0.2) / n, u = (i + 0.85) / n, id: Cloth = (['plainNavy', 'linen', 'gold'] as const)[i % 3], c = (t + u) / 2; m.cloth(id, [at(c - 0.04 / L, 0.42), at(c + 0.04 / L, 0.42), at(u, 0.01), at(t, 0.01)]); }
   });
+}
+/** Lanterns hung along a line over the street. */
+export function lampLine(m: Mason, a: V3, b: V3, n = 3) {
+  const L = Math.hypot(b[0] - a[0], b[2] - a[2]), sag = L * 0.05;
+  m.small(MID, () => m.rope(a, b, sag, 0.03, 0x4a4038, 8));
+  for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; lantern(m, a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t - sag * 4 * t * (1 - t) - 0.02, a[2] + (b[2] - a[2]) * t, 0.95); }
 }
 /** A rain pipe of green old lead down a wall face at z, from a hopper under the eaves to a shoe at the foot. */
 export function downpipe(m: Mason, x: number, top: number, foot: number, z: number) {

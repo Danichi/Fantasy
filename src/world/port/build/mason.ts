@@ -26,6 +26,7 @@ export type Mat =
   | 'slate' | 'plaster' | 'timber' | 'planks'
   /** worn slabs: squares, quays, floors */ | 'paving'
   /** cobbles */ | 'setts'
+  /** cut and smoothed limestone: columns, steps, mouldings (thin 'ashlar' pieces become this by themselves) */ | 'dressed'
   /** colour comes from the tint: paint, carved stone, rope */ | 'plain'
   /** gilding, bronze, iron */ | 'metal'
   /** windows, doors (use decal) */ | 'fittings'
@@ -39,20 +40,20 @@ export type Mat =
 export const TINT = {
   white: 0xffffff,
   // limestone washes over the ashlar and rubble textures
-  cream: 0xfff6e6, honey: 0xffe6bd, pale: 0xfffaf0, aged: 0xe2d3b6, shade: 0xc4b498, damp: 0x9aa08a, moss: 0x8c9a6c, lichen: 0xe9a24a,
+  cream: 0xfff6e6, honey: 0xffe6bd, pale: 0xfffaf0, aged: 0xe2d3b6, shade: 0xc4b498, damp: 0x9aa08a, moss: 0x8c9a6c, lichen: 0xcbb27c,
   // slates
   slate: 0xffffff, slateDark: 0xc9ccd6, slateWarm: 0xe6ddd2, slateGreen: 0xd2dccd,
   // timber
   oak: 0xb09370, dark: 0x75604c, silver: 0xd8cfc0, tar: 0x4a4038,
   // plain & metal
-  iron: 0x2c2d31, bronze: 0x8a6434, gold: 0xd9a53a, verdigris: 0x5f8f7c, rope: 0xb8965e, marble: 0xf2ece0, terracotta: 0xb9683f, navy: 0x1f2f58, glass: 0xffc873, water: 0x3f8c92,
+  iron: 0x2c2d31, bronze: 0x8a6434, gold: 0xd9a53a, verdigris: 0x5f8f7c, rope: 0xb8965e, marble: 0xf2ece0, terracotta: 0xa06a48, navy: 0x1f2f58, glass: 0xffc873, water: 0x3f8c92,
   // leaves
   leaf: 0xffffff, leafDark: 0xb8c4a8, leafGold: 0xf4e6a0,
 } as const;
 export type Colour = number;
 
 /** Metres one texture tile covers. */
-const TILE: Partial<Record<Mat, number>> = { ashlar: 3.4, rubble: 3, rock: 7, slate: 3.2, plaster: 4, timber: 1.7, planks: 2.2, paving: 3.3, setts: 2.7, plain: 2.4, metal: 1.6 };
+const TILE: Partial<Record<Mat, number>> = { ashlar: 3.4, rubble: 3, rock: 7, slate: 3.2, plaster: 4, timber: 1.7, planks: 2.2, paving: 3.3, setts: 2.7, plain: 2.4, metal: 1.6, dressed: 2.8 };
 const CHUNK = 128, NEAR_CHUNK = 64;
 
 class Buffer {
@@ -268,20 +269,28 @@ export class Mason {
   }
   /** A lamp, for the bake: where its flame is and how strong (1: a street lantern). */
   lamp(x: number, y: number, z: number, power = 1) { const s = this.charts?.sink; if (s) { const [u, v] = this.uv(x, z); s.lamps.push(u, y + this.f.y, v, power); } }
+  /** The same without being asked: a piece `wide` metres across the thin way is left out once it is thinner than a pixel or so. */
+  private fine(wide: number, long: number, fn: () => void) {
+    if (!this.charts || this.reach || wide > 0.62) return false;
+    this.small(wide < 0.12 && long < 1.6 ? 90 : wide < 0.27 ? 170 : 340, fn);
+    return true;
+  }
   /** Small things laid in `fn` are only drawn from within `reach` metres (one inside another: the lesser). */
-  small(reach: number, fn: () => void) { const was = this.reach; this.reach = !this.charts ? 0 : reach < 75 ? 55 : reach < 130 ? 90 : 170; if (was) this.reach = Math.min(was, this.reach); try { fn(); } finally { this.reach = was; } }
+  small(reach: number, fn: () => void) { const was = this.reach; this.reach = !this.charts ? 0 : reach < 75 ? 55 : reach < 130 ? 90 : reach < 250 ? 170 : 340; if (was) this.reach = Math.min(was, this.reach); try { fn(); } finally { this.reach = was; } }
 
   /** Any three.js geometry (indexed or not), in the current frame. World-scale UVs unless keepUV. */
   mesh(mat: Mat, geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, opts: { rx?: number; ry?: number; rz?: number; scale?: number | V3; tint?: Colour | ((y: number) => Colour); keepUV?: boolean } = {}) {
     const s = opts.scale ?? 1, m = new THREE.Matrix4().compose(new THREE.Vector3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(opts.rx ?? 0, opts.ry ?? 0, opts.rz ?? 0, 'YXZ')), typeof s === 'number' ? new THREE.Vector3(s, s, s) : new THREE.Vector3(...s));
     const g = geo.clone().applyMatrix4(m);
     if (!g.attributes.normal) g.computeVertexNormals();
-    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, count = p.count, index = g.index;
+    const p = g.attributes.position, n = g.attributes.normal, uv = g.attributes.uv, count = p.count, index = g.index, was = this.reach;
+    g.computeBoundingSphere();
+    if (this.charts && !was) { const R = g.boundingSphere!.radius; this.reach = R < 0.7 ? 170 : R < 1.8 ? 340 : 0; }
     const b = this.buffer(mat, x, z);
+    this.reach = was;
     const tint = opts.tint ?? TINT.white, layer = LAYER[mat as Solid] ?? 255;
     const at = (i: number): V3 => [p.getX(i), p.getY(i), p.getZ(i)], facing = (i: number): V3 => [n.getX(i), n.getY(i), n.getZ(i)];
     const lay = (i: number, l: P2) => { const q = at(i), nn = facing(i), [a, c] = opts.keepUV && uv ? [uv.getX(i), uv.getY(i)] : this.st(mat, q, nn); return this.put(b, q[0], q[1], q[2], nn[0], nn[1], nn[2], a, c, typeof tint === 'number' ? tint : tint(q[1]), layer, l[0], l[1]); };
-    g.computeBoundingSphere();
     const ball = g.boundingSphere!, tris = (index ? index.count : count) / 3;
     if (this.charts && ball.radius > 0.7) {
       // Curved and rough shapes: each triangle keeps the light of its own three corners.
@@ -304,7 +313,9 @@ export class Mason {
   // ---- courses ---------------------------------------------------------------------
   /** A box standing on y (its base), centred on x, z. */
   box(mat: Mat, w: number, h: number, d: number, x: number, y: number, z: number, o: BoxOpts = {}) {
+    { const long = Math.max(w, h, d), thin = Math.min(w, h, d); if (this.fine(w + h + d - long - thin, long, () => this.box(mat, w, h, d, x, y, z, o))) return; }
     if (o.yaw) { this.at(x, z, 0, o.yaw, () => this.box(mat, w, h, d, 0, y, 0, { ...o, yaw: 0 })); return; }
+    if (mat === 'ashlar' && Math.min(w, h, d) < 0.56) mat = 'dressed';
     const a = w / 2, b = d / 2, i = o.batter ?? 0, t = o.tint ?? TINT.white, f = o.foot ?? t, skip = o.skip ?? '';
     const x0 = x - a, x1 = x + a, z0 = z - b, z1 = z + b, y1 = y + h, X0 = x0 + i, X1 = x1 - i, Z0 = z0 + i, Z1 = z1 - i, c = [f, f, t, t];
     if (!skip.includes('z')) this.face(mat, [[x0, y, z1], [x1, y, z1], [X1, y1, Z1], [X0, y1, Z1]], c);
@@ -333,6 +344,8 @@ export class Mason {
   }
   /** A round, smooth-sided solid from a profile of [radius, y] pairs, bottom to top. */
   lathe(mat: Mat, profile: readonly P2[], x: number, y: number, z: number, seg = 16, o: { tint?: Colour | readonly Colour[]; from?: number; sweep?: number; flat?: boolean; sx?: number; sz?: number } = {}) {
+    { const wide = Math.max(...profile.map((q) => q[0])) * 2, tall = Math.max(...profile.map((q) => q[1])) - Math.min(...profile.map((q) => q[1])); if (this.fine(Math.min(wide, tall * 1.5), Math.max(wide, tall), () => this.lathe(mat, profile, x, y, z, seg, o))) return; }
+    if (mat === 'ashlar' && Math.max(...profile.map((q) => q[0])) < 1.4) mat = 'dressed';
     const from = o.from ?? 0, sweep = o.sweep ?? Math.PI * 2, sx = o.sx ?? 1, sz = o.sz ?? 1, k = 1 / (TILE[mat] ?? 1);
     let run = 0;
     const widest = Math.max(...profile.map((p) => p[0])), glows = mat === 'glow' || mat === 'water';
@@ -383,6 +396,8 @@ export class Mason {
   }
   /** A straight member between two points: square (posts, braces, yards) or round. */
   beam(mat: Mat, a: V3, b: V3, w = 0.2, h = w, tint: Colour = TINT.white, round = 0) {
+    if (this.fine(Math.max(w, h), Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), () => this.beam(mat, a, b, w, h, tint, round))) return;
+    if (mat === 'ashlar' && w < 0.56) mat = 'dressed';
     const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]);
     if (len < 1e-4) return;
     const f = d.map((q) => q / len), up = Math.abs(f[1]) > 0.98 ? [1, 0, 0] : [0, 1, 0];
@@ -470,6 +485,8 @@ export class Mason {
   }
   /** Raised voussoirs round an opening, on the face at z looking along `side`. */
   archTrim(mat: Mat, x: number, y: number, z: number, w: number, spring: number, band: number, side = 1, kind: 'round' | 'pointed' | 'segment' | 'flat' = 'round', tint: Colour = TINT.white, seg = 12, proud = 0.09) {
+    if (this.fine(band, spring, () => this.archTrim(mat, x, y, z, w, spring, band, side, kind, tint, seg, proud))) return;
+    if (mat === 'ashlar' && band < 0.5) mat = 'dressed';
     const inner = Mason.archLine(w, spring, kind, seg), k = (w + band * 2) / w, outer: P2[] = inner.map(([a, b], i) => [i === 0 || i === inner.length - 1 ? a + Math.sign(a) * band : a * k, b <= spring ? (kind === 'flat' && b > 0 ? b + band : b) : spring + (b - spring) * k + 0]);
     const zf = z + side * proud;
     for (let i = 1; i < inner.length; i++) {
