@@ -24,7 +24,11 @@ export class StaticBatch {
   }
 
   add(geo: THREE.BufferGeometry, mat: THREE.Material, matrix: THREE.Matrix4) {
-    let g = geo.index ? geo.toNonIndexed() : geo.clone();
+    // (kept with its index: a box is 24 points, not 36, a ball a fifth of what it would be)
+    const g = geo.index && !geo.attributes.normal ? geo.toNonIndexed() : geo.clone();
+    g.morphAttributes = {};
+    g.clearGroups();
+    g.userData = {};
     g.applyMatrix4(this.tmp.copy(matrix));
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv' && k !== 'color') g.deleteAttribute(k);
     // Stylized foliage stores its palette in vertex colours. Normalize the
@@ -40,7 +44,7 @@ export class StaticBatch {
     } else g.deleteAttribute('color');
     if (!g.attributes.normal) g.computeVertexNormals();
     if (!g.attributes.uv) g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
-    g = g.index ? g.toNonIndexed() : g;
+    if (!g.index) g.setIndex(Array.from({ length: g.attributes.position.count }, (_, i) => i));
     const list = this.parts.get(mat) ?? [];
     list.push(g);
     this.parts.set(mat, list);

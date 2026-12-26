@@ -113,7 +113,7 @@ test('the veil: in the Dark nothing anyone built is solid, the ground still is, 
   expect(r.lifted.late).toBeCloseTo(13, 1);
 });
 
-test('Sunwheel crossings lay the red-sky Dark over the living land, keep health and tether, save a run, and recover on exhaustion and death', async ({ page }, info) => {
+test('Sunwheel crossings lay the Dark over the living land, keep health and tether, save a run, and recover on exhaustion and death', async ({ page }, info) => {
   test.setTimeout(800_000 * SLOW);
   const errors = await boot(page, '?test&save');
   const first = await page.evaluate(async () => {
@@ -140,7 +140,7 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
     const option = g.dialogue.options.find((o: any) => o.label.includes('enter the Dark'));
     option?.run();
     const entered = j.active,
-      look = { land: g.terrain.group.visible, veil: g.physics.veilUp, dark: (await import('/src/render/post.ts' as string)).DARK.value, trees: j.world?.trees.reduce((n: number, t: any) => n + t.count, 0) ?? 0 };
+      look = { land: g.terrain.group.visible, veil: g.physics.veilUp, dark: (await import('/src/render/post.ts' as string)).DARK.value, trees: (await j.prepare().ready, j.world?.scenery.warm(p.pos), j.world?.standing ?? 0) };
     const world = j.world;
     if (!world) return { entered, options };
     const initial = j.tether.run.left,
@@ -192,7 +192,8 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
     const farWheel = g.wheels.wheel.nodes().find((n: any) => n.id === 'dawn-glen');
     go(farWheel.pos.x + 3.2, farWheel.pos.z);
     g.stepSim(1);
-    const obstruction = g.physics.addBox(farWheel.pos.clone().add(new g.THREE.Vector3(0, 5, 0)), new g.THREE.Vector3(16, 5, 16));
+    // (reaching well below the wheel: the ground falls away from it)
+    const obstruction = g.physics.addBox(farWheel.pos.clone().add(new g.THREE.Vector3(0, 2, 0)), new g.THREE.Vector3(16, 10, 16));
     const refusedObstructed = !j.emerge(farWheel.id) && j.active && g.physics.veilUp;
     g.physics.removeStatic(obstruction);
     const crossed = j.emerge(farWheel.id),
@@ -294,7 +295,8 @@ test('Sunwheel crossings lay the red-sky Dark over the living land, keep health 
   expect(first.look!.land).toBe(true);
   expect(first.look!.veil).toBe(true);
   expect(first.look!.dark).toBe(1);
-  expect(first.look!.trees).toBeGreaterThan(50);
+  // (fewer than there were: a city stands on the other bank)
+  expect(first.look!.trees).toBeGreaterThan(35);
   expect(first.ray).not.toBeNull();
   expect(first.damaged!.hp).toBeGreaterThan(0);
   expect(first.damaged!.tether).toBeGreaterThan(2);

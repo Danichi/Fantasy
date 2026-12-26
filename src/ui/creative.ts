@@ -17,7 +17,7 @@ import { cameraWaterLevel } from '../world/waterLevel';
 //   Shift        fast        Alt        slow        Wheel   cruising speed
 //   T            next time of day      [ / ]   an hour back / on
 //   P            stop / start the clock
-//   C            next weather          R       puddles     N   snow cover
+//   C            next weather          R       puddles     N   snow cover   X   clear snow
 //   H            hide the panel        G       land here   F8  leave
 
 export interface CreativeDeps {
@@ -133,6 +133,7 @@ export class CreativeMode {
     for (const [name, kind] of SKIES) button(w, name, () => this.setWeather(kind)).dataset.sky = kind ?? 'auto';
     button(w, 'Puddles', () => (this.puddles = !this.puddles), 'R').dataset.role = 'puddles';
     button(w, 'Snow cover', () => (this.snowCover = !this.snowCover), 'N').dataset.role = 'snow';
+    button(w, 'Clear snow', () => this.clearSnow(), 'X');
     // Camera.
     const c = row('Camera');
     button(c, 'Slower', () => (this.speed = Math.max(1, this.speed / 1.6)));
@@ -158,7 +159,7 @@ export class CreativeMode {
     const help = document.createElement('div');
     help.className = 'help';
     help.textContent =
-      'Drag to look · Tab captures the mouse · WASD fly · Space/E up · Ctrl/Q down · Shift fast · Alt slow · Wheel speed · T time · [ ] hour · P clock · C weather · R puddles · N snow · H hide · G land · F8 leave';
+      'Drag to look · Tab captures the mouse · WASD fly · Space/E up · Ctrl/Q down · Shift fast · Alt slow · Wheel speed · T time · [ ] hour · P clock · C weather · R puddles · N snow · X clear snow · H hide · G land · F8 leave';
     this.panel.append(help);
     document.body.append(this.panel);
     const tag = document.createElement('div');
@@ -272,6 +273,7 @@ export class CreativeMode {
       this.setWeather(SKIES[(i + 1) % SKIES.length][1]);
     } else if (code === 'KeyR') this.puddles = !this.puddles;
     else if (code === 'KeyN') this.snowCover = !this.snowCover;
+    else if (code === 'KeyX') this.clearSnow();
     else if (code === 'KeyH') this.hide(!this.hidden);
     else if (code === 'KeyG') this.landHere();
     else if (code === 'Tab') {
@@ -310,6 +312,18 @@ export class CreativeMode {
       if (kind === 'clear' || kind === 'cloudy') w.p.wet = Math.min(w.p.wet, 0.15);
       else if (kind === 'rain' || kind === 'heavyRain' || kind === 'storm') w.p.wet = Math.max(w.p.wet, 0.8);
     }
+  }
+
+  private clearSnow() {
+    const w = this.d.weather;
+    this.snowCover = false;
+    w.clearSnow();
+    // Falling snow would only lay it again, so the sky clears with it.
+    if (w.forced === 'snow' || w.p.snow > 0.08) {
+      this.setWeather('clear');
+      w.p.snow = 0;
+      this.d.toast('Snow cleared, and the sky set to Clear.');
+    } else this.d.toast('Snow cleared.');
   }
 
   private landHere() {

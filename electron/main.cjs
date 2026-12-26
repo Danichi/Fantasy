@@ -16,7 +16,7 @@ const MIME = {
 
 // Let the game use the laptop's full GPU and never be throttled.
 app.commandLine.appendSwitch('ignore-gpu-blocklist');
-app.commandLine.appendSwitch('force_high_performance_gpu');
+app.commandLine.appendSwitch('force_high_performance_gpu'); // (the stronger of two chips: Windows hands out the weak one)
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
 app.commandLine.appendSwitch('disable-background-timer-throttling');
 // Music on the title screen, before the first click.

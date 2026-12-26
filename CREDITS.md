@@ -26,7 +26,6 @@ Models were simplified and their textures resized for real-time use.
 
 The visual overhaul uses CC0 assets from Quaternius, installed locally by `tools/install-visual-assets.mjs`.
 
-- Stylized Nature MegaKit: https://quaternius.com/packs/stylizednaturemegakit.html
 - Animated creatures (wolf, stag, goblin, orc): Quaternius CC0 assets mirrored in the public `Claude-gaming-world` asset repository; see its CREDITS.md for attribution: https://github.com/Master-Coder-Sudo/Claude-gaming-world/blob/main/CREDITS.md
 - Individual nature models are fetched through Drawcall Market: https://market.drawcall.ai/
 
@@ -57,4 +56,4 @@ Cut and layered by `tools/audio/` from recordings published on OpenGameArt.org u
 
 ## The adventurer and the wolf
 
-- The main character (`public/assets/characters/adventurer.glb`) and the wolf (`public/assets/creatures/wolf.glb`) are models supplied by the project's owner. Their surfaces and textures are used as they came; `tools/rig-hero/` and `tools/rig-wolf/` added the skeletons, seams and distance copies.
+- The main character (`public/assets/characters/adventurer.glb`) and the wolf (`public/assets/creatures/wolf.glb`) are models supplied by the project's owner. Their surfaces and textures are used as they came; `tools/rig-hero/` and `tools/rig-wolf/` added the skeletons, seams and distance copies, and `tools/thin-bodies.mjs` the lighter bodies seen in play (`adventurer-full.glb` is the main character as made).

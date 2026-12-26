@@ -7,7 +7,7 @@ import { physics } from '../physics/physics';
 import { mulberry32 } from '../core/math';
 import { worldUV, type WorldMats } from './buildings';
 import type { Interactable } from '../dungeon/instance';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 
 /** Trees keep clear of these (x, z, radius). */
 export const LANDMARK_CLEARINGS: [number, number, number][] = [[-180, -262, 24], [-92, -404, 7], [-300, -350, 17]];

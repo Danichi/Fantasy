@@ -200,5 +200,5 @@ export function stoneBridge(root: T.Group, c: Crossing, solids: ReturnType<typeo
   }
   const batch = new StaticBatch();
   batch.addObject(v);
-  batch.build(root, 100);
+  batch.build(root, 220);
 }

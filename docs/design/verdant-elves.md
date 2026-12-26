@@ -80,7 +80,7 @@ writing, begins to speak: Act IV of the main story starts here.
 |---|---|---|
 | Region | `world/regionDefinitions.ts`, `world/data/regions.json` | `verdantElves`: a band across the north from x −4.7 to +6.4 km, z −4.9 to −1.7 km; levels 12 to 40; forest ambience; the elves' faction |
 | Places | `regions.json` | The Elven Sanctum (−2842, −2931), Moonlight Glade (+3256, −2856) |
-| Trees | `world/stylizedNature.ts` | Forest relief already grows taller toward the north (×1.2 to ×2.1) |
+| Trees | `world/wildwood.ts` | Forest relief already grows taller toward the north (×1.2 to ×2.1) |
 | Road | `world/roadData.ts` | The Greenwood Road, Elder Glen to (−2800, −3000), gated at (−160, −700) by an elven marker stone |
 | Story | `quests/capitalQuests.ts` | The King sends you to "ruins older than the Crown, in the elven woods, under the mountains, beneath the sand" |
 | Magic | `paths/data.ts` | Windcaller, Lightbinder and the others; the secret Druid line isn't in yet |

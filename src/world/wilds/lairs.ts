@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { heightAt } from '../terrainHeight';
 import { road, pointAlong, distanceAlong } from '../roadNetwork';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { events } from '../../core/events';
 import { audio } from '../../audio/engine';
 import { LairKit } from './lairKit';

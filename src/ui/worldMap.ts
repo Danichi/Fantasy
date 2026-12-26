@@ -675,7 +675,7 @@ export class WorldMapUI {
       g.stroke();
     }
     g.setLineDash([]);
-    const STYLE: Record<string, [string, string]> = { ship: ['⛵', '#9fdcff'], wreck: ['✕', '#d8c8b0'], light: ['✸', '#ffe08a'], storm: ['☁', '#b8c0d8'], dest: ['⚓', '#ffd76a'], treasure: ['✖', '#ff6a4a'] };
+    const STYLE: Record<string, [string, string]> = { ship: ['⛵', '#9fdcff'], wreck: ['✕', '#d8c8b0'], light: ['✸', '#ffe08a'], storm: ['☁', '#b8c0d8'], dest: ['⚓', '#ffd76a'], treasure: ['✖', '#ff6a4a'], isle: ['·', '#fff4d8'] };
     g.textAlign = 'center';
     for (const m of this.seaMarkers()) {
       const p = this.worldToScreen(m.x, m.z);

@@ -86,6 +86,7 @@ float cloudShade(vec3 p,vec3 light){
 
 export const skyVolumeGL = /* glsl */ `
 uniform int cloudSteps;
+uniform vec3 skyGrid; // steps between the pixels drawn, and which of them these are
 float hashSky(vec3 p){
  p=fract(p*.1031);p+=dot(p,p.yzx+33.33);return fract((p.x+p.y)*p.z);
 }
@@ -111,8 +112,13 @@ vec3 firmament(vec3 d){
  marine=mix(marine,vec3(1.,.72,.42),dawn*.55*(1.-lift)*(.35+.65*max(mu,0.)))+solar*mie*.05;
  skyDay=mix(skyDay,marine,seaAir*.95);
  skyDay=mix(skyDay,vec3(.285,.35,.431)*(.87+.24*mass/6.),overcast*.88);
- vec3 col=mix(vec3(.003,.009,.029)+.024*exp(-altitude*6.),skyDay,day);
- col+=solar*day*(1.-smoothstep(.005,.008,length(d-sun)))*6.;
+ return mix(vec3(.003,.009,.029)+.024*exp(-altitude*6.),skyDay,day);
+}
+// What stands sharp in the sky, behind the clouds: the sun's disc, the stars, the moon.
+vec3 heavens(vec3 d){
+ float day=smoothstep(-.19,.085,sun.y);
+ vec3 solar=exp(-vec3(.054,.129,.291)*.55/sqrt(max(sun.y,0.)*max(sun.y,0.)+.003));
+ vec3 col=solar*day*(1.-smoothstep(.005,.008,length(d-sun)))*6.;
  // Sparse stars in direction space, with no panorama seam.
  if(night>.05&&d.y>0.){
   vec3 grid=d*315.;
@@ -141,7 +147,7 @@ float heap(vec3 p,float up){
  float curl=textureLod(cloudField,q.zxy/690.+.4,0.).r-.5;
  return (crown-up)/430.+billow*2.7+curl*1.15;
 }
-vec3 cumulus(vec3 d,vec3 back,vec3 light,vec3 beam,vec3 ambient){
+vec3 cumulus(vec3 d,vec3 back,vec3 light,vec3 beam,vec3 ambient,inout float open){
  float flat_=length(d.xz);
  if(d.y<.012||d.y>.62||flat_<.01)return back;
  vec2 e=cameraPosition.xz-ROADSTEAD,dir2=d.xz/flat_;
@@ -169,11 +175,15 @@ vec3 cumulus(vec3 d,vec3 back,vec3 light,vec3 beam,vec3 ambient){
   lit=max(lit,(1.-smoothstep(.0,.7,s))*(.35+.65*forward)*crownward);
   vec3 tone=ambient*(.5+.55*crownward)+beam*(.05+.92*lit+.8*forward*(1.-smoothstep(.0,1.1,s)));
   tone=mix(tone,back,1.-exp(-R/30000.));
-  col=mix(col,tone,a*smoothstep(.012,.04,d.y));
+  a*=smoothstep(.012,.04,d.y);
+  col=mix(col,tone,a);
+  open*=1.-a*seaAir;
  }
  return col;
 }
-vec3 cloudSky(vec3 d,vec3 back){
+// (a: how much of what lies behind the clouds still shows)
+vec4 cloudSky(vec3 d,vec3 back){
+ float open=1.;
  vec3 eye=cameraPosition;
  float slope=abs(d.y)<.0001?.0001:d.y;
  float a=(baseHeight-eye.y)/slope,b=(baseHeight+thickness-eye.y)/slope;
@@ -182,7 +192,7 @@ vec3 cloudSky(vec3 d,vec3 back){
  // Filter detail smaller than a marching interval. A fixed subpixel
  // offset breaks up slices near the horizon without temporal flicker.
  float footprint=clamp(log2(stepLen/12.),0.,3.);
- float offset=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.005837))));
+ float offset=fract(52.982*fract(dot(floor(gl_FragCoord.xy)*skyGrid.x+skyGrid.yz,vec2(.06711,.005837))));
  float t=start+stepLen*(.5+(offset-.5)*smoothstep(17.,110.,stepLen)*mix(.83,.72,seaAir));
  vec3 light=mix(sun,moon,smoothstep(.4,.6,night));
  float forward=pow(max(0.,dot(d,light)),9.);
@@ -191,8 +201,8 @@ vec3 cloudSky(vec3 d,vec3 back){
  beam=mix(beam,vec3(.052,.079,.14),night)*(1.-.77*overcast);
  vec3 ambient=mix(vec3(.37,.466,.61),vec3(.009,.017,.039),night)*(1.-.57*overcast);
  float overhead=mix(1.,smoothstep(.36,.6,d.y),seaAir);
- if(seaAir>.004)back=mix(back,cumulus(d,back,light,beam,ambient),seaAir);
- if(overhead<.004||end<=start)return back;
+ if(seaAir>.004)back=mix(back,cumulus(d,back,light,beam,ambient,open),seaAir);
+ if(overhead<.004||end<=start)return vec4(back,open);
  vec3 radiance=vec3(0.);
  float trans=1.;
  for(int i=0;i<32;i++){
@@ -208,6 +218,7 @@ vec3 cloudSky(vec3 d,vec3 back){
    }
    t+=stepLen;
  }
- return mix(back,radiance+trans*back,overhead*(1.-smoothstep(mix(1050.,5200.,seaAir),mix(5300.,9500.,seaAir),start)));
+ float near=overhead*(1.-smoothstep(mix(1050.,5200.,seaAir),mix(5300.,9500.,seaAir),start));
+ return vec4(mix(back,radiance+trans*back,near),open*mix(1.,trans,near));
 }
 `;

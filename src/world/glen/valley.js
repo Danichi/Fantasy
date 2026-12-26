@@ -1,5 +1,6 @@
 import { Q as bladeQuality, onGraphics } from '../../core/settings';
 import { Scatter } from '../scatter';
+import { thinned } from '../thinned';
 import { grassSnow, grassSnowGL } from '../../render/grassSnow';
 import { shoreGrowth } from './environment';
 import { trackGL, trackUniforms } from './tracks';
@@ -9,10 +10,16 @@ import {grassScale} from './habitat';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inCountry, sheetGL, coastTintGL } from './country';
+import { wildTintGL } from './wildTint';
+import { Turf } from './turf';
+import { coverOver, landReady } from '../groundCover';
+import { worldNoise } from '../../render/noise';
 import { strandAt } from '../coast/land';
-import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
+import { GROUND_ORDER } from '../../render/view';
+import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil, facet } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
+import { dug, fieldAt } from './cropland';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -95,12 +102,15 @@ export async function makeValley(renderer, fast) {
       reflecting: val(false),
       hasMirror: val(false),
       sun: val(sun),
+      sunTone: val(new T.Color(1, 1, 1)),
+      skyTone: val(new T.Color(1, 1, 1)),
       clock: val(0),
       sky: val(tex('sky')),
       mat: val(new M()),
       depth: val(shadow.depthTexture),
       baking: val(false),
     };
+  const plainTone = new T.Color(1, 1, 1);
   // Shared air flow. Bands drift across the pasture and break into smaller eddies.
 
   const mats = {};
@@ -179,7 +189,7 @@ export async function makeValley(renderer, fast) {
         skyGL +
         `
  varying vec3 P,N,C;varying vec2 tc;
- uniform vec3 sun;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
+ uniform vec3 sun,sunTone,skyTone;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
  uniform sampler2D occlusion,depth,base,normalTex,dirt,stones,straw;
  #ifdef LAND
  ${apronGL}
@@ -281,8 +291,8 @@ export async function makeValley(renderer, fast) {
  #ifdef TREE
  sh=1.;direct=.42;col*=vec3(.66,.76,.69);
  #endif
- vec3 ambient=vec3(.697,.708,.753)*(.83+.25*n.y);
- col*=ambient+vec3(.98,.846,.606)*sh*direct;
+ vec3 ambient=vec3(.697,.708,.753)*skyTone*(.83+.25*n.y);
+ col*=ambient+vec3(.98,.846,.606)*sunTone*sh*direct;
  if(!inside)col*=mix(1.,.94,sh);
  #ifdef LEAF
  float face=abs(dot(n,sun));
@@ -480,7 +490,12 @@ export async function makeValley(renderer, fast) {
   // Everything built so far went in house by house. Weld it into one mesh per
   // material and square of ground, so the village is dozens of draws, not hundreds.
   function weld() {
-    const cell = 110,
+    if (stones.i.length) {
+      batches.rock = { ...stones };
+      flush();
+      for (let k in stones) stones[k] = [];
+    }
+    const spot = new V(),
       byKind = new Map();
     for (let [k, obj] of loose) {
       if (obj.parent !== scene) continue; // (a gate's boards, which swing)
@@ -489,52 +504,50 @@ export async function makeValley(renderer, fast) {
     }
     loose.length = 0;
     for (let [k, list] of byKind) {
-      if (list.length < 2) continue;
-      let bins = new Map();
+      if (list.length < 2 && k !== 'rock') continue;
+      // (the river's rocks in smaller squares, so only those near by are drawn in full)
+      const cell = k === 'rock' ? 40 : 110;
+      // Every square shares the one set of points, so from afar they can go in a single draw.
+      let bins = new Map(),
+        all = { v: [], n: [], uv: [], c: [] };
       for (let { geometry: g } of list) {
         let p = g.attributes.position.array,
           index = g.index.array,
-          seat = new Map();
+          base = all.v.length / 3;
         for (let i = 0; i < index.length; i += 3) {
           let a = index[i] * 3,
             b = index[i + 1] * 3,
             c = index[i + 2] * 3;
           let id = Math.floor((p[a] + p[b] + p[c]) / 3 / cell) * 1000 + Math.floor((p[a + 2] + p[b + 2] + p[c + 2]) / 3 / cell);
           let bin = bins.get(id);
-          if (!bin) bins.set(id, (bin = { v: [], n: [], uv: [], c: [], i: [] }));
-          let seats = seat.get(id);
-          if (!seats) seat.set(id, (seats = new Int32Array(p.length / 3).fill(-1)));
+          if (!bin) bins.set(id, (bin = { i: [], box: new T.Box3() }));
           for (let j = 0; j < 3; j++) {
             let v = index[i + j];
-            if (seats[v] < 0) {
-              seats[v] = bin.v.length / 3;
-              let n = g.attributes.normal.array,
-                u = g.attributes.uv.array,
-                t = g.attributes.tint.array;
-              bin.v.push(p[v * 3], p[v * 3 + 1], p[v * 3 + 2]);
-              bin.n.push(n[v * 3], n[v * 3 + 1], n[v * 3 + 2]);
-              bin.uv.push(u[v * 2], u[v * 2 + 1]);
-              bin.c.push(t[v * 3], t[v * 3 + 1], t[v * 3 + 2]);
-            }
-            bin.i.push(seats[v]);
+            bin.i.push(base + v);
+            bin.box.expandByPoint(spot.fromArray(p, v * 3));
           }
         }
+        for (let x of p) all.v.push(x);
+        for (let x of g.attributes.normal.array) all.n.push(x);
+        for (let x of g.attributes.uv.array) all.uv.push(x);
+        for (let x of g.attributes.tint.array) all.c.push(x);
       }
       for (let obj of list) {
         scene.remove(obj);
         obj.geometry.dispose();
       }
+      let points = {
+        position: new T.Float32BufferAttribute(all.v, 3),
+        normal: new T.Float32BufferAttribute(all.n, 3),
+        uv: new T.Float32BufferAttribute(all.uv, 2),
+        tint: new T.Float32BufferAttribute(all.c, 3),
+      };
       for (let a of bins.values()) {
         let g = new T.BufferGeometry();
-        for (let [key, arr, size] of [
-          ['position', a.v, 3],
-          ['normal', a.n, 3],
-          ['uv', a.uv, 2],
-          ['tint', a.c, 3],
-        ])
-          g.setAttribute(key, new T.Float32BufferAttribute(arr, size));
+        for (let name in points) g.setAttribute(name, points[name]);
         g.setIndex(a.i);
-        g.computeBoundingSphere();
+        g.boundingBox = a.box;
+        g.boundingSphere = a.box.getBoundingSphere(new T.Sphere());
         let m = new T.Mesh(g, material(k));
         m.name = 'village ' + k;
         scene.add(m);
@@ -580,9 +593,12 @@ export async function makeValley(renderer, fast) {
             if (j < hi && i < right) indices.push(n, n + stride, n + 1, n + stride, n + stride + 1, n + 1);
           }
         tile.setIndex(indices);
+        tile.userData.keep = true; // (meadow roots read it: render/settled.ts)
         tile.boundingBox = bounds;
         tile.boundingSphere = bounds.getBoundingSphere(new T.Sphere());
-        scene.add(new T.Mesh(tile, o.material));
+        const land = new T.Mesh(tile, o.material);
+        land.renderOrder = GROUND_ORDER; // (after what stands on it: render/view.ts)
+        scene.add(land);
       }
     return o;
   }
@@ -593,7 +609,7 @@ export async function makeValley(renderer, fast) {
       v = road(x, z);
     let square = min(green(x, z), court(x, z) / 5.55) * 12;
     let trail = max(sm(0.75, -0.55, v), sm(12.6, 11.4, square), sm(2, 0.1, a));
-    let grain = field(x, z) ? 1 : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
+    let grain = fieldAt(x, z) ? ({ wheat: 0.35, barley: 0.35, stubble: 0.35, hay: 0.3 }[fieldAt(x, z).crop] ?? 0) : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
     if (z > 84) {
       let factor = sm(84, 129, z);
       trail = sm(0.5, -0.22, v + 0.57 * factor) * (1 - 0.85 * sm(-1.16, -1.92, v));
@@ -1292,43 +1308,57 @@ export async function makeValley(renderer, fast) {
     if (!a.has(k)) a.set(k, []);
     a.get(k).push([new M().compose(new V(x, y, z), q, new V(w, h, d)), color(c)]);
   }
+  const stones = { v: [], n: [], uv: [], c: [], i: [] };
+  function setStone(g, m, c) {
+    let { position: p, normal: n, uv: u } = g.attributes,
+      nn = new T.Matrix3().setFromMatrix4(m),
+      base = stones.v.length / 3,
+      v = new V();
+    for (let i = 0; i < p.count; i++) {
+      stones.v.push(...v.fromBufferAttribute(p, i).applyMatrix4(m));
+      stones.n.push(...v.fromBufferAttribute(n, i).applyMatrix3(nn).normalize());
+      stones.uv.push(u.getX(i), u.getY(i));
+      stones.c.push(...c);
+      if (!g.index) stones.i.push(base + i);
+    }
+    if (g.index) for (let i of g.index.array) stones.i.push(base + i);
+  }
+  // Every small thing in the village that there are many of: one crowd, so only
+  // those in sight and big enough to see are drawn, plainer the smaller they look.
+  const pieces = new Scatter('Village pieces', 24, 0),
+    pieceKinds = new Map();
   function done() {
     for (let [g, variants] of groups)
       for (let [k, list] of variants) {
-        let bins = new Map();
-        for (let pair of list) {
-          let e = pair[0].elements,
-            b = g.userData.ivy
-              ? Math.floor(e[12] / 19) * 1000 + Math.floor(e[14] / 19)
-              : list.length < 1700 && g.type !== 'SphereGeometry'
-                ? 0
-                : Math.floor(e[12] / 47) * 1000 + Math.floor(e[14] / 47);
-          if (!bins.has(b)) bins.set(b, []);
-          bins.get(b).push(pair);
-        }
-        for (let batch of bins.values()) {
-          let list = batch,
-            m = new T.InstancedMesh(g, material(k), list.length);
-          list.forEach(([a, c], i) => {
-            m.setMatrixAt(i, a);
-            m.setColorAt(i, c);
-          });
-          m.computeBoundingSphere();
-          scene.add(m);
-          if (g.userData.ivy) {
-            m.full = g;
-            forestLayers.push(m);
+        // (rocks come in many shapes with a few copies of each: as crowds they would be a draw for every shape)
+        if (k === 'rock') {
+          let less = thinned(g, 0.4),
+            pebble = thinned(g, 0.2);
+          for (let [m, c] of list) {
+            let wide = m.getMaxScaleOnAxis();
+            setStone(wide > 0.7 ? g : wide > 0.1 ? less : pebble, m, c);
           }
-          if (g === fruit || g.type === 'SphereGeometry')
-            details.push({ obj: m, sphere: m.boundingSphere, reach: g === pippin ? 47 : 62 });
-          else if (!g.userData.ivy) {
-            // Big enough to see from how far? (the largest of them, a little over a dot)
-            if (!g.boundingSphere) g.computeBoundingSphere();
-            let size = 0;
-            for (let [a] of list) size = max(size, a.getMaxScaleOnAxis());
-            details.push({ obj: m, sphere: m.boundingSphere, size: size * g.boundingSphere.radius });
+          continue;
+        }
+        let id = pieceKinds.get(g)?.get(k);
+        if (id === undefined) {
+          id = pieceKinds.size * 100 + (pieceKinds.get(g)?.size ?? 0);
+          if (!pieceKinds.has(g)) pieceKinds.set(g, new Map());
+          pieceKinds.get(g).set(k, id);
+          let round = g.type === 'SphereGeometry' || g === fruit;
+          let kind = { name: 'Village ' + k + ' pieces', material: material(k), reach: 1400, shadowFrom: 99 };
+          if (g.userData.ivy) pieces.kind(id, { ...kind, reach: 84, tiers: [{ geometry: farBough, every: 2 }, { geometry: lowBough, within: 45 }, { geometry: g, within: 12 }] });
+          else {
+            let n = (g.index ?? g.attributes.position).count / 3;
+            pieces.kind(id, {
+              ...kind,
+              reach: round ? (g === pippin ? 47 : 62) : 1400,
+              size: 1,
+              tiers: g === twig ? [{ geometry: stick }, { geometry: g, within: 40 }] : n < 40 ? [{ geometry: g }] : [{ geometry: thinned(g, 0.12) }, { geometry: thinned(g, 0.4), within: 120 }, { geometry: g, within: 48 }],
+            });
           }
         }
+        for (let [m, c] of list) pieces.add(id, m, c);
       }
     groups.clear();
   }
@@ -1536,7 +1566,8 @@ export async function makeValley(renderer, fast) {
   // The intermediate mesh preserves each individual leaf position and orientation.
   const mids = new Map(sprays.map((g, i) => [g, shoot([12, 10, 14][i], i, false, true)]));
   const woodShoot = shoot(9, 3);
-  const twig = new T.CylinderGeometry(0.39, 1, 1, 6, 1, true);
+  const twig = new T.CylinderGeometry(0.39, 1, 1, 6, 1, true),
+    stick = new T.CylinderGeometry(0.39, 1, 1, 3, 1, true);
   function limb(p, q, radius) {
     let seg = q.clone().sub(p),
       mid = q.clone().lerp(p, 0.5);
@@ -1552,15 +1583,14 @@ export async function makeValley(renderer, fast) {
     );
   }
   // The trees' sprays, all of them, sorted by distance as the camera moves.
-  const forestLayers = [],
-    lowBough = shoot(3, 0, true),
+  const lowBough = shoot(3, 0, true),
     farBough = shoot(2, 0, true).scale(1.55, 1.55, 1.55),
     boughs = new Scatter('Village boughs', 26, 0);
   {
     let kind = (id, tiers) => boughs.kind(id, { name: 'Boughs', material: material('leaf'), reach: 1400, shadowFrom: 99, tiers });
     let far = { geometry: farBough, every: 3 },
-      low = { geometry: lowBough, within: 165 };
-    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 88 }, { geometry: mids.get(g), within: 50 }, { geometry: g, within: 19 }]));
+      low = { geometry: lowBough, within: 112 };
+    sprays.forEach((g, i) => kind(i, [far, low, { geometry: distantSpray, within: 52 }, { geometry: mids.get(g), within: 30 }, { geometry: g, within: 13 }]));
     kind(3, [far, low, { geometry: distantSpray, within: 56 }, { geometry: woodShoot, within: 11 }]);
   }
   function leafFlush() {
@@ -1569,13 +1599,6 @@ export async function makeValley(renderer, fast) {
       if (!variants) continue;
       for (let list of variants.values()) for (let [m, c] of list) boughs.add(i, m, c);
       groups.delete(g);
-    }
-  }
-  function treeQuality(p, bake = false) {
-    for (let m of forestLayers) {
-      let d = bake ? 100 : m.boundingSphere.distanceToPoint(p) / bladeQuality.detail;
-      m.geometry = d < 13 ? m.full : lowBough;
-      m.visible = bake || d < 80;
     }
   }
   function tree(x, z, h, type = 0) {
@@ -1722,9 +1745,10 @@ export async function makeValley(renderer, fast) {
     if (sq(x, z) < 1.27 || (x < -35 && x > -85 && z < -28 && z > -75)) return;
     if (hypot(x, z) < 193 && (road(x, z) < 1.46 || hypot(x, z) < 22 || blocked(x, z, 1.16) || (z > 49 && abs(x) < 29))) return;
     // These trees keep their bifurcating woody framework throughout the playable area.
-    let near = abs(x) < 196 && abs(z) < 202;
+    let near = abs(x) < 196 && abs(z) < 202,
+      sown = fieldAt(x, z, 2);
     if (hypot(x, z) < 128) {
-      block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
+      if (!sown) block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
       r();
       r();
     }
@@ -1734,6 +1758,7 @@ export async function makeValley(renderer, fast) {
       a = r(-0.17, 0.17),
       b = r(-0.17, 0.17);
 
+    if (sown) return; // (after its rolls, so the rest of the trees stand where they did)
     if (hypot(x, z) >= 128) block(x, z, h * 0.078, h * 0.078, 0, h * 0.5);
     let key = Math.floor(x * 743 + z * 1171),
       variety = key % 4,
@@ -2393,8 +2418,7 @@ export async function makeValley(renderer, fast) {
   mist.frustumCulled = false;
   movable.add(mist);
   function updateOutdoor(ms, dt, p) {
-    for (let { obj, sphere, reach, size } of details) obj.visible = sphere.distanceToPoint(p) < (size ? (size * 0.55) / bladeQuality.speck : reach * min(1.2, 0.45 + 0.55 * bladeQuality.detail));
-    treeQuality(p);
+    for (let { obj, sphere, reach } of details) obj.visible = sphere.distanceToPoint(p) < reach * min(1.2, 0.45 + 0.55 * bladeQuality.detail);
     meadow(p, dt);
 
     for (let g of gates) {
@@ -2642,12 +2666,11 @@ export async function makeValley(renderer, fast) {
   // The root of each tuft sits on the exact triangle used by the landscape.
   // Progressive layers share the same positions across quality levels.
   const meadowGroup = new T.Group(),
-    sections = [16, 8, 8, 8, 16],
-    patches = sections.map(() => new Map());
+    sections = [16, 8, 8, 8, 16];
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const meadowUniforms = { uNoise: val(worldNoise()), snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex = trackGL + grassLightVertex + sheetGL + coastTintGL +
-    windGL + grassSnowGL +
+    windGL + grassSnowGL + wildTintGL +
     `
 uniform mat4 mat;
 uniform sampler2D depth;
@@ -2661,8 +2684,9 @@ void main(){
  vec2 root=roots.xz;
  float h=roots.w;
  float phase=traits.x*6.283185;
- float grain=step(1.,traits.y);
- float randomShade=traits.y-grain;
+ // Two and over: beyond the painted country (the whole part says what land it is).
+ float wild=step(1.5,traits.y),land=floor(traits.y-2.)/30.;
+ float randomShade=fract(traits.y);
  float range=length(root-walker.xz);
  float nearQuality=1.-low*.33;
  float fade=1.-smoothstep(.64,1.,range/(growth.z*nearQuality));
@@ -2680,7 +2704,7 @@ void main(){
  vec3 wind=breeze(base,clock);
  float flutter=sin(4.7*base.x+2.1*base.y-clock*6.2+seed)*.041;
  vec2 tilt=wind.xy*power*(1.+rain*.38)+vec2(flutter,.54*flutter);
- tilt+=forward*(.78+.24*seed)*(1.-.47*grain);
+ tilt+=forward*(.78+.24*seed);
  float press=0.;
  vec2 away=vec2(0.);
  if(range<9.){
@@ -2733,18 +2757,17 @@ void main(){
  float gloss=wind.z*(.47+.53*glint);
  float tint=clamp(.79*broad+.21*randomShade+.067*seed,0.,1.);
  vec3 hue=mix(vec3(.19,.455,.229),vec3(.68,.759,.258),tint);
- hue=mix(hue,vec3(.683,.453,.159)+vec3(.179,.186,.092)*tint,grain);
- vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48+grain*.41);
+ vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48);
  vec3 top=hue+vec3(.129,.089,.026)+vec3(.17,.129,.074)*glint;
  top+=vec3(.195,.18,.131)*gloss;
- top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
- float moor=smoothstep(1720.,2170.,root.x);
+ float moor=smoothstep(1720.,2170.,root.x)*(1.-wild);
  float gold=sere(root);
  float heather=moor*(1.-.9*gold)*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
  colour=mix(colour,colour*vec3(.88,.86,1.24),moor);
  colour=mix(colour,vec3(.57,.283,.533)*(.62+.48*seed),heather*smoothstep(.57,.93,along));
  colour=mix(colour,vec3(.72,.60,.25)*(.34+.86*along)*(.78+.4*seed),gold*(.30+.5*broad));
+ if(wild>.5)colour=wildGrass(root,land,along,randomShade)+vec3(.12,.1,.05)*(gloss+glint)*along;
  colour*=.82+.24*randomShade+.07*seed+.055*dot(eye,normalize(forward+.001));
  colour+=vec3(.017,.029,.016)*along;
  #ifdef EAR
@@ -2762,7 +2785,7 @@ void main(){
  // Filter the same irradiance map as distant clumps and the ground.
  float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
  vec2 fieldUV=landUV(root);
- vec4 survey=texture2D(tCountry,fieldUV);
+ vec4 survey=wild>.5?vec4(0.,0.,0.,1.):texture2D(tCountry,fieldUV);
  float openness=survey.a;
  grassLight(world,openness,county*woodShade(survey));
  float shelter=county*(1.-openness);
@@ -2839,8 +2862,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         return vertex(0, t, 0, C, t, u, v, x, y, z);
       }
       for (let axis of [0, 1])
-        for (let j = 0; j <= 4; j++) {
-          let t = j / 4,
+        for (let j = 0; j <= 2; j++) {
+          let t = j / 2,
             w = 0.004 * (1 - 0.4 * t),
             n = pos.length / 3;
           for (let s of [-1, 1]) vert(t, axis ? 0 : s * w, 0, axis ? s * w : 0);
@@ -2869,9 +2892,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
             x = cos(a),
             z = sin(a);
           let n = vert(t, 0, 0, 0, 0.43);
-          for (let s of [-1, 1]) vert(t, x * 0.013 - z * s * 0.006, 0.021, z * 0.013 + x * s * 0.006, 0.79);
-          vert(t, x * 0.022, 0.051, z * 0.022, 1);
-          idx.push(n, n + 1, n + 2, n + 1, n + 2, n + 3);
+          for (let s of [-1, 1]) vert(t, x * 0.018 - z * s * 0.007, 0.03 + 0.012 * s, z * 0.018 + x * s * 0.007, s < 0 ? 0.75 : 1);
+          idx.push(n, n + 1, n + 2);
         }
     }
     const g = new T.BufferGeometry();
@@ -2888,10 +2910,13 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   const layers = [
     [plantTemplate('leaf', 1, 52, 0.267, 0.043), grassShader, 4.1, 52],
     [plantTemplate('leaf', 2, 23, 0.16, 0.022), grassShader, 10, 23],
-    [plantTemplate('leaf', 4, 10.8, 0.109, 0.0125), grassShader, 24, 10.8],
+    [plantTemplate('leaf', 3, 10.8, 0.109, 0.0135), grassShader, 20, 10.8],
     [plantTemplate('ear', 0, 19, 0, 0), earShader, 9.45, 19],
     [plantTemplate('flower', 0, 30, 0, 0), flowerShader, 4.9, 30],
   ];
+  const patches = layers.map(([model, material], l) => new Turf(meadowGroup, 'Meadow ' + ['tufts, far', 'tufts', 'blades', 'ears', 'flowers'][l], model, material, ['roots', 'traits'], 3 + l));
+  // Each kind thins toward the end of its reach, where the coarser one already stands.
+  for (const [l, thin] of [[0, 0.35], [1, 0.4], [2, 0.45]]) patches[l].share = (d) => 1 - thin * sm(0.25, 0.95, d / (layers[l][3] * bladeQuality.grassReach + 0.01));
   // Ground coordinates follow PlaneGeometry's fixed diagonal even on steep slopes.
   function soil(x, z) {
     let { position, tint } = landSurface.geometry.attributes;
@@ -2917,32 +2942,50 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       trail = tint.getX(index) * (1 - dx - dz) + tint.getX(index + sign) * dx + tint.getX(index + 560 * sign) * dz;
     return [y, (sign * b * 559) / 352, (sign * c * 526) / 329, trail];
   }
-  function growTile(tile, level) {
-    let { x, z, id } = tile,
-      section = sections[level],
-      [template, material, density] = layers[level];
-    let base = id * 997 + level * 13,
+  function growTile({ x, z, id }, level) {
+    let section = sections[level],
+      density = layers[level][2];
+    let base = ((x * 1000 + z) / section) * 997 + level * 13,
       roots = [],
       traits = [],
       low = Infinity,
       high = -Infinity;
     const count = Math.ceil(section * section * density * bladeQuality.grassShare);
+    let beyond = null;
     for (let i = 0; i < count; i++) {
       let key = i * 29;
       let X = x + hash(base, key) * section,
         Z = z + hash(key + 53, base) * section;
       const town = inValley(X, Z);
-      if ((!town && (!county || !inCountry(X,Z))) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
-      let cereal = town ? field(X,Z) : grainAt(fieldIndex(X,Z));
-      if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
+      if (!town && !inCountry(X, Z)) {
+        // Other lands: the world map says what stands there (groundCover.ts).
+        const [grass, bloom, land] = (beyond ??= coverOver(x, z, section))(X, Z);
+        const roll = hash(key + 41, base + 77), pick = hash(base + 65, key), shade = hash(key + 21, base + 3);
+        if (roll >= grass * 0.85 || (level === 3 && pick > 0.2 * (1 - land)) || (level === 4 && pick > bloom * sm(0.5, 0.74, noise(X * 0.14, Z * 0.14 + 91) * 0.6 + noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.4))) continue;
+        if (fieldAt(X, Z)) continue;
+        const [y, u, v] = facet(X, Z, heightAt);
+        if (abs(u) + abs(v) > 1.5) continue;
+        const tall = (0.3 + 0.36 * noise(X * 0.098 + 8, Z * 0.098) + 0.16 * noise(X * 0.351, Z * 0.351)) * (0.83 + 0.23 * pick);
+        const kind = land < 0.18 ? 1 : land < 0.5 ? 0.72 : land < 0.84 ? 1.2 : 0.85;
+        roots.push(X, y - 0.029, Z, tall * kind * (0.55 + 0.45 * grass) * (level > 2 ? 1.18 : 1));
+        traits.push(hash(key + 91, base + 22), 2 + Math.round(land * 30) + 0.99 * shade, u, v);
+        low = min(low, y);
+        high = max(high, y);
+        continue;
+      }
+      if ((!town && !county) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43) || dug(X, Z)) continue;
+      // Sown ground belongs to the crops (glen/crops.ts); only a mown hayfield keeps its grass.
+      const sown = fieldAt(X, Z);
+      if ((sown && (sown.crop !== 'hay' || level > 2)) || (!town && grainAt(fieldIndex(X, Z)))) continue;
+      if (level === 3 && hash(key + 65, base + 89) > 0.33) continue;
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
       let [y, u, v, trail, sunlight] = ground;
-      const shadeDensity = town || cereal ? 0 : cover(X,Z);
+      const shadeDensity = town ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (!town && y < 4.2 && X > 2470 && strandAt(X, Z, y) > 0.3 + 0.6 * hash(key + 41, base + 77)) continue;
-      if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
-      const bankGrowth = town || cereal ? 1 : shoreGrowth(X, Z);
+      if ((y < (town ? 0.3 : 0.68) && X > -700) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
+      const bankGrowth = town ? 1 : shoreGrowth(X, Z);
       if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
@@ -2951,44 +2994,28 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let margin = sm(0.81, 0.042, trail + (0.5 - patch) * 0.247);
       if (Z > 84 && X > -13 && X < 18) margin *= 0.175 + 0.825 * sm(-0.89, 0.012, road(X, Z));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
-      let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
-      if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
-        let cut = town ? upkeep(X, Z) : 0;
-        h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
-      }
-      if (cereal) h *= 0.999 - 0.163 * pow(0.5 + 0.5 * sin(0.46 * Z + X * 3.65 + 0.16 * sin(Z * 0.52)), 5);
+      let h = margin * tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z)));
+      if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
+      let cut = sown ? 1 : town ? upkeep(X, Z) : 0;
+      h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       if (level === 3) {
-        if (h < 0.2 || (!cereal && leaf > sm(0.31, 0.83, patch) * 0.71)) continue;
+        if (h < 0.2 || leaf > sm(0.31, 0.83, patch) * 0.71) continue;
         h *= 1.16 + 0.12 * colour;
       } else if (level === 4) {
         let bed = noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.58 + noise(X * 0.14, Z * 0.14 + 91) * 0.42;
-        if (cereal || h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
+        if (h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
         h *= 1.1 + 0.27 * colour;
       }
       if (h < 0.065) continue;
       let phase = hash(key + 91, base + 22);
       roots.push(X, y - 0.029, Z, h);
-      traits.push(phase, (cereal ? 1 : 0) + 0.999 * colour, u, v);
+      traits.push(phase, 0.999 * colour, u, v);
       low = min(low, y);
       high = max(high, y);
     }
-    if (!roots.length) return null;
-    let g = new T.InstancedBufferGeometry();
-    g.setIndex(template.index.clone());
-    for (let name in template.attributes) g.setAttribute(name, template.attributes[name].clone());
-    g.setAttribute('roots', new T.InstancedBufferAttribute(new Float32Array(roots), 4));
-    g.setAttribute('traits', new T.InstancedBufferAttribute(new Float32Array(traits), 4));
-    g.instanceCount = roots.length / 4;
-    g.boundingSphere = new T.Sphere(
-      new V(x + section / 2, (low + high) / 2 + 0.5, z + section / 2),
-      hypot(section * 0.7072 + 1.55, (high - low) * 0.5 + 1.21),
-    );
-    let mesh = new T.Mesh(g, material);
-    mesh.receiveShadow = true;
-    mesh.renderOrder = 3 + level;
-    meadowGroup.add(mesh);
-    return mesh;
+    const tufts = [];
+    for (let i = 0; i < roots.length; i += 4) for (const list of [roots, traits]) for (let k = 0; k < 4; k++) tufts.push(list[i + k]);
+    patches[level].set(id, tufts, x + section / 2, roots.length ? (low + high) / 2 + 0.5 : 0, z + section / 2, roots.length ? hypot(section * 0.7072 + 1.55, (high - low) * 0.5 + 1.21) : 1);
   }
   let meadowKey,
     stepTime = 0;
@@ -3037,16 +3064,17 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
             radius = section * 0.7072 + 2.9,
             tiles = patches[l],
             span = Math.ceil((reach + radius) / section);
-          for (let [id, t] of tiles) {
-            let d = hypot(t.x + section / 2 - x, t.z + section / 2 - z) - radius;
-            if (t.mesh) t.mesh.visible = d < reach;
-            if (d > reach + 8) (uproot(t), tiles.delete(id));
+          tiles.reach = reach;
+          for (let id of [...tiles.keys()]) {
+            // (squares are numbered i * 8192 + j)
+            let i = Math.round(id / 8192), j = id - i * 8192;
+            if (hypot((i + 0.5) * section - x, (j + 0.5) * section - z) - radius > reach + 8) tiles.delete(id);
           }
           let left = Math.floor(x / section),
             top = Math.floor(z / section);
           for (let i = left - span; i <= left + span; i++)
             for (let j = top - span; j <= top + span; j++) {
-              let id = i * 1000 + j,
+              let id = i * 8192 + j,
                 X = i * section,
                 Z = j * section,
                 d = hypot(X + section / 2 - x, Z + section / 2 - z) - radius;
@@ -3060,22 +3088,14 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     for (let t0 = performance.now(); wanted.length && performance.now() - t0 < 1.5; ) sow(wanted.pop());
   }
   const wanted = [];
-  function sow({ l, id, x, z }) {
-    let tile = { x, z, id, mesh: null };
-    tile.mesh = growTile(tile, l);
-    patches[l].set(id, tile);
-  }
-  function uproot(t) {
-    if (!t.mesh) return;
-    meadowGroup.remove(t.mesh);
-    t.mesh.geometry.dispose();
+  function sow(square) {
+    // (ground whose heights are still on their way waits for the next look round)
+    if (landReady(square.x, square.z, sections[square.l])) growTile(square, square.l);
+    else meadowKey = NaN;
   }
   onGraphics((changed) => {
     if (!changed.has('grass')) return;
-    for (let tiles of patches) {
-      for (let t of tiles.values()) uproot(t);
-      tiles.clear();
-    }
+    for (let tiles of patches) tiles.clear();
     meadowKey = undefined;
   });
 
@@ -3279,13 +3299,12 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     lightCam.updateMatrixWorld();
     common.mat.value.multiplyMatrices(lightCam.projectionMatrix, lightCam.matrixWorldInverse);
     const target = renderer.getRenderTarget();
-    treeQuality(null, true);
     movable.visible = vapour.visible = water.visible = mill.visible = false;
     common.depth.value = null;
     common.baking.value = true;
     renderer.setRenderTarget(shadow);
     try {
-      boughs.withAll(() => renderer.render(village, lightCam), 1);
+      boughs.withAll(() => pieces.withAll(() => renderer.render(village, lightCam), 9), 1);
     } finally {
       renderer.setRenderTarget(target);
       common.depth.value = shadow.depthTexture;
@@ -3295,22 +3314,27 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   }
   weld();
   boughs.build();
-  scene.add(boughs.group);
+  pieces.build();
+  scene.add(boughs.group, pieces.group);
   village.add(...scene.children.slice());
   group.add(village, meadowGroup);
   let clock = 0;
   function update(dt, player, night, rain, light, wind, moisture = rain) {
     const near = Math.abs(player.x) < 1020 && Math.abs(player.z) < 1020;
     village.visible = near;
-    group.visible = near || (!!county && player.x > -1850 && player.x < 3770 && player.z > -1850 && player.z < 1760);
-    county?.update(dt, player, night, rain, light, moisture, wind);
-    if (!group.visible) return;
+    // (the turf goes everywhere; what is built and planted here, only so far)
+    group.visible = true;
+    county?.update(dt, player, night, rain, light, moisture, wind, near || (player.x > -1850 && player.x < 3770 && player.z > -2600 && player.z < 1760));
     renderer.getDrawingBufferSize(viewport);
     clock += dt;
     common.clock.value = clock;
     common.night.value = fieldNight.value = night;
     common.rain.value = rain;
     common.sun.value.copy(light);
+    // The village is painted by its own light: warm it and cool its shade as the sun sinks.
+    const low = (1 - T.MathUtils.smoothstep(light.y, 0.2, 0.68)) * (1 - night);
+    common.sunTone.value.setRGB(1.07 + 0.2 * low, 1.03 - 0.05 * low, 0.98 - 0.36 * low);
+    common.skyTone.value.setRGB(0.9 - 0.2 * low, 0.94 - 0.17 * low, 1.0 - 0.07 * low).lerp(plainTone, night);
     if (!near) {
       meadow(player, dt);
       return;

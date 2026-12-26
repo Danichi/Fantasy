@@ -85,7 +85,7 @@ function dead(kind: number, lod: number) {
 }
 
 /** Silhouette for the far hillsides: one shell for each bough of the specimen. */
-function distant(kind: Species) {
+function distant(kind: Species, copse = false) {
   const f = new Timber(kind), r = mulberry32(90 + kind);
   const blob = (c: T.Vector3, rx: number, ry: number, light: number) => {
     const top = f.point(c.clone().add(new V(0, ry, 0)), light * 1.15, 0, 0.4), start = f.p.length / 3, a = r() * 6;
@@ -93,6 +93,15 @@ function distant(kind: Species) {
     const low = f.point(c.clone().add(new V(0, -ry * 0.72, 0)), light * 0.5, 0, 0.4);
     for (let i = 0; i < 5; i++) { const n = start + ((i + 1) % 5); f.index.push(top, n, start + i, low, start + i, n); }
   };
+  if (copse) {
+    // Woods on the skyline: three or four masses of leaf to a crown.
+    const spire = kind === 16, slim = spire || kind === 2;
+    for (let i = 0; i < (spire ? 3 : 4); i++) {
+      const t = i / 3, a = i * 2.4 + kind, reach = spire ? 0.02 : slim ? 0.07 : 0.2 * (1 - t);
+      blob(new V(reach * cos(a) + (kind === 7 ? 0.2 : 0), (spire ? 0.26 : 0.4) + (spire ? 0.8 : 0.42) * t, reach * sin(a)), (spire ? 0.27 : slim ? 0.16 : 0.27) * (1 - (spire ? 0.75 : 0.25) * t), spire ? 0.25 : 0.22, 0.78 + 0.34 * t);
+    }
+    return f.mesh();
+  }
   if (kind === 16) {
     f.limb(new V(0, -0.07, 0), new V(0, 0.94, 0), 0.028, 0.004, 4);
     for (let i = 0; i < 7; i++) {
@@ -113,8 +122,11 @@ function distant(kind: Species) {
   }
   return f.mesh();
 }
-/** tier 0 far silhouette, then the specimen's own three levels. */
+/** tier -1 one of a wood on the skyline, 0 far silhouette, then the specimen's own three levels. */
+const models = new Map<string, T.BufferGeometry>();
 export function woodModel(kind: TreeKind, tier: number) {
-  if (kind >= 19) return dead(kind, tier - 1);
-  return tier === 0 ? distant(kind as Species) : living(kind as Species, tier - 1);
+  const id = kind + ':' + tier;
+  let g = models.get(id);
+  if (!g) models.set(id, (g = kind >= 19 ? dead(kind, tier - 1) : tier <= 0 ? distant(kind as Species, tier < 0) : living(kind as Species, tier - 1)));
+  return g;
 }

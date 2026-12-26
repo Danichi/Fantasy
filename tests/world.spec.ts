@@ -40,7 +40,7 @@ test('terrain and trees stream in and out without leaking', async ({ page }) => 
       geo: g.r.renderer.info.memory.geometries,
       bodies: g.physics.world.bodies.len(),
       tiles: g.terrain.tileCount,
-      veg: g.stylizedNature.tileCount,
+      veg: g.wildwood.tileCount,
     });
     await settle(1500);
     for (let k = 0; k < 20 && g.terrain.tileCount < 81; k++) await settle(250);

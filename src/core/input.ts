@@ -8,11 +8,11 @@ export type Action =
   | 'heavy' | 'technique' | 'techniqueLibrary'
   | 'attack' | 'offhand' | 'parry' | 'lockOn'
   | 'inventory' | 'skills' | 'help' | 'interact' | 'map' | 'originAbility'
-  | 'swimUp' | 'swimDown' | 'seaOrders' | 'seaAnchor' | 'seaReef' | 'seaLash' | 'seaMode' | 'seaTrimIn' | 'seaTrimOut' | 'seaCut' | 'seaSpyglass' | 'seaShot' | 'seaRow'
+  | 'swimUp' | 'swimDown' | 'seaOrders' | 'seaAnchor' | 'seaReef' | 'seaLash' | 'seaMode' | 'seaTrimIn' | 'seaTrimOut' | 'seaCut' | 'seaSpyglass' | 'seaHail' | 'seaShot' | 'seaRow'
   | 'slot1' | 'slot2' | 'slot3' | 'slot4' | 'slot5' | 'slot6' | 'slot7' | 'slot8';
 
 export const DEFAULT_BINDINGS: Record<Action, string[]> = {
-  swimUp: ['Space'], swimDown: ['KeyC'], seaOrders: ['KeyP'], seaAnchor: ['KeyF'], seaReef: ['KeyR'], seaLash: ['KeyL'], seaMode: ['KeyG'], seaTrimIn: ['KeyZ'], seaTrimOut: ['KeyX'], seaCut: ['KeyO'], seaSpyglass: ['KeyB'], seaShot: ['KeyT'], seaRow: ['KeyC'],
+  swimUp: ['Space'], swimDown: ['KeyC'], seaOrders: ['KeyP'], seaAnchor: ['KeyF'], seaReef: ['KeyR'], seaLash: ['KeyL'], seaMode: ['KeyG'], seaTrimIn: ['KeyZ'], seaTrimOut: ['KeyX'], seaCut: ['KeyO'], seaSpyglass: ['KeyB'], seaHail: ['KeyV'], seaShot: ['KeyT'], seaRow: ['KeyC'],
   forward: ['KeyW', 'ArrowUp'],
   back: ['KeyS', 'ArrowDown'],
   left: ['KeyA', 'ArrowLeft'],

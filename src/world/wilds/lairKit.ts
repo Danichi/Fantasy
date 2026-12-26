@@ -1,45 +1,21 @@
 import { fireSound } from '../../audio/places';
 import * as THREE from 'three';
-import { compressedGltf } from '../../core/gltf';
 import { mulberry32 } from '../../core/math';
 import { physics } from '../../physics/physics';
 import { heightAt } from '../terrainHeight';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { StaticBatch } from '../cityKit';
+import { Scatter } from '../scatter';
+import { wildTree } from '../glen/greenery';
+import { species, type Species } from '../glen/species';
 import { worldUV, type WorldMats } from '../buildings';
 
 // Set-dressing for the bosses' lairs, built from primitives (batched into a
-// few meshes per lair) plus the stylized tree and mushroom models from the
-// nature pack, instanced: a dense ring of old trees so each lair reads as a
+// few meshes per lair) and a dense ring of old trees so each lair reads as a
 // clearing deep in the wood. Bones, skulls and ribcages, totems and stakes,
 // standing stones, mud, pools, cave mouths, antler shrines.
 
-const NATURE = '/assets/vendor/stylized/';
-const TREE_FILES: [string, number][] = [['CommonTree_1.glb', 13], ['CommonTree_2.glb', 16], ['CommonTree_3.glb', 12], ['CommonTree_4.glb', 18], ['CommonTree_5.glb', 14]];
-const PINE_FILES: [string, number][] = [['Pine_1.glb', 17], ['Pine_2.glb', 21], ['Pine_4.glb', 18], ['Pine_5.glb', 15]];
-
-interface Proto { parts: { geo: THREE.BufferGeometry; mat: THREE.Material | THREE.Material[]; local: THREE.Matrix4 }[]; scale: number }
-const PROTOS = new Map<string, Promise<Proto>>();
-
-function proto(file: string, height: number) {
-  let p = PROTOS.get(file);
-  if (!p) {
-    p = compressedGltf.loadAsync(NATURE + file).then((g) => {
-      const root = g.scene;
-      root.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(root);
-      const inv = root.matrixWorld.clone().invert();
-      const parts: Proto['parts'] = [];
-      root.traverse((o) => {
-        const m = o as THREE.Mesh;
-        if (m.isMesh) parts.push({ geo: m.geometry, mat: m.material, local: inv.clone().multiply(m.matrixWorld) });
-      });
-      return { parts, scale: height / Math.max(0.01, box.max.y - box.min.y) };
-    });
-    PROTOS.set(file, p);
-  }
-  return p;
-}
+const BROAD: Species[] = [0, 0, 1, 1, 2], PINES: Species[] = [16, 16, 16, 7];
 
 /** One lair's dressing: a group to show/hide, and what's in it. */
 export class LairKit {
@@ -47,7 +23,7 @@ export class LairKit {
   readonly batch = new StaticBatch();
   readonly rnd: () => number;
   private cols = new Map<number, THREE.MeshStandardMaterial>();
-  private trees: { file: string; h: number; x: number; z: number; s: number; yaw: number }[] = [];
+  private trees: { kind: Species; h: number; x: number; z: number; s: number; yaw: number }[] = [];
   /** glowing bits to pulse (mushrooms, runes, the fire) */
   readonly glows: THREE.MeshStandardMaterial[] = [];
   /** fires and their flames */
@@ -294,42 +270,37 @@ export class LairKit {
 
   /**
    * A ring of old trees round the lair (pines or broadleaves), leaving a gap
-   * toward `openYaw` so there's a way in. Placed once their models load.
+   * toward `openYaw` so there's a way in.
    */
   treeRing(r0: number, r1: number, n: number, kind: 'tree' | 'pine' | 'mix', openYaw: number, gap = 0.6) {
-    const files = kind === 'tree' ? TREE_FILES : kind === 'pine' ? PINE_FILES : [...TREE_FILES, ...PINE_FILES];
+    const kinds = kind === 'tree' ? BROAD : kind === 'pine' ? PINES : [...BROAD, ...PINES];
     let placed = 0;
     for (let tries = 0; tries < n * 10 && placed < n; tries++) {
       const a = this.rnd() * Math.PI * 2;
       const off = Math.atan2(Math.sin(a - openYaw), Math.cos(a - openYaw));
       if (Math.abs(off) < gap) continue;
       const r = r0 + this.rnd() * (r1 - r0);
-      const [file, h] = files[Math.floor(this.rnd() * files.length)];
+      const sort = kinds[Math.floor(this.rnd() * kinds.length)], h = (sort === 16 ? 15 : 12) + ((r * 7.3) % 1) * 6;
       const x = this.x + Math.sin(a) * r, z = this.z + Math.cos(a) * r;
       if (this.trees.some((t) => (t.x - x) ** 2 + (t.z - z) ** 2 < 16)) continue;
-      this.trees.push({ file, h, x, z, s: 0.85 + this.rnd() * 0.45, yaw: this.rnd() * Math.PI * 2 });
+      this.trees.push({ kind: sort, h, x, z, s: 0.85 + this.rnd() * 0.45, yaw: this.rnd() * Math.PI * 2 });
       physics.addCylinder(new THREE.Vector3(x, this.y(x, z) + 2, z), 2, 0.45);
       placed++;
     }
   }
-  /** Pale-barked trees (a birch grove): our own trunks under the pack's canopies. */
+  /** A birch grove. */
   birches(r0: number, r1: number, n: number, openYaw: number) {
-    const bark = this.col(0xe8e4d8, 0.8), mark = this.col(0x2a2622, 1);
-    const crown = new THREE.MeshStandardMaterial({ color: 0x8aa84a, roughness: 0.9, flatShading: true });
     for (let k = 0; k < n; k++) {
       const a = this.rnd() * Math.PI * 2;
       if (Math.abs(Math.atan2(Math.sin(a - openYaw), Math.cos(a - openYaw))) < 0.5) continue;
       const r = r0 + this.rnd() * (r1 - r0), x = this.x + Math.sin(a) * r, z = this.z + Math.cos(a) * r;
-      const h = 9 + this.rnd() * 5;
-      this.add(new THREE.CylinderGeometry(0.16, 0.26, h, 7), bark, x, h / 2, z);
-      for (let b = 0; b < 4; b++) this.add(new THREE.CylinderGeometry(0.265, 0.265, 0.08, 7), mark, x, 1 + b * 1.7 + this.rnd(), z);
-      for (let c = 0; c < 3; c++) this.add(new THREE.IcosahedronGeometry(1.5 + this.rnd(), 0), crown, x + (this.rnd() - 0.5) * 2, h - 1 + c * 0.9, z + (this.rnd() - 0.5) * 2, this.rnd() * 3);
+      this.trees.push({ kind: 2, h: 10 + this.rnd() * 5, x, z, s: 1, yaw: this.rnd() * Math.PI * 2 });
       physics.addCylinder(new THREE.Vector3(x, this.y(x, z) + 2, z), 2, 0.3);
     }
   }
 
-  /** Bake the primitives and lay the trees in (async: the tree models load). */
-  async finish(scene: THREE.Scene) {
+  /** Bake the primitives and lay the trees in. */
+  finish(scene: THREE.Scene) {
     this.batch.build(this.group);
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;
@@ -339,27 +310,14 @@ export class LairKit {
       }
     });
     scene.add(this.group);
-    const byFile = new Map<string, typeof this.trees>();
-    for (const t of this.trees) byFile.set(t.file, [...(byFile.get(t.file) ?? []), t]);
-    const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3();
-    for (const [file, list] of byFile) {
-      try {
-        const pr = await proto(file, list[0].h);
-        for (const part of pr.parts) {
-          const inst = new THREE.InstancedMesh(part.geo, part.mat, list.length);
-          list.forEach((t, i) => {
-            q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), t.yaw);
-            mtx.compose(p.set(t.x, heightAt(t.x, t.z) - 0.1, t.z), q, s.setScalar(pr.scale * t.s)).multiply(part.local);
-            inst.setMatrixAt(i, mtx);
-          });
-          inst.castShadow = true;
-          inst.receiveShadow = true;
-          inst.computeBoundingSphere();
-          this.group.add(inst);
-        }
-      } catch (e) {
-        console.warn('[wilds] lair tree failed to load', file, e);
-      }
+    if (!this.trees.length) return;
+    const wood = new Scatter('Lair trees', 60), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+    for (const k of new Set(this.trees.map((t) => t.kind))) wood.kind(k, wildTree(k));
+    for (const t of this.trees) {
+      const h = t.h * t.s, w = h * 0.96;
+      wood.add(t.kind, new THREE.Matrix4().compose(new THREE.Vector3(t.x, heightAt(t.x, t.z) - 0.015 * h, t.z), q.setFromAxisAngle(up, t.yaw), new THREE.Vector3(w, h, w)),
+        new THREE.Color(species[t.kind].foliage).convertLinearToSRGB().multiplyScalar(0.78 + 0.05 * (t.yaw % 6)));
     }
+    this.group.add(wood.build().group);
   }
 }

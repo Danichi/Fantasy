@@ -6,7 +6,8 @@ import { finish } from './glen/masonry';
 import { gravewoodReach } from './glen/glenlands';
 import { landscapeWaterAt } from './landscape/layout';
 import { heightAt, roadDist, GRAVEWOOD, GRAVEWOOD_R, GRAVEYARD, graveyardDist } from './terrainHeight';
-import { GRASS_MASKS } from './groundWindow';
+import { bloom, swaying } from './glen/beckMeadow';
+import { GRASS_MASKS } from './groundCover';
 import { physics } from '../physics/physics';
 import { clamp, mulberry32, smoothstep } from '../core/math';
 import { events } from '../core/events';
@@ -166,7 +167,7 @@ export class Gravewood {
   /** the abomination's body, left where it fell */
   private corpse: OrcWarlord | null = null;
   /** flowers: instance data [x, y, z, delay, scale, yaw] and how long they've been growing */
-  private flowers: { stems: THREE.InstancedMesh; heads: THREE.InstancedMesh; data: Float32Array; n: number } | null = null;
+  private flowers: { heads: THREE.InstancedMesh; data: Float32Array; n: number } | null = null;
   private flowerT = -1;
   private time = 0;
 
@@ -644,24 +645,17 @@ export class Gravewood {
 
   // ---- flowers ---------------------------------------------------------------------------------
 
-  /** Stems and blossoms as two instanced meshes; each flower waits its turn, then grows. */
+  /** The flowers as one instanced mesh; each waits its turn, then grows. */
   private buildFlowers() {
     const n = FLOWERS_ON_BODY + FLOWERS_IN_YARD;
-    const stemGeo = new THREE.CylinderGeometry(0.012, 0.018, 0.34, 4);
-    stemGeo.translate(0, 0.17, 0);
-    const headGeo = new THREE.IcosahedronGeometry(0.075, 0);
-    headGeo.scale(1.3, 0.55, 1.3);
-    headGeo.translate(0, 0.36, 0);
-    const stems = new THREE.InstancedMesh(stemGeo, new THREE.MeshStandardMaterial({ color: 0x4f8a3a, roughness: 0.9 }), n);
-    const heads = new THREE.InstancedMesh(headGeo, new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6, emissive: 0x221a10 }), n);
+    const heads = new THREE.InstancedMesh(bloom({ petal: 0xffffff, back: 0xe8e0e8, disc: 0xf0b41e, petals: 6, reach: 0.075, cup: 0.4, tall: 0.36 }), swaying('1.'), n);
     const palette = [0xf2e8ff, 0xffd6e8, 0xfff1a8, 0xcfe6ff, 0xffb3c1, 0xe8d4ff, 0xffffff];
     const rnd = mulberry32(2024);
     for (let i = 0; i < n; i++) heads.setColorAt(i, new THREE.Color(palette[Math.floor(rnd() * palette.length)]));
-    stems.count = heads.count = 0;
-    stems.frustumCulled = heads.frustumCulled = false;
-    stems.castShadow = false;
-    this.group.add(stems, heads);
-    return { stems, heads, data: new Float32Array(n * 6), n };
+    heads.count = 0;
+    heads.frustumCulled = false;
+    this.group.add(heads);
+    return { heads, data: new Float32Array(n * 6), n };
   }
 
   /**
@@ -688,7 +682,7 @@ export class Gravewood {
       put(x, heightAt(x, z) - 0.02, z, 2.5 + d / 2.5 + rnd() * 2.5, 0.7 + rnd() * 0.9);
     }
     f.n = i;
-    f.stems.count = f.heads.count = i;
+    f.heads.count = i;
     this.flowerT = 0;
   }
 
@@ -696,7 +690,7 @@ export class Gravewood {
     const f = this.flowers;
     if (!f || this.flowerT < 0) return;
     const done = this.flowerT > 40;
-    if (done && f.stems.userData.final) return;
+    if (done && f.heads.userData.final) return;
     this.flowerT += dt;
     const m = new THREE.Matrix4(), q = new THREE.Quaternion(), s = new THREE.Vector3(), p = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     for (let i = 0; i < f.n; i++) {
@@ -706,12 +700,11 @@ export class Gravewood {
       const g = k * (1 + 0.15 * Math.sin(k * Math.PI));
       q.setFromAxisAngle(up, f.data[o + 5]);
       m.compose(p.set(f.data[o], f.data[o + 1], f.data[o + 2]), q, s.setScalar(Math.max(1e-4, g * f.data[o + 4])));
-      f.stems.setMatrixAt(i, m);
       f.heads.setMatrixAt(i, m);
     }
-    f.stems.instanceMatrix.needsUpdate = f.heads.instanceMatrix.needsUpdate = true;
+    f.heads.instanceMatrix.needsUpdate = true;
     if (f.heads.instanceColor) f.heads.instanceColor.needsUpdate = true;
-    if (done) f.stems.userData.final = true;
+    if (done) f.heads.userData.final = true;
   }
 
   /** A cleared Gravewood on load: the body where it fell, flowers already grown. */
