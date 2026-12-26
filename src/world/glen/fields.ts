@@ -1,4 +1,5 @@
 import { fieldMap } from '../../render/grassSnow';
+import { fieldAt, inset, makeField, sow, villageFields } from './cropland';
 export { fieldMap };
 import { landAt } from './environment';
 import { canopy } from './woods';
@@ -80,6 +81,8 @@ function holdings() {
 /** Burnt ground on the north field: a byre, a rick, a cart; the trodden rings round the ricks that stand. */
 const scorched = [[-33, -161, 8.5], [-29, -193, 5], [-6.6, -157, 5], [-15, -188, 3.4], [-26, -179, 3.4], [-14, -171, 3.4]] as const;
 export const plots = holdings();
+/** Grain plots too steep to plough, put down to grass once the hedges are planted. */
+const fallow = plots.filter((p) => p.grain && !sow(p.edge, p.tone));
 export const surveyMap = { value: null as T.DataTexture | null };
 function bakeSurvey() {
   if (surveyMap.value) return;
@@ -281,6 +284,17 @@ export function prepareFields() {
   return {
     shade,
     finish() {
+      // What is really sown: the hedges and trees above were placed by the first survey.
+      const repaint = (edge: Point[], crop: number) => {
+        const f = makeField(edge, 'wheat', 0);
+        for (let z = Math.floor(f.z0); z <= f.z1; z++) for (let x = Math.floor(f.x0); x <= f.x1; x++) {
+          const i = fieldIndex(x, z);
+          if (pixels[i + 2] < 90 && inset(f, x + .5, z + .5) > 0) pixels[i] = crop;
+        }
+      };
+      for (const p of fallow) repaint(p.edge, 16);
+      for (const p of plots) if (fieldAt(p.edge[0][0], p.edge[0][1], 1)?.crop === 'hay') repaint(p.edge, 16);
+      for (const f of villageFields) repaint(f.edge, f.crop === 'hay' ? 16 : 235);
       for (let z = -142; z <= 80; z++) for (let x = 176; x < 310; x++) {
         const i = fieldIndex(x, z);
         const wear = tread(x + .5, z + .5) * (.9 + .1 * Math.cos(z * 1.91 + x * 2.5));
@@ -525,7 +539,7 @@ export const countryGL = `
  }`;
 
 // Read the same two-metre triangle as terrain.tileGeometry, including the opposite diagonal.
-export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
+export function facet(x: number, z: number, at: (x: number, z: number) => number): [y: number, dx: number, dz: number] {
   let a = 2 * Math.floor(x * 0.5),
     originZ = 2 * Math.floor(z * 0.5);
   let dir = 2;
@@ -537,6 +551,11 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
   const h = at(a, originZ),
     dx = (at(a + dir, originZ) - h) / dir,
     dz = (at(a, originZ + dir) - h) / dir;
+  return [h + dx * (x - a) + dz * (z - originZ), dx, dz];
+}
+/** Height, slopes, wear and sunlight at a point of the country. */
+export function countrySoil(x: number, z: number, at: (x: number, z: number) => number) {
+  const [y, dx, dz] = facet(x, z, at);
   // Match the GPU's texel centres. Hard nearest-cell reads left square bites
   // out of the verge, and treating ambient shade as wear made bald tree rings.
   const glen = onGlenSheet(x, z), box = glen ? b : c2;
@@ -553,7 +572,7 @@ export function countrySoil(x: number, z: number, at: (x: number, z: number) => 
   const blend = (a: number, c: number, d: number, e: number) => ((a + (c - a) * tx) * (1 - tz) + (d + (e - d) * tx) * tz) / 255;
   const path = blend(wear(i), wear(right), wear(i + down), wear(right + down));
   const sun = blend(pixels[4 * i + 3], pixels[4 * right + 3], pixels[4 * (i + down) + 3], pixels[4 * (right + down) + 3]);
-  return [h + dx * (x - a) + dz * (z - originZ), dx, dz, path, sun];
+  return [y, dx, dz, path, sun];
 }
 
 // Both terrain passes share a strip of colour at the edge of the fine village mesh.

@@ -86,7 +86,7 @@ export function dangerTier(d: number) {
 
 /**
  * Woodland 0..1: the same grove noise the stylized nature scatter uses for
- * its copses on the open plains (StylizedNature.density), so "woods" here are
+ * its copses on the open plains (wildwood.ts), so "woods" here are
  * where the trees actually stand. The painted map's forest relief counts too.
  */
 export function woodAt(x: number, z: number) {

@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { WIND } from './grass';
 import { mulberry32 } from '../core/math';
 
 // Motes in the air (docs/ART-DIRECTION.md rule 5 and §8): pollen drifting around
@@ -12,6 +11,7 @@ const POLLEN_BOX = 36;
 export class Ambient {
   readonly group = new THREE.Group();
   private pollenCenter = { value: new THREE.Vector3() };
+  private clock = { value: 0 };
   private night = { value: 0 };
   private rnd = mulberry32(8080);
 
@@ -37,7 +37,7 @@ export class Ambient {
       transparent: true,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
-      uniforms: { uTime: WIND.uTime, uCenter: this.pollenCenter, uWind: WIND.uWindDir, uBox: { value: POLLEN_BOX }, uNight: this.night },
+      uniforms: { uTime: this.clock, uCenter: this.pollenCenter, uWind: { value: new THREE.Vector2(0.86, 0.5).normalize() }, uBox: { value: POLLEN_BOX }, uNight: this.night },
       vertexShader: /* glsl */ `
         attribute float aSeed;
         uniform float uTime, uBox, uNight; uniform vec3 uCenter; uniform vec2 uWind;
@@ -74,7 +74,8 @@ export class Ambient {
     this.group.add(pts);
   }
 
-  update(camera: THREE.Vector3) {
+  update(dt: number, camera: THREE.Vector3) {
+    this.clock.value += dt;
     this.pollenCenter.value.copy(camera);
   }
 

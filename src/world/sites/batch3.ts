@@ -509,7 +509,7 @@ export const HOLLOWTREE: SiteType = {
   build(c) {
     const k = c.kit, r = c.rnd;
     const st = c.state;
-    const bark = col(0x4a3a2a, 1), leaf = col(0x3a6a2a, 1), leaf2 = col(0x4a7a30, 1);
+    const bark = col(0x4a3a2a, 1);
     // The trunk: a wide flared cylinder with a split in front.
     const trunk = new THREE.CylinderGeometry(1.6, 2.4, 13, 14, 6, true, 0.35, Math.PI * 2 - 0.7);
     const p = trunk.getAttribute('position');
@@ -543,7 +543,7 @@ export const HOLLOWTREE: SiteType = {
     }
     for (let i = 0; i < 12; i++) {
       const a = r() * Math.PI * 2, d = 2 + r() * 5;
-      k.add(new THREE.IcosahedronGeometry(2.2 + r() * 1.4, 1), i % 2 ? leaf : leaf2, Math.cos(a) * d, 15 + r() * 4, Math.sin(a) * d, r() * 3, 0, 0, 0);
+      k.grow('leaves', Math.cos(a) * d, Math.sin(a) * d, 4.6 + r() * 1.6, 7 + r() * 2, 12.6 + r() * 4);
     }
     // The nest at the top of the hollow.
     const ny = 12.6;

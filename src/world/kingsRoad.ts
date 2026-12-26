@@ -11,7 +11,7 @@ import { buildHouse, worldUV, type WorldMats } from './buildings';
 import { heightAt } from './terrainHeight';
 import { physics } from '../physics/physics';
 import { mulberry32 } from '../core/math';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 import type { FX } from '../fx/particles';
 import { CREEK, CREEK_BRIDGE } from './roadData';
 import { AURELLE } from './portCity';

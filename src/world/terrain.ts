@@ -14,7 +14,6 @@ import { paintedGround } from '../render/painted';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { fbm } from '../core/math';
 import { physics } from '../physics/physics';
-import { FLOWER_GLSL } from './flowerNoise';
 
 // ---------------------------------------------------------------------------
 // Terrain rendering for the whole continent (heights live in terrainHeight.ts).
@@ -170,7 +169,6 @@ vFlooded=flooded; vWN = normal;`);
         uniform float uWet;
         vec3 terrainGlow = vec3(0.0);
         ${MEADOW_FIELD_GLSL.replace(/texture2D\((noiseTex, .*?)\)\./g, 'textureLod($1, 0.).')}
-        ${FLOWER_GLSL}
         // Rock strata shared by mountains, cliffs and mesas.
         vec3 strata(vec3 a, vec3 b, float y, vec4 fN, vec4 pN, float dist) {
           float band = sin(y * 0.33 + fN.g * 2.5 + pN.r * 6.0) * 0.5 + 0.5;
@@ -363,21 +361,6 @@ vFlooded=flooded; vWN = normal;`);
           }
         }
 
-        // Wildflowers on meadows: dots in the middle distance, a wash far away.
-        float meadow = smoothstep(0.1, 0.02, abs(bioL - dot(gNear, vec3(0.3, 0.55, 0.15))));
-        float fDens = (1.-smoothstep(.001,.14,vFlooded)) * meadow * (1.0 - snowW) * smoothstep(12.0, 18.0, dist);
-        if (fDens > 0.02) fDens *= flowerDensity(vWPos.xz);
-        if (fDens > 0.02) {
-          float kf = flowerKind(vWPos.xz);
-          vec3 fc = kf < 0.5 ? vec3(0.95, 0.93, 0.86) : kf < 1.5 ? vec3(0.95, 0.76, 0.14) : kf < 2.5 ? vec3(0.45, 0.5, 0.95) : vec3(0.86, 0.3, 0.2);
-          vec2 cellP = vWPos.xz * 3.0;
-          float pick = fh(floor(cellP));
-          float dotShape = smoothstep(0.24, 0.1, length(fract(cellP) - 0.5));
-          float mid = smoothstep(12.0, 18.0, dist) * (1.0 - smoothstep(45.0, 70.0, dist));
-          float flatGround = smoothstep(0.9, 0.97, wn.y);
-          col = mix(col, fc, step(pick, fDens * 0.22) * dotShape * 0.8 * mid * flatGround);
-          col = mix(col, mix(col, fc, 0.4), fDens * 0.1 * smoothstep(45.0, 70.0, dist));
-        }
         }
         ${countryGL}
         // Steep ground: rock strata (snowy ledges up high), moss on gentle ledges.

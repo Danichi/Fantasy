@@ -37,6 +37,7 @@ export interface Block {
   r: number;
   kinds: Map<number, Patch>;
   shown: boolean;
+  tag?: string;
 }
 /** One kind's items in one block. */
 interface Patch {
@@ -87,15 +88,18 @@ export class Scatter {
     if (!list) b.set(id, (list = []));
     list.push({ m, c });
   }
-  /** Everything is added: pack it, and start following the camera. */
-  build() {
-    for (const kinds of this.raw.values()) this.blocks.push(this.pack(kinds));
+  /** Everything is added: pack it, and start following the camera. (Land that comes and goes is built a piece at a time, each with a `tag` to drop it by.) */
+  build(tag?: string) {
+    for (const kinds of this.raw.values()) this.blocks.push({ ...this.pack(kinds), tag });
     this.raw.clear();
-    for (const [id, k] of this.kinds) {
-      this.crowds.set(id, k.tiers.map(({ geometry }, t) => this.crowd(k, geometry, t, 64)));
-    }
-    this.stop.push(inSidePictures((on) => this.plain(on)), beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
+    this.stale = true;
+    if (!this.stop.length) this.stop.push(inSidePictures((on) => this.plain(on)), beforeView((eye, frustum) => this.update(eye, frustum)), onGraphics(() => (this.stale = true)));
     return this;
+  }
+  /** Let go of what was built with this tag. */
+  drop(tag: string) {
+    this.blocks = this.blocks.filter((b) => b.tag !== tag);
+    this.stale = true;
   }
   /** After `build`: put down a block of new items, for ground that is planted as the walker comes. Hand it back to `lift`. */
   plant(kinds: Map<number, { m: T.Matrix4; c: T.Color }[]>) {
@@ -130,6 +134,7 @@ export class Scatter {
         for (let i = 0; i < n; i++) (list[i * every].m.toArray(p.thinM, i * 16), list[i * every].c.toArray(p.thinC, i * 3));
       } else (p.thinM = p.matrices), (p.thinC = p.colours);
       out.set(id, p);
+      if (!this.crowds.has(id)) this.crowds.set(id, k.tiers.map(({ geometry }, t) => this.crowd(k, geometry, t, 64)));
     }
     box.getBoundingSphere(one);
     return { x: one.center.x, y: one.center.y, z: one.center.z, r: one.radius + 2, kinds: out, shown: false };

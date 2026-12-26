@@ -7,16 +7,15 @@ test('terrain dressing is seeded, protects complete footprints, uses three batch
     await W.loadWorldMap();
     const T = await import('/src/world/terrainHeight.ts' as string),
       D = await import('/src/world/landscape/dressing.ts' as string),
-      N = await import('/src/world/stylizedNature.ts' as string),
+      N = await import('/src/world/wildwood.ts' as string),
       L = await import('/src/world/landscape/landscape.ts' as string),
       E = await import('/src/world/elves/layout.ts' as string),
       P = await import('/src/physics/physics.ts' as string),
-      THREE = await import('/node_modules/three/build/three.module.js' as string),
-      G = await import('/src/world/grass.ts' as string);
+      THREE = await import('/node_modules/three/build/three.module.js' as string);
     const S = await import('/src/player/traversalSurfaces.ts' as string);
     await P.physics.init();
     // Use the production nature protection queries without loading render assets.
-    const nature = Object.create(N.StylizedNature.prototype);
+    const nature = Object.create(N.Wildwood.prototype);
     Object.assign(nature, {
       clearings: [
         ...new L.Landscape({ scene: new THREE.Scene(), flags: {}, toast: () => {}, save: () => {} }).clearings,
@@ -72,13 +71,19 @@ test('terrain dressing is seeded, protects complete footprints, uses three batch
     const hidden = dressing.stats.instances === 0 && dressing.stats.colliders === 0;
     dressing.setVisible(true);
     dressing.reset();
-    const budgets = [12000, 26000, 38000, 110000, 200000].map((n) => {
-      const layers = G.grassLayout(n);
-      return {
-        roots: (layers[0].count * layers[0].blades) / n,
-        triangles: layers.reduce((sum: any, l: any) => sum + l.count * l.blades * (l.rows.length * 2 - 1), 0) / (n * 13.9),
-      };
-    });
+    // Grass by the lie of the land: thick on a meadow, none on city paving, at sea or in a clearing cut for something.
+    const cover = await import('/src/world/groundCover.ts' as string),
+      port = (await import('/src/world/portCity.ts' as string)).AURELLE;
+    const most = (x: number, z: number, r: number) => {
+      const at = cover.coverOver(x - r, z - r, r * 2);
+      let top = 0;
+      for (let a = -r; a <= r; a += r / 4) for (let b = -r; b <= r; b += r / 4) top = Math.max(top, at(x + a, z + b)[0]);
+      return top;
+    };
+    const turf = { meadow: most(-1050, -700, 40), market: most(port.marketBoard[0], port.marketBoard[1], 12), sea: most(5200, 300, 60), cut: 0 };
+    cover.GRASS_MASKS.push({ x: -1050, z: -700, r: 60, amount: 1 });
+    turf.cut = most(-1050, -700, 40);
+    cover.GRASS_MASKS.pop();
     return {
       anchors,
       climbable,
@@ -92,7 +97,7 @@ test('terrain dressing is seeded, protects complete footprints, uses three batch
       total,
       tall,
       bodies: P.physics.world.bodies.len() - start,
-      budgets,
+      turf,
       reserved: [nature.canPlace(0, 0, 10), nature.canPlace(-2842, -2931, 20), nature.canPlace(...((await import('/src/world/portCity.ts' as string)).AURELLE.marketBoard as [number, number]), 20)],
     };
   });
@@ -114,8 +119,6 @@ test('terrain dressing is seeded, protects complete footprints, uses three batch
     expect(c.draws).toBeLessThanOrEqual(3);
     expect(c.instances).toBeGreaterThan(20);
   }
-  for (const b of r.budgets) {
-    expect(b.roots).toBeGreaterThanOrEqual(1.79);
-    expect(b.triangles).toBeLessThan(1.25);
-  }
+  expect(r.turf.meadow).toBeGreaterThan(0.6);
+  expect([r.turf.market, r.turf.sea, r.turf.cut]).toEqual([0, 0, 0]);
 });

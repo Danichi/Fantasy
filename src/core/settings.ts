@@ -70,10 +70,7 @@ export interface QualitySettings {
   msaa: boolean;
   /** fur on creatures, the heaviest part of one */
   fur: boolean;
-  grassCount: number;
-  /** meadow grass blades near the camera (a sparse far layer adds 30%) */
-  grassBlades: number;
-  /** share of the Glen's own grass that grows, and how far out (0: none) */
+  /** share of the grass that grows, and how far out (0: none) */
   grassShare: number;
   grassReach: number;
   maxDynamicLights: number;
@@ -97,8 +94,6 @@ function numbers(g: Graphics): QualitySettings {
     post: g.effects,
     msaa: g.antialias === 'best',
     fur: g.detail !== 'low',
-    grassCount: Math.round(24000 * grass),
-    grassBlades: Math.round(90000 * grass),
     grassShare: Math.min(1, grass),
     grassReach: { off: 0, low: 0.55, medium: 0.72, high: 1, ultra: 1.2 }[g.grass],
     maxDynamicLights: { low: 1, medium: 2, high: 2, ultra: 4 }[g.detail],
@@ -228,8 +223,8 @@ export const Q: QualitySettings = numbers(G);
 // draw it as cheaply as possible so the simulation keeps real time.
 const lean = () => {
   if (!SOFTWARE_GL) return;
-  Object.assign(Q, { pixelRatio: 0.5, shadowMapSize: 1024, grassCount: 3000, grassBlades: 12000, particleScale: 0.4 });
-  if (TEST_MODE) Object.assign(Q, { pixelRatio: 0.25, shadows: false, grassCount: 600, grassBlades: 2000, particleScale: 0.2 });
+  Object.assign(Q, { pixelRatio: 0.5, shadowMapSize: 1024, particleScale: 0.4 });
+  if (TEST_MODE) Object.assign(Q, { pixelRatio: 0.25, shadows: false, particleScale: 0.2 });
 };
 lean();
 /** an automated test run on a software rasteriser (headless CI) */

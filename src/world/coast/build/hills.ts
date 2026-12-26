@@ -69,22 +69,13 @@ export function barrow(c: CoastYard) {
   stones(m, L, 0xefe6d2);
   on(m, x, z, yaw, () => { m.box('ashlar', 2.5, 4, 0.4, 0, -0.4, -0.6, { tint: 0xe9e2d0, solid: true }); m.decal('stoneSun', 1.7, 1.7, 0, 0.9, -0.37); });
 }
-/** Lavender by the thousand, vines on wires, and cypresses either side of the road to the brow. */
+/** The vines' posts and wires, and cypresses either side of the road to the brow. */
 function plantMile(c: CoastYard) {
   const { m } = c;
-  for (const p of lavenderRows()) on(m, p.x, p.z, p.yaw, () => {
-    const s = 0.86 + 0.34 * p.r, t = tone(0xffffff, 0.8 + 0.3 * p.r);
-    if (p.kind === 'lavender') {
-      m.leaves('lavender', 1.5 * s, 1.02 * s, 0, -0.06, 0, Math.PI / 2 + 0.3 * (p.r - 0.5), t, 0.12);
-      m.leaves('lavender', 1.35 * s, 0.95 * s, 0, -0.06, 0, 0.5 + p.r, t, -0.14);
-      m.leaves('lavender', 1.35 * s, 0.9 * s, 0, -0.06, 0, -0.6 - p.r, t, 0.14);
-      return;
-    }
+  // The plants themselves are a crowd of their own (coast/mile.ts); here, their posts and wires.
+  for (const p of lavenderRows()) if (p.kind === 'vine') on(m, p.x, p.z, p.yaw, () => {
     if (p.r < 0.26) m.beam('timber', [0, -0.3, 0], [0, 1.75, 0], 0.09, 0.09, TINT.oak, 5);
     m.beam('timber', [0, 1.42, -0.55], [0, 1.42, 0.55], 0.03, 0.03, TINT.iron, 3);
-    m.beam('timber', [0.05, -0.1, 0.1], [-0.04, 1.1, -0.06], 0.08, 0.07, TINT.dark, 5);
-    m.leaves('ivy', 1.5 * s, 1.15 * s, 0.06, 0.62, 0, Math.PI / 2 + 0.4 * (p.r - 0.5), tone(0xe2f0a8, 0.85 + 0.3 * p.r), 0.16);
-    m.leaves('ivy', 1.2 * s, 1.1 * s, -0.05, 0.75, 0, 0.7 + p.r, tone(0xd8e79a, 0.85 + 0.3 * p.r), -0.2);
   });
   let due = 0;
   for (let i = 1; i < COAST_ROAD.length; i++) {

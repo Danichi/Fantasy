@@ -14,7 +14,7 @@ import { events } from '../../core/events';
 import { mulberry32 } from '../../core/math';
 import { worldUV, type WorldMats } from '../buildings';
 import { StaticBatch } from '../cityKit';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { finish } from './masonry';
 import { flame, type OrcHooks } from './orcCamps';
 const { sin, cos, PI, hypot, atan2, abs, min } = Math;

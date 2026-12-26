@@ -10,11 +10,16 @@ import {grassScale} from './habitat';
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { inCountry, sheetGL, coastTintGL } from './country';
+import { wildTintGL } from './wildTint';
+import { Turf } from './turf';
+import { coverOver, landReady } from '../groundCover';
+import { worldNoise } from '../../render/noise';
 import { strandAt } from '../coast/land';
 import { GROUND_ORDER } from '../../render/view';
-import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil } from './fields';
+import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil, facet } from './fields';
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
+import { dug, fieldAt } from './cropland';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -604,7 +609,7 @@ export async function makeValley(renderer, fast) {
       v = road(x, z);
     let square = min(green(x, z), court(x, z) / 5.55) * 12;
     let trail = max(sm(0.75, -0.55, v), sm(12.6, 11.4, square), sm(2, 0.1, a));
-    let grain = field(x, z) ? 1 : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
+    let grain = fieldAt(x, z) ? ({ wheat: 0.35, barley: 0.35, stubble: 0.35, hay: 0.3 }[fieldAt(x, z).crop] ?? 0) : far * sm(0.41, 0.7, noise(x * 0.048, z * 0.043)) * 0.89;
     if (z > 84) {
       let factor = sm(84, 129, z);
       trail = sm(0.5, -0.22, v + 0.57 * factor) * (1 - 0.85 * sm(-1.16, -1.92, v));
@@ -1740,9 +1745,10 @@ export async function makeValley(renderer, fast) {
     if (sq(x, z) < 1.27 || (x < -35 && x > -85 && z < -28 && z > -75)) return;
     if (hypot(x, z) < 193 && (road(x, z) < 1.46 || hypot(x, z) < 22 || blocked(x, z, 1.16) || (z > 49 && abs(x) < 29))) return;
     // These trees keep their bifurcating woody framework throughout the playable area.
-    let near = abs(x) < 196 && abs(z) < 202;
+    let near = abs(x) < 196 && abs(z) < 202,
+      sown = fieldAt(x, z, 2);
     if (hypot(x, z) < 128) {
-      block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
+      if (!sown) block(x, z, h * 0.084, h * 0.084, 0, h * 0.5);
       r();
       r();
     }
@@ -1752,6 +1758,7 @@ export async function makeValley(renderer, fast) {
       a = r(-0.17, 0.17),
       b = r(-0.17, 0.17);
 
+    if (sown) return; // (after its rolls, so the rest of the trees stand where they did)
     if (hypot(x, z) >= 128) block(x, z, h * 0.078, h * 0.078, 0, h * 0.5);
     let key = Math.floor(x * 743 + z * 1171),
       variety = key % 4,
@@ -2659,12 +2666,11 @@ export async function makeValley(renderer, fast) {
   // The root of each tuft sits on the exact triangle used by the landscape.
   // Progressive layers share the same positions across quality levels.
   const meadowGroup = new T.Group(),
-    sections = [16, 8, 8, 8, 16],
-    patches = sections.map(() => new Map());
+    sections = [16, 8, 8, 8, 16];
   const footTrail = Array.from({ length: 6 }, () => new T.Vector3(9999, 9999, 0));
-  const meadowUniforms = { snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
+  const meadowUniforms = { uNoise: val(worldNoise()), snowLoad: grassSnow, ...common, ...trackUniforms, tCountry: fieldMap, steps: val(footTrail), low: val(0), walker: val(new V()), power: val(1) };
   const grassVertex = trackGL + grassLightVertex + sheetGL + coastTintGL +
-    windGL + grassSnowGL +
+    windGL + grassSnowGL + wildTintGL +
     `
 uniform mat4 mat;
 uniform sampler2D depth;
@@ -2678,8 +2684,9 @@ void main(){
  vec2 root=roots.xz;
  float h=roots.w;
  float phase=traits.x*6.283185;
- float grain=step(1.,traits.y);
- float randomShade=traits.y-grain;
+ // Two and over: beyond the painted country (the whole part says what land it is).
+ float wild=step(1.5,traits.y),land=floor(traits.y-2.)/30.;
+ float randomShade=fract(traits.y);
  float range=length(root-walker.xz);
  float nearQuality=1.-low*.33;
  float fade=1.-smoothstep(.64,1.,range/(growth.z*nearQuality));
@@ -2697,7 +2704,7 @@ void main(){
  vec3 wind=breeze(base,clock);
  float flutter=sin(4.7*base.x+2.1*base.y-clock*6.2+seed)*.041;
  vec2 tilt=wind.xy*power*(1.+rain*.38)+vec2(flutter,.54*flutter);
- tilt+=forward*(.78+.24*seed)*(1.-.47*grain);
+ tilt+=forward*(.78+.24*seed);
  float press=0.;
  vec2 away=vec2(0.);
  if(range<9.){
@@ -2750,18 +2757,17 @@ void main(){
  float gloss=wind.z*(.47+.53*glint);
  float tint=clamp(.79*broad+.21*randomShade+.067*seed,0.,1.);
  vec3 hue=mix(vec3(.19,.455,.229),vec3(.68,.759,.258),tint);
- hue=mix(hue,vec3(.683,.453,.159)+vec3(.179,.186,.092)*tint,grain);
- vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48+grain*.41);
+ vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48);
  vec3 top=hue+vec3(.129,.089,.026)+vec3(.17,.129,.074)*glint;
  top+=vec3(.195,.18,.131)*gloss;
- top*=1.-.11*grain;
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
- float moor=smoothstep(1720.,2170.,root.x);
+ float moor=smoothstep(1720.,2170.,root.x)*(1.-wild);
  float gold=sere(root);
  float heather=moor*(1.-.9*gold)*smoothstep(.70,1.44,sin(.42*root.x+sin(root.y*.77))+cos(.63*root.y+.12*root.x)+.39*randomShade);
  colour=mix(colour,colour*vec3(.88,.86,1.24),moor);
  colour=mix(colour,vec3(.57,.283,.533)*(.62+.48*seed),heather*smoothstep(.57,.93,along));
  colour=mix(colour,vec3(.72,.60,.25)*(.34+.86*along)*(.78+.4*seed),gold*(.30+.5*broad));
+ if(wild>.5)colour=wildGrass(root,land,along,randomShade)+vec3(.12,.1,.05)*(gloss+glint)*along;
  colour*=.82+.24*randomShade+.07*seed+.055*dot(eye,normalize(forward+.001));
  colour+=vec3(.017,.029,.016)*along;
  #ifdef EAR
@@ -2779,7 +2785,7 @@ void main(){
  // Filter the same irradiance map as distant clumps and the ground.
  float county=smoothstep(0.,8.,max(abs(root.x-2.)-175.,abs(root.y-19.5)-163.5));
  vec2 fieldUV=landUV(root);
- vec4 survey=texture2D(tCountry,fieldUV);
+ vec4 survey=wild>.5?vec4(0.,0.,0.,1.):texture2D(tCountry,fieldUV);
  float openness=survey.a;
  grassLight(world,openness,county*woodShade(survey));
  float shelter=county*(1.-openness);
@@ -2856,8 +2862,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         return vertex(0, t, 0, C, t, u, v, x, y, z);
       }
       for (let axis of [0, 1])
-        for (let j = 0; j <= 4; j++) {
-          let t = j / 4,
+        for (let j = 0; j <= 2; j++) {
+          let t = j / 2,
             w = 0.004 * (1 - 0.4 * t),
             n = pos.length / 3;
           for (let s of [-1, 1]) vert(t, axis ? 0 : s * w, 0, axis ? s * w : 0);
@@ -2886,9 +2892,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
             x = cos(a),
             z = sin(a);
           let n = vert(t, 0, 0, 0, 0.43);
-          for (let s of [-1, 1]) vert(t, x * 0.013 - z * s * 0.006, 0.021, z * 0.013 + x * s * 0.006, 0.79);
-          vert(t, x * 0.022, 0.051, z * 0.022, 1);
-          idx.push(n, n + 1, n + 2, n + 1, n + 2, n + 3);
+          for (let s of [-1, 1]) vert(t, x * 0.018 - z * s * 0.007, 0.03 + 0.012 * s, z * 0.018 + x * s * 0.007, s < 0 ? 0.75 : 1);
+          idx.push(n, n + 1, n + 2);
         }
     }
     const g = new T.BufferGeometry();
@@ -2905,10 +2910,13 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   const layers = [
     [plantTemplate('leaf', 1, 52, 0.267, 0.043), grassShader, 4.1, 52],
     [plantTemplate('leaf', 2, 23, 0.16, 0.022), grassShader, 10, 23],
-    [plantTemplate('leaf', 4, 10.8, 0.109, 0.0125), grassShader, 24, 10.8],
+    [plantTemplate('leaf', 3, 10.8, 0.109, 0.0135), grassShader, 20, 10.8],
     [plantTemplate('ear', 0, 19, 0, 0), earShader, 9.45, 19],
     [plantTemplate('flower', 0, 30, 0, 0), flowerShader, 4.9, 30],
   ];
+  const patches = layers.map(([model, material], l) => new Turf(meadowGroup, 'Meadow ' + ['tufts, far', 'tufts', 'blades', 'ears', 'flowers'][l], model, material, ['roots', 'traits'], 3 + l));
+  // Each kind thins toward the end of its reach, where the coarser one already stands.
+  for (const [l, thin] of [[0, 0.35], [1, 0.4], [2, 0.45]]) patches[l].share = (d) => 1 - thin * sm(0.25, 0.95, d / (layers[l][3] * bladeQuality.grassReach + 0.01));
   // Ground coordinates follow PlaneGeometry's fixed diagonal even on steep slopes.
   function soil(x, z) {
     let { position, tint } = landSurface.geometry.attributes;
@@ -2934,32 +2942,50 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       trail = tint.getX(index) * (1 - dx - dz) + tint.getX(index + sign) * dx + tint.getX(index + 560 * sign) * dz;
     return [y, (sign * b * 559) / 352, (sign * c * 526) / 329, trail];
   }
-  function growTile(tile, level) {
-    let { x, z, id } = tile,
-      section = sections[level],
-      [template, material, density] = layers[level];
-    let base = id * 997 + level * 13,
+  function growTile({ x, z, id }, level) {
+    let section = sections[level],
+      density = layers[level][2];
+    let base = ((x * 1000 + z) / section) * 997 + level * 13,
       roots = [],
       traits = [],
       low = Infinity,
       high = -Infinity;
     const count = Math.ceil(section * section * density * bladeQuality.grassShare);
+    let beyond = null;
     for (let i = 0; i < count; i++) {
       let key = i * 29;
       let X = x + hash(base, key) * section,
         Z = z + hash(key + 53, base) * section;
       const town = inValley(X, Z);
-      if ((!town && (!county || !inCountry(X,Z))) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43)) continue;
-      let cereal = town ? field(X,Z) : grainAt(fieldIndex(X,Z));
-      if ((level === 3 && !cereal && hash(key + 65, base + 89) > 0.33) || (level === 4 && cereal)) continue;
+      if (!town && !inCountry(X, Z)) {
+        // Other lands: the world map says what stands there (groundCover.ts).
+        const [grass, bloom, land] = (beyond ??= coverOver(x, z, section))(X, Z);
+        const roll = hash(key + 41, base + 77), pick = hash(base + 65, key), shade = hash(key + 21, base + 3);
+        if (roll >= grass * 0.85 || (level === 3 && pick > 0.2 * (1 - land)) || (level === 4 && pick > bloom * sm(0.5, 0.74, noise(X * 0.14, Z * 0.14 + 91) * 0.6 + noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.4))) continue;
+        if (fieldAt(X, Z)) continue;
+        const [y, u, v] = facet(X, Z, heightAt);
+        if (abs(u) + abs(v) > 1.5) continue;
+        const tall = (0.3 + 0.36 * noise(X * 0.098 + 8, Z * 0.098) + 0.16 * noise(X * 0.351, Z * 0.351)) * (0.83 + 0.23 * pick);
+        const kind = land < 0.18 ? 1 : land < 0.5 ? 0.72 : land < 0.84 ? 1.2 : 0.85;
+        roots.push(X, y - 0.029, Z, tall * kind * (0.55 + 0.45 * grass) * (level > 2 ? 1.18 : 1));
+        traits.push(hash(key + 91, base + 22), 2 + Math.round(land * 30) + 0.99 * shade, u, v);
+        low = min(low, y);
+        high = max(high, y);
+        continue;
+      }
+      if ((!town && !county) || green(X, Z) < 1.022 || court(X, Z) < 5.6 || (abs(X - 64) < 16 && abs(Z - 12) < 3.43) || dug(X, Z)) continue;
+      // Sown ground belongs to the crops (glen/crops.ts); only a mown hayfield keeps its grass.
+      const sown = fieldAt(X, Z);
+      if ((sown && (sown.crop !== 'hay' || level > 2)) || (!town && grainAt(fieldIndex(X, Z)))) continue;
+      if (level === 3 && hash(key + 65, base + 89) > 0.33) continue;
       let ground = town ? soil(X,Z) : countrySoil(X,Z,heightAt);
       if (!ground) continue;
       let [y, u, v, trail, sunlight] = ground;
-      const shadeDensity = town || cereal ? 0 : cover(X,Z);
+      const shadeDensity = town ? 0 : cover(X,Z);
       if(shadeDensity > 0 && hash(key+173,base+619) < sm(.13,.87,shadeDensity)) continue;
       if (!town && y < 4.2 && X > 2470 && strandAt(X, Z, y) > 0.3 + 0.6 * hash(key + 41, base + 77)) continue;
-      if (y < (town ? 0.3 : 0.68) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
-      const bankGrowth = town || cereal ? 1 : shoreGrowth(X, Z);
+      if ((y < (town ? 0.3 : 0.68) && X > -700) || trail > 0.88 || abs(u) + abs(v) > 1.32 || blocked(X, Z, 0.029)) continue;
+      const bankGrowth = town ? 1 : shoreGrowth(X, Z);
       if (bankGrowth < 1 && hash(key + 707, base + 219) >= bankGrowth) continue;
       let colour = hash(key + 21, base + 3);
       let leaf = hash(base + 65, key),
@@ -2968,44 +2994,28 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
       let margin = sm(0.81, 0.042, trail + (0.5 - patch) * 0.247);
       if (Z > 84 && X > -13 && X < 18) margin *= 0.175 + 0.825 * sm(-0.89, 0.012, road(X, Z));
       let tall = (0.331 + 0.41 * lush + 0.18 * patch) * (0.83 + 0.23 * leaf);
-      let h = margin * (cereal ? 0.88 + 0.19 * patch + 0.146 * leaf : tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z))));
-      if (!cereal) {
-        if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
-        let cut = town ? upkeep(X, Z) : 0;
-        h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
-      }
-      if (cereal) h *= 0.999 - 0.163 * pow(0.5 + 0.5 * sin(0.46 * Z + X * 3.65 + 0.16 * sin(Z * 0.52)), 5);
+      let h = margin * tall * lerp(0.55, 1, sm(1.04, 1.74, sq(X, Z)));
+      if(!town) h*=grassScale(X,Z,Math.hypot(u,v),trail,sunlight)*(1-.73*shadeDensity)*(.18+.82*bankGrowth);
+      let cut = sown ? 1 : town ? upkeep(X, Z) : 0;
+      h = lerp(h, margin * (0.139 + 0.042 * patch + 0.026 * leaf), cut);
       if (level === 3) {
-        if (h < 0.2 || (!cereal && leaf > sm(0.31, 0.83, patch) * 0.71)) continue;
+        if (h < 0.2 || leaf > sm(0.31, 0.83, patch) * 0.71) continue;
         h *= 1.16 + 0.12 * colour;
       } else if (level === 4) {
         let bed = noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.58 + noise(X * 0.14, Z * 0.14 + 91) * 0.42;
-        if (cereal || h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
+        if (h < 0.256 || leaf > sm(0.525, 0.793, bed) * 0.95) continue;
         h *= 1.1 + 0.27 * colour;
       }
       if (h < 0.065) continue;
       let phase = hash(key + 91, base + 22);
       roots.push(X, y - 0.029, Z, h);
-      traits.push(phase, (cereal ? 1 : 0) + 0.999 * colour, u, v);
+      traits.push(phase, 0.999 * colour, u, v);
       low = min(low, y);
       high = max(high, y);
     }
-    if (!roots.length) return null;
-    let g = new T.InstancedBufferGeometry();
-    g.setIndex(template.index.clone());
-    for (let name in template.attributes) g.setAttribute(name, template.attributes[name].clone());
-    g.setAttribute('roots', new T.InstancedBufferAttribute(new Float32Array(roots), 4));
-    g.setAttribute('traits', new T.InstancedBufferAttribute(new Float32Array(traits), 4));
-    g.instanceCount = roots.length / 4;
-    g.boundingSphere = new T.Sphere(
-      new V(x + section / 2, (low + high) / 2 + 0.5, z + section / 2),
-      hypot(section * 0.7072 + 1.55, (high - low) * 0.5 + 1.21),
-    );
-    let mesh = new T.Mesh(g, material);
-    mesh.receiveShadow = true;
-    mesh.renderOrder = 3 + level;
-    meadowGroup.add(mesh);
-    return mesh;
+    const tufts = [];
+    for (let i = 0; i < roots.length; i += 4) for (const list of [roots, traits]) for (let k = 0; k < 4; k++) tufts.push(list[i + k]);
+    patches[level].set(id, tufts, x + section / 2, roots.length ? (low + high) / 2 + 0.5 : 0, z + section / 2, roots.length ? hypot(section * 0.7072 + 1.55, (high - low) * 0.5 + 1.21) : 1);
   }
   let meadowKey,
     stepTime = 0;
@@ -3054,16 +3064,17 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
             radius = section * 0.7072 + 2.9,
             tiles = patches[l],
             span = Math.ceil((reach + radius) / section);
-          for (let [id, t] of tiles) {
-            let d = hypot(t.x + section / 2 - x, t.z + section / 2 - z) - radius;
-            if (t.mesh) t.mesh.visible = d < reach;
-            if (d > reach + 8) (uproot(t), tiles.delete(id));
+          tiles.reach = reach;
+          for (let id of [...tiles.keys()]) {
+            // (squares are numbered i * 8192 + j)
+            let i = Math.round(id / 8192), j = id - i * 8192;
+            if (hypot((i + 0.5) * section - x, (j + 0.5) * section - z) - radius > reach + 8) tiles.delete(id);
           }
           let left = Math.floor(x / section),
             top = Math.floor(z / section);
           for (let i = left - span; i <= left + span; i++)
             for (let j = top - span; j <= top + span; j++) {
-              let id = i * 1000 + j,
+              let id = i * 8192 + j,
                 X = i * section,
                 Z = j * section,
                 d = hypot(X + section / 2 - x, Z + section / 2 - z) - radius;
@@ -3077,22 +3088,14 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     for (let t0 = performance.now(); wanted.length && performance.now() - t0 < 1.5; ) sow(wanted.pop());
   }
   const wanted = [];
-  function sow({ l, id, x, z }) {
-    let tile = { x, z, id, mesh: null };
-    tile.mesh = growTile(tile, l);
-    patches[l].set(id, tile);
-  }
-  function uproot(t) {
-    if (!t.mesh) return;
-    meadowGroup.remove(t.mesh);
-    t.mesh.geometry.dispose();
+  function sow(square) {
+    // (ground whose heights are still on their way waits for the next look round)
+    if (landReady(square.x, square.z, sections[square.l])) growTile(square, square.l);
+    else meadowKey = NaN;
   }
   onGraphics((changed) => {
     if (!changed.has('grass')) return;
-    for (let tiles of patches) {
-      for (let t of tiles.values()) uproot(t);
-      tiles.clear();
-    }
+    for (let tiles of patches) tiles.clear();
     meadowKey = undefined;
   });
 
@@ -3319,9 +3322,9 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
   function update(dt, player, night, rain, light, wind, moisture = rain) {
     const near = Math.abs(player.x) < 1020 && Math.abs(player.z) < 1020;
     village.visible = near;
-    group.visible = near || (!!county && player.x > -1850 && player.x < 3770 && player.z > -1850 && player.z < 1760);
-    county?.update(dt, player, night, rain, light, moisture, wind);
-    if (!group.visible) return;
+    // (the turf goes everywhere; what is built and planted here, only so far)
+    group.visible = true;
+    county?.update(dt, player, night, rain, light, moisture, wind, near || (player.x > -1850 && player.x < 3770 && player.z > -2600 && player.z < 1760));
     renderer.getDrawingBufferSize(viewport);
     clock += dt;
     common.clock.value = clock;

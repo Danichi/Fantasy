@@ -165,7 +165,17 @@ Rules that keep the frame cheap:
   with a light, a skeleton or `frustumCulled = false` is left alone.
 - **The village** is welded into one mesh per material and 110 m square (`weld` in
   `glen/valley.js`). Things that move must be taken out of the scene root first.
-- **Grass** grows a little each frame, nearest first, so running does not stall.
+- **Grass, flowers and crops** grow a little each frame, nearest first, so running
+  does not stall. They are kept in squares of ground on the processor's side, and
+  only the squares in sight are copied into one buffer for each kind
+  (`src/world/glen/turf.ts`, `crops.ts`, `scatter.ts`): one draw a kind, nothing
+  drawn behind the camera, nothing where nothing grows.
+- **One family of plants** for the whole world. The Glen and the coast have a
+  painted survey (`glen/fields.ts`); everywhere else `src/world/groundCover.ts`
+  says how much grass and how many flowers stand, and what land it is, and
+  `src/world/wildwood.ts` sows the same oaks, spruces, scrub, boulders and ferns
+  from the world map. A new species belongs in `glen/species.ts` and
+  `glen/specimen.ts`, with a far shape in `glen/deadwood.ts`.
 - **Smoothing** rebuilds the picture at the screen's size from a smaller one drawn
   each frame with a tiny shift (`temporal.ts`). The world is drawn at 67% (Balanced) or
   75% (High) and never more than 1600 x 900 however fine the screen is. 4x multisampling

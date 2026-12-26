@@ -8,7 +8,7 @@ import { cityGround } from '../port/limits';
 // regrowth, yield, night-only flowers, rarity, thorns — and the habitat
 // model that decides, from the world map, which plants a spot can grow.
 // Habitats come from relief, height, the river, sand, the coast and the
-// same forest density the tree scatter uses (stylizedNature), so a plant
+// same forest density the tree scatter uses (wildwood.ts), so a plant
 // table here reads like a field guide: oakmoss under trees, kelp on the
 // beach, frostbloom above the snowline, moonpetal in the elven glades.
 
@@ -117,7 +117,7 @@ const TABLES: Record<Habitat, Table> = {
   volcanic: [['emberroot', 8], ['stoneroot', 4], ['dragonbloom', 2]],
 };
 
-/** Tree density as the tree scatter computes it (stylizedNature.density), 0..~0.8. */
+/** Tree density as the tree scatter computes it (wildwood.ts), 0..~0.8. */
 export function forestDensity(x: number, z: number, h = heightAt(x, z)) {
   const H = WORLD_SIZE / 2;
   if (Math.abs(x) < H - 20 && Math.abs(z) < H - 20) {
