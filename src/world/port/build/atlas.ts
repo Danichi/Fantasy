@@ -104,16 +104,17 @@ export function fittingsMaterial() {
   const glass = (x: number, y: number, w: number, h: number, nx: number, ny: number, lit: number, lead = '#1c1a1a', lw = 3) => {
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
       const px = x + (i * w) / nx, py = y + (j * h) / ny, k = rnd();
-      const day = [34 + k * 34, 48 + k * 44, 66 + k * 54], warm = [172 + k * 70, 112 + k * 62, 44 + k * 40];
-      g.fillStyle = `rgb(${day.map((d, q) => Math.round(d + (warm[q] - d) * lit)).join(',')})`;
+      const day = [22 + k * 16, 27 + k * 20, 33 + k * 24];
+      g.fillStyle = `rgb(${day.map(Math.round).join(',')})`;
       g.fillRect(px, py, w / nx + 1, h / ny + 1);
       // A slanting piece of sky.
-      g.fillStyle = `rgba(190,215,235,${(0.05 + rnd() * 0.22) * (1 - lit * 0.7)})`;
+      g.fillStyle = `rgba(190,215,235,${0.02 + rnd() * 0.07})`;
       g.beginPath();
       g.moveTo(px, py + (h / ny) * 0.7); g.lineTo(px + (w / nx) * 0.7, py); g.lineTo(px + w / nx, py); g.lineTo(px, py + h / ny);
       g.fill();
-      const b = Math.round((0.42 + rnd() * 0.5) * 255);
-      glow.fillStyle = `rgb(${b},${Math.round(b * 0.64)},${Math.round(b * 0.27)})`;
+      // (at night the light comes from a lamp low in the room, and no two panes of old glass pass it alike)
+      const b = Math.round((0.3 + 0.55 * Math.sin((((j + 0.7) / (ny + 0.4)) * Math.PI) ** 0.9) * Math.sin(((i + 0.8) / (nx + 0.6)) * Math.PI) + rnd() * 0.14) * 255 * (lit > 0.5 ? 1 : lit));
+      glow.fillStyle = `rgb(${b},${Math.round(b * 0.6)},${Math.round(b * 0.24)})`;
       glow.fillRect(px + 1, py + 1, w / nx - 1, h / ny - 1);
       const across = rnd() < 0.5, tilt = skin.createLinearGradient(px, py, across ? px + w / nx : px, across ? py : py + h / ny), a = 70 + Math.round((rnd() - 0.5) * 9), b2 = 70 + Math.round((rnd() - 0.5) * 9), slick = 20 + Math.round(rnd() * 26);
       tilt.addColorStop(0, `rgb(${a},${slick},0)`); tilt.addColorStop(1, `rgb(${b2},${slick + 8},0)`); skin.fillStyle = tilt; skin.fillRect(px, py, w / nx + 1, h / ny + 1);
@@ -145,11 +146,20 @@ export function fittingsMaterial() {
       g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + rnd() * 4 - 2, ly + 30 + rnd() * 80); g.stroke();
     }
   };
+  /** Linen drawn back to either side of a window, seen dimly through the glass. */
+  const curtains = (x: number, y: number, w: number, h: number, reach: number, lit: boolean) => {
+    for (const side of [0, 1]) for (let i = 0; i < 9; i++) {
+      const at = (i / 9) * reach * w, wide = (reach * w) / 9 + 1, fold = 0.5 + 0.5 * Math.sin(i * 2.1), px = side ? x + w - at - wide : x + at;
+      g.fillStyle = `rgba(${Math.round(96 + fold * 52)},${Math.round(86 + fold * 46)},${Math.round(68 + fold * 38)},0.62)`; g.fillRect(px, y, wide, h * (0.94 - (i / 9) * 0.1));
+      if (lit) { glow.fillStyle = `rgba(${Math.round(190 + fold * 50)},${Math.round(96 + fold * 34)},${Math.round(34 + fold * 16)},0.55)`; glow.fillRect(px, y, wide, h * 0.92); }
+    }
+  };
   const frame = '#3b2a1e';
   // Casements: two lights with a transom.
   for (const [cell, lit] of [['casement', 0.03], ['casementLit', 0.8]] as const) {
     const [x, y, w, h] = FITTINGS[cell];
     glass(x + 14, y + 14, w - 28, h - 28, 4, 7, lit, '#2b2724', 4);
+    curtains(x + 14, y + 14, w - 28, h - 28, lit > 0.5 ? 0.36 : 0.24, lit > 0.5);
     bar(x, y, 16, h, frame); bar(x + w - 16, y, 16, h, frame); bar(x, y, w, 16, frame); bar(x, y + h - 18, w, 18, frame);
     bar(x + w / 2 - 8, y, 16, h, frame); bar(x, y + h * 0.31, w, 13, frame);
   }
@@ -160,29 +170,22 @@ export function fittingsMaterial() {
   }
   // The oriels' leaded glazing, warm behind.
   { const [x, y, w, h] = FITTINGS.oriel; glass(x, y, w, h, 12, 9, 0.72, '#2a1d13', 4); for (let i = 0; i <= 4; i++) bar(x + Math.min(w - 14, Math.max(0, (i * w) / 4 - 7)), y, 14, h, '#43301f'); bar(x, y + h * 0.36, w, 12, '#43301f'); bar(x, y, w, 12, '#43301f'); bar(x, y + h - 14, w, 14, '#43301f'); }
-  // A deep, lantern-lit room seen through an arch or a shop front.
-  const room = (cell: Cell, shape?: 'arch') => {
-    const [x, y, w, h] = cell;
-    g.save(); glow.save();
-    if (shape) { round(g, x, y, w, h); g.clip(); round(glow, x, y, w, h); glow.clip(); }
-    const l = g.createLinearGradient(0, y, 0, y + h);
-    l.addColorStop(0, '#120d09'); l.addColorStop(0.55, '#3d2817'); l.addColorStop(1, '#24180e');
-    g.fillStyle = l; g.fillRect(x, y, w, h);
-    for (let i = 0; i < 7; i++) {
-      const lx = x + w * (0.12 + rnd() * 0.76), ly = y + h * (0.3 + rnd() * 0.3), r = w * (0.1 + rnd() * 0.14);
-      for (const [q, a] of [[g, 0.75], [glow, 0.9]] as const) {
-        const rg = q.createRadialGradient(lx, ly, 0, lx, ly, r);
-        rg.addColorStop(0, `rgba(255,205,120,${a})`); rg.addColorStop(0.25, `rgba(235,150,60,${a * 0.55})`); rg.addColorStop(1, 'rgba(120,60,15,0)');
-        q.fillStyle = rg; q.fillRect(lx - r, ly - r, r * 2, r * 2);
-      }
-    }
-    // Shelves and people-sized shadows.
-    g.fillStyle = 'rgba(14,9,6,0.55)';
-    for (let i = 0; i < 5; i++) g.fillRect(x + rnd() * w * 0.9, y + h * (0.62 + rnd() * 0.12), w * (0.06 + rnd() * 0.12), h * 0.4);
-    g.restore(); glow.restore();
-  };
-  room(FITTINGS.voidArch, 'arch');
-  { const cell = FITTINGS.shopfront; room(cell); const [x, y, w, h] = cell; for (const a of [0, 0.33, 0.66, 0.97]) bar(x + a * w, y, 16, h, frame); bar(x, y + h * 0.24, w, 12, frame); bar(x, y, w, 16, frame); bar(x, y + h - 60, w, 60, '#46301f'); }
+  // Behind shop windows and open arches there is a room, worked out in the shader (surface.ts): blue marks where it shows.
+  const beyond = (x: number, y: number, w: number, h: number, rough: number) => { skin.fillStyle = `rgb(90,${rough},255)`; skin.fillRect(x, y, w, h); };
+  {
+    const [x, y, w, h] = FITTINGS.voidArch, deep = g.createLinearGradient(0, y, 0, y + h);
+    deep.addColorStop(0, '#0d0a08'); deep.addColorStop(1, '#2c231b'); g.save(); round(g, x, y, w, h); g.clip(); g.fillStyle = deep; g.fillRect(x, y, w, h); g.restore();
+    beyond(x, y, w, h, 235);
+  }
+  {
+    const [x, y, w, h] = FITTINGS.shopfront; g.fillStyle = '#1d1a18'; g.fillRect(x, y, w, h); beyond(x, y, w, h - 66, 26);
+    const paint = '#33484a';
+    for (const a of [0, 0.325, 0.65, 0.97]) bar(x + a * w, y, 16, h, paint, 'rgba(220,235,225,0.22)');
+    bar(x, y + h * 0.24, w, 11, paint, 'rgba(220,235,225,0.22)'); bar(x, y, w, 16, paint, 'rgba(220,235,225,0.22)');
+    for (let i = 1; i < 12; i++) bar(x + (i * w) / 12, y + 14, 4, h * 0.24 - 14, paint, 'rgba(0,0,0,0)');
+    wood(x, y + h - 66, w, 66, '#3a4e4e', 1); for (let i = 0; i < 3; i++) { bar(x + 22 + i * w * 0.325, y + h - 56, w * 0.27, 44, '#2f4142', 'rgba(230,240,230,0.2)'); }
+    bar(x, y + h - 74, w, 12, '#4a6060', 'rgba(240,245,235,0.35)');
+  }
   { const [x, y, w, h] = FITTINGS.dark; void x; const l = g.createLinearGradient(0, y, 0, y + h); l.addColorStop(0, '#0d0a09'); l.addColorStop(1, '#2b211a'); g.fillStyle = l; g.fillRect(x, y, w, h); }
   { const [x, y, w, h] = FITTINGS.slit; g.fillStyle = '#17120f'; round(g, x + 22, y + 10, w - 44, h - 10); g.fill(); }
   // Gothic windows: stone tracery over tall leaded lights.
@@ -228,7 +231,7 @@ export function fittingsMaterial() {
   bleed(g, FITTINGS_SIZE, [150, 135, 105]);
   const relief = texture(sc, false);
   const mat = new THREE.MeshStandardMaterial({ map: texture(c), emissiveMap: texture(gc), bumpMap: relief, bumpScale: 0.05, roughnessMap: relief, emissive: 0xffffff, emissiveIntensity: 0.12, roughness: 1, metalness: 0, alphaTest: 0.5, vertexColors: true });
-  mat.userData.styleSoftness = 0;
+  mat.userData.styleSoftness = 0; mat.userData.rooms = true;
   return mat;
 }
 
@@ -307,11 +310,25 @@ export class Boards {
   static readonly SIZE = 2048;
   private g = canvas(Boards.SIZE, '#1c2b50').g;
   private at = new Map<string, Cell>();
-  readonly material = new THREE.MeshStandardMaterial({ map: texture(this.g.canvas), roughness: 0.55, vertexColors: true });
+  readonly material = new THREE.MeshStandardMaterial({ map: texture(this.g.canvas), roughness: 0.6, vertexColors: true, alphaTest: 0.45 });
+  /** A mark burnt or stencilled on wood, cut out: no wood of its own. */
+  stencil(text: string): Cell {
+    const had = this.at.get(text); if (had) return had;
+    const n = this.marks++, cell: Cell = [(n % 8) * 256, 1920 + Math.floor(n / 8) * 128, 254, 126], g = this.g, rnd = mulberry32(n + 91);
+    this.at.set(text, cell);
+    g.clearRect(...cell); g.save(); g.beginPath(); g.rect(...cell); g.clip(); g.fillStyle = '#1d1510'; g.strokeStyle = '#1d1510'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.font = '700 58px "IM Fell English SC", Georgia, serif'; g.fillText(text, cell[0] + 127, cell[1] + 66, 226); g.lineWidth = 6; if (n % 2) g.strokeRect(cell[0] + 12, cell[1] + 16, 230, 94); else { g.beginPath(); g.moveTo(cell[0] + 20, cell[1] + 106); g.lineTo(cell[0] + 234, cell[1] + 106); g.stroke(); }
+    // Worn patches where the ink never took.
+    g.globalCompositeOperation = 'destination-out'; for (let i = 0; i < 70; i++) { g.beginPath(); g.arc(cell[0] + rnd() * 254, cell[1] + rnd() * 126, 1 + rnd() * 5, 0, TAU); g.fill(); }
+    g.restore();
+    this.material.map!.needsUpdate = true;
+    return cell;
+  }
+  private marks = 0;
   write(title: string, sub: string): Cell {
     const key = title + '|' + sub, had = this.at.get(key);
     if (had) return had;
-    const n = this.at.size, cell: Cell = [(n % 3) * 682, Math.floor(n / 3) * 156, 680, 154], g = this.g, rnd = mulberry32(n * 31 + 5);
+    const n = this.at.size - this.marks, cell: Cell = [(n % 3) * 682, Math.floor(n / 3) * 156, 680, 154], g = this.g, rnd = mulberry32(n * 31 + 5);
     this.at.set(key, cell);
     g.save(); g.translate(cell[0], cell[1]); g.scale(cell[2] / 1024, cell[3] / 232); g.beginPath(); g.rect(0, 0, 1024, 232); g.clip();
     const wood = g.createLinearGradient(0, 0, 0, 232); wood.addColorStop(0, '#24365c'); wood.addColorStop(1, '#16233f');
@@ -330,4 +347,43 @@ export class Boards {
     this.material.map!.needsUpdate = true;
     return cell;
   }
+}
+
+// ---- rooms beyond the glass ----------------------------------------------------------------
+/** Back walls for the rooms behind shop windows and arches (quarters of the sheet): shelves of jars, cloth and books, a store with its inner door; and goods to stand in the window, cut out. */
+export function roomsTexture() {
+  const S = 512, { c, g } = canvas(S * 2), rnd = mulberry32(909), any = <X,>(l: readonly X[]) => l[Math.floor(rnd() * l.length)];
+  const rect = (x: number, y: number, w: number, h: number, col: string) => { g.fillStyle = col; g.fillRect(x, y, w, h); };
+  const wall = (x: number, y: number, a: string, b: string) => { const l = g.createLinearGradient(0, y, 0, y + S); l.addColorStop(0, a); l.addColorStop(1, b); g.fillStyle = l; g.fillRect(x, y, S, S); for (let i = 0; i < 240; i++) rect(x + rnd() * (S - 40), y + rnd() * S, 10 + rnd() * 40, 2 + rnd() * 12, `rgba(${rnd() < 0.5 ? '0,0,0' : '255,235,200'},${rnd() * 0.06})`); };
+  const jar = (x: number, base: number, w: number, h: number, col: string) => { g.fillStyle = col; g.beginPath(); g.moveTo(x, base); g.lineTo(x, base - h * 0.7); g.quadraticCurveTo(x, base - h * 0.85, x + w * 0.3, base - h * 0.88); g.lineTo(x + w * 0.3, base - h); g.lineTo(x + w * 0.7, base - h); g.lineTo(x + w * 0.7, base - h * 0.88); g.quadraticCurveTo(x + w, base - h * 0.85, x + w, base - h * 0.7); g.lineTo(x + w, base); g.fill(); rect(x + w * 0.16, base - h * 0.66, w * 0.14, h * 0.5, 'rgba(255,250,230,0.35)'); rect(x + w * 0.78, base - h * 0.7, w * 0.2, h * 0.7, 'rgba(0,0,0,0.25)'); };
+  const clay = ['#8a4a2c', '#a86a3c', '#c8b58c', '#3f5a63', '#6d7a4a', '#7a2f26', '#b98a3a', '#d8cfb4', '#38424e'];
+  for (const [cell, cloth] of [[0, false], [1, true]] as const) {
+    const x = cell * S; wall(x, 0, cloth ? '#4a3a2c' : '#5a4836', '#30241a');
+    for (let k = 0; k < 4; k++) {
+      const base = 118 + k * 92; rect(x + 26, base - 84, S - 52, 84, 'rgba(14,9,6,0.55)');
+      for (let q = x + 34; q < x + S - 50;) {
+        if (cloth && k > 0) { if (k === 3) { const w = 34 + rnd() * 26, col = any(['#2f4c86', '#8d3a2b', '#c9b88c', '#3e7780', '#b5843a', '#5c2f4a', '#6d7a4a']); for (let n = 0; n < 4; n++) { rect(q, base - 17 - n * 18, w, 15, n % 2 ? col : any(['#2f4c86', '#8d3a2b', '#c9b88c', '#3e7780', '#b5843a'])); rect(q, base - 17 - n * 18, w, 4, 'rgba(255,245,220,0.25)'); } q += w + 6; } else { const w = 8 + rnd() * 9, h = 46 + rnd() * 24; rect(q, base - h, w, h, any(['#5d2f24', '#2e3f55', '#6b5a34', '#384a33', '#7a6a50', '#43253a'])); rect(q + 1, base - h + 8, w - 2, 3, '#b48f45'); q += w + (rnd() < 0.12 ? 14 : 1); } }
+        else { const w = 18 + rnd() * 20; jar(q, base, w, 34 + rnd() * 38, any(clay)); q += w + 5 + rnd() * 9; }
+      }
+      rect(x + 18, base, S - 36, 9, '#6e4f33'); rect(x + 18, base, S - 36, 2, '#a27a50');
+    }
+    rect(x + 12, 20, 14, 400, '#4b3421'); rect(x + S - 26, 20, 14, 400, '#4b3421');
+    // The counter, with a scale and a few things set down on it.
+    rect(x, 420, S, 92, '#5a3e27'); for (let i = 0; i < 6; i++) rect(x + 10 + i * 85, 436, 70, 64, 'rgba(0,0,0,0.22)'); rect(x, 412, S, 12, '#94693f'); jar(x + 70, 412, 34, 40, '#b98a3a'); rect(x + 230, 340, 5, 72, '#b48f45'); rect(x + 200, 344, 66, 4, '#b48f45'); jar(x + 360, 412, 28, 52, '#7a2f26'); jar(x + 396, 412, 24, 34, '#c8b58c');
+  }
+  { // A store under a vault: rubble wall, a door with light round its edge, casks and sacks.
+    const x = 0, y = S; wall(x, y, '#5d5140', '#3a3024');
+    for (let j = 0; j < 17; j++) for (let q = -20 + (j % 2) * 16; q < S;) { const w = 26 + rnd() * 34, t = 0.7 + rnd() * 0.5; rect(x + Math.max(0, q), y + j * 30, w - 3, 27, `rgb(${[118, 102, 78].map((v) => Math.round(v * t)).join(',')})`); q += w; }
+    rect(x + 300, y + 170, 132, 342, '#241a12'); rect(x + 310, y + 180, 112, 332, '#4d3521'); for (let i = 1; i < 5; i++) rect(x + 310 + i * 22, y + 180, 3, 332, '#1c130c'); for (const h of [230, 420]) rect(x + 310, y + h, 92, 10, '#1a1716');
+    for (const [q, h] of [[24, 512], [98, 512], [172, 512], [60, 420], [134, 420]] as const) { g.fillStyle = '#6d4c2e'; g.beginPath(); g.ellipse(x + q + 36, y + h - 45, 36, 45, 0, 0, TAU); g.fill(); g.strokeStyle = '#2a211b'; g.lineWidth = 5; g.stroke(); g.fillStyle = '#7f5a37'; g.beginPath(); g.ellipse(x + q + 36, y + h - 45, 25, 33, 0, 0, TAU); g.fill(); for (let i = -2; i < 3; i++) rect(x + q + 36 + i * 10, y + h - 74, 2, 58, '#3a2817'); }
+    for (const q of [452]) { g.fillStyle = '#a28a5c'; g.beginPath(); g.ellipse(x + q, y + 470, 36, 48, 0, 0, TAU); g.fill(); }
+  }
+  // Two rows of goods for the window, on nothing.
+  for (const [row, kind] of [[0, 'pots'], [1, 'food']] as const) for (let q = S + 14; q < S * 2 - 60;) {
+    const base = S + 250 + row * 256;
+    if (kind === 'pots') { const w = 34 + rnd() * 34; jar(q, base, w, 60 + rnd() * 110, any(clay)); q += w + 6 + rnd() * 26; }
+    else { const w = 70 + rnd() * 30, col = any(['#b9853f', '#a83a26', '#c9742a', '#8f9a3a', '#c9a24a']); g.fillStyle = col; for (let k = 0; k < 26; k++) { g.globalAlpha = 1; g.fillStyle = k % 3 ? col : any(['#d59a50', '#8a4a2a', col]); g.beginPath(); g.arc(q + 12 + rnd() * (w - 24), base - 46 - rnd() * 34 * Math.sin(((k % 9) / 9) * Math.PI), 11, 0, TAU); g.fill(); } g.fillStyle = '#8a6536'; g.beginPath(); g.moveTo(q, base - 44); g.lineTo(q + w, base - 44); g.lineTo(q + w - 10, base); g.lineTo(q + 10, base); g.fill(); for (let k = 0; k < 5; k++) rect(q + 4, base - 40 + k * 8, w - 8, 2, 'rgba(50,30,14,0.5)'); q += w + 10 + rnd() * 20; }
+  }
+  const t = texture(c); t.flipY = false; t.anisotropy = 2;
+  return t;
 }

@@ -135,7 +135,10 @@ export function column(m: Mason, x: number, y: number, z: number, h: number, r: 
 /** A flight of steps rising along -z (away from you as you face the front): its foot at z, `rise` high. */
 export function steps(m: Mason, w: number, rise: number, x: number, y: number, z: number, o: { going?: number; tint?: Colour; mat?: Mat; cheeks?: boolean } = {}) {
   const n = Math.max(1, Math.round(rise / 0.17)), r = rise / n, g = o.going ?? 0.34, t = o.tint ?? TINT.cream, mat = o.mat ?? 'ashlar', deep = n * g;
-  for (let i = 0; i < n; i++) { const zz = z - i * g, yy = y + (i + 1) * r; m.face(mat, [[x - w / 2, yy - r, zz], [x + w / 2, yy - r, zz], [x + w / 2, yy, zz], [x - w / 2, yy, zz]], tone(t, 0.86)); m.face(mat, [[x - w / 2, yy, zz], [x + w / 2, yy, zz], [x + w / 2, yy, zz - g], [x - w / 2, yy, zz - g]], t); }
+  for (let i = 0; i < n; i++) { const zz = z - i * g, yy = y + (i + 1) * r; const L = x - w / 2, R = x + w / 2, o = 0.035, lip = 0.055;
+    // riser, the tread's nose standing out over it, the tread
+    m.face(mat, [[L, yy - r, zz], [R, yy - r, zz], [R, yy - lip, zz], [L, yy - lip, zz]], tone(t, 0.8)); m.face(mat, [[L, yy - lip, zz], [R, yy - lip, zz], [R, yy - lip * 0.75, zz + o], [L, yy - lip * 0.75, zz + o]], tone(t, 0.5));
+    m.face(mat, [[L, yy - lip * 0.75, zz + o], [R, yy - lip * 0.75, zz + o], [R, yy, zz + o * 0.55], [L, yy, zz + o * 0.55]], tone(t, 1.06)); m.face(mat, [[L, yy, zz + o * 0.55], [R, yy, zz + o * 0.55], [R, yy, zz - g], [L, yy, zz - g]], t); }
   for (const s of [-1, 1]) if (o.cheeks) m.box(mat, 0.5, rise + 0.5, deep + 0.3, x + s * (w / 2 + 0.25), y - 0.4, z - deep / 2, { tint: t }); else { const p: V3[] = [[x + (s * w) / 2, y - 0.4, z], [x + (s * w) / 2, y - 0.4, z - deep], [x + (s * w) / 2, y + rise, z - deep], [x + (s * w) / 2, y + 0.1, z]]; m.face(mat, s > 0 ? p : [...p].reverse(), t); }
   m.ramp([x, y, z + 0.1], [x, y + rise, z - deep], w);
 }
@@ -247,7 +250,8 @@ export function window(m: Mason, x: number, y: number, z: number, w = 1, h = 1.5
   m.decal(o.small ? (o.lit ? 'smallLit' : 'small') : o.lit ? 'casementLit' : 'casement', w, h, x, y, z + 0.015);
   m.box('ashlar', w + 0.42, 0.14, 0.24, x, y - 0.14, z + 0.06, { tint: t, skip: 'Z' }); m.box('ashlar', w + 0.36, 0.2, p * 2, x, y + h, z, { tint: t, skip: 'Z' });
   for (const s of [-1, 1]) m.box('ashlar', 0.16, h, p * 2, x + s * (w / 2 + 0.08), y, z, { tint: t, skip: 'ZyY' });
-  if (o.shutters) for (const s of [-1, 1]) m.decal(o.shutters, w * 0.52, h, x + s * (w / 2 + 0.16 + w * 0.26), y, z + p + 0.03);
+  // Shutters stand a little off the wall, no two at the same angle.
+  if (o.shutters) for (const s of [-1, 1]) { const W = w * 0.52, open = 0.1 + 0.5 * Math.abs(Math.sin(x * 7.1 + y * 3.7 + s)) ** 5 * 2; m.at(x + s * (w / 2 + 0.04), z + p + 0.03, 0, -s * open, () => { const X = (s * W) / 2; m.box('planks', W, h, 0.045, X, y, 0, { tint: o.shutters === 'shutter' ? 0x5a7183 : 0x6a4b33 }); m.decal(o.shutters!, W, h, X, y, 0.026); }); }
   if (o.box) { m.box('timber', w + 0.2, 0.22, 0.26, x, y - 0.12, z + 0.28, { tint: TINT.dark }); for (let i = 0; i < 3; i++) m.leaves(o.box, 0.6, 0.55, x + (i - 1) * w * 0.36, y + 0.06, z + 0.28, 0.2 * (i - 1)); }
 }
 /** A house door in a stone frame with its step (a plank door, or arched). */

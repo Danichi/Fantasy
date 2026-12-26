@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { compressedGltf } from '../../../core/gltf';
 import { PORT_ORIGIN } from '../../portCity';
+import { roomsTexture } from './atlas';
 import { SUN_DIR } from '../../../render/renderer';
 
 // One surface for everything solid in Port Aurelle: stone, slate, plaster,
@@ -165,12 +166,78 @@ const lit = (s: THREE.WebGLProgramParametersWithUniforms, light: PortLight) => {
     .replace('#include <lights_fragment_end>', 'portBounce(irradiance, iblIrradiance, radiance, diffuseColor.rgb, material.roughness);\n#include <lights_fragment_end>');
 };
 
+const ROOM_PARS = /* glsl */ `
+uniform sampler2D tRooms;
+/* A room behind the opening: from the pane at p (metres), looking along d (z into the wall), the opening w by h. Returns its colour; lamp: how its lamp lights that spot. */
+vec3 portRoom(vec3 p, vec3 d, float w, float h, float seed, bool shop, float lod, out float day, out float lamp, out float flame) {
+  float deep = shop ? 3. : 3.6, x0 = -.7, x1 = w + .7, top = max(h + .25, 2.7);
+  vec3 far = vec3(d.x > 0. ? x1 : x0, d.y > 0. ? top : -.05, deep), t = (far - p) / (abs(d) + 1e-4) * sign(d + 1e-5);
+  float k = min(t.x, min(t.y, t.z));
+  vec3 at = p + d * k, c;
+  vec2 q = clamp(vec2((at.x - x0) / (x1 - x0), at.y / top), .004, .996);
+  bool turned = fract(seed * 7.) > .5;
+  float quarter = shop ? step(.5, seed) : 0.;
+  // (every read has its own level, so nothing depends on neighbours that hit another wall)
+  vec3 back = textureLod(tRooms, vec2((turned ? 1. - q.x : q.x) * .5 + .5 * quarter, (1. - q.y) * .5 + (shop ? 0. : .5)), lod).rgb;
+  vec3 side = textureLod(tRooms, vec2(fract(at.z / 3.6) * .24, (1. - q.y) * .24 + .505), lod + .5).rgb;
+  float board = abs(fract(at.x * 4.) - .5), beam = smoothstep(.28, .3, abs(fract(at.z * 1.1) - .5));
+  c = t.z <= k + 1e-4 ? back : t.x <= k + 1e-4 ? (shop ? vec3(.15, .10, .065) * (.8 + .4 * step(.5, fract(at.y * 3.3))) : side * .8) : d.y > 0. ? vec3(.10, .068, .043) * (.35 + .65 * beam) : vec3(.19, .135, .085) * (.55 + .45 * smoothstep(.5, .46, board));
+  // Daylight reaches in over the floor; corners stay dark.
+  float corner = smoothstep(0., .5, min(at.x - x0, x1 - at.x)) * smoothstep(0., .45, top - at.y + .1) * smoothstep(-.1, .3, at.y + .06);
+  day = exp(-at.z * .62) * (.45 + .55 * corner);
+  vec3 bulb = vec3(w * (.35 + .3 * seed), top - .75, deep * .52), to = bulb - at;
+  lamp = (.35 + .65 * corner) / (.55 + dot(to, to));
+  float along = clamp(dot(bulb - p, d), 0., k), miss = length(p + d * along - bulb);
+  flame = smoothstep(.075, .045, miss) + .05 / (1. + miss * miss * 60.);
+  if (shop) {
+    // What stands in the window.
+    float s = (.32 - p.z) / d.z; vec3 g = p + d * s;
+    vec2 u = vec2(g.x / max(1.3, w), (g.y - .28) / .62);
+    if (u.y > 0. && u.y < 1.) {
+      vec4 goods = textureLod(tRooms, vec2(.5 + clamp(fract(u.x + seed), .004, .996) * .5, .5 + (1. - u.y) * .25 + step(.5, fract(seed * 3.)) * .25), max(0., lod - .5));
+      if (goods.a > .5) { c = goods.rgb; day = .8; lamp = .4; flame = 0.; }
+    }
+  }
+  return c;
+}
+`;
+const ROOM = /* glsl */ `
+{
+  float inside = texture2D(bumpMap, vMapUv).b;
+  // The pane's own frame in metres, from how picture and place run across the screen.
+  vec2 a = dFdx(vMapUv), b = dFdy(vMapUv);
+  vec3 pa = dFdx(vPortW), pb = dFdy(vPortW), n = normalize(cross(pa, pb));
+  if (inside > .5) {
+    float det = a.x * b.y - a.y * b.x; det = abs(det) < 1e-12 ? 1e-12 : det;
+    vec3 T = (pa * b.y - pb * a.y) / det, B = (pb * a.x - pa * b.x) / det, look = vPortW - cameraPosition;
+    float w = length(T) * .25, h = length(B) * .25, dist = length(look);
+    vec2 cell = floor(vMapUv * 4.), q = vMapUv * 4. - cell;
+    T = normalize(T); B = normalize(B);
+    look /= dist;
+    if (dot(n, look) > 0.) n = -n;
+    vec3 mid = vPortW + T * (.5 - q.x) * w + B * (.5 - q.y) * h;
+    float seed = fract(sin(dot(floor(mid * .8 + .37), vec3(12.99, 78.23, 37.72))) * 4375.5), day, lamp, flame;
+    bool shop = cell.x < 2.5;
+    vec3 c = portRoom(vec3(q.x * w, q.y * h, 0.), vec3(dot(look, T), dot(look, B), max(.02, -dot(look, n))), w, h, seed, shop, clamp(log2(dist * .22), 0., 6.), day, lamp, flame);
+    float on = .10 + uPortSun.z * (seed > .22 ? 1. : .12);
+    diffuseColor.rgb = c * day * .6;
+    totalEmissiveRadiance = c * vec3(1., .55, .22) * lamp * on * 2.6 + vec3(1., .52, .18) * flame * (on + .25) * 2.2;
+  }
+}
+`;
 /** Pictures laid on the stone (windows, doors, cloth, leaves) take the same baked light. `thin`: the sun shines through from behind. */
 export function underPortLight(mat: THREE.MeshStandardMaterial, light: PortLight, thin = 0) {
+  const rooms = mat.userData.rooms ? { value: roomsTexture() } : null;
   mat.defines = { ...mat.defines, ...(thin ? { PORT_THIN: thin.toFixed(2) } : {}) };
   mat.onBeforeCompile = (s) => {
     lit(s, light);
     s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', 'portLm = texture2D(tPortLight, vPortLm);\n#include <map_fragment>');
+    if (rooms) {
+      s.uniforms.tRooms = rooms;
+      s.fragmentShader = s.fragmentShader
+        .replace('#include <lights_physical_pars_fragment>', '#include <lights_physical_pars_fragment>' + ROOM_PARS)
+        .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>' + ROOM);
+    }
     // Cloth and leaves glow with the sun behind them.
     if (thin) s.fragmentShader = s.fragmentShader.replace('reflectedLight.directDiffuse *= portFarSun', /* glsl */ `
       #if NUM_DIR_LIGHTS > 0
@@ -186,7 +253,8 @@ export function underPortLight(mat: THREE.MeshStandardMaterial, light: PortLight
       #endif
       reflectedLight.directDiffuse *= portFarSun`);
   };
-  mat.customProgramCacheKey = () => 'aurelle-lit' + thin;
+  mat.customProgramCacheKey = () => 'aurelle-lit' + thin + (rooms ? 'r' : '');
+  if (rooms) mat.addEventListener('dispose', () => rooms.value.dispose());
   return mat;
 }
 
@@ -342,6 +410,7 @@ vec2 portDx, portDy;
   portRough = mix(portRough, wood ? .42 : .3, soak * .8);
   portRough = mix(portRough, .035, pool);
   portRelief *= 1. - .96 * pool;
+  surfaceGloss = max(pool * .95, soak * smoothstep(.75, .95, n.y) * .4 * smoothstep(.2, .6, high));
   portAO = mix(1., r.a, .85) * mix(1., .72 + .28 * smoothstep(.1, .6, high), stone ? 1. : .5);
   // Relief fades before it can shimmer.
   portRelief *= 1. - .75 * smoothstep(30., 130., dist);

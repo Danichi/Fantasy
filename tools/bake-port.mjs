@@ -100,7 +100,7 @@ function buildTree(at) {
   }
   return { order, box: box.slice(0, nodes * 6), meta: meta.slice(0, nodes * 2) };
 }
-const shared = (a) => { const b = new a.constructor(new SharedArrayBuffer(a.byteLength)); b.set(a); return b; };
+function shared(a) { const b = new a.constructor(new SharedArrayBuffer(a.byteLength)); b.set(a); return b; }
 
 async function main() {
   const rays = Number(process.argv[2] ?? 80), t0 = Date.now(), say = (...a) => console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s]`, ...a);

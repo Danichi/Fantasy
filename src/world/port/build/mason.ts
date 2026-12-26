@@ -263,8 +263,8 @@ export class Mason {
   }
   /** A lamp, for the bake: where its flame is and how strong (1: a street lantern). */
   lamp(x: number, y: number, z: number, power = 1) { const s = this.charts?.sink; if (s) { const [u, v] = this.uv(x, z); s.lamps.push(u, y + this.f.y, v, power); } }
-  /** Small things laid in `fn` are only drawn from within `reach` metres. */
-  small(reach: number, fn: () => void) { const was = this.reach; this.reach = this.charts ? reach : 0; try { fn(); } finally { this.reach = was; } }
+  /** Small things laid in `fn` are only drawn from within `reach` metres (one inside another: the lesser). */
+  small(reach: number, fn: () => void) { const was = this.reach; this.reach = !this.charts ? 0 : reach < 75 ? 55 : reach < 130 ? 90 : 170; if (was) this.reach = Math.min(was, this.reach); try { fn(); } finally { this.reach = was; } }
 
   /** Any three.js geometry (indexed or not), in the current frame. World-scale UVs unless keepUV. */
   mesh(mat: Mat, geo: THREE.BufferGeometry, x = 0, y = 0, z = 0, opts: { rx?: number; ry?: number; rz?: number; scale?: number | V3; tint?: Colour | ((y: number) => Colour); keepUV?: boolean } = {}) {
@@ -530,6 +530,11 @@ export class Mason {
     const h = (w * 232) / 1024;
     this.card('signs', this.boards.write(title, sub), Boards.SIZE, [[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], TINT.white);
   }
+  /** A mark on a flat face at z: centred on x and y. */
+  stencil(text: string, w: number, x: number, y: number, z: number) {
+    const h = w / 2;
+    this.card('signs', this.boards.stencil(text), Boards.SIZE, [[x - w / 2, y - h / 2, z], [x + w / 2, y - h / 2, z], [x + w / 2, y + h / 2, z], [x - w / 2, y + h / 2, z]], TINT.white);
+  }
   /** Cloth stretched over four corners (bottom-left, bottom-right, top-right, top-left). */
   cloth(id: Cloth, pts: readonly [V3, V3, V3, V3], tint: Colour | readonly Colour[] = TINT.white) { this.card('cloth', CLOTH[id], CLOTH_SIZE, pts, tint); }
   /** The city's navy banner with the gold sun, hung from a bar: top centre at x, y. Slightly bellied. */
@@ -637,7 +642,7 @@ export class Mason {
   update(night: number) {
     this.light.update(night);
     this.mats.glow.emissiveIntensity = 0.7 + night * 3;
-    this.mats.fittings.emissiveIntensity = 0.12 + night * 1.5;
+    this.mats.fittings.emissiveIntensity = 0.02 + night * 1.6;
   }
   dispose() {
     for (const c of this.colliders) if (physics.world.getCollider(c.handle)) physics.removeStatic(c);
