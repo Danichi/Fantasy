@@ -123,14 +123,14 @@ void portBounce(inout vec3 irradiance, inout vec3 ibl, inout vec3 radiance, vec3
   float sky = portLm.r, near = 1. - sky;
   vec3 stone = vec3(1., .80, .56);
   float open = sky * portAO;
-  irradiance = irradiance * (open * 1.3 + near * .34 * stone * portAO);
-  ibl = ibl * (open * 1.15 + near * .24 * stone * portAO);
+  irradiance = irradiance * (open * 1.35 + (.10 + near * .62) * stone * portAO);
+  ibl = ibl * (open * 1.2 + (.06 + near * .46) * stone * portAO);
   #if NUM_DIR_LIGHTS > 0
     float back = portLm.g * portLm.g * uPortSun.x + portLm.b * portLm.b * uPortSun.y;
     irradiance += directionalLights[0].color * stone * back * 1.15 * portAO;
   #endif
   irradiance += vec3(1., .56, .22) * (portLm.a * portLm.a * uPortSun.z * 26.) * mix(1., portAO, .6);
-  irradiance += vec3(.55, .62, .85) * uPortSun.z * (.02 + .10 * sky) * portAO;
+  irradiance += vec3(.55, .62, .85) * uPortSun.z * (.07 + .16 * sky) * portAO;
   radiance *= mix(smoothstep(.05, .75, open), 1., .12);
 }
 `;
@@ -155,7 +155,11 @@ const VERT = /* glsl */ `
 {
   vPortLm = lm * uPortLight;
   // Weather is laid on in world space; on what moves (carts, ships) it must travel along.
+#ifdef USE_INSTANCING
+  vPortW = transformed + vec3(instanceMatrix[3].x, 40., 0.);
+#else
   vPortW = abs(modelMatrix[3].x - ${PORT_ORIGIN[0]}.) < .01 ? (modelMatrix * vec4(transformed, 1.)).xyz : transformed + vec3(0., 40., 0.);
+#endif
 }
 `;
 const lit = (s: THREE.WebGLProgramParametersWithUniforms, light: PortLight) => {
@@ -196,7 +200,7 @@ vec3 portRoom(vec3 p, vec3 d, float w, float h, float seed, bool shop, float lod
     float s = (.32 - p.z) / d.z; vec3 g = p + d * s;
     vec2 u = vec2(g.x / max(1.3, w), (g.y - .28) / .62);
     if (u.y > 0. && u.y < 1.) {
-      vec4 goods = textureLod(tRooms, vec2(.5 + clamp(fract(u.x + seed), .004, .996) * .5, .5 + (1. - u.y) * .25 + step(.5, fract(seed * 3.)) * .25), max(0., lod - .5));
+      vec4 goods = textureLod(tRooms, vec2(.5 + clamp(fract(u.x + seed), .004, .996) * .5, .5 + (1. - u.y) * .25 + step(.5, fract(seed * 3.)) * .25), lod + .3);
       if (goods.a > .5) { c = goods.rgb; day = .8; lamp = .4; flame = 0.; }
     }
   }
@@ -220,9 +224,9 @@ const ROOM = /* glsl */ `
     vec3 mid = vPortW + T * (.5 - q.x) * w + B * (.5 - q.y) * h;
     float seed = fract(sin(dot(floor(mid * .8 + .37), vec3(12.99, 78.23, 37.72))) * 4375.5), day, lamp, flame;
     bool shop = cell.x < 2.5;
-    vec3 c = portRoom(vec3(q.x * w, q.y * h, 0.), vec3(dot(look, T), dot(look, B), max(.02, -dot(look, n))), w, h, seed, shop, clamp(log2(dist * .22), 0., 6.), day, lamp, flame);
-    float on = .10 + uPortSun.z * (seed > .22 ? 1. : .12);
-    diffuseColor.rgb = c * day * .6;
+    vec3 c = portRoom(vec3(q.x * w, q.y * h, 0.), vec3(dot(look, T), dot(look, B), max(.02, -dot(look, n))), w, h, seed, shop, clamp(log2((dist + 3.) * .34 / max(.3, -dot(look, n))), 0., 5.), day, lamp, flame);
+    float on = .24 + uPortSun.z * (seed > .22 ? 1. : .12);
+    diffuseColor.rgb = min(vec3(.9), c * day * 1.7);
     totalEmissiveRadiance = c * vec3(1., .55, .22) * lamp * on * 2.6 + vec3(1., .52, .18) * flame * (on + .25) * 2.2;
   }
 }
@@ -286,7 +290,11 @@ export function solidMaterial(light: PortLight, aniso: number, own: (t: THREE.Te
       .replace('#include <project_vertex>', /* glsl */ `#include <project_vertex>
         // Far off, the ground under the paving is drawn coarser than the paving: pull the stones a little nearer so it can't show through.
         if (color.a * 255. > ${STREET - 0.5}) gl_Position = projectionMatrix * vec4(mvPosition.xyz * (1. - .0006 - .0045 * smoothstep(120., 320., -mvPosition.z)), 1.);
-        vTile = tile; vLayer = floor(color.a * 255. + .5); vPortN = mat3(modelMatrix) * objectNormal;`);
+        vTile = tile; vLayer = floor(color.a * 255. + .5); vPortN = objectNormal;
+#ifdef USE_INSTANCING
+        vPortN = mat3(instanceMatrix) * vPortN;
+#endif
+        vPortN = mat3(modelMatrix) * vPortN;`);
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tPortCol, tPortRel; uniform sampler2D tPortNoise; varying vec2 vTile; varying vec3 vPortN; flat varying float vLayer; vec3 portN; float portRough, portMetal, portRelief;')
       .replace('#include <map_fragment>', SOLID_MAP)
@@ -340,7 +348,7 @@ vec2 portDx, portDy;
   bool stone = L <= 4. || L == 7. || L == 8. || dressed, wood = L == 5. || L == 6., slate = L == 3., metal = L == 10.;
   vec3 col = c.rgb * tint;
   if (L <= 1.) col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .78) * vec3(1.26, 1.24, 1.22);
-  if (wood) { float g_ = dot(col, vec3(.3, .59, .11)); col = mix(vec3(g_) * vec3(1.05, 1., .93), col, .58) * 1.12; }
+  if (wood) { float g_ = dot(col, vec3(.3, .59, .11)); col = mix(vec3(g_) * vec3(1.05, 1., .93), col, .55) * 1.55; }
   portRelief = slate ? 1.25 : L == 9. ? .7 : 1.1;
   portRough = r.b;
   portMetal = 0.;
@@ -372,8 +380,9 @@ vec2 portDx, portDy;
     col = mix(col, vec3(.105, .125, .036) * (.55 + 1.1 * lum + .5 * fine.a), moss * .82);
     portRough = mix(portRough, .97, moss);
     // Lichen: pale rings and orange flecks on old slate and coping.
-    float spot = smoothstep(.735, .76, fine.b * .7 + fine.a * .45) * max(flat_, slate ? .8 : 0.) * smoothstep(.4, .8, sky);
-    col = mix(col, broad.a > .5 ? vec3(.52, .47, .33) : vec3(.50, .27, .07), spot * .55);
+    vec4 speck_ = texture2D(tPortNoise, w.xz * .43 + w.y * .31);
+    float spot = street ? 0. : smoothstep(.70, .76, speck_.b * .62 + speck_.a * .3 + fine.b * .22) * max(flat_, slate ? .8 : 0.) * smoothstep(.4, .8, sky);
+    col = mix(col, broad.a > .5 ? vec3(.52, .47, .33) : vec3(.43, .31, .13), spot * .5);
   }
   if (metal) {
     float rust = smoothstep(.45, .75, fine.b * .5 + fine.a * .3 + (1. - lum) * .8);
@@ -383,7 +392,7 @@ vec2 portDx, portDy;
     portMetal = mix(iron ? .55 : .92, 0., rust);
     portRough = mix(iron ? .52 : .27, .85, rust);
   }
-  float pool = 0.;
+  float pool = 0., damp = 0., dip_ = 0.;
   if (street) {
     float side = abs(vTile.x), in_ = vTile.y;
     // Two centuries of cartwheels: polished lines either side of the middle, and a crown between.
@@ -399,7 +408,8 @@ vec2 portDx, portDy;
     portRelief *= 1. - .3 * rut;
     // Puddles lie where the stones have sunk: a few on a dry day, most of the street in the rain.
     float dip = broad.g * .46 + fine.r * .42 + .16 * gutter + .1 * rut;
-    pool = smoothstep(.69, .72, dip + wet * .19 - high * .07) * smoothstep(.985, .998, n.y);
+    dip_ = dip;
+    pool = smoothstep(.70, .735, dip + wet * .085 - high * .06) * smoothstep(.985, .998, n.y);
   }
   // The harbour's wall: weed to the tide line, black slime over it, then a white bloom of salt.
   float tide = w.y + 1.2 + (fine.g - .5) * .7;
@@ -410,13 +420,14 @@ vec2 portDx, portDy;
     col = mix(col, vec3(.055, .085, .018) * (.5 + 1.6 * fine.a), weed * .9);
     portRough = mix(portRough, .34, max(slime * .8, weed * .6));
   }
+  if (street) damp = smoothstep(.60, .71, dip_);
   // Rain darkens and glosses; standing water lies flat over everything.
-  float soak = clamp(wet * mix(.55, 1., max(flat_, .25)) * smoothstep(.1, .45, sky) + pool * .8, 0., 1.);
+  float soak = clamp(wet * mix(.55, 1., max(flat_, .25)) * smoothstep(.1, .45, sky) + max(pool * .8, damp * .5), 0., 1.);
   col *= 1. - soak * (metal ? .1 : .42);
   portRough = mix(portRough, wood ? .42 : .3, soak * .8);
-  portRough = mix(portRough, .035, pool);
+  portRough = mix(portRough, .07, pool);
   portRelief *= 1. - .96 * pool;
-  surfaceGloss = max(pool * .55, soak * smoothstep(.75, .95, n.y) * .4 * smoothstep(.2, .6, high));
+  surfaceGloss = max(pool * .5, wet * soak * smoothstep(.75, .95, n.y) * .16 * smoothstep(.3, .8, high) * (.4 + fine.g));
   portAO = mix(1., r.a, .85) * mix(1., .72 + .28 * smoothstep(.1, .6, high), stone ? 1. : .5);
   // Relief fades before it can shimmer.
   portRelief *= 1. - .75 * smoothstep(30., 130., dist);

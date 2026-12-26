@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { CRAFT } from '../../../sail/shore';
 import { AURELLE, CITY_QUAY, LADDERS, LEVEL, MOLE_LINE, PIER_HALF, PIER_LINE, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
@@ -234,10 +235,26 @@ function cranes(y: PortYard) {
   onPier(m, 297, 6.5, () => treadCrane(y, 1.02, 'sling'), -2.15, LEVEL.pier + 0.05);
 }
 function shipping(y: PortYard) {
-  const { m } = y, float = (g: ReturnType<typeof Mason.model>, x: number, z: number, yaw: number, o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
-    y.place(g, x, SEA - 0.25, z, yaw); const p = x * 0.31 + z * 0.17, bob = o.bob ?? 0.1;
-    y.moving.push((t) => { g.position.y = SEA - 0.25 + Math.sin(t * 0.8 + p) * bob; g.rotation.z = Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0); g.rotation.x = Math.sin(t * 0.5 + p * 2) * bob * 0.06; });
-    if (o.solid) CRAFT.add(m.solid(o.solid[0], o.solid[1], o.solid[2], x, -3.5, z, yaw).handle);
+  // Ships of a kind share their draws; each rides the swell by itself.
+  type Craft = [u: number, v: number, yaw: number, size?: number];
+  const { m } = y, M = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), tilt = new THREE.Euler(0, 0, 0, 'YXZ'), size = new THREE.Vector3();
+  const fleet = (model: ReturnType<typeof Mason.model>, craft: readonly Craft[], o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
+    const bob = o.bob ?? 0.1, sets = (model.children as THREE.Mesh[]).map((part) => {
+      const set = new THREE.InstancedMesh(part.geometry, part.material, craft.length);
+      set.name = part.name + ' in ' + model.name; set.castShadow = part.castShadow; set.receiveShadow = part.receiveShadow; set.renderOrder = part.renderOrder; set.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.root.add(set); return set;
+    });
+    const ride = (t: number) => {
+      craft.forEach(([u, v, yaw, k = 1], i) => {
+        const p = u * 0.31 + v * 0.17;
+        M.compose(at.set(u, SEA - 0.25 + Math.sin(t * 0.8 + p) * bob, v), turn.setFromEuler(tilt.set(Math.sin(t * 0.5 + p * 2) * bob * 0.06, yaw, Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0))), size.setScalar(k));
+        for (const set of sets) set.setMatrixAt(i, M);
+      });
+      for (const set of sets) set.instanceMatrix.needsUpdate = true;
+    };
+    ride(0); for (const set of sets) { set.computeBoundingSphere(); set.boundingSphere!.radius += 1; }
+    y.moving.push(ride);
+    if (o.solid) for (const [u, v, yaw] of craft) CRAFT.add(m.solid(o.solid[0], o.solid[1], o.solid[2], u, -3.5, v, yaw).handle);
   };
   const moored = Mason.model(m, 'Galleon', (n) => galleon(n, false)), brown = Mason.model(m, 'Galleon', (n) => galleon(n, false, 'brown')), sailing = Mason.model(m, 'Galleon under sail', (n) => galleon(n, true)), far = Mason.model(m, 'Schooner', schooner), boat = Mason.model(m, 'Lugger', (n) => lugger(n, false)), under = Mason.model(m, 'Lugger under sail', (n) => lugger(n, true));
   // Alongside the pier's outer length, the north docks, and in the stream.
@@ -245,11 +262,11 @@ function shipping(y: PortYard) {
   { const q = pointOn(PIER_LINE, 262, PIER_HALF + 13.2); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, true]); }
   { const q = pointOn(PIER_LINE, 46, PIER_HALF + 12.4); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, false]); }
   tall.push([26, -226, 0.06, true], [31, -176, -0.02, false], [58, -318, 0.55, false]);
-  tall.forEach(([u, v, yaw, navy], i) => float(i === 0 ? moored : (navy ? moored : brown).clone(), u, v, yaw, { solid: [8.4, 8, 32] }));
-  float(sailing, 465, -361, -1.36, { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
-  for (const [u, v, yaw, k] of [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]] as const) { const g = far.clone(); g.scale.setScalar(k); float(g, u, v, yaw, { bob: 0.25, roll: 0.07 }); }
-  for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05, solid: [2.7, 3.4, 8.2] });
-  for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw, { solid: [2.7, 3.4, 8.2] });
+  for (const kind of [true, false]) fleet(kind ? moored : brown, tall.filter((c) => c[3] === kind).map(([u, v, yaw]): Craft => [u, v, yaw]), { solid: [8.4, 8, 32] });
+  fleet(sailing, [[465, -361, -1.36]], { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
+  fleet(far, [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]], { bob: 0.25, roll: 0.07 });
+  fleet(under, [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]], { roll: 0.05, solid: [2.7, 3.4, 8.2] });
+  fleet(boat, [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]], { solid: [2.7, 3.4, 8.2] });
 }
 function goods(y: PortYard) {
   const { m } = y, r = seeded(64);

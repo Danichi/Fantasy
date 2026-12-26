@@ -54,7 +54,9 @@ export type Colour = number;
 
 /** Metres one texture tile covers. */
 const TILE: Partial<Record<Mat, number>> = { ashlar: 3.4, rubble: 3, rock: 7, slate: 3.2, plaster: 4, timber: 1.7, planks: 2.2, paving: 3.3, setts: 2.7, plain: 2.4, metal: 1.6, dressed: 2.8 };
-const CHUNK = 128, NEAR_CHUNK = 64;
+const CHUNK = 128, FAR_CHUNK = 128, NEAR_CHUNK = 64;
+/** What is few triangles is cut into far bigger blocks: windows, cloth, leaves, water, signs. */
+const THIN_CHUNK = 512;
 
 class Buffer {
   pos = new Float32Array(3 * 1024); nor = new Int8Array(3 * 1024); uv = new Float32Array(2 * 1024); col = new Uint8Array(4 * 1024); lm = new Uint16Array(2 * 1024); idx = new Uint32Array(6 * 1024);
@@ -176,7 +178,7 @@ export class Mason {
 
   // ---- raw faces -------------------------------------------------------------------
   private buffer(mat: Mat, x: number, z: number) {
-    const kind = mat in LAYER ? (this.walks && (mat === 'planks' || mat === 'timber' || mat === 'ashlar' || mat === 'rubble') ? 'walked' : 'solid') : mat, far = this.reach, size = far && far < 100 ? NEAR_CHUNK : CHUNK;
+    const kind = mat in LAYER ? (this.walks && (mat === 'planks' || mat === 'timber' || mat === 'ashlar' || mat === 'rubble') ? 'walked' : 'solid') : mat, far = this.reach, size = far && far < 200 ? (kind === 'solid' ? NEAR_CHUNK : FAR_CHUNK) : far ? FAR_CHUNK : kind === 'solid' || kind === 'walked' ? CHUNK : THIN_CHUNK;
     const [u, v] = this.uv(x, z), key = kind + '|' + Math.floor(u / size) + '|' + Math.floor(v / size) + (far ? '|' + far : '');
     let b = this.buffers.get(key);
     if (!b) this.buffers.set(key, (b = new Buffer()));
@@ -633,7 +635,7 @@ export class Mason {
       if (solid) mesh.renderOrder = -1; // (walls and streets first: the ground and sea behind them are dear)
       this.root.add(mesh);
       this.built.push(mesh);
-      if (far) this.near.push({ mesh, reach: Number(far) + g.boundingSphere!.radius });
+      if (far) this.near.push({ mesh, reach: Number(far) * (far === '170' ? 0.76 : 1) + g.boundingSphere!.radius * 0.5 });
     }
     this.buffers.clear();
     return this.built;

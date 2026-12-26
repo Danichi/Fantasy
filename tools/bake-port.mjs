@@ -121,11 +121,20 @@ async function main() {
   const around = [-1, 1, -W, W, -W - 1, -W + 1, W - 1, W + 1], N = rows * W; let work = out;
   for (let pass = 0; pass < 6; pass++) { const src = Float32Array.from(work); let left = 0; for (let i = 0; i < N; i++) if (src[i * 4] < 0) { let n = 0; const s = [0, 0, 0, 0]; for (const d of around) { const j = i + d; if (j >= 0 && j < N && src[j * 4] >= 0 && (texels[j * 6 + 3] || texels[j * 6 + 4] || texels[j * 6 + 5]) && like(i, j)) { n++; for (let c = 0; c < 4; c++) s[c] += src[j * 4 + c]; } } if (n) for (let c = 0; c < 4; c++) work[i * 4 + c] = s[c] / n; else left++; } say('hidden places left', left); }
   for (let i = 0; i < N; i++) if (work[i * 4] < 0) { work[i * 4] = 0.25; work[i * 4 + 1] = work[i * 4 + 2] = 0.03; work[i * 4 + 3] = 0; }
-  const soft = Float32Array.from(work);
-  for (let i = 0; i < N; i++) { if (!(texels[i * 6 + 3] || texels[i * 6 + 4] || texels[i * 6 + 5])) continue; let n = 2; const s = [0, 1, 2, 3].map((c) => work[i * 4 + c] * 2); for (const d of around.slice(0, 4)) { const j = i + d; if (j >= 0 && j < N && like(i, j)) { n++; for (let c = 0; c < 4; c++) s[c] += work[j * 4 + c]; } } for (let c = 0; c < 4; c++) soft[i * 4 + c] = s[c] / n; }
+  // Two rounds of smoothing between like places; a place much unlike its neighbour (the edge of a shade) keeps its own.
+  let soft = work;
+  for (let pass = 0; pass < 2; pass++) {
+    const src = soft; soft = Float32Array.from(src);
+    for (let i = 0; i < N; i++) {
+      if (!(texels[i * 6 + 3] || texels[i * 6 + 4] || texels[i * 6 + 5])) continue;
+      let n = 1.5; const s = [0, 1, 2, 3].map((c) => src[i * 4 + c] * n);
+      for (const [k, d] of around.entries()) { const j = i + d; if (j < 0 || j >= N || !like(i, j)) continue; const g = (k < 4 ? 1 : 0.6) / (1 + ((src[j * 4] - src[i * 4]) * 7) ** 2); n += g; for (let c = 0; c < 4; c++) s[c] += src[j * 4 + c] * g; }
+      for (let c = 0; c < 4; c++) soft[i * 4 + c] = s[c] / n;
+    }
+  }
   // Four planes, each row as differences: small once packed.
   const planes = Buffer.alloc(N * 4);
-  for (let c = 0; c < 4; c++) for (let y = 0; y < rows; y++) { let was = 0; for (let x = 0; x < W; x++) { const i = y * W + x, v = Math.max(0, Math.min(1, soft[i * 4 + c])), real = texels[i * 6 + 3] || texels[i * 6 + 4] || texels[i * 6 + 5]; let q = real ? Math.round((c ? Math.sqrt(v) : v) * 255) : was; if (i === 0) q = [205, 60, 60, 0][c]; q -= q % (c ? 3 : 2); planes[c * N + i] = (q - was) & 255; was = q; } }
+  for (let c = 0; c < 4; c++) for (let y = 0; y < rows; y++) { let was = 0; for (let x = 0; x < W; x++) { const i = y * W + x, v = Math.max(0, Math.min(1, soft[i * 4 + c])), real = texels[i * 6 + 3] || texels[i * 6 + 4] || texels[i * 6 + 5]; let q = real ? Math.round((c ? Math.sqrt(v) : v) * 255) : was; q -= q % (c ? 3 : 2); if (Math.abs(q - was) <= (c ? 5 : 3)) q = was; if (i === 0) q = [205, 60, 60, 0][c]; planes[c * N + i] = (q - was) & 255; was = q; } }
   let head = Buffer.from(JSON.stringify({ width: W, rows, pages: info.pages })); head = Buffer.concat([head, Buffer.alloc((4 - (head.length % 4)) % 4, 32)]);
   const size = Buffer.alloc(4); size.writeUInt32LE(head.length);
   const file = zlib.deflateRawSync(Buffer.concat([size, head, planes]), { level: 9 });

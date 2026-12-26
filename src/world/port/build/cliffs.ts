@@ -88,8 +88,9 @@ export function buildCliffs(y: PortYard) {
     return line;
   });
   const mat = y.own(chalkMaterial());
-  for (let a = 0; a < stations.length - 1; a += BLOCK) {
-    const b = Math.min(stations.length - 1, a + BLOCK), mid = foot[(a + b) >> 1], ox = mid[0] - PORT_ORIGIN[0], oz = mid[1] - PORT_ORIGIN[1];
+  // The faces in long pieces, the downs above them in short ones (each comes and goes by itself).
+  for (const long of [true, false]) for (let a = 0, step = long ? BLOCK * 5 : BLOCK; a < stations.length - 1; a += step) {
+    const b = Math.min(stations.length - 1, a + step), mid = foot[(a + b) >> 1], ox = mid[0] - PORT_ORIGIN[0], oz = mid[1] - PORT_ORIGIN[1];
     const piece = (from: number, to: number) => {
       const pos: number[] = [], nor: number[] = [], ledge: number[] = [], idx: number[] = [], W = to - from + 1;
       for (let i = a; i <= b; i++) for (let j = from; j <= to; j++) {
@@ -109,7 +110,7 @@ export function buildCliffs(y: PortYard) {
       geo.setIndex(idx);
       return new THREE.Mesh(geo, mat);
     };
-    const wall = piece(0, face.length - 1); wall.position.set(ox, 0, oz); m.root.add(wall);
+    if (long) { const wall = piece(0, face.length - 1); wall.position.set(ox, 0, oz); m.root.add(wall); continue; }
     // The downs, only beyond the terrain's own fine ring.
     const lod = new THREE.LOD(); lod.addLevel(new THREE.Object3D(), 0); lod.addLevel(piece(face.length - 1, rows - 1), 720);
     lod.position.set(ox, 0, oz); m.root.add(lod);
