@@ -11,7 +11,8 @@ vec3 wildGrass(vec2 p,float kind,float t,float shade){
  vec3 root=vec3(.105,.2,.075),body=mix(vec3(.19,.35,.1),vec3(.28,.41,.12),n.r);
  vec3 tip=mix(vec3(.5,.6,.2),vec3(.66,.6,.28),smoothstep(.55,.85,n.g));
  vec3 field=meadowTint(p,uNoise);
- body*=field;tip*=field;
+ // (no paler than the Glen's, so the two meet unseen)
+ body*=field*vec3(.86,.88,.8);tip*=field*vec3(.8,.82,.74);
  float alpine=smoothstep(.2,.4,kind)*(1.-smoothstep(.5,.6,kind));
  float lush=smoothstep(.55,.7,kind)*(1.-smoothstep(.8,.95,kind));
  float dry=smoothstep(.85,1.,kind);
