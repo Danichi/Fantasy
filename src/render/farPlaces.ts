@@ -96,8 +96,8 @@ function build(p: Place) {
   drop(p);
   if (aside.length < 3) return;
   const mark = p.mark, all = Uint32Array.from(index);
-  // It is never seen from nearer than BACK, so only a plain version is kept, and only its own points.
-  plainer(Float32Array.from(at), Float32Array.from(look), all.slice(), [BACK / 1500], ([level]) => {
+  // It is never seen from nearer than BACK, so only a plain version is kept (true to 12 cm), and only its own points.
+  plainer(Float32Array.from(at), Float32Array.from(look), all.slice(), [BACK / 3000], ([level]) => {
     if (p.mark !== mark || !places.includes(p)) return; // (it changed meanwhile)
     const kept = level ?? all, seat = new Map<number, number>(), order = Uint32Array.from(kept, (k) => (seat.has(k) || seat.set(k, seat.size), seat.get(k)!)), n = seat.size;
     const points = new Float32Array(n * 3), facing = new Int8Array(n * 4), tint = new Uint16Array(n * 4);

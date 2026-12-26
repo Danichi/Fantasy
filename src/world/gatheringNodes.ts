@@ -169,8 +169,8 @@ export class GatheringNodes {
       const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: kind === 'silver' || kind === 'copper' ? 0.55 : 0.9, metalness: kind === 'silver' ? 0.35 : 0, emissive: glow ? 0x334050 : 0x000000 });
       const im = new THREE.InstancedMesh(geo, mat, MAX_PER_KIND);
       im.count = 0;
+      im.visible = false;
       im.castShadow = im.receiveShadow = true;
-      im.frustumCulled = false;
       scene.add(im);
       this.meshes.set(kind, im);
     }
@@ -346,7 +346,9 @@ export class GatheringNodes {
     }
     for (const [kind, im] of this.meshes) {
       im.count = counts.get(kind) ?? 0;
+      im.visible = this.shown && im.count > 0;
       im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
     }
   }
 
@@ -354,8 +356,10 @@ export class GatheringNodes {
     return !!this.work;
   }
 
+  private shown = true;
   setVisible(v: boolean) {
-    for (const im of this.meshes.values()) im.visible = v;
+    this.shown = v;
+    for (const im of this.meshes.values()) im.visible = v && im.count > 0;
   }
 
   /** For tests and the map: nodes near a point. */

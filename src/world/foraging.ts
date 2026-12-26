@@ -171,7 +171,6 @@ export class Foraging {
       im.count = 0;
       im.visible = false;
       im.castShadow = true;
-      im.frustumCulled = false;
       scene.add(im);
       this.meshes.set(herb, im);
       this.geos.set(herb, geo);
@@ -415,6 +414,7 @@ export class Foraging {
       im.count = counts.get(herb) ?? 0;
       im.visible = this.shown && im.count > 0;
       im.instanceMatrix.needsUpdate = true;
+      im.computeBoundingSphere();
     }
   }
 
