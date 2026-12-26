@@ -324,11 +324,11 @@ export function prepareFields() {
 }
 // Field colour, furrows, trampled edges, wheel tracks and broad cloud shadows.
 export const countryGL = `
+ if(inland>0.){
  vec2 regional=landUV(vWPos.xz);
- if(landEdge(vWPos.xz)>0.){
  vec2 m=vWPos.xz;
- vec4 land=texture2D(tCountry,regional);
- vec4 survey=texture2D(tSurvey,regional);
+ vec4 land=textureLod(tCountry, regional, max(0., groundLod));
+ vec4 survey=textureLod(tSurvey, regional, max(0., groundLod));
  drainage=survey.g;
  float dither=fineN.g-.5;
  // (under the coast road that channel holds distance along it instead)
@@ -337,15 +337,15 @@ export const countryGL = `
  float wheat=smoothstep(.32,.71,land.r+.24*dither)*(bend?0.:1.);
  float gold=sere(m);
  float row=sin(m.y*4.5+2.*sin(m.x*.076)+1.5*sin(m.y*.08));
- float broad=texture2D(tNoise,m*.00094).g;
+ float broad=textureLod(tNoise, m*.00094, max(0., groundLod - 2.06)).g;
  // Broad moving shade is now applied once, from reconstructed world position.
  float lush=clamp(.08+land.g*.45+patchN.g*.5+.37*dither,0.,1.);
  vec3 natural=mix(vec3(.074,.125,.038),vec3(.37,.418,.091),lush);
  natural=mix(natural,vec3(.52,.302,.073)*(.9+land.g*.43+.084*row),wheat);
- vec3 textureGrass=turfAt(m*.281);
+ vec3 textureGrass=turfAt(m*.281, posDx.xz*(.281), posDy.xz*(.281));
  natural*=.64+.55*broad+.51*dither+min(1.,textureGrass.g*2.)*.72;
  natural*=1.+.2*sin(.32*m.x+1.12*sin(.12*m.y)+countryTime*-1.05)*(1.-smoothstep(50.,182.,dist));
- vec3 foot=earthAt(m*.255);
+ vec3 foot=earthAt(m*.255, posDx.xz*(.255), posDy.xz*(.255));
  float worn=land.b;
  float rut=(1.-smoothstep(.08,.21,abs(worn-.72)));
  vec3 road=vec3(.49,.328,.178)*(.62+foot.r*2.4+.37*dither-.17*rut);
@@ -373,9 +373,12 @@ export const countryGL = `
  // accumulates on the crown and at the outer lip of each polished track.
  vec3 highway=vec3(.38,.274,.18);
  float bed=smoothstep(.17,.85,worn)*smoothstep(163.,207.,m.x);
- if(bed>.001){
-   vec4 gravel=texture2D(tAggregate,m*.278);
-   vec4 fines=texture2D(tAggregate,mat2(.626,-.28,.28,.626)*m);
+ // (past a hundred paces the ruts and pebbles are finer than the picture)
+ vec3 plain=vec3(.41,.33,.25)*(.80+.34*patchN.g+.3*dither);
+ float close=1.-smoothstep(95.,150.,dist);
+ if(bed>.001&&close>0.){
+   vec4 gravel=READ(tAggregate, m*.278, .278);
+   vec4 fines=READ(tAggregate, mat2(.626,-.28,.28,.626)*m, mat2(.626,-.28,.28,.626));
    float seam=abs(abs(centre-1.935)-1.031+.058*sin(.38*along+side));
    float track=abs(centre-1.935)-1.031;
    float crumbling=smoothstep(.2,.73,patchN.r*.55+gravel.b*.55+.1*dither);
@@ -415,20 +418,20 @@ export const countryGL = `
    float runout=pastureNoise(vec2(.74*along,side*1.8)+.28*fines.rg);
    float level=.45*uWet+.19*survey.g+.29*trapped+.15*drift+.31*(runout-.5)-.19*gravel.a;
    float film=smoothstep(.675,.797,level)
-     *smoothstep(.15,.81,uWet)*smoothstep(.98,.999,normalize(vWN).y);
+     *smoothstep(.15,.81,uWet)*smoothstep(.98,.999,wn.y);
    poolFilm=max(poolFilm,film*bed);
    highway*=1.-.21*trench-.34*printMask-.24*film;
    highway=mix(highway,vec3(.11,.094,.076)+vec3(.045,.064,.082)*.92,film*.68);
    vec2 across=vec2(0.,1.);
    if(bend&&dist<60.){
      vec2 q=vec2(1.2,0.);
-     across=vec2(texture2D(tCountry,landUV(m+q)).g-texture2D(tCountry,landUV(m-q)).g,texture2D(tCountry,landUV(m+q.yx)).g-texture2D(tCountry,landUV(m-q.yx)).g);
+     across=vec2(textureLod(tCountry, landUV(m+q), max(0., groundLod)).g-textureLod(tCountry, landUV(m-q), max(0., groundLod)).g,textureLod(tCountry, landUV(m+q.yx), max(0., groundLod)).g-textureLod(tCountry, landUV(m-q.yx), max(0., groundLod)).g);
      across/=max(.001,length(across));
    }
    gritNormal+=across*sign(side)*(sign(rowSide)*lip*groove*4.7+(centre-4.18)*gutter*.58);
    gritNormal+=printMask*normalize(hoof+vec2(.0001))*.33;
  }
- road=mix(road,highway,smoothstep(160.,214.,m.x));
+ road=mix(road,mix(plain,highway,bed>.001?close:0.),smoothstep(160.,214.,m.x));
  float fringe=smoothstep(.12,.8,worn+.33*dither+.39*(streaks-.5)+.31*(ripple-.5));
  float litter=(1.-smoothstep(.24,.74,land.a+.23*dither))*(1.-wheat);
  natural=mix(natural,vec3(.144,.095,.049)*(.43+1.8*foot.g+.62*streaks+.45*dither),litter*.86);
@@ -439,7 +442,7 @@ export const countryGL = `
  float scoured=smoothstep(.14,.73,survey.b+.38*dither+.17*(broad-.5));
  float groundWet=clamp(.45*survey.r+uWet*(.36+.65*survey.g),0.,1.);
  if(shoreBlend+scoured>.005){
-   vec4 chips=texture2D(tAggregate,mat2(.32,-.19,.19,.32)*m);
+   vec4 chips=READ(tAggregate, mat2(.32,-.19,.19,.32)*m, mat2(.32,-.19,.19,.32));
    float gravelMix=smoothstep(.12,.69,scoured+.42*chips.a+.37*patchN.g+.23*dither);
    vec3 mud=mix(vec3(.38,.267,.154),vec3(.146,.118,.085),groundWet);
    if(dist<12. && shoreBlend>.06 && uWet<.91){
@@ -469,7 +472,7 @@ export const countryGL = `
  }
  float chalk=1.-smoothstep(41.,68.,length(m-vec2(-212.,-288.))+9.*dither);
  if(chalk>.004){
-   vec4 waste=texture2D(tAggregate,m*.23);
+   vec4 waste=READ(tAggregate, m*.23, .23);
    natural=mix(natural,vec3(.36,.343,.293)*clamp(.5+.62*waste.b+.8*waste.a+.35*dither,.4,1.6),chalk*.84);
    gritNormal+=chalk*(waste.rg-.5)*1.1;
  }
@@ -478,7 +481,7 @@ export const countryGL = `
  if(local>.004){
    float closure=local*clamp((land.g-.10)*1.12,0.,1.);
    float bedMix=smoothstep(.13,.76,closure+.19*dither+.11*(ripple-.5));
-   vec4 grit=texture2D(tAggregate,m*.39);
+   vec4 grit=READ(tAggregate, m*.39, .39);
    vec3 soil=mix(vec3(.189,.108,.054),vec3(.087,.107,.041),smoothstep(.53,.84,patchN.r+.34*dither+.14*streaks));
    soil=mix(soil,vec3(.092,.07,.053)*(.8+.7*patchN.g),fen*.8);
    soil*=clamp(.52+.65*grit.b+1.31*grit.a,.52,1.61)*clamp(forestLitter,.35,2.24);
@@ -490,8 +493,8 @@ export const countryGL = `
    natural=mix(natural,loam,leafBed*.93);
    natural=mix(natural,vec3(.32,.204,.112)*(.72+foot.g*1.8+.34*dither),fringe*(1.-smoothstep(63.,77.,m.y))*hazel);
  }
- float edge=smoothstep(0.,102.,landEdge(m));
- float rockWeight=smoothstep(.54,.88,normalize(vWN).y);
+ float edge=smoothstep(0.,102.,inland);
+ float rockWeight=smoothstep(.54,.88,wn.y);
  float influence=edge*max(smoothstep(-.1,1.9,vWPos.y),fen)*rockWeight;
  col=mix(col,natural,influence);
  col*=mix(1.,(.3+.7*land.a)*.84,edge);
@@ -499,10 +502,10 @@ export const countryGL = `
  // sea floor going green and dark. One rule of height, so the shore has no cells in it.
  if(m.x>2440.&&m.y>-1030.&&vWPos.y<4.6){
    coastBed=edge;
-   vec4 shell=texture2D(tAggregate,m*.31);
-   vec4 drift=texture2D(tAggregate,mat2(.071,-.032,.032,.071)*m);
+   vec4 shell=READ(tAggregate, m*.31, .31);
+   vec4 drift=READ(tAggregate, mat2(.071,-.032,.032,.071)*m, mat2(.071,-.032,.032,.071));
    float y=vWPos.y+.55*(patchN.g-.5)+.34*dither;
-   float sandy=(1.-smoothstep(1.7,2.9,y+.8*(drift.b-.4)))*smoothstep(.62,.86,normalize(vWN).y);
+   float sandy=(1.-smoothstep(1.7,2.9,y+.8*(drift.b-.4)))*smoothstep(.62,.86,wn.y);
    vec3 sand=mix(vec3(.60,.475,.29),vec3(.80,.68,.47),clamp(.3+.55*drift.b+.5*broad+.3*dither,0.,1.));
    sand*=.80+.26*shell.b+.25*(shell.a-.25);
    float ripple2=sin(vWPos.y*21.+.9*sin(m.x*.23)+1.1*sin(m.y*.19)+3.*drift.b);
@@ -563,11 +566,15 @@ float pastureHash(vec2 p){
  q+=dot(q,q.yzx+33.33);
  return fract((q.x+q.y)*q.z);
 }
+#ifdef GROUND_NOISE
+#define pastureNoise latticeNoise
+#else
 float pastureNoise(vec2 p){
  vec2 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
  return mix(mix(pastureHash(i),pastureHash(i+vec2(1.,0.)),f.x),
  mix(pastureHash(i+vec2(0.,1.)),pastureHash(i+1.),f.x),f.y);
 }
+#endif
 // Two nearest clay cells define the fine cracks left by a drying bank.
 float clayCracks(vec2 p){
  vec2 cell=floor(p),f=fract(p);
@@ -587,7 +594,11 @@ float apron(vec2 p) {
 }
 vec3 pasture(vec3 point,float darkness,float time){
  vec2 p=point.xz;
+ #ifdef GROUND_NOISE
+ vec4 a=textureLod(tCountry,landUV(p),max(0.,groundLod));
+ #else
  vec4 a=texture2D(tCountry,landUV(p));
+ #endif
  float v=pastureNoise(p*.037), n=pastureNoise(p*.28), d=pastureNoise(p*3.);
  vec3 c=mix(vec3(.216,.359,.141),vec3(.574,.607,.197),.44*a.g+.56*v);
  c=mix(c,vec3(.69,.506,.201),a.r);

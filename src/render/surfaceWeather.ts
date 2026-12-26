@@ -23,12 +23,12 @@ uniform float dew,windStrength;
 float reflectionGap(vec3 p,out vec2 uv){
  vec2 scale=vec2(uProjInv[0][0],uProjInv[1][1]);
  uv=.5+.5*(-p.xy/p.z-uProjInv[3].xy)/scale;
- float z=texture2D(tDepth,uv).r;
+ float z=textureLod(tDepth, uv, 0.).r;
  return z>=.99999 ? -1e4 : viewPos(uv,z).z-p.z;
 }
 vec3 wetReflection(vec3 wp,vec3 ray,vec3 n){
  vec3 reflected=reflect(ray,n);
- vec3 fallback=.67*mix(uHazeColor,vec3(.21,.32,.53)*(.18+waterLight),clamp(reflected.y,0.,1.));
+ vec3 fallback=(.1+.57*outdoor)*mix(uHazeColor,vec3(.21,.32,.53)*(.18+waterLight),clamp(reflected.y,0.,1.));
  mat3 toView=transpose(mat3(uCamWorld));
  vec3 cam=toView*(wp-uCamPos+n*.008);
  vec3 dir=toView*reflected;
@@ -53,7 +53,7 @@ vec3 wetReflection(vec3 wp,vec3 ray,vec3 n){
    gap=reflectionGap(cam+dir*farT,uv);
    float error=1.-smoothstep(.035,.12+.012*farT,abs(gap));
    float border=.5-max(abs(uv.x-.5),abs(uv.y-.5));
-   vec3 c=texture2D(tColor,uv).rgb;
+   vec3 c=textureLod(tColor, uv, 0.).rgb;
    if(any(isnan(c))||any(isinf(c)))break;
    return mix(fallback,min(c,vec3(4.)),error*smoothstep(0.,.085,border)*smoothstep(.01,.06,farT));
  }

@@ -1,12 +1,14 @@
 import './sharedImages';
 import { grassSnow } from './grassSnow';
+import { SUNBEAMS } from './air';
 import { mirrorNear, renderRiverMirror } from './riverMirror';
-import { closeView, openView } from './view';
+import { closeView, nearFirst, openView } from './view';
 import * as THREE from 'three';
 import { AUTO_FLOOR, G, onGraphics, Q } from '../core/settings';
 import { Post } from './post';
 import { PORT_CIRCLE } from '../world/portCity';
 import { Sky, SKY } from './sky';
+import { cover } from '../world/glen/woodlot';
 
 // Direction toward the light that casts shadows. Mutable: the world clock moves
 // the sun (and the moon at night); everything reading it follows.
@@ -27,6 +29,7 @@ export class Renderer {
   /** seconds spent well under the wanted frame rate with nothing left to give (menus: offer lighter settings) */
   struggling = 0;
   private frameNo = 0;
+  private rooms = 0;
 
   constructor(container: HTMLElement) {
     // With post-processing the scene renders into an MSAA target, so the
@@ -44,6 +47,7 @@ export class Renderer {
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.06;
     r.outputColorSpace = THREE.SRGBColorSpace;
+    r.setOpaqueSort(nearFirst as Parameters<typeof r.setOpaqueSort>[0]);
     container.appendChild(r.domElement);
     this.renderer = r;
 
@@ -66,13 +70,27 @@ export class Renderer {
     this.scene.add(this.hemi);
 
     if (Q.post) this.post = new Post(r, Q.msaa ? 4 : 0);
+    // Shaders made ready ahead of time must be the ones the picture will use: a
+    // material is a different program for the screen than for the post chain's
+    // first picture, and without this every one of them was compiled twice.
+    const compile = r.compile.bind(r);
+    r.compile = (...what: Parameters<typeof compile>) => {
+      const was = r.getRenderTarget();
+      this.post?.aim();
+      try {
+        return compile(...what);
+      } finally {
+        r.setRenderTarget(was);
+      }
+    };
     this.resize();
     onGraphics((changed) => {
       if (changed.has('shadows')) this.configureShadow();
       if (changed.has('clouds')) this.sky?.configure();
       this.post?.configure();
-      if (changed.has('resolution') || changed.has('autoResolution') || changed.has('antialias')) {
+      if (changed.has('resolution') || changed.has('autoResolution') || changed.has('antialias') || changed.has('effects')) {
         this.dynScale = 1;
+        this.thrift = 0;
         this.frameTimes.length = 0;
         this.resize();
       }
@@ -101,7 +119,7 @@ export class Renderer {
   /** Elder Glen panorama and its ambient capture for every overworld region. */
   async useValleySky() {
     this.sky = new Sky(SUN_DIR);
-    if(this.post)Object.assign(this.post.finalMat.uniforms,this.sky.air);
+    this.post?.adoptSky(this.sky.air);
     await this.sky.load();
     this.scene.add(this.sky.mesh);
     this.scene.background = null;
@@ -163,7 +181,7 @@ export class Renderer {
       this.post.water.uniforms.waterLight.value = (1-s.night)*Math.max(.06, cloudDim)*THREE.MathUtils.smoothstep(s.sunDir.y,-.06,.35);
       this.post.water.uniforms.waterRain.value = w.rain;
       const u = this.post.finalMat.uniforms;
-      this.post.indirect.lanterns=THREE.MathUtils.smoothstep(s.night,.03,.67);
+      this.airState(s, w, clean);
       grassSnow.value = this.post.outdoors ? w.pack ?? 0 : 0;
       u.reservoirs.value.set(w.wet,w.pack??0,w.pools??0,w.ice??0);
       u.windStrength.value=w.wind;u.dew.value=w.dew??0;
@@ -191,7 +209,7 @@ export class Renderer {
     this.envT -= dt;
     const lightingCut = this.capturedSun.distanceToSquared(s.sunDir) > .06 || Math.abs(w.cloud - this.capturedCloud) > .35;
     if (this.sky && (this.envT <= 0 || lightingCut)) {
-      if (lightingCut) this.post?.invalidate();
+      if (lightingCut) (this.post?.invalidate(), this.sky.cut());
       this.capturedSun.copy(s.sunDir);
       this.capturedCloud=w.cloud;
       this.envT = 20;
@@ -199,18 +217,62 @@ export class Renderer {
     }
   }
 
+  private groundY = 0;
+  private shaded = 0;
+  private readonly tone = new THREE.Color();
+  /** What the hour, the weather and the place make of the air: how thick it is with light, and how deep the shade. */
+  private airState(s: import('../world/worldTime').SkyState, w: import('../world/weather').WeatherParams & Partial<import('../world/weather').GroundWeather>, port: number) {
+    const post = this.post!, a = post.sunlight, u = post.finalMat.uniforms, c = this.camera, m = THREE.MathUtils;
+    a.lit = m.smoothstep(s.night, 0.03, 0.67);
+    // Beams want a low sun, and something to fall past: woods most of all, then the masts and arches of a harbour.
+    const up = s.sunDir.y, low = 1 - m.smoothstep(up, 0.16, 0.72);
+    const d = c.getWorldDirection(new THREE.Vector3()).setY(0).normalize();
+    let trees = 0;
+    if (post.outdoors) for (let i = 0; i < 4; i++) trees += cover(c.position.x + d.x * i * 11, c.position.z + d.z * i * 11) / 4;
+    this.shaded += (trees - this.shaded) * 0.05;
+    const day = 1 - s.night, broken = 1 - 0.93 * m.smoothstep(w.cloud, 0.45, 0.95);
+    a.sunny = day * broken * m.smoothstep(up, -0.02, 0.1);
+    // (moonlight is a breath of the same)
+    a.rays = Math.max(a.sunny, s.night * 0.16 * s.moonLight * broken);
+    const thick = SUNBEAMS.always + SUNBEAMS.low * low + SUNBEAMS.trees * this.shaded + SUNBEAMS.sea * port * low + 0.004 * w.fog + 0.0008 * (w.dew ?? 0);
+    a.thick.set(thick, 1 / m.lerp(26, 15, low), 0.00006 + 0.00016 * low, this.groundY);
+    a.strength = SUNBEAMS.strength;
+    a.humid = Math.min(1, w.fog + 0.5 * w.rain + 0.25 * (w.dew ?? 0));
+    a.reach = c.position.y > this.groundY + 14 || (port > 0.5 && c.position.y > 16) ? 330 : 190;
+    // Ambient and sun as the materials get them, for the shadows laid on afterwards (render/farShadow.ts).
+    const amb = u.uShade.value as THREE.Color, sun = u.uSunlit.value as THREE.Color;
+    amb.copy(this.hemi.color).lerp(this.hemi.groundColor, 0.4).multiplyScalar(this.hemi.intensity);
+    amb.add(this.tone.copy(s.haze).multiplyScalar(0.75 * this.scene.environmentIntensity));
+    sun.copy(this.sun.color).multiplyScalar(this.sun.intensity);
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
-    const pr = Q.pixelRatio * this.dynScale;
-    this.renderer.setPixelRatio(pr);
-    this.renderer.setSize(w, h);
-    this.post?.setSize(Math.floor(w * pr), Math.floor(h * pr));
+    // The world is drawn at `inner` pixels to a window pixel, never more than the
+    // settings' cap; with blended frames the screen gets a sharper picture than that,
+    // up to its own pixels (render/temporal.ts).
+    const room = (max: number) => Math.sqrt(max / Math.max(1, w * h));
+    const inner = Math.min(Q.pixelRatio, room(Q.maxPixels)) * this.dynScale;
+    const full = this.post?.temporal.on ? Math.max(inner, Math.min(Math.max(1, window.devicePixelRatio || 1), room(Q.maxShown))) : inner;
+    if (this.shown.x !== w || this.shown.y !== h || this.shown.z !== full) {
+      this.shown.set(w, h, full);
+      this.renderer.setPixelRatio(full);
+      this.renderer.setSize(w, h);
+    }
+    const size = this.renderer.getDrawingBufferSize(new THREE.Vector2()), k = inner / full;
+    this.drawn.set(Math.max(1, Math.round(size.x * k)), Math.max(1, Math.round(size.y * k)));
+    this.post?.setSize(this.drawn.x, this.drawn.y, size.x, size.y);
   }
+
+  private readonly shown = new THREE.Vector3();
+  /** the size the world is drawn at, in pixels */
+  readonly drawn = new THREE.Vector2(1, 1);
 
   /** Keep the shadow frustum centred on the player so it stays sharp. */
   followShadow(focus: THREE.Vector3) {
+    this.groundY += (focus.y - this.groundY) * (Math.abs(focus.y - this.groundY) > 40 ? 1 : 0.04);
     focus = this.reachShadow(focus);
     const texel = (this.shadowReach * 2) / Q.shadowMapSize;
     // Snap to shadow texels to stop shimmering as the player moves.
@@ -228,7 +290,8 @@ export class Renderer {
    */
   private reachShadow(focus: THREE.Vector3) {
     const p = this.camera.position, near = Math.hypot(p.x - PORT_CIRCLE.x, p.z - PORT_CIRCLE.z) < PORT_CIRCLE.r;
-    const want = !near || p.y < 16 ? this.shadowNear : p.y < 32 ? 120 : 250;
+    // (the wide map does it better where there is one: render/farShadow.ts)
+    const want = !near || p.y < 16 || this.post?.far.uniforms.farShade.value ? this.shadowNear : p.y < 32 ? 120 : 250;
     if (want !== this.shadowReach) {
       this.shadowReach = want;
       const s = this.sun.shadow.camera;
@@ -245,19 +308,24 @@ export class Renderer {
 
   /**
    * Automatic resolution: when frames come slower than asked for, draw fewer
-   * pixels; when there is room again, draw more. If fewer pixels don't make
-   * frames faster (the processor is what is busy), they are given back.
+   * pixels; when there is room again, draw more. Far too slow is answered within
+   * half a second, a little too slow after a second and a half. Once the picture
+   * is down to three quarters, what costs most in it goes before it shrinks further
+   * (`thrift`: render/post.ts). If fewer pixels don't make frames faster (the
+   * processor is what is busy), they are given back.
    */
   trackFrame(dtMs: number, now: number) {
     if (!(dtMs > 0) || dtMs > 400) return; // (paused, loading, another window)
     this.frameTimes.push(dtMs);
     if (this.frameTimes.length > 40) this.frameTimes.shift();
-    if (now - this.lastDynAdjust < 900 || this.frameTimes.length < 20) return;
-    this.lastDynAdjust = now;
-    const took = [...this.frameTimes].sort((p, q) => p - q)[this.frameTimes.length >> 1];
+    const n = this.frameTimes.length, since = now - this.lastDynAdjust;
+    if (since < 450 || n < 8) return;
+    const took = [...this.frameTimes].sort((p, q) => p - q)[n >> 1];
     const target = 1000 / (G.fpsLimit ? Math.min(G.fpsLimit, G.fpsTarget) : G.fpsTarget);
+    if (took < target * 1.35 && (since < 1500 || n < 20)) return;
+    this.lastDynAdjust = now;
     const now0 = this.dynScale, cut = this.cut;
-    let next = now0;
+    let next = now0, thrift = this.thrift;
     this.cut = null;
     if (cut) {
       // Did the last cut pay? It should win back at least a fifth of the pixels it took.
@@ -269,15 +337,27 @@ export class Renderer {
         this.noCuts = now + 30000;
       }
     }
-    if (!G.autoResolution) next = 1;
+    if (!G.autoResolution) (next = 1), (thrift = 0);
     else if (next === now0) {
-      if (took > target * 1.12 && now > this.noCuts) next = now0 * Math.max(0.8, Math.sqrt((target / took) * 1.02));
-      else if (took < target * 1.06 && now0 < 1 && now > this.noRaise) next = now0 + 0.04;
+      if (took > target * 1.12 && now > this.noCuts) {
+        if (now0 <= 0.78 && thrift < 3) thrift++;
+        else next = now0 * Math.max(0.72, Math.sqrt((target / took) * 1.02));
+      } else if (took < target * 1.04 && now > this.noRaise) {
+        if (now0 < 1) next = now0 + 0.05;
+        else if (thrift) thrift--;
+      }
     }
     // (never so far down that it can't be made out)
-    const floor = Math.min(1, Math.max(AUTO_FLOOR, 0.45 / Q.pixelRatio));
+    const floor = Math.min(1, Math.max(AUTO_FLOOR, 0.42 / Q.pixelRatio));
     next = Math.min(1, Math.max(floor, Math.round(next * 25) / 25));
-    this.struggling = took > 38 && next >= now0 ? this.struggling + 1 : 0;
+    this.struggling = took > 38 && next >= now0 && thrift <= this.thrift ? this.struggling + Math.min(2, since / 900) : 0;
+    if (thrift !== this.thrift) {
+      if (thrift < this.thrift) this.raisedAt = now;
+      else if (now - this.raisedAt < 4000) this.noRaise = now + 20000;
+      this.thrift = thrift;
+      this.frameTimes.length = 0;
+    }
+    if (this.post) this.post.thrift = thrift;
     if (Math.abs(next - now0) < 0.02) return;
     if (next < now0) {
       this.cut = { from: now0, took };
@@ -287,6 +367,7 @@ export class Renderer {
     this.rescale = true;
     this.frameTimes.length = 0;
   }
+  private thrift = 0;
   private cut: { from: number; took: number } | null = null;
   private wasted = 0;
   private raisedAt = -1e9;
@@ -297,7 +378,7 @@ export class Renderer {
     return this.dynScale;
   }
 
-  /** A new resolution waits for the next frame: resizing clears the canvas, and after a draw that is a black flash. */
+  /** A new resolution waits for the next frame: resizing can clear the canvas, and after a draw that is a black flash. */
   private rescale = false;
 
   /** Lays something over the finished frame, on the screen (render/crossing.ts). */
@@ -312,7 +393,11 @@ export class Renderer {
     }
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
-    this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
+    if (!this.post || this.post.outdoors) this.sky?.prepare(this.renderer, this.camera, this.drawn.x, this.drawn.y);
+    // (and at once when something came or went: a room's lamps have no shadow to read before their first turn)
+    const rooms = this.scene.children.length;
+    this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0 || rooms !== this.rooms;
+    this.rooms = rooms;
     openView(this.scene, this.camera, mirrorNear(this.scene, this.camera.position) || !!this.reflect);
     try {
       this.draw(dt, surface);

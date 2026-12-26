@@ -29,54 +29,118 @@ export class WaterOptics {
     waterRain: { value: 0 },
   };
 
+  /** every piece of water in the scene, whatever veils it, its lights, and the top-level groups they are in */
+  private wet: T.Mesh[] = [];
+  private over: T.Object3D[] = [];
+  private lights: T.Light[] = [];
+  private roots = new Set<T.Object3D>();
+  private surveyed: T.Object3D | null = null;
+  private kids = -1;
+  private due = 0;
+  private empty = false;
+  private eye = new T.Frustum();
+  private toEye = new T.Matrix4();
+  private ball = new T.Sphere();
+
+  // Looking through the whole scene costs more than drawing the water: do it now and then.
+  private survey(scene: T.Scene) {
+    if (scene === this.surveyed && scene.children.length === this.kids && this.due-- > 0) return;
+    this.surveyed = scene;
+    this.kids = scene.children.length;
+    this.due = 24;
+    this.wet.length = this.over.length = this.lights.length = 0;
+    this.roots.clear();
+    for (const root of scene.children)
+      root.traverse((o) => {
+        if ((o as T.Light).isLight) this.lights.push(o as T.Light);
+        else {
+          const m = (o as T.Mesh).material as T.Material | undefined;
+          if (!m) return;
+          if ((o as T.Mesh).isMesh && surfaces.has(m)) this.wet.push(o as T.Mesh);
+          else if (veils.has(m)) this.over.push(o);
+          else return;
+        }
+        this.roots.add(root);
+      });
+  }
+  private shown(o: T.Object3D, camera: T.Camera) {
+    if (!camera.layers.test(o.layers)) return false;
+    for (let p: T.Object3D | null = o; p; p = p.parent) if (!p.visible) return false;
+    const m = o as T.InstancedMesh;
+    if (!m.frustumCulled || !m.geometry) return true;
+    if (m.boundingSphere === undefined && m.geometry.boundingSphere === null) m.geometry.computeBoundingSphere();
+    const b = m.boundingSphere ?? m.geometry.boundingSphere;
+    return !b || this.eye.intersectsSphere(this.ball.copy(b).applyMatrix4(o.matrixWorld));
+  }
+  /** Start the water's picture from the depth of what has been drawn: water behind a house is then never shaded. */
+  private depthFrom(r: T.WebGLRenderer, world: T.WebGLRenderTarget) {
+    const gl = r.getContext() as WebGL2RenderingContext, at = (t: T.WebGLRenderTarget) => (r.properties.get(t) as { __webglFramebuffer?: WebGLFramebuffer }).__webglFramebuffer;
+    const from = at(world), to = at(this.image);
+    if (!from || !to) return;
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, from);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, to);
+    gl.blitFramebuffer(0, 0, world.width, world.height, 0, 0, this.image.width, this.image.height, gl.DEPTH_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, to);
+  }
+
   // Capture only the nearest interface. Keep the opaque scene and its depth
   // intact for refraction, including geometry normally hidden by the water.
   capture(r: T.WebGLRenderer, scene: T.Scene, camera: T.Camera, world: T.WebGLRenderTarget) {
+    this.survey(scene);
     const nodes: Array<[T.Object3D, number]> = [];
-    const materials = new Map<T.Material, [boolean, T.Blending, T.Side]>();
+    const materials = new Map<T.Material, [boolean, T.Blending, T.Side, boolean]>();
+    const hidden: T.Object3D[] = [];
     const mask = camera.layers.mask;
+    this.eye.setFromProjectionMatrix(this.toEye.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     let sun: T.DirectionalLight | undefined, veiled = false;
-    scene.traverseVisible((o) => {
-      if (!camera.layers.test(o.layers)) return;
-      if ((o as T.Light).isLight) {
-        nodes.push([o, o.layers.mask]);
-        o.layers.enable(layer);
-        if ((o as T.DirectionalLight).isDirectionalLight && o.castShadow) sun = o as T.DirectionalLight;
-      } else if ((o as T.Mesh).isMesh && surfaces.has((o as T.Mesh).material as T.Material)) {
-        nodes.push([o, o.layers.mask]);
-        o.layers.set(layer);
-        const m = (o as T.Mesh).material as T.Material;
-        if (!materials.has(m)) materials.set(m, [m.depthWrite, m.blending, m.side]);
-      } else if (veils.has((o as T.Mesh).material as T.Material)) {
-        nodes.push([o, o.layers.mask]);
-        o.layers.enable(veilLayer);
-        veiled = true;
-      }
-    });
+    for (const l of this.lights) if ((l as T.DirectionalLight).isDirectionalLight && l.castShadow && this.shown(l, camera)) sun = l as T.DirectionalLight;
+    for (const o of this.wet) {
+      if (!this.shown(o, camera)) continue;
+      nodes.push([o, o.layers.mask]);
+      o.layers.set(layer);
+      const m = o.material as T.Material;
+      if (!materials.has(m)) materials.set(m, [m.depthWrite, m.blending, m.side, m.forceSinglePass]);
+    }
+    const auto = r.autoClear, sky = scene.background, shadows = r.shadowMap.autoUpdate;
     try {
       r.setRenderTarget(world);
       r.clear();
       r.render(scene, camera);
-      for (const m of materials.keys()) {
-        m.depthWrite = true;
-        m.blending = T.NoBlending;
-        m.side = T.DoubleSide;
-      }
-      camera.layers.set(layer);
-      r.setRenderTarget(this.image);
-      r.clear();
       if (materials.size) {
+        for (const l of this.lights) {
+          nodes.push([l, l.layers.mask]);
+          l.layers.enable(layer);
+          l.layers.enable(veilLayer);
+        }
+        for (const o of this.over) {
+          if (!this.shown(o, camera)) continue;
+          nodes.push([o, o.layers.mask]);
+          o.layers.enable(veilLayer);
+          veiled = true;
+        }
+        for (const m of materials.keys()) {
+          m.depthWrite = true;
+          m.blending = T.NoBlending;
+          m.side = T.DoubleSide;
+          m.forceSinglePass = true;
+        }
+        for (const o of scene.children) if (o.visible && !this.roots.has(o)) (hidden.push(o), (o.visible = false));
+        r.setRenderTarget(this.image);
+        r.clear();
+        this.depthFrom(r, world);
+        r.autoClear = r.shadowMap.autoUpdate = r.shadowMap.needsUpdate = false;
+        scene.background = null;
+        camera.layers.set(layer);
         r.render(scene, camera);
         if (veiled) {
-          const clear = r.autoClear, sky = scene.background, shadows = r.shadowMap.autoUpdate;
-          r.autoClear = r.shadowMap.autoUpdate = false;
-          scene.background = null;
           camera.layers.set(veilLayer);
           r.render(scene, camera);
-          r.autoClear = clear;
-          r.shadowMap.autoUpdate = shadows;
-          scene.background = sky;
         }
+        this.empty = false;
+      } else if (!this.empty) {
+        r.setRenderTarget(this.image);
+        r.clear();
+        this.empty = true;
       }
       const shadow = sun?.shadow;
       const map = shadow?.map?.depthTexture;
@@ -85,14 +149,23 @@ export class WaterOptics {
       if (shadow) this.uniforms.lightSpace.value.copy(shadow.matrix);
     } finally {
       camera.layers.mask = mask;
+      r.autoClear = auto;
+      r.shadowMap.autoUpdate = shadows;
+      scene.background = sky;
+      for (const o of hidden) o.visible = true;
       for (const [o, previous] of nodes) o.layers.mask = previous;
-      for (const [m, [write, blend, side]] of materials) {
+      for (const [m, [write, blend, side, single]] of materials) {
         m.depthWrite = write;
         m.blending = blend;
         m.side = side;
+        m.forceSinglePass = single;
       }
       r.setRenderTarget(world);
     }
+  }
+  setSize(w: number, h: number) {
+    this.image.setSize(w, h);
+    this.empty = false;
   }
 }
 
@@ -110,7 +183,7 @@ float litWater(vec3 p){
 #ifdef WATER_SHADOW
   vec3 q=(lightSpace*vec4(p,1.)).xyz;
   if(any(lessThan(q,vec3(0.)))||any(greaterThan(q,vec3(1.))))return 1.;
-  return texture(sunVisibility,q-vec3(0.,0.,.0014));
+  return textureLod(sunVisibility, q-vec3(0.,0.,.0014), 0.);
 #else
   return 1.;
 #endif
@@ -166,20 +239,20 @@ vec3 waterPath(vec3 incident, vec3 start, vec3 endPoint, float level){
   return incident*trans+tint*(1.-trans)+light*phase*shafts*vec3(.015,.038,.034)*uSunColor;
 }
 vec3 waterComposite(vec3 background,vec3 wp,vec3 ray,float depth) {
-  float wd=texture2D(waterDepthMap,vUv).r;
+  float wd=textureLod(waterDepthMap, vUv, 0.).r;
   bool visible=wd<depth;
   float submerged=waterLevel-uCamPos.y;
   if(!visible && submerged<=0.)return background;
   vec3 surface=(uCamWorld*vec4(viewPos(vUv,wd),1.)).xyz;
-  vec3 skin=texture2D(waterColor,vUv).rgb;
+  vec3 skin=textureLod(waterColor, vUv, 0.).rgb;
   if(submerged>0.){
     vec3 endpoint=visible?surface:wp;
-    vec3 incoming=texture2D(tColor,vUv).rgb;
+    vec3 incoming=textureLod(tColor, vUv, 0.).rgb;
     if(visible){
       vec2 delta=waves(surface.xz)*.032;
       float window=smoothstep(.62,.70,ray.y+delta.y);
       vec2 uv=clamp(.5+(vUv-.5)*1.12+delta,.001,.999);
-      incoming=mix(vec3(.016,.086,.082)*(.2+waterLight)*(.62+1.9*delta.x+8.*abs(delta.y)+.41*noise2(surface.xz*.21+uTime*.048)),texture2D(tColor,uv).rgb,window);
+      incoming=mix(vec3(.016,.086,.082)*(.2+waterLight)*(.62+1.9*delta.x+8.*abs(delta.y)+.41*noise2(surface.xz*.21+uTime*.048)),textureLod(tColor, uv, 0.).rgb,window);
     }
     return mix(background,waterPath(incoming,uCamPos,endpoint,waterLevel),smoothstep(0.,.09,submerged));
   }
@@ -206,7 +279,7 @@ vec3 waterComposite(vec3 background,vec3 wp,vec3 ray,float depth) {
   vec2 margin=mix(vUv,1.-vUv,step(vec2(0.),shift));
   vec2 room=margin/(abs(shift)+.001);
   uv=vUv+shift*smoothstep(0.,2.,min(room.x,room.y));
-  float rd=texture2D(tDepth,uv).r;
+  float rd=textureLod(tDepth, uv, 0.).r;
   vec3 bed=(uCamWorld*vec4(viewPos(uv,rd),1.)).xyz;
   if(any(lessThan(uv,vec2(0.)))||any(greaterThan(uv,vec2(1.)))||rd<=wd||bed.y>surface.y){
     uv=vUv;bed=wp;
@@ -216,7 +289,7 @@ vec3 waterComposite(vec3 background,vec3 wp,vec3 ray,float depth) {
   float foam=smoothstep(.27,.72,min(skin.r,min(skin.g,skin.b)));
   float weight=(1.-foam)*(1.-fresnel)*smoothstep(.065,.54,cosine)*(1.-smoothstep(42.,145.,dist));
   if(weight<.001)return skin;
-  vec3 below=waterPath(texture2D(tColor,uv).rgb,surface,bed,surface.y);
+  vec3 below=waterPath(textureLod(tColor, uv, 0.).rgb,surface,bed,surface.y);
   float edge=1.-smoothstep(.01,.29,gap*cosine);
   float wash=edge*smoothstep(.15,.54,slope.x*3.+slope.y*4.+.19*sin(gap*32.-uTime*2.));
   return mix(skin,below,weight*.91)+wash*.28*waterLight;

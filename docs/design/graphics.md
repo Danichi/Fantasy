@@ -93,6 +93,35 @@ Standard rooms (homes, taverns, shops, smithies) now have:
   along the walls (a procedural decal atlas, no downloads).
 - A lower fill light and ambient level, so the window light does the work.
 
+## Light and air (2026-12-25)
+
+What a frame is made of, in order. Everything after the scene is a full-screen pass.
+
+| Step | File | Size |
+| --- | --- | --- |
+| Clouds marched, a quarter of them a frame, then gathered over frames | `sky.ts`, `atmosphere.ts` | 1/4, then 1/2 |
+| Sun's sharp shadow, 84 m across, every other frame | `renderer.ts` | the shadow map |
+| Far shadow, half a kilometre across, at most every 14th frame | `farShadow.ts` | the shadow map |
+| The scene, near things first, then the ground, then the sky | `view.ts` (`nearFirst`, `GROUND_ORDER`) | internal |
+| Occlusion | `post.ts` | internal / 2 |
+| Clouds' shade over the land, every sixth frame | `air.ts` | 256 x 256 |
+| The air: mist, sunbeams, lamp glows | `air.ts` | internal / 3 |
+| Grade, wet reflections, starburst | `post.ts` (`FINAL_FRAG`) | internal |
+| Rebuilding the picture at full size from the last frames | `temporal.ts` | shown size |
+| Sharpening and grain | `temporal.ts` (`finish`) | shown size |
+
+- **Sunbeams** (`sunRays`): the air is marched toward each pixel in a dozen uneven steps, and
+  each step asks the sharp shadow map, the far one and the clouds whether the sun reaches it.
+  So beams stand between trees and houses whether or not the sun is in the picture. How thick
+  the air is comes from `airState()` in `renderer.ts`: most at dawn and dusk, in woods and
+  harbours, little at noon. A little radial glow is added when the sun itself is in view.
+- **Far shadows** darken in the grade, not in every material: past the sharp map's edge the
+  pass takes away the sunlight the material was given.
+- **Things for other builders** are in `glow.ts`: `addGlow` (a lamp's halo), `addSunShaft` (a
+  beam through a window), and `material.userData.wet` from 0 to 1 (paving, puddles, polished
+  floors) for a reflection of what is on screen. A place can also hand over a plain list of
+  lamps in `userData.lampSites` (the port's builder does, `Mason.flame`).
+
 ## Settings and speed
 
 Settings, Graphics (title and pause screens, `src/ui/graphicsMenu.ts`) has five
@@ -137,11 +166,24 @@ Rules that keep the frame cheap:
 - **The village** is welded into one mesh per material and 110 m square (`weld` in
   `glen/valley.js`). Things that move must be taken out of the scene root first.
 - **Grass** grows a little each frame, nearest first, so running does not stall.
-- **Smoothing** is blending over frames plus a small edge filter. 4x multisampling
-  is only in "Best": it was most of the cost of a frame on laptops.
+- **Smoothing** rebuilds the picture at the screen's size from a smaller one drawn
+  each frame with a tiny shift (`temporal.ts`). The world is drawn at 67% (Balanced) or
+  75% (High) and never more than 1600 x 900 however fine the screen is. 4x multisampling
+  is only in "Best".
 - **Automatic resolution** (`trackFrame` in `renderer.ts`) lowers the resolution to
   hold the frame rate, gives it back when there is room, and stops if fewer pixels
-  do not help.
+  do not help. When that is not enough it sheds effects one at a time (`Post.thrift`):
+  fewer steps through the air, then the far shadow, then occlusion. If frames stay slow
+  for a preset the game picked itself, it moves one preset down and says so.
+- **The first start** times a small heavy drawing and reads the chip's name
+  (`firstRun` in `settings.ts`): graphics built into the processor get Balanced at most.
+  A choice the player makes is never changed. The Graphics page names the chip in use.
+- **The ground** is most of the picture, so its shader (`terrain.ts`, `glen/fields.ts`)
+  works out nothing it will paint over. Rules for changing it: put each layer behind its
+  weight; take noise from the texture (`latticeNoise`), not from hashes; and inside a
+  branch or a loop read textures with `READ(t, uv, scale)` or `textureLod`. Direct3D
+  (every Windows browser) cannot work out a gradient there: it runs both sides of the
+  branch, or takes seconds to compile.
 
 Measured at Balanced, 960x540, per frame (no graphics card here, so counts and
 processor time, not frame rates):
@@ -193,8 +235,6 @@ branches first.
 - **Pre-computed bounce light** (the multi-bounce GI Afterlight bakes) for
   interiors and dungeons. The window light, ambient occlusion and grade carry
   most of the look for now.
-- **Screen-space reflections** for puddles. Wet surfaces reflect the sky
-  through the environment map only.
 - **Outdoor clutter decals** (litter, leaves) around buildings.
 - **Grass and trees** are still the stylised meshes, which now stand out next
   to the photographed ground.

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { worldNoise } from './noise';
 
 // One lighting model for everything (docs/ART-DIRECTION.md, rule 2): the
 // "wild" look, after Breath of the Wild.
@@ -63,7 +64,20 @@ patch(
   `reflectedLight.directSpecular += irradiance * dotNL * specularBRDF * material.multiScatteringCompensation * mix( mix( 0.35, 1.0, material.metalness ), 1.0, uStyleRealism );`,
 );
 
-// Texture sampling: full detail, with only a whisper of the broad colour mixed in.
+// The sky's reflection in something rough is as good as the light it casts on
+// it, which has just been read: don't look the sky up twice (nearly every
+// surface in the world is this rough).
+patch(
+  'lights_fragment_maps',
+  `vec3 iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );`,
+  `vec3 iblRadiance;
+		if ( material.roughness > 0.7 ) iblRadiance = iblIrradiance * RECIPROCAL_PI;
+		else iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );`,
+);
+
+// Texture sampling: full detail. (A material may ask for a whisper of the broad
+// colour mixed in: define STYLE_SOFT and set userData.styleSoftness. It costs a
+// second read of the texture, so nothing does by default.)
 patch(
   'map_pars_fragment',
   `#ifdef USE_MAP
@@ -72,7 +86,9 @@ patch(
   `#ifdef USE_MAP
 	uniform sampler2D map;
 #endif
+#ifdef STYLE_SOFT
 uniform float uStyleSoftness;
+#endif
 uniform vec3 uStyleRim;
 uniform float uStyleRimStrength;`,
 );
@@ -80,9 +96,10 @@ patch(
   'map_fragment',
   `vec4 sampledDiffuseColor = texture2D( map, vMapUv );`,
   `vec4 sampledDiffuseColor = texture2D( map, vMapUv );
-	vec4 styleBroad = texture2D( map, vMapUv, 3.5 );
+#ifdef STYLE_SOFT
 	// Keep broad colour, soften fine detail and its contrast.
-	sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, mix( styleBroad.rgb, sampledDiffuseColor.rgb, 0.35 ), uStyleSoftness );`,
+	sampledDiffuseColor.rgb = mix( sampledDiffuseColor.rgb, mix( texture2D( map, vMapUv, 3.5 ).rgb, sampledDiffuseColor.rgb, 0.35 ), uStyleSoftness );
+#endif`,
 );
 
 // Rim light on grazing angles, on the lit side of the sky.
@@ -99,6 +116,20 @@ patch(
 #if defined( RE_IndirectSpecular )`,
 );
 
+// Polished and wet things. `material.userData.wet` (0 matt .. 1 a sheet of water),
+// or `surfaceGloss` set by the material's own shader, travels to the screen pass
+// in the picture's alpha, above 1; there it takes up a reflection of what is on
+// screen (render/post.ts). It can be changed at any time and costs nothing else.
+patch(
+  'opaque_fragment',
+  `diffuseColor.a = 1.0;`,
+  `#if defined( STANDARD )
+	diffuseColor.a = 1.0 + ( surfaceGloss < 0.0 ? uStyleGloss : surfaceGloss );
+#else
+	diffuseColor.a = 1.0;
+#endif`,
+);
+
 // Weathered buildings (materials that define STYLE_WEATHER; roofs add
 // STYLE_ROOF): no two walls quite the same colour, faint rain streaks down
 // the plaster and stone, moss and lichen on what faces the sky. All from
@@ -107,15 +138,20 @@ patch(
 #if defined( STANDARD ) || defined( PHYSICAL )
 uniform float uStyleRealism;
 uniform float uStyleWet;
+uniform float uStyleGloss;
+// How much a surface mirrors what stands on it: a shader may set its own, pixel by pixel.
+float surfaceGloss = -1.;
 #endif
 #ifdef STYLE_WEATHER
 varying vec3 vStyleWorld;
 varying float vStyleUp;
-float styleHash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+uniform sampler2D uStyleNoise;
+// (value noise out of the white-noise channel of render/noise.ts, at a level
+// worked out once: a read inside a branch must not ask for its own on Direct3D)
+float styleLod = 0.0;
 float styleNoise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(styleHash(i), styleHash(i + vec2(1.0, 0.0)), f.x), mix(styleHash(i + vec2(0.0, 1.0)), styleHash(i + vec2(1.0, 1.0)), f.x), f.y);
+  vec2 i = floor(p), f = p - i;
+  return textureLod(uStyleNoise, (i + f * f * (3.0 - 2.0 * f) + 0.5) / 256.0, styleLod).a;
 }
 #endif
 `;
@@ -138,16 +174,20 @@ patch(
   `#ifdef STYLE_WEATHER
 	{
 		vec3 w = vStyleWorld;
+		styleLod = max( 0.0, log2( length( fwidth( w ) ) + 1e-4 ) );
 		// Broad drift: each house and wall a shade warmer, cooler, older.
 		diffuseColor.rgb *= mix( 0.9, 1.07, styleNoise( w.xz * 0.06 + 3.1 ) );
 		// Rain streaks running down walls.
 		float wall = 1.0 - smoothstep( 0.35, 0.7, abs( vStyleUp ) );
-		float streak = styleNoise( vec2( ( w.x + w.z ) * 2.3, w.y * 0.35 ) ) * styleNoise( vec2( ( w.x - w.z ) * 0.9, w.y * 0.12 + 5.0 ) );
-		diffuseColor.rgb *= 1.0 - wall * smoothstep( 0.25, 0.6, streak ) * 0.16;
+		if ( wall > 0.0 ) {
+			float streak = styleNoise( vec2( ( w.x + w.z ) * 2.3, w.y * 0.35 ) ) * styleNoise( vec2( ( w.x - w.z ) * 0.9, w.y * 0.12 + 5.0 ) );
+			diffuseColor.rgb *= 1.0 - wall * smoothstep( 0.25, 0.6, streak ) * 0.16;
+		}
 		// Large-scale grime and staining, so a scanned tile never shows its repeat.
 		float grime = styleNoise( w.xz * 0.21 + w.y * 0.13 ) * 0.6 + styleNoise( vec2( w.x * 0.7 - w.z * 0.5, w.y * 0.45 ) ) * 0.4;
 		diffuseColor.rgb *= mix( 1.04, 0.8, smoothstep( 0.45, 0.85, grime ) );
 		float up = smoothstep( 0.3, 0.7, vStyleUp );
+		if ( up > 0.0 ) {
 		float moss = smoothstep( 0.55, 0.8, styleNoise( w.xz * 0.35 + 9.0 ) * 0.7 + styleNoise( w.xz * 1.7 ) * 0.3 );
 		#ifdef STYLE_ROOF
 			// Moss and lichen on the sky-facing slopes.
@@ -156,6 +196,7 @@ patch(
 			// A little moss on ledges and sills that face the sky.
 			diffuseColor.rgb = mix( diffuseColor.rgb, diffuseColor.rgb * vec3( 0.7, 0.86, 0.55 ), up * moss * 0.4 );
 		#endif
+		}
 		// Rain: wet surfaces darken (and turn glossy, below).
 		diffuseColor.rgb *= 1.0 - uStyleWet * mix( 0.22, 0.32, up );
 	}
@@ -192,6 +233,8 @@ const addStyleUniforms = (sh: THREE.WebGLProgramParametersWithUniforms, mat: Sty
   sh.uniforms.uStyleRimStrength = typeof rim === 'number' ? { value: rim } : STYLE.rimStrength;
   sh.uniforms.uStyleRealism = STYLE.realism;
   sh.uniforms.uStyleWet = STYLE.wet;
+  sh.uniforms.uStyleNoise = { value: worldNoise() };
+  sh.uniforms.uStyleGloss = { get value() { return typeof mat.userData.wet === 'number' ? mat.userData.wet : 0; } } as THREE.IUniform;
 };
 Object.defineProperty(THREE.MeshStandardMaterial.prototype, 'onBeforeCompile', {
   configurable: true,
