@@ -309,15 +309,6 @@ export class Wildwood {
     }
   }
 
-  /** Trees (not bushes or rocks) standing within r of a point: [x, y, z, rot, height] (the Dark puts dead ones in their place). */
-  treesNear(x: number, z: number, r: number): [number, number, number, number, number][] {
-    const out: [number, number, number, number, number][] = [];
-    for (const { solid: a } of this.tiles.values())
-      for (let o = 0; o < a.length; o += N)
-        if (a[o + 5] < BUSH && Math.hypot(a[o] - x, a[o + 2] - z) <= r) out.push([a[o], a[o + 1], a[o + 2], a[o + 3], a[o + 4]]);
-    return out;
-  }
-
   setVisible(visible: boolean) {
     this.crowd.group.visible = visible;
   }
