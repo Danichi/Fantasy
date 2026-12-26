@@ -140,6 +140,7 @@ uniform float uStyleRealism;
 uniform float uStyleWet;
 uniform float uStyleGloss;
 // How much a surface mirrors what stands on it: a shader may set its own, pixel by pixel.
+#define SURFACE_GLOSS
 float surfaceGloss = -1.;
 #endif
 #ifdef STYLE_WEATHER
