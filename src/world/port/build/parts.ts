@@ -47,6 +47,7 @@ export function ivy(m: Mason, w: number, h: number, x: number, y: number, z: num
 /** Wisteria in bloom along a wall or pergola: vine, leaf and hanging racemes. y is the branch's height. */
 export function wisteria(m: Mason, w: number, x: number, y: number, z: number, o: { fall?: number; trunk?: boolean; r?: Rnd } = {}) {
   const r = o.r ?? seeded(x * 2 + z + y), fall = o.fall ?? 1.9, n = Math.max(2, Math.round(w / 0.9));
+  if (m.charts) { const [u, v] = m.uv(x, z + 0.7); m.blossom.push([u, v, w]); }
   if (o.trunk) m.beam('timber', [x - w / 2 + 0.3, 0, z + 0.15], [x - w / 2 + 0.7, y, z + 0.2], 0.16, 0.16, TINT.oak, 6);
   m.beam('timber', [x - w / 2, y + 0.05, z + 0.22], [x + w / 2, y + 0.12, z + 0.25], 0.1, 0.1, TINT.oak, 5);
   for (let i = 0; i < n; i++) {

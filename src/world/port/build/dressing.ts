@@ -5,6 +5,7 @@ import { boat, heap, oar, pot } from './basin-craft';
 import { TINT, tone, type V3 } from './mason';
 import { MID, NEAR, barrel, basket, bench, lampPost, pick, ropeCoil, seeded, type Rnd } from './parts';
 import { builtOver } from './town';
+import { PIECES, fallen, straws } from './trades';
 import { cargo, cask, fishBox, gull, handcart, markedCrate, pottedPlant } from './wares';
 
 // Last of all, the day's business: what each quarter leaves standing at its
@@ -21,7 +22,7 @@ export function buildDressing(y: PortYard) {
   const shores = [...along(CITY_QUAY, 2), ...along(BASIN_QUAY, 2), ...[1, -1].flatMap((e) => along(PIER_LINE, 2).map((p) => ({ u: p.u - p.dir[1] * e * PIER_HALF, v: p.v + p.dir[0] * e * PIER_HALF })))];
   for (const [x, z] of [...PORT_BERTHS, [SKIFF_STEPS[0], SKIFF_STEPS[1]] as const, PORT_LANDING]) { const [u, v] = toLocal(x, z), p = shores.reduce((a, b) => ((b.u - u) ** 2 + (b.v - v) ** 2 < (a.u - u) ** 2 + (a.v - v) ** 2 ? b : a)); keep.push([p.u, p.v, 5]); }
   const stands = new Map<string, (typeof m.stands)[number][]>(), cell = (a: number) => Math.floor(a / 12);
-  const stand = (s: (typeof m.stands)[number]) => { const q = Math.hypot(s[2], s[3]); if (q > 60) return; for (let i = cell(s[0] - q); i <= cell(s[0] + q); i++) for (let j = cell(s[1] - q); j <= cell(s[1] + q); j++) { const k = i + ',' + j; (stands.get(k) ?? stands.set(k, []).get(k)!).push(s); } };
+  const stand = (s: (typeof m.stands)[number]) => { const q = Math.hypot(s[2], s[3]); if (q > 60 || s[6] < localGround(s[0], s[1]) + 0.12 || s[5] > localGround(s[0], s[1]) + 2.6) return; for (let i = cell(s[0] - q); i <= cell(s[0] + q); i++) for (let j = cell(s[1] - q); j <= cell(s[1] + q); j++) { const k = i + ',' + j; (stands.get(k) ?? stands.set(k, []).get(k)!).push(s); } };
   m.stands.forEach(stand);
   /** Is there room for something `pad` metres round? */
   const room = (u: number, v: number, pad: number, square = false) => (square || !builtOver(u, v, pad * 0.75)) && !keep.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2)
@@ -49,15 +50,16 @@ export function buildDressing(y: PortYard) {
     baskets: [0.9, (u, v, yaw) => m.at(u, v, ground(u, v), yaw, () => { basket(m, -0.45, 0, 0, 1, pick(r, [0xe8862a, 0x9db33a, 0xc23a26])); basket(m, 0.42, 0, 0.1, 1.05, pick(r, [undefined, 0xc48a45])); if (r() < 0.5) markedCrate(m, 0, 0, -0.55, 0.6, 0.2, 4); })],
     lamp: [0.6, (u, v) => { lampPost(m, u, ground(u, v), v); m.solid(0.4, 3, 0.4, u, ground(u, v), v); }],
   };
+  for (const [name, [pad, make]] of Object.entries(PIECES)) T[name] = [pad, (u, v, yaw) => m.at(u, v, ground(u, v), yaw, () => make(m, r))];
   const TRADE: Record<string, [string, number][]> = {
-    gate: [['cartHay', 3], ['cargo', 2], ['bench', 2], ['pots', 2], ['baskets', 2], ['cartCasks', 2]],
+    gate: [['cartHay', 2], ['straw', 3], ['trough', 2], ['guard', 2], ['cargo', 1], ['bench', 1], ['pots', 2], ['baskets', 1], ['cartCasks', 1]],
     exchange: [['baskets', 3], ['pots', 3], ['cartSacks', 2], ['bench', 2], ['cargo', 2]],
     southStep: [['pots', 3], ['baskets', 2], ['bench', 1]], bridgeHead: [['fish', 2], ['rope', 1], ['cartFish', 1], ['baskets', 1]],
-    rise: [['pots', 3], ['bench', 2], ['cartSacks', 1]], riseTop: [['pots', 3], ['bench', 2]], west: [['pots', 3], ['bench', 2], ['cartHay', 1]],
-    quay: [['cargo', 5], ['casks', 3], ['cartCasks', 2], ['rope', 3], ['cartSacks', 2], ['timber', 1]], pier: [['cargo', 5], ['casks', 3], ['rope', 2], ['cartCasks', 2]],
-    north: [['iron', 3], ['timber', 3], ['rope', 3], ['cargo', 2], ['casks', 2]], northLow: [['rope', 3], ['casks', 2], ['cargo', 2]], northMid: [['rope', 2], ['cargo', 2], ['timber', 1]],
-    tavern: [['crab', 4], ['net', 4], ['fish', 4], ['cartFish', 2], ['casks', 2], ['rope', 2]], lowTown: [['casks', 2], ['pots', 3], ['baskets', 1], ['bench', 1]], lowCross: [['pots', 3], ['casks', 1], ['cartSacks', 1]],
-    spit: [['crab', 2], ['pots', 2], ['net', 2]], spitNorth: [['net', 3], ['crab', 3], ['fish', 1]], castle: [['bench', 1], ['cartHay', 1]], highWay: [['bench', 1], ['pots', 1]], belvedere: [['bench', 1]],
+    rise: [['pots', 3], ['bench', 2], ['cartSacks', 1]], riseTop: [['pots', 3], ['bench', 2], ['books', 3], ['glass', 1]], west: [['pots', 3], ['bench', 2], ['cartHay', 1]],
+    quay: [['cargo', 4], ['bales', 3], ['casks', 2], ['cartCasks', 2], ['rope', 2], ['cartSacks', 2], ['tarp', 2], ['tally', 1], ['timber', 1]], pier: [['cargo', 3], ['bales', 4], ['tarp', 4], ['tally', 2], ['casks', 3], ['rope', 1], ['cartCasks', 1]],
+    north: [['iron', 3], ['anvil', 4], ['coal', 3], ['coals', 2], ['timber', 2], ['rope', 2], ['cargo', 1], ['casks', 1]], northLow: [['rope', 3], ['casks', 2], ['cargo', 2]], northMid: [['rope', 2], ['cargo', 2], ['timber', 1]],
+    tavern: [['crab', 3], ['net', 3], ['dryingFish', 3], ['gutting', 3], ['oysters', 3], ['fish', 2], ['cartFish', 2], ['casks', 2], ['rope', 1]], lowTown: [['lamps', 4], ['candles', 3], ['casks', 1], ['pots', 3], ['baskets', 1], ['bench', 1]], lowCross: [['loaves', 4], ['pots', 3], ['candles', 1], ['casks', 1], ['cartSacks', 2]],
+    spit: [['crab', 2], ['pots', 2], ['net', 2], ['glass', 1]], spitNorth: [['net', 3], ['crab', 2], ['oysters', 2], ['dryingFish', 2], ['fish', 1]], castle: [['bench', 1], ['cartHay', 1], ['watchfire', 2], ['guard', 1]], highWay: [['bench', 1], ['pots', 1]], belvedere: [['bench', 1]],
   };
   const GAP: Record<string, number> = { quay: 3.4, pier: 4, tavern: 3, exchange: 4, gate: 3.6, north: 5, lowTown: 4, lowCross: 4.4, northLow: 4, northMid: 4, spitNorth: 4, southStep: 4, bridgeHead: 4, rise: 6, riseTop: 7, west: 7 };
   for (const [id, list] of Object.entries(TRADE)) {
@@ -73,6 +75,22 @@ export function buildDressing(y: PortYard) {
       claim(u, v, pad);
     }
   }
+  // ---- courts and yards off the streets: a few things of each place's own ------------------------
+  const steep = (u: number, v: number) => Math.abs(localGround(u + 1, v) - localGround(u - 1, v)) + Math.abs(localGround(u, v + 1) - localGround(u, v - 1)) > 0.25;
+  const strew = (cu: number, cv: number, wide: number, list: string[], n: number, square = true) => {
+    const level = localGround(cu, cv);
+    for (let i = 0, k = 0; i < n * 70 && k < n; i++) {
+      const a = r() * 6.283, d = Math.sqrt(r()) * wide, u = cu + Math.cos(a) * d, v = cv + Math.sin(a) * d, [pad, make] = T[pick(r, list)];
+      if (Math.abs(localGround(u, v) - level) > 5 || steep(u, v) || shoreAt(u, v).d < pad + 0.8 || streetAt(u, v).edge < -0.8 || !room(u, v, pad + 0.3, square)) continue;
+      make(u, v, a + Math.PI / 2 + Math.round(r() * 2) * 1.57); claim(u, v, pad + 0.8); k++;
+    }
+  };
+  const near = (p: readonly [number, number]) => toLocal(p[0], p[1]);
+  strew(...near(AURELLE.stable), 13, ['straw', 'trough', 'cartHay', 'straw', 'guard'], 5); strew(-52, 88, 14, ['guard', 'straw', 'baskets', 'cartSacks'], 5);
+  strew(...near(AURELLE.fishMarket), 17, ['gutting', 'fish', 'oysters', 'dryingFish', 'cartFish', 'crab', 'gutting'], 9); strew(...near(AURELLE.kitchen), 13, ['dryingFish', 'casks', 'oysters', 'baskets', 'bench'], 5);
+  strew(...near(AURELLE.forge), 17, ['anvil', 'coal', 'iron', 'coals', 'timber', 'anvil', 'iron'], 8); strew(...near(AURELLE.drydock), 15, ['timber', 'coal', 'iron', 'rope', 'coals'], 6);
+  strew(...near(AURELLE.academyGate), 13, ['books', 'pots', 'bench', 'glass'], 5); strew(...near(AURELLE.warehouse), 20, ['bales', 'tarp', 'tally', 'cargo', 'casks'], 8); strew(...near(AURELLE.berth), 18, ['bales', 'cargo', 'tarp', 'tally', 'rope'], 7);
+  strew(...near(AURELLE.keeperHouse), 14, ['oil', 'rope', 'crab', 'bench', 'watchfire', 'glass'], 7); strew(...near(AURELLE.lighthouse), 19, ['oil', 'watchfire', 'glass', 'rope', 'bench'], 6);
   // ---- the Exchange square -------------------------------------------------------------------
   const SQUARE = ['cartSacks', 'baskets', 'cargo', 'baskets', 'pots', 'cartHay', 'casks', 'baskets', 'cartCasks', 'bench'];
   for (let i = 0, n = 0; i < 240 && n < 38; i++) {
@@ -97,6 +115,11 @@ export function buildDressing(y: PortYard) {
     const [pad, make] = T[pick(r, ['cargo', 'casks', 'cargo', 'rope', 'timber', 'cartCasks'])], u = p.u - p.dir[1] * s * 17.6, v = p.v + p.dir[0] * s * 17.6;
     if (shoreAt(u, v).d > 2 && room(u, v, pad)) { make(u, v, Math.atan2(-p.dir[1], p.dir[0])); claim(u, v, pad); }
   }
+  // ---- what the wind leaves -------------------------------------------------------------------
+  for (const [u, v, w] of m.blossom) if (shoreAt(u, v).d > 0.6) fallen(m, r, u, v, 0.7 + w * 0.45, Math.min(34, Math.round(w * 6)), [0x9a7cc4, 0xb79be0, 0x7d62ad, 0xcdb8ea], ground);
+  const crowns = m.grove?.crowns ?? [];
+  for (let i = 0; i < crowns.length; i += 5) { const [u, , v, wide] = [crowns[i], crowns[i + 1], crowns[i + 2], crowns[i + 3]]; if (shoreAt(u, v).d > 0.6 && streetAt(u, v).edge < 4) fallen(m, r, u, v, wide * 1.5, 26, [0x8a9a3c, 0xb08a34, 0x6f7d2c, 0xa8622c], ground); }
+  for (const p of along(STREETS.find((s) => s.id === 'gate')!.pts, 5, 2)) for (const s of [1, -1]) m.small(NEAR * 0.6, () => m.at(p.u - p.dir[1] * s * (1.5 + r() * 3), p.v + p.dir[0] * s * (1.5 + r() * 3), ground(p.u, p.v), 0, () => straws(m, r, 0, 0, 0.9, 16)));
   gulls(y);
   // A skiff hauled out to be tarred, by the basin's south side.
   for (const [u, v, yaw] of [[111, 156.6, 0.4], [57, 155.8, -0.3]] as const) if (room(u, v, 2)) {

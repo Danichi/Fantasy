@@ -135,8 +135,10 @@ export class Mason {
   charts: Charts | null = new Charts();
   /** metres between two spots of baked light */
   grain = 0.6;
-  /** what stands solid in the city: [u, v, half width, half depth, yaw] */
-  readonly stands: [number, number, number, number, number][] = [];
+  /** where flowers hang over the ground, and shed: [u, v, width] */
+  readonly blossom: [number, number, number][] = [];
+  /** what stands solid in the city: [u, v, half width, half depth, yaw, foot, top] */
+  readonly stands: [number, number, number, number, number, number, number][] = [];
   /** the city's trees */
   grove: Grove | null = new Grove();
   /** pieces laid now are small things, not drawn from further than this many metres (0: always) */
@@ -596,7 +598,7 @@ export class Mason {
   // ---- solidity, lights, finish ------------------------------------------------------------
   /** A box collider standing on y (no mesh). */
   solid(w: number, h: number, d: number, x: number, y: number, z: number, yaw = 0) {
-    if (this.charts) { const [u, v] = this.uv(x, z); this.stands.push([u, v, w / 2, d / 2, this.f.yaw + yaw]); }
+    if (this.charts) { const [u, v] = this.uv(x, z); this.stands.push([u, v, w / 2, d / 2, this.f.yaw + yaw, y + this.f.y, y + this.f.y + h]); }
     const c = physics.addBox(this.world(x, y + h / 2, z), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, this.f.yaw + yaw, 0)));
     this.colliders.push(c);
     return c;
