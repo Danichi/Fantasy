@@ -50,6 +50,28 @@ export function polyInside(poly: readonly P2[], u: number, v: number) {
   }
   return inside ? Math.sqrt(d) : -Math.sqrt(d);
 }
+/** The same for the long shoreline, asked thousands of times while the city is raised: each 16 m square of ground keeps the few edges that can be nearest there. */
+const near = new Map<number, { edges: Float64Array; sign: number }>();
+function shoreInside(poly: readonly P2[], u: number, v: number) {
+  const size = 16, R = size * 0.7072, i = Math.floor(u / size), j = Math.floor(v / size), key = i * 65536 + j;
+  let cell = near.get(key);
+  if (!cell) {
+    const cu = (i + 0.5) * size, cv = (j + 0.5) * size, mid = polyInside(poly, cu, cv), reach = Math.abs(mid) + 2 * R + 1e-6, edges: number[] = [];
+    if (Math.abs(mid) > R) for (let q = 0, p = poly.length - 1; q < poly.length; p = q++) {
+      const [ax, ay] = poly[p], ex = poly[q][0] - ax, ey = poly[q][1] - ay, k = 1 / (ex * ex + ey * ey), t = Math.max(0, Math.min(1, ((cu - ax) * ex + (cv - ay) * ey) * k));
+      if (Math.hypot(cu - ax - ex * t, cv - ay - ey * t) <= reach) edges.push(ax, ay, ex, ey, k);
+    }
+    near.set(key, (cell = { edges: Float64Array.from(edges), sign: mid > 0 ? 1 : -1 }));
+  }
+  const e = cell.edges;
+  if (!e.length) return polyInside(poly, u, v); // (an edge runs through this square)
+  let d = Infinity;
+  for (let k = 0; k < e.length; k += 5) {
+    const wx = u - e[k], wy = v - e[k + 1], t = Math.max(0, Math.min(1, (wx * e[k + 2] + wy * e[k + 3]) * e[k + 4])), dx = wx - e[k + 2] * t, dy = wy - e[k + 3] * t;
+    d = Math.min(d, dx * dx + dy * dy);
+  }
+  return cell.sign * Math.sqrt(d);
+}
 /** Signed distance to a turned rectangle: negative inside. */
 function rect(u: number, v: number, cu: number, cv: number, hu: number, hv: number, yaw = 0) {
   const c = Math.cos(yaw),
@@ -171,7 +193,7 @@ const rockD = (u: number, v: number) => {
 };
 /** Metres inside the shoreline (negative in the water), and which shore it is. */
 export function shoreAt(u: number, v: number) {
-  const land = polyInside(MAINLAND, u, v),
+  const land = shoreInside(MAINLAND, u, v),
     pier = pierD(u, v),
     mole = moleD(u, v),
     rock = rockD(u, v);

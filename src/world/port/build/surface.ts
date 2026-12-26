@@ -212,16 +212,17 @@ const ROOM = /* glsl */ `
   float inside = texture2D(bumpMap, vMapUv).b;
   // The pane's own frame in metres, from how picture and place run across the screen.
   vec2 a = dFdx(vMapUv), b = dFdy(vMapUv);
-  vec3 pa = dFdx(vPortW), pb = dFdy(vPortW), n = normalize(cross(pa, pb));
+  // (taken near the eye, not in the world: so far from its middle, single floats are too coarse for a pixel's step)
+  vec3 pa = dFdx(-vViewPosition), pb = dFdy(-vViewPosition), n = normalize(cross(pa, pb));
   if (inside > .5) {
     float det = a.x * b.y - a.y * b.x; det = abs(det) < 1e-12 ? 1e-12 : det;
-    vec3 T = (pa * b.y - pb * a.y) / det, B = (pb * a.x - pa * b.x) / det, look = vPortW - cameraPosition;
+    vec3 T = (pa * b.y - pb * a.y) / det, B = (pb * a.x - pa * b.x) / det, look = -vViewPosition;
     float w = length(T) * .25, h = length(B) * .25, dist = length(look);
     vec2 cell = floor(vMapUv * 4.), q = vMapUv * 4. - cell;
     T = normalize(T); B = normalize(B);
     look /= dist;
     if (dot(n, look) > 0.) n = -n;
-    vec3 mid = vPortW + T * (.5 - q.x) * w + B * (.5 - q.y) * h;
+    vec3 mid = vPortW + (vec4(T * (.5 - q.x) * w + B * (.5 - q.y) * h, 0.) * viewMatrix).xyz;
     float seed = fract(sin(dot(floor(mid * .8 + .37), vec3(12.99, 78.23, 37.72))) * 4375.5), day, lamp, flame;
     bool shop = cell.x < 2.5;
     vec3 c = portRoom(vec3(q.x * w, q.y * h, 0.), vec3(dot(look, T), dot(look, B), max(.02, -dot(look, n))), w, h, seed, shop, clamp(log2((dist + 3.) * .34 / max(.3, -dot(look, n))), 0., 5.), day, lamp, flame);

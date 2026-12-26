@@ -294,14 +294,16 @@ export class Mason {
     this.reach = was;
     const tint = opts.tint ?? TINT.white, layer = LAYER[mat as Solid] ?? 255;
     const at = (i: number): V3 => [p.getX(i), p.getY(i), p.getZ(i)], facing = (i: number): V3 => [n.getX(i), n.getY(i), n.getZ(i)];
-    const lay = (i: number, l: P2) => { const q = at(i), nn = facing(i), [a, c] = opts.keepUV && uv ? [uv.getX(i), uv.getY(i)] : this.st(mat, q, nn); return this.put(b, q[0], q[1], q[2], nn[0], nn[1], nn[2], a, c, typeof tint === 'number' ? tint : tint(q[1]), layer, l[0], l[1]); };
+    const lay = (i: number, l: P2, face?: V3) => { const q = at(i), nn = facing(i), [a, c] = face ? this.st(mat, q, face) : opts.keepUV && uv ? [uv.getX(i), uv.getY(i)] : this.st(mat, q, nn); return this.put(b, q[0], q[1], q[2], nn[0], nn[1], nn[2], a, c, typeof tint === 'number' ? tint : tint(q[1]), layer, l[0], l[1]); };
     const ball = g.boundingSphere!, tris = (index ? index.count : count) / 3;
     if (this.charts && ball.radius > 0.7) {
       // Curved and rough shapes: each triangle keeps the light of its own three corners.
       b.reserve(tris * 3, tris * 3);
       for (let t = 0; t < tris; t++) {
         const three = [0, 1, 2].map((k) => (index ? index.getX(t * 3 + k) : t * 3 + k)), mid = at(three[0]), [x, y] = this.charts.take(2, 2, mid[0] * 1.3 + mid[1] * 2.3 + mid[2] * 1.7);
-        three.forEach((i, k) => { const X = x + (k === 1 ? 1 : 0), Y = y + (k === 2 ? 1 : 0); this.texel(X, Y, at(i), facing(i)); b.idx[b.k++] = lay(i, [Charts.unit(X), Charts.unit(Y)]); });
+        // (rock takes its picture from the way each triangle faces, so none is ever stretched)
+        const f = mat === 'rock' ? three.map(facing).reduce((p, q) => [p[0] + q[0], p[1] + q[1], p[2] + q[2]] as V3) : undefined;
+        three.forEach((i, k) => { const X = x + (k === 1 ? 1 : 0), Y = y + (k === 2 ? 1 : 0); this.texel(X, Y, at(i), facing(i)); b.idx[b.k++] = lay(i, [Charts.unit(X), Charts.unit(Y)], f); });
       }
     } else {
       b.reserve(count, index ? index.count : count);

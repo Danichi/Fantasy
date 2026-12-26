@@ -95,7 +95,7 @@ vec3 surfaceWeather(vec3 col,vec3 wp,vec3 ray,vec3 n,float dist,float continuity
  powder=mix(powder,frost,leaf);
  snow*=mix(slope,.53,leaf);
  float wet=clamp(reservoirs.x+.29*dew,0.,1.)*open;
- float puddle=reservoirs.z*smoothstep(.956,.999,n.y)*smoothstep(.36,.63,band+.11*fine)*open;
+ float puddle=reservoirs.z*smoothstep(.956,.999,n.y)*smoothstep(.36,.63,band+.11*fine)*smoothstep(.40,.62,.72*fine+.28*noise2(p*.83))*open;
  float fresnel=pow(1.-clamp(dot(-ray,n),0.,1.),4.);
  float gloss=continuity*(1.-green)*(puddle*(.36+.51*fresnel)+wet*(.01+.19*fresnel))*(1.-smoothstep(17.,46.,dist));
  col*=1.-.16*wet;
