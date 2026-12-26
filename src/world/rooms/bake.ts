@@ -197,10 +197,13 @@ export class Solver {
       const t = this.n + i;
       if (!this.ok[t]) continue;
       const px = P[t * 3], py = P[t * 3 + 1], pz = P[t * 3 + 2];
+      let lost = 0;
       for (let r = 0; r < R; r++) {
         const dx = this.dirs[r * 3], dy = this.dirs[r * 3 + 1], dz = this.dirs[r * 3 + 2];
-        if (T.nearest(px, py, pz, dx, dy, dz)) this.seen[t * R + r] = this.owner(px, py, pz, dx, dy, dz);
+        if (T.nearest(px, py, pz, dx, dy, dz)) this.seen[t * R + r] = this.owner(px, py, pz, dx, dy, dz); else lost++;
       }
+      // Up over the roof, where there is nothing: take the light of the ones inside.
+      if (lost > R * 0.4) { this.ok[t] = 0; continue; }
       this.windows(px, py, pz, 0, 0, 0, i % 16, (sky, ground, dx, dy, dz) => {
         const a = this.skyP, b = this.groundP, s = sky * S4, g = ground * S4;
         a[i * 4] += s; a[i * 4 + 1] += s * dx; a[i * 4 + 2] += s * dy; a[i * 4 + 3] += s * dz;

@@ -84,7 +84,7 @@ void main() {
   float stop = 1e4;
   #ifdef STOPPED
     vec2 uv = gl_FragCoord.xy / uSize;
-    vec4 q = uUnproject * vec4( uv * 2.0 - 1.0, texture2D( tDepth, uv ).r * 2.0 - 1.0, 1.0 );
+    vec4 q = uUnproject * vec4( uv * 2.0 - 1.0, textureLod( tDepth, uv, 0.0 ).r * 2.0 - 1.0, 1.0 );
     stop = length( q.xyz / q.w );
   #endif
   // The line of sight in the beam's own frame is still a straight line.

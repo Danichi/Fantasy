@@ -7,15 +7,16 @@ import { arcade, column, railing, shell, stair, tableSet, type Room } from './sh
 // story: what the place is for, who was just here, what is seen from its
 // windows. The words people read on inspecting things live here too.
 
+import { guild } from './guild';
 import { undercity } from './under';
 
 type V3 = [number, number, number];
 const { BRASS, IRON, STEEL } = METAL;
 const TALL: WindowStyle = { w: 1.7, y0: 0.95, y1: 5.3, arch: 0.85, cols: 4, rows: 6, sill: false };
 const CASE: WindowStyle = { w: 1.25, y0: 0.95, y1: 2.45, cols: 3, rows: 3 };
-const OAK: Look = { tint: '#9c8268' };
+export const OAK: Look = { tint: '#9c8268' };
 /** n places evenly along a wall, `half` long either side of its middle. */
-const along = (n: number, half: number, off = 0) => Array.from({ length: n }, (_, i) => off - half + (2 * half * (i + 0.5)) / n);
+export const along = (n: number, half: number, off = 0) => Array.from({ length: n }, (_, i) => off - half + (2 * half * (i + 0.5)) / n);
 
 /** The merchants' cargo board, or a chart, framed on the wall behind. */
 function framed(r: Room, kind: 'board' | 'chart' | 'notice' | 'wanted' | 'list', w: number, h: number, x: number, y: number) {
@@ -24,19 +25,19 @@ function framed(r: Room, kind: 'board' | 'chart' | 'notice' | 'wanted' | 'list',
   d.pinned(kind, w, h, x, y, 0.062);
 }
 /** Notes and lists pinned about a patch of wall. */
-function notes(r: Room, w: number, h: number, y: number, n: number) {
+export function notes(r: Room, w: number, h: number, y: number, n: number) {
   const { k, d } = r;
   k.box('boards', w, h, 0.03, 0, y, 0.02, { tint: '#a08a70' });
   for (const s of [-1, 1]) { k.box('joinery', w + 0.1, 0.07, 0.05, 0, y + (s * h) / 2, 0.03, OAK); k.box('joinery', 0.07, h + 0.1, 0.05, (s * w) / 2, y, 0.03, OAK); }
   for (let i = 0; i < n; i++) d.pinned(k.pick(['letter', 'list', 'notice', 'letter'] as const), 0.24, 0.31, -w / 2 + 0.22 + ((w - 0.44) * ((i * 0.618) % 1)), y - h / 2 + 0.24 + (h - 0.48) * ((i * 0.377 + 0.2) % 1), 0.038 + i * 0.0015, (k.rnd() - 0.5) * 0.2);
 }
 /** A model ship, hung or standing. */
-function ship(r: Room, x: number, y: number, z: number, ry: number, s = 1, hung = 0) {
+export function ship(r: Room, x: number, y: number, z: number, ry: number, s = 1, hung = 0) {
   const { k } = r, q = k.prop('ship', x, y, z, ry, { s });
   if (hung) for (const e of [-1, 1]) k.cord('plain', [[x + Math.cos(ry) * e * q.w * 0.25, y + q.h * 0.3, z - Math.sin(ry) * e * q.w * 0.25], [x, hung, z]], 0.005, { tint: '#6a5a44', solid: false }, 3);
 }
 /** Someone against the wall: a shelf unit that faces into the room from a side wall. */
-const on = (r: Room, side: Side, along: number, fn: () => void, out = 0) => r.k.at(side === 'w' ? -r.W / 2 + out : side === 'e' ? r.W / 2 - out : along, side === 'n' ? -r.D / 2 + out : side === 's' ? r.D / 2 - out : along, side === 'w' ? Math.PI / 2 : side === 'e' ? -Math.PI / 2 : side === 's' ? Math.PI : 0, fn);
+export const on = (r: Room, side: Side, along: number, fn: () => void, out = 0) => r.k.at(side === 'w' ? -r.W / 2 + out : side === 'e' ? r.W / 2 - out : along, side === 'n' ? -r.D / 2 + out : side === 's' ? r.D / 2 - out : along, side === 'w' ? Math.PI / 2 : side === 'e' ? -Math.PI / 2 : side === 's' ? Math.PI : 0, fn);
 function shelfUnit(r: Room, side: Side, at: number, w: number, h: number, kinds: string[], deep = 0.38, out = 0) {
   on(r, side, at, () => r.d.shelves(w, h, deep, kinds.length, (y, len, i, clear) => r.d.stock(kinds[i], y, len, clear, deep)), out);
 }
@@ -131,7 +132,7 @@ function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; 
   Object.assign(r.look, o.cellar ? { sunFrom: 'w', views: { w: 'harbour' }, wet: 0.65, mirror: 0.7, haze: 1.7, lampsByDay: 0.85 } : { sunFrom: 'w', views: { w: 'harbour', s: 'street' }, mirror: 0.5, haze: 1.5, lampsByDay: 0.75 });
   const wz = along(W > 12 ? 3 : 2, D / 2 - 0.5);
   if (o.cellar) shell(r, { h: H, wall: 'brick', wallLook: { tint: '#a8a49c' }, floor: 'flags', floorLook: { tint: '#9aa09c' }, ceiling: 'vault', ridge: 4.5, ceilLook: { tint: '#a89e8c' }, thick: 0.55, skirting: false, windows: { w: { at: wz, s: { w: 1.3, y0: 1.35, y1: 2.7, arch: 0.65, cols: 5, rows: 4, iron: true, ivy: 0.4 } } } });
-  else shell(r, { h: H, wall: 'worn', floor: 'waxed', floorLook: { tint: '#a89480', rough: 1.1 }, ceiling: 'joists', panel: 1.05, panelLook: { tint: o.tint }, windows: { w: { at: wz, s: { ...CASE, w: 1.5, y1: 2.75, cols: 4, rows: 4, ivy: 0.3 } }, s: { at: [-W / 2 + 2.1, W / 2 - 2.1], s: { ...CASE, w: 1.3, y1: 2.5, cols: 3, rows: 4 } } } });
+  else shell(r, { h: H, wall: 'limewash', wallLook: { tint: '#ecd9b6' }, floor: 'waxed', floorLook: { tint: '#c8b8a4', rough: 1.1 }, ceiling: 'joists', panel: 1.05, panelLook: { tint: o.tint }, windows: { w: { at: wz, s: { ...CASE, w: 1.5, y1: 2.75, cols: 4, rows: 4, ivy: 0.3 } }, s: { at: [-W / 2 + 2.1, W / 2 - 2.1], s: { ...CASE, w: 1.3, y1: 2.5, cols: 3, rows: 4 } } } });
   // The hearth, and the settles drawn up to it.
   on(r, 'e', hz, () => { const m = d.hearth(o.kitchen ? 2.7 : 2.3, H); k.prop('mantelClock', 0, m, 0.75, 0); d.candle(-0.5, m, 0.76); d.jar(0.45, m, 0.76); d.jar(0.6, m, 0.8, 0.8); d.bottle(0.8, m, 0.76); if (o.sea) { k.prop('sabre', 0, 2.35, 0.68, 0.2, { rz: 0.5 }); } k.prop('stewpot', -0.15, 0.62, 0.42, 0, { s: 0.8 }); });
   r.station('kitchen', right - 1.6, hz, 'the tavern hearth');
@@ -271,23 +272,6 @@ function gear(r: Room, x: number, y: number, z: number, q: number) {
   k.cyl('plain', q * 0.18, 0.09, x, y, z, STEEL, 12, Math.PI / 2);
 }
 
-/** The Adventurers' Guild hall's bones and dressing (its fixtures are placed by world/interior.ts). */
-export function guildDress(r: Room, o: { H: number; up: number; gallery: number; port: boolean }) {
-  const { k, d, W, D } = r, back = -D / 2, front = D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: o.port ? 'roofs' : 'garden', e: 'street' }, mirror: 0.55, haze: 1.3, lampsByDay: 0.7 });
-  const wz = along(3, D / 2 - 1.2, 0.8);
-  shell(r, { h: o.H - 1.8, ridge: o.H + 1.6, wall: 'flags', wallLook: { tint: '#d8cbb6' }, floor: 'waxed', floorLook: { tint: '#b8a48e' }, ceiling: 'open', thick: 0.5, doorW: 2.4, doorH: 3.3, panel: 1.3, windows: { w: { at: wz.slice(1), s: { w: 1.6, y0: 3.4, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, e: { at: [wz[1] - 0.2], s: { w: 1.6, y0: 3.5, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, s: { at: [-W / 2 + 3.4, W / 2 - 3.4], s: { w: 1.6, y0: 1.6, y1: 4.6, arch: 0.8, cols: 4, rows: 6, iron: true } } } });
-  // The gallery on hewn posts.
-  const gz = back + o.gallery;
-  k.box('joinery', W, 0.12, o.gallery, 0, o.up - 0.06, back + o.gallery / 2, { tint: '#b8a28a', rough: 0.8 });
-  k.beam('joinery', [left, o.up - 0.28, gz - 0.1], [right, o.up - 0.28, gz - 0.1], 0.28, 0.34, OAK);
-  for (let x = left + 0.6; x < right; x += 1.1) k.beam('joinery', [x, o.up - 0.2, back], [x, o.up - 0.2, gz - 0.2], 0.12, 0.16, { ...OAK, solid: false });
-  for (const x of [left + 4.2, -2.2, 2.2, right - 1.2]) { k.beam('joinery', [x, 0, gz - 0.1], [x, o.up - 0.4, gz - 0.1], 0.28, 0.28, OAK, 0.02); for (const s of [-1, 1]) k.beam('joinery', [x + s * 0.1, o.up - 1.1, gz - 0.1], [x + s * 0.75, o.up - 0.42, gz - 0.1], 0.13, 0.14, OAK); }
-  // Trophies over the hearth, banners on the trusses, wheels of candles.
-  for (const [x, i] of [[-W * 0.27, 0], [W * 0.27, 1]] as const) k.at(x, gz, 0, () => d.banner(1.3, 2.5, o.up - 0.62 + 4.6, [CLOTH.indigo, CLOTH.madder][i], 2));
-  d.wheel(-W * 0.12, 4.0, front - 4, o.H + 1.2, 1.15, 14, 20); d.wheel(W * 0.2, 4.2, front - 5.6, o.H + 0.6, 0.95, 12, 14);
-}
-
 // ---- halls and offices ------------------------------------------------------------------------------------
 /** The Citadel's chart room: one great table under a skylight, and the sea in every window. */
 function chartRoom(r: Room) {
@@ -340,7 +324,7 @@ function dummy(r: Room, x: number, z: number) {
   r.solid(0.5, 1.8, 0.5, x, 0.9, z);
 }
 /** Arms on pegs along a board (wall behind). */
-function rack(r: Room, w: number, arms: ('axe' | 'mace' | 'estoc' | 'warHammer' | 'sabre' | 'shield')[], y = 1.5) {
+export function rack(r: Room, w: number, arms: ('axe' | 'mace' | 'estoc' | 'warHammer' | 'sabre' | 'shield')[], y = 1.5) {
   const { k } = r;
   for (const h of [y + 0.35, y - 0.45]) k.box('joinery', w, 0.1, 0.05, 0, h, 0.025, OAK);
   arms.forEach((a, i) => { const x = -w / 2 + (w * (i + 0.5)) / arms.length; for (const h of [y + 0.35, y - 0.45]) k.cyl('joinery', 0.014, 0.12, x, h, 0.09, OAK, 6, Math.PI / 2); k.prop(a, x, a === 'shield' ? y - 0.35 : y - 0.6, 0.12, 0, a === 'shield' ? { s: 0.75 } : {}); });
@@ -702,7 +686,7 @@ export function aurelleRoom(r: Room, kind: string): boolean {
   else if (kind === 'lighthouse') signal(r);
   else if (kind === 'library') library(r);
   else if (kind === 'undercity') undercity(r);
-  else if (kind === 'guild') return false;
+  else if (kind === 'guild') guild(r);
   else if (n === 'Your Room at the Salty Anchor') yourRoom(r);
   else if (is('Merchants’ Exchange')) exchange(r);
   else if (is('Citadel')) chartRoom(r);

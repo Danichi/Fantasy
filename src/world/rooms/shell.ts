@@ -1,4 +1,5 @@
 import type { Door } from '../doors';
+import type * as THREE from 'three';
 import { CLOTH, Dresser, METAL, type Side, type WindowStyle } from './dress';
 import type { Look, RoomKit, Surf } from './kit';
 import type { RoomLook } from './light';
@@ -14,6 +15,8 @@ export interface Room {
   W: number;
   D: number;
   door: Door;
+  /** the guild's painted boards, when it is a guild hall */
+  boards?: { wall: THREE.Texture; map: THREE.Texture; ladder: THREE.Texture };
   look: RoomLook;
   /** something to bump into that is not drawn; rx tilts it (ramps) */
   solid(w: number, h: number, d: number, x: number, y: number, z: number, ry?: number, rx?: number): void;
@@ -48,6 +51,8 @@ export function shell(r: Room, o: Shell) {
   if (o.across) k.slab(floor, [-W / 2, 0, D / 2], [1, 0, 0], [0, 0, -1], W, D, 0.12, { solid: true, ...o.floorLook });
   else k.slab(floor, [-W / 2, 0, -D / 2], [0, 0, 1], [1, 0, 0], D, W, 0.12, { solid: true, ...o.floorLook });
   r.solid(W + 1, 0.4, D + 1, 0, -0.2, 0);
+  // Outside, along the top of the walls: keeps the low sun out of the seam under the ceiling.
+  for (const s of [-1, 1]) { k.box('plain', 0.12, 0.7, D + 2.6, s * (W / 2 + T + 0.07), H, 0, { tint: '#000000', edge: 0 }); k.box('plain', W + 2.6, 0.7, 0.12, 0, H, s * (D / 2 + T + 0.07), { tint: '#000000', edge: 0 }); }
   // Walls. The front one has the door.
   const dw = o.doorW ?? 1.3, dh = o.doorH ?? 2.25;
   for (const s of SIDES) {

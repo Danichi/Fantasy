@@ -76,7 +76,7 @@ vec3 roomAir( vec3 p, vec3 n ) {
   g = clamp( g, 0.5 / uAirCount, 1.0 - 0.5 / uAirCount );
   vec4 b = vec4( 1.0, n );
   float z = g.z / 3.0;
-  return max( vec3( dot( texture( tAir, vec3( g.xy, z ) ), b ), dot( texture( tAir, vec3( g.xy, z + 1.0 / 3.0 ) ), b ), dot( texture( tAir, vec3( g.xy, z + 2.0 / 3.0 ) ), b ) ), vec3( 0.0 ) );
+  return max( vec3( dot( textureLod( tAir, vec3( g.xy, z ), 0.0 ), b ), dot( textureLod( tAir, vec3( g.xy, z + 1.0 / 3.0 ), 0.0 ), b ), dot( textureLod( tAir, vec3( g.xy, z + 2.0 / 3.0 ), 0.0 ), b ) ), vec3( 0.0 ) );
 }
 float roomLuma( vec3 c ) { return dot( c, vec3( 0.3, 0.55, 0.15 ) ); }
 float roomWet = 0.0;
@@ -151,7 +151,7 @@ const LIGHT = /* glsl */ `
   vec3 wN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), wG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
   vec3 at = vRoom + wG * 0.14, light;
   if ( vMapAt.z > 0.5 ) {
-    light = texture2D( tDay, vMapAt.xy ).rgb + texture2D( tLamp, vMapAt.xy ).rgb * uLamps;
+    light = textureLod( tDay, vMapAt.xy, 0.0 ).rgb + textureLod( tLamp, vMapAt.xy, 0.0 ).rgb * uLamps;
     // The lightmap knows how much; the air knows from which side: that is what shows the relief.
     float flat_ = roomLuma( roomAir( at, wG ) );
     light *= clamp( ( roomLuma( roomAir( at, wN ) ) + 0.02 ) / ( flat_ + 0.02 ), 0.45, 1.8 );

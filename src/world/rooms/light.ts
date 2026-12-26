@@ -142,10 +142,10 @@ export class RoomLight {
     this.sunDir.set(Math.cos(a) * Math.cos(up), Math.sin(up), Math.sin(a) * Math.cos(up));
     const low = Math.pow(Math.abs(day - 0.5) * 2, 1.7), lit = Math.pow(1 - night, 1.5);
     if (look.underground) { this.sunColor.setScalar(0); this.skyColor.setScalar(0); this.groundColor.setScalar(0); return; }
-    this.sunColor.setRGB(1, 0.92, 0.77).lerp(new THREE.Color(1, 0.66, 0.34), low).multiplyScalar(17 * lit);
+    this.sunColor.setRGB(1, 0.92, 0.77).lerp(new THREE.Color(1, 0.66, 0.34), low).multiplyScalar(22 * lit);
     if (moon) this.sunColor.add(new THREE.Color(0.42, 0.6, 1).multiplyScalar(0.7 * (night - 0.5) * 2));
-    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(3.1 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
-    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(1.7 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
+    this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(9 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
+    this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(4.5 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
     lightOutlook(w2(this.skyColor));
     this.air?.sun(this.sunDir, this.sunColor, (look.haze ?? 1) * 0.034 * (moon ? 1.6 : 1));
   }
@@ -333,6 +333,6 @@ export class RoomLight {
     clearRoom();
   }
 }
-/** The outdoors seen through glass is a little brighter than the light it sends in. */
+/** The outdoors seen through glass is a little dimmer than the light it sends in: bright, but you can make it out. */
 const seenSky = new THREE.Color();
-function w2(c: THREE.Color) { return seenSky.copy(c).multiplyScalar(1.25); }
+function w2(c: THREE.Color) { return seenSky.copy(c).multiplyScalar(0.55); }

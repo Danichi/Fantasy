@@ -206,14 +206,14 @@ export class Dresser {
     const { k } = this, h = 0.06 + k.rnd() * 0.1;
     k.lathe('plain', [[0, 0], [0.038, 0], [0.046, 0.012], [0.03, 0.01], [0.021, 0.014], [0.02, h], [0.012, h + 0.004], [0, h + 0.001]], x, y, z, { tint: '#e2d3ac', rough: 0.5, glow: lit ? 0.12 : 0, solid: false }, 8);
     if (lit) k.flame(x, y + h + 0.033, z, 0.07, 0);
-    if (bright) k.lamp(x, y + h + 0.05, z, bright, '#ff9d4a', 0.04);
+    if (bright) k.lamp(x, y + h + 0.05, z, bright, '#ffb36a', 0.04);
   }
   /** Three to seven candles run together in their own wax. */
   candles(x: number, y: number, z: number, n = 4, bright = 1.2) {
     const { k } = this;
     for (let i = 0; i < n; i++) { const a = i * 2.4, r = 0.05 * Math.sqrt(i); this.candle(x + Math.cos(a) * r, y, z + Math.sin(a) * r, true); }
     k.lathe('plain', [[0, 0], [0.1, 0], [0.11, 0.006], [0.05, 0.016], [0, 0.016]], x, y, z, { tint: '#d9c89c', rough: 0.5, solid: false }, 9);
-    k.lamp(x, y + 0.2, z, bright, '#ff9d4a', 0.08);
+    k.lamp(x, y + 0.2, z, bright, '#ffb36a', 0.08);
   }
   /** A branched brass candlestick from the prop file, its candles lit. */
   candelabrum(x: number, y: number, z: number, arms: 1 | 3 | 5, ry = 0, bright = 1.6) {
@@ -222,7 +222,7 @@ export class Dresser {
       if (arms === 1) k.flame(0, y + s.h + 0.02, 0, 0.07, 0);
       else for (const i of arms === 3 ? [-1, 0, 1] : [-1, -0.5, 0, 0.5, 1]) k.flame(i * (s.w / 2 - 0.02), y + s.h - (i ? 0.02 : -0.01), arms === 5 && Math.abs(i) === 0.5 ? s.d * 0.3 : 0, 0.07, 0);
     });
-    k.lamp(x, y + s.h + 0.05, z, bright, '#ff9d4a', 0.1);
+    k.lamp(x, y + s.h + 0.05, z, bright, '#ffb36a', 0.1);
   }
   /** An iron bracket on the wall (built facing +z), with a candle or a torch. */
   sconce(y: number, torch = false, bright = 2.4, cold = false) {
@@ -233,14 +233,14 @@ export class Dresser {
     if (torch) {
       k.cyl('joinery', 0.028, 0.34, 0, y + 0.1, 0.2, { tint: '#6a5644' }, 7, 0.12);
       k.flame(0, y + 0.42, 0.22, 0.3, cold ? 4 : 1);
-      k.lamp(0, y + 0.42, 0.26, bright * 1.6, cold ? '#4fe0b4' : '#ff8d3a', 0.12);
+      k.lamp(0, y + 0.42, 0.26, bright * 1.6, cold ? '#4fe0b4' : '#ffa055', 0.12);
     } else {
       this.candle(0, y + 0.045, 0.2);
-      k.lamp(0, y + 0.2, 0.24, bright, '#ff9d4a', 0.06);
+      k.lamp(0, y + 0.2, 0.24, bright, '#ffb36a', 0.06);
     }
   }
   /** A lantern hung on a chain from the ceiling at `top`. */
-  lantern(x: number, y: number, z: number, top: number, bright = 5, colour = '#ff9c48') {
+  lantern(x: number, y: number, z: number, top: number, bright = 5, colour = '#ffb066') {
     const { k } = this, pts: V3[] = [];
     k.prop('lanternWood', x, y - 0.3, z, k.rnd() * 3, { s: 0.9 });
     for (let i = 0; i <= 5; i++) pts.push([x, y + 0.12 + ((top - y - 0.12) * i) / 5, z]);
@@ -261,7 +261,7 @@ export class Dresser {
     k.cord('plain', [[x, Math.min(top, y + 1.1), z], [x, top, z]], 0.014, IRON, 5);
     for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; this.candle(x + Math.cos(a) * r, y + 0.05, z + Math.sin(a) * r); }
     k.note('candle wheel', x, y, z);
-    for (const s of [-1, 1]) k.lamp(x + s * r * 0.6, y + 0.18, z, bright / 2, '#ff9d4a', 0.4);
+    for (const s of [-1, 1]) k.lamp(x + s * r * 0.6, y + 0.18, z, bright / 2, '#ffb36a', 0.4);
   }
   /** The great brass chandelier. */
   chandelier(x: number, y: number, z: number, top: number, s = 1, bright = 16) {
@@ -292,7 +292,7 @@ export class Dresser {
     for (let i = 0; i < 6; i++) k.lathe('joinery', [[0, -0.3], [0.05, -0.3], [0.058, 0], [0.048, 0.3], [0, 0.3]], (k.rnd() - 0.5) * open * 0.3, 0.24 + lift + i * 0.045, d * (0.4 + k.rnd() * 0.18), { tint: i < 3 ? '#4a3a2e' : '#2a201a', glow: i < 3 ? 0.25 : 0.05, solid: false }, 7, 0, (k.rnd() - 0.5) * 0.7, Math.PI / 2 + (k.rnd() - 0.5) * 0.3);
     for (let i = 0; i < 46; i++) { const a = k.rnd() * 6.3, r = Math.sqrt(k.rnd()); k.box('plain', 0.05, 0.035, 0.05, Math.cos(a) * r * open * 0.36, 0.17 + lift + k.rnd() * 0.04, d * 0.45 + Math.sin(a) * r * 0.2, { tint: '#ff5a14', glow: k.rnd() < 0.6 ? 3 + k.rnd() * 7 : 0.1, edge: 0, solid: false }, k.rnd() * 3, k.rnd() * 3); }
     for (let i = 0; i < 7; i++) k.flame((i - 3) * open * 0.085, 0.5 + lift + (i % 3) * 0.06 - Math.abs(i - 3) * 0.03, d * 0.45 + (i % 2) * 0.08, 0.34 + (i % 3) * 0.09, 2);
-    k.lamp(0, 0.62 + lift, d * 0.72, forge ? 30 : 20, '#ff7a2c', 0.32);
+    k.lamp(0, 0.62 + lift, d * 0.72, forge ? 30 : 20, '#ff9650', 0.32);
     k.note(forge ? 'forge' : 'hearth', 0, 1, d);
     // Irons, a basket of logs, things along the mantel.
     k.at(w / 2 + 0.28, d * 0.7, 0, () => { for (let i = 0; i < 3; i++) k.cyl('plain', 0.009, 0.72, (i - 1) * 0.05, 0.37, 0, IRON, 6, 0.12, 0, (i - 1) * 0.06); });

@@ -120,6 +120,20 @@ const SURFACES = {
   linen: ['rough_linen', 0.7, 512],
   leather: ['brown_leather', 0.8, 512],
 };
+// The colour each surface should come to (mean, linear light) and how much of its own saturation it keeps.
+const GRADE = {
+  boards: [[0.15, 0.088, 0.046], 0.7],
+  joinery: [[0.135, 0.072, 0.034], 0.75],
+  waxed: [[0.15, 0.078, 0.036], 0.75],
+  leather: [[0.105, 0.05, 0.026], 0.8],
+  slate: [[0.045, 0.055, 0.06], 0.5],
+  linen: [[0.42, 0.4, 0.36], 0.2],
+  damask: [[0.3, 0.3, 0.3], 0.0],
+  worn: [[0.27, 0.23, 0.17], 0.8],
+  brick: [[0.16, 0.092, 0.06], 0.9],
+  flags: [[0.2, 0.19, 0.165], 0.8],
+  checker: [[0.25, 0.215, 0.19], 1],
+};
 const ATLAS = [4096, 2048];
 const OUT = 'public/assets/rooms', JSON_OUT = 'src/world/rooms/props.json';
 const CACHE = process.argv[2] ?? path.join('node_modules', '.cache', 'rooms');
@@ -157,6 +171,20 @@ for (const [name, [id, metres, size]] of Object.entries(SURFACES)) {
     const ao = 0.35 + 0.65 * (r[i] / 255); // hollows a little darker: there is no separate map for it
     for (let k = 0; k < 3; k++) { c[i + k] = Math.round(c[i + k] * ao); sum[k] += c[i + k]; }
     n[i + 2] = r[i + 1];
+  }
+  if (GRADE[name]) {
+    const [aim, keep] = GRADE[name], f = new Float32Array(c.length), gain = [1, 1, 1];
+    for (let i = 0; i < c.length; i += 3) {
+      const [a, b, q] = [0, 1, 2].map((k) => (c[i + k] / 255) ** 2.2), l = a * 0.3 + b * 0.55 + q * 0.15;
+      [a, b, q].forEach((v, k) => (f[i + k] = Math.max(0.0005, l + (v - l) * keep)));
+    }
+    for (let turn = 0; turn < 4; turn++) for (let k = 0; k < 3; k++) {
+      let m = 0;
+      for (let i = k; i < f.length; i += 3) m += Math.min(1, f[i] * gain[k]);
+      gain[k] *= aim[k] / (m / (f.length / 3));
+    }
+    sum = [0, 0, 0];
+    for (let i = 0; i < c.length; i++) { c[i] = Math.round(Math.min(1, f[i] * gain[i % 3]) ** (1 / 2.2) * 255); sum[i % 3] += c[i]; }
   }
   const o = { raw: { width: size, height: size, channels: 3 } };
   await sharp(c, o).webp({ quality: 82 }).toFile(`${OUT}/${name}_c.webp`);
