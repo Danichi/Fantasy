@@ -2898,6 +2898,8 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     [plantTemplate('flower', 0, 30, 0, 0), flowerShader, 4.9, 30],
   ];
   const patches = layers.map(([model, material], l) => new Turf(meadowGroup, 'Meadow ' + ['tufts, far', 'tufts', 'blades', 'ears', 'flowers'][l], model, material, ['roots', 'traits'], 3 + l));
+  // Each kind thins toward the end of its reach, where the coarser one already stands.
+  for (const [l, thin] of [[0, 0.35], [1, 0.4], [2, 0.45]]) patches[l].share = (d) => 1 - thin * sm(0.25, 0.95, d / (layers[l][3] * bladeQuality.grassReach + 0.01));
   // Ground coordinates follow PlaneGeometry's fixed diagonal even on steep slopes.
   function soil(x, z) {
     let { position, tint } = landSurface.geometry.attributes;
@@ -2942,7 +2944,7 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
         // Other lands: the world map says what stands there (groundCover.ts).
         const [grass, bloom, land] = (beyond ??= coverOver(x, z, section))(X, Z);
         const roll = hash(key + 41, base + 77), pick = hash(base + 65, key), shade = hash(key + 21, base + 3);
-        if (roll >= grass || (level === 3 && pick > 0.2 * (1 - land)) || (level === 4 && pick > bloom * sm(0.5, 0.74, noise(X * 0.14, Z * 0.14 + 91) * 0.6 + noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.4))) continue;
+        if (roll >= grass * 0.85 || (level === 3 && pick > 0.2 * (1 - land)) || (level === 4 && pick > bloom * sm(0.5, 0.74, noise(X * 0.14, Z * 0.14 + 91) * 0.6 + noise(X * 0.52 + 24, Z * 0.52 - 4) * 0.4))) continue;
         if (fieldAt(X, Z)) continue;
         const [y, u, v] = facet(X, Z, heightAt);
         if (abs(u) + abs(v) > 1.5) continue;

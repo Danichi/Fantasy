@@ -87,8 +87,8 @@ export function countryside(parent: T.Group, clearings: number[][], fast: boolea
       ] });
   scatter.kind(3, { name: 'Hedgerow', material: leaves, reach: 620, tiers: [
     { geometry: shrubModel(-1) },
-    { geometry: shrubModel(0), within: 105 },
-    { geometry: shrubModel(1), within: 34 },
+    { geometry: shrubModel(0), within: 80 },
+    { geometry: shrubModel(1), within: 24 },
   ] });
   const cells = new Map<number, Cell>();
   const span = 72;

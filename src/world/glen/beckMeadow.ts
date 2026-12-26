@@ -114,7 +114,7 @@ export function meadowFlowers(root: T.Group) {
   const crowd = new Scatter('Meadow flowers', CELL * 2, 0);
   root.add(crowd.group);
   blooms.forEach((geometry, k) => crowd.kind(k, { name: 'Meadow flowers', material: close, reach: 200, shadowFrom: 9, tiers: [{ geometry: bloom(FLOWERS[k], true) }, { geometry, within: 13 }] }));
-  crowd.kind(TUFT, { name: 'Meadow flowers', material: distant, reach: 400, shadowFrom: 9, tiers: [{ geometry: heads }] });
+  crowd.kind(TUFT, { name: 'Meadow flowers', material: distant, reach: FAR, shadowFrom: 9, tiers: [{ geometry: heads }] });
   const near = new Set<string>(), far = new Set<string>(), o = new T.Object3D(), tone = new T.Color();
   function sow(i: number, j: number, detailed: boolean) {
     const r = mulberry32(Math.imul(i, 7919) ^ Math.imul(j, 104729) ^ (detailed ? 51 : 52));
@@ -122,7 +122,7 @@ export function meadowFlowers(root: T.Group) {
     const n = CELL * CELL * (detailed ? 6.4 : 1.1) * Math.min(1, 0.25 + 0.75 * Q.grassShare);
     for (let k = 0; k < n; k++) {
       const x = (i + r()) * CELL, z = (j + r()) * CELL, chance = r(), roll = r(), size = r(), turn = r();
-      const far = !inCountry(x, z), d = drift(x, z, roll, far ? 0.55 * (beyond ??= coverOver(i * CELL, j * CELL, CELL))(x, z)[1] : undefined);
+      const far = !inCountry(x, z), d = drift(x, z, roll, far ? (detailed ? 0.5 : 0.3) * (beyond ??= coverOver(i * CELL, j * CELL, CELL))(x, z)[1] : undefined);
       if (chance > d.thick || (!far && canopy(x, z) > 0.4) || fieldAt(x, z) || dug(x, z)) continue;
       const w = landscapeWaterAt(x, z);
       if (w && w.distance < w.half + 1.6) continue;
