@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { inPortZone } from '../portCity';
-import { along, casks, dummy, hung, OAK, on, rack } from './aurelle';
+import { along, caskTable, dummy, hung, OAK, on, rack } from './aurelle';
 import { CLOTH } from './dress';
 import { pictured } from './shade';
 import { railing, shell, stair, tableSet, type Room } from './shell';
@@ -55,7 +55,7 @@ export function guild(r: Room) {
   const tw = Math.min(W - 7, 5.5);
   for (const z of [front - 5.2, front - 2.6]) tableSet(r, -0.6, z, tw, 1.0, 0, { laid: 1 });
   d.rug(right - 2.4, front - 3.4, 1.9, 2.6, 0, 1); k.at(right - 2.4, front - 1.7, Math.PI, () => d.settle());
-  casks(r, left + 5.2, front - 1.3); casks(r, right - 5.4, front - 4.6); dummy(r, left + 3.4, front - 1.4);
+  caskTable(r, left + 5.2, front - 1.3); caskTable(r, right - 5.4, front - 4.6); dummy(r, left + 3.4, front - 1.4);
   d.rug(-0.6, front - 3.9, tw + 1.6, 4.6, 0, 3);
   hung(r, [[-4, gz + 0.06], [3.4, gz + 0.06], [6.6, gz + 0.06]], UP - 0.45);
   d.barrel(right - 0.7, front - 0.7); d.barrel(right - 1.5, front - 0.6, 0, 0.9); d.crate(left + 0.8, front - 0.8, 0.7); k.prop('basket', left + 1.6, 0, front - 0.6, 0.4);

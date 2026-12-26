@@ -139,7 +139,7 @@ export function hung(r: Room, at: [number, number][], y: number) {
   }
 }
 /** A cask stood on end for a table: a candle, two mugs, a stool or two. */
-export function casks(r: Room, x: number, z: number) {
+export function caskTable(r: Room, x: number, z: number) {
   const { k, d } = r;
   d.barrel(x, z, 0, 1.12); const y = 0.98;
   k.cyl('boards', 0.42, 0.04, x, y - 0.02, z, { tint: '#b39c84' }, 22);
@@ -181,7 +181,7 @@ function tavern(r: Room, o: { sea: number; cellar?: boolean; kitchen?: boolean; 
   if (W > 13) spots.push([W * 0.15, 2.5, -0.2]);
   if (!o.kitchen) for (const [x, z, a] of spots) tableSet(r, x, z, 1.75, 0.92, a);
   else for (const x of [-W * 0.27, W * 0.08]) tableSet(r, x, 1.4, 4.6, 1.05, Math.PI / 2 * 0 + 0, { laid: 1 });
-  if (!o.kitchen && W > 12) { casks(r, W * 0.12, back + 3.6); casks(r, left + 3.6, D / 2 - 1.2); }
+  if (!o.kitchen && W > 12) { caskTable(r, W * 0.12, back + 3.6); caskTable(r, left + 3.6, D / 2 - 1.2); }
   if (!o.cellar) hung(r, [[bx - 1.8, back + 1.45], [bx + 0.2, back + 1.45], [bx + 2.0, back + 1.45], [right - 2.6, hz + 0.2]], H - 0.12);
   k.prop('basket', bx + len / 2 - 0.2, 0, bz + 0.75, 0.4); k.prop('bucket', right - 0.75, 0, hz + 1.75, 0.4, { s: 0.75 }); k.prop('broom', right - 0.35, 0, back + 1.5, -1.2); d.sack(left + 0.5, 0, back + 3.0); d.sack(left + 0.62, 0, back + 3.5, 0.9);
   // Overhead and on the walls.
