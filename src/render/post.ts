@@ -315,9 +315,9 @@ const FINAL_FRAG = /* glsl */ `
       // Polished and wet things (material.userData.wet, render/stylize.ts).
       float polish=min(drawn.a-1.,1.)*continuity*(1.-smoothstep(45.,80.,dist));
       if(polish>.02){
-        float grazing=pow(1.-clamp(dot(-ray,normal),0.,1.),4.);
+        float grazing=pow(1.-clamp(dot(-ray,normal),0.,1.),mix(4.6,2.6,polish));
         float worn=noise2(wp.xz*.21+wp.y*.13);
-        float mirror=polish*(.05+.8*grazing)*(.55+.9*worn);
+        float mirror=polish*(.04+.05*polish+.85*grazing)*(.55+.9*worn);
         if(mirror>.015){
           vec2 uneven=(vec2(noise2(wp.xz*.83),noise2(wp.zx*.71+.4))-.5)*.05*(1.2-polish);
           vec3 seen=wetReflection(wp,ray,normalize(normal+vec3(uneven.x,0.,uneven.y)));

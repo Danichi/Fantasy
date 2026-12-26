@@ -28,6 +28,7 @@ export class Renderer {
   /** seconds spent well under the wanted frame rate with nothing left to give (menus: offer lighter settings) */
   struggling = 0;
   private frameNo = 0;
+  private rooms = 0;
 
   constructor(container: HTMLElement) {
     // With post-processing the scene renders into an MSAA target, so the
@@ -380,7 +381,10 @@ export class Renderer {
     if(this.post) this.post.water.uniforms.waterLevel.value=surface ?? -1e5;
     this.sky?.update(dt, this.camera);
     if (!this.post || this.post.outdoors) this.sky?.prepare(this.renderer, this.camera, this.drawn.x, this.drawn.y);
-    this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0;
+    // (and at once when something came or went: a room's lamps have no shadow to read before their first turn)
+    const rooms = this.scene.children.length;
+    this.renderer.shadowMap.needsUpdate = this.frameNo++ % 2 === 0 || rooms !== this.rooms;
+    this.rooms = rooms;
     openView(this.scene, this.camera, mirrorNear(this.scene, this.camera.position));
     try {
       this.draw(dt, surface);
