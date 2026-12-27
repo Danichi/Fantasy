@@ -264,7 +264,7 @@ export function clothMaterial() {
     for (let j = 0; j < 4; j++) for (let i = 0; i < 4; i++) { const cx = x + 56 + i * 48, cy = y + 56 + j * 48; g.beginPath(); g.moveTo(cx, cy - 17); g.quadraticCurveTo(cx + 15, cy, cx, cy + 17); g.quadraticCurveTo(cx - 15, cy, cx, cy - 17); g.fill(); g.beginPath(); g.arc(cx + 24, cy + 24, 5, 0, TAU); g.fill(); }
     weave(CLOTH[cell]);
   }
-  { const [x, y, w, h] = CLOTH.net; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.strokeStyle = '#d9c092'; g.lineWidth = 5; for (let i = -8; i < 16; i++) { g.beginPath(); g.moveTo(x + i * 32, y); g.lineTo(x + i * 32 + 256, y + 256); g.stroke(); g.beginPath(); g.moveTo(x + i * 32, y); g.lineTo(x + i * 32 - 256, y + 256); g.stroke(); } g.restore(); }
+  { const [x, y, w, h] = CLOTH.net; g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.strokeStyle = '#b7a583'; g.lineWidth = 2.6; for (let i = -12; i < 24; i++) { g.beginPath(); g.moveTo(x + i * (256 / 12), y); g.lineTo(x + i * (256 / 12) + 256, y + 256); g.stroke(); g.beginPath(); g.moveTo(x + i * (256 / 12), y); g.lineTo(x + i * (256 / 12) - 256, y + 256); g.stroke(); } g.restore(); }
   bleed(g, CLOTH_SIZE, [150, 125, 85]);
   const mat = new THREE.MeshStandardMaterial({ map: texture(c), roughness: 0.95, side: THREE.DoubleSide, alphaTest: 0.4, vertexColors: true });
   mat.userData.styleSoftness = 0;

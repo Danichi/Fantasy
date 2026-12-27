@@ -50,7 +50,7 @@ export async function raise(search = '?bakeport', before = async () => {}) {
 async function gather() {
   const { port, load, close } = await raise(), m = port.city, sink = m.charts.sink, { heightAt } = await load('/src/world/terrainHeight.ts'), { WorldTime } = await load('/src/world/worldTime.ts');
   // How bright each surface is, on average (tools/port-surfaces.mjs).
-  const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6, 0.58], at = [], tone = [], kind = [];
+  const mean = [0.52, 0.47, 0.44, 0.18, 0.58, 0.3, 0.3, 0.35, 0.29, 0.8, 0.6, 0.58, 0.62], at = [], tone = [], kind = [];
   for (const mesh of m.root.children) {
     const [name, what] = (mesh.name ?? '').split(' '), g = mesh.geometry, mat = what?.split('|')[0];
     if (name !== 'port' || !['solid', 'cloth', 'foliage'].includes(mat)) continue;

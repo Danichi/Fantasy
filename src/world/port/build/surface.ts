@@ -16,7 +16,7 @@ import '../../../render/stylize'; // (its shared shading: rain, gloss)
 // Sun, moon and sky themselves stay live.
 
 /** Layer of each surface in the arrays (the order of LAYERS in tools/port-surfaces.mjs). */
-export const LAYER = { ashlar: 0, rubble: 1, rock: 2, slate: 3, plaster: 4, timber: 5, planks: 6, paving: 7, setts: 8, plain: 9, metal: 10, /** the plain scan again, as cut and smoothed stone */ dressed: 11 } as const;
+export const LAYER = { ashlar: 0, rubble: 1, rock: 2, slate: 3, plaster: 4, timber: 5, planks: 6, paving: 7, setts: 8, plain: 9, metal: 10, /** the plain scan again, as cut and smoothed stone */ dressed: 11, /** the rubble scan under limewash */ washed: 12 } as const;
 export type Solid = keyof typeof LAYER;
 /** Added to a layer: this is street, whose uv is (metres from the middle of the way, metres in from its edge). */
 export const STREET = 32;
@@ -297,7 +297,7 @@ export function solidMaterial(light: PortLight, aniso: number, own: (t: THREE.Te
 #endif
         vPortN = mat3(modelMatrix) * vPortN;`);
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tPortCol, tPortRel; uniform sampler2D tPortNoise; varying vec2 vTile; varying vec3 vPortN; flat varying float vLayer; vec3 portN; float portRough, portMetal, portRelief;')
+      .replace('#include <common>', '#include <common>\nprecision highp sampler2DArray;\nuniform sampler2DArray tPortCol, tPortRel; uniform sampler2D tPortNoise; varying vec2 vTile; varying vec3 vPortN; flat varying float vLayer;\nfloat portWay(vec2 p, vec2 a, vec2 b) { vec2 e = b - a, q = p - a; return length(q - e * clamp(dot(q, e) / dot(e, e), 0., 1.)); }\nvec3 portN; float portRough, portMetal, portRelief;')
       .replace('#include <map_fragment>', SOLID_MAP)
       .replace('#include <color_fragment>', '')
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = portRough;')
@@ -322,19 +322,32 @@ vec2 portDx, portDy;
   float L = vLayer;
   vec3 w = vPortW, n = normalize(vPortN), tint = vColor.rgb;
   vec2 uv = vTile;
-  bool street = L >= ${STREET}.;
+  bool street = L >= ${STREET}.; float rose = 1., trod = 0.;
   float dist = length(vViewPosition), flat_ = smoothstep(.72, .95, n.y), wall = 1. - smoothstep(.35, .7, abs(n.y));
   if (street) {
     L -= ${STREET}.;
     // The paving's ragged edge: stones missing, grass and earth between.
+    // The Exchange: bands of setts across the flags, and a sunwheel laid in two stones round the fountain.
+    vec2 sq = w.xz - vec2(${PORT_ORIGIN[0]}., ${PORT_ORIGIN[1]}.);
+    if (vTile.x > 60. && abs(sq.x - 6.) < 50. && abs(sq.y - 9.) < 31.) {
+      // (and the ways everybody takes over it, worn pale and smooth)
+      trod = smoothstep(2.6, .5, min(portWay(sq, vec2(-30., 34.), vec2(-24., -4.)), min(portWay(sq, vec2(-44., -8.), vec2(40., -9.5)), min(portWay(sq, vec2(-26., 26.), vec2(33., -14.)), portWay(sq, vec2(26., 46.), vec2(12., -10.))))));
+      float R = length(sq), A = atan(sq.y, sq.x) * 2.546479, ray = abs(fract(A + .5) - .5) * R * .7854, spoke = mix(1.75, .12, smoothstep(8.3, 15.4, R));
+      if (R > 16.6) { vec2 b = abs(fract((sq + vec2(1.65, 3.3)) / 9.9) - .5) * 9.9; if (max(b.x, b.y) > 4.6) L = ${LAYER.setts}.; }
+      else if (R > 15.4 || (R > 7.6 && R < 8.3)) L = ${LAYER.setts}.;
+      else if (R >= 8.3) { inlay = ray < spoke; rose = inlay ? .60 : 1.13; rose *= 1. - .5 * smoothstep(.05, .02, abs(ray - spoke)); }
+    }
     if (vTile.y + (texture2D(tPortNoise, w.xz * .16).r - .5) * 1.9 < -.55) discard;
-    uv = L == ${LAYER.setts}. ? w.xz / 2.7 : w.xz / 3.3;
+    // (the same grid as flags laid on anything else, so they join)
+    uv = (w.xz - vec2(${PORT_ORIGIN[0]}., ${PORT_ORIGIN[1]}.)) / (L == ${LAYER.setts}. ? 2.7 : 3.3);
   }
-  bool dressed = L == ${LAYER.dressed}.;
+  bool dressed = L == ${LAYER.dressed}., washed = L == ${LAYER.washed}., inlay = false;
+  if (washed) L = ${LAYER.rubble}.;
   if (dressed) { L = ${LAYER.plain}.; tint *= vec3(.80, .74, .63); }
   vec4 broad = texture2D(tPortNoise, w.xz * .013 + w.y * .009);
   vec4 fine = texture2D(tPortNoise, wall > .5 ? vec2(w.x * .72 + w.z * .69, w.y) * .11 : w.xz * .11);
   vec2 dx = dFdx(uv), dy = dFdy(uv);
+  if (street) { float per = L == ${LAYER.setts}. ? 1. / 2.7 : 1. / 3.3; dx = dFdx(w.xz) * per; dy = dFdy(w.xz) * per; }
   float sky = portLm.r, chip = 0.;
   // Old plaster has let go in places and shows the rubble under it, most near the ground and where damp sits.
   if (L == ${LAYER.plaster}.) {
@@ -347,8 +360,14 @@ vec2 portDx, portDy;
   vec4 c = textureGrad(tPortCol, vec3(uv, L), dx, dy), r = textureGrad(tPortRel, vec3(uv, L), dx, dy);
   float high = c.a, joint = 1. - smoothstep(.18, .5, high);
   bool stone = L <= 4. || L == 7. || L == 8. || dressed, wood = L == 5. || L == 6., slate = L == 3., metal = L == 10.;
-  vec3 col = c.rgb * tint;
-  if (L <= 1.) col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .78) * vec3(1.26, 1.24, 1.22);
+  vec3 col = c.rgb * tint * rose;
+  if (washed) {
+    // Lime laid on year after year: thick in the hollows, worn to the stone at corners and near the ground.
+    float worn = smoothstep(.56, .74, fine.g * .5 + broad.b * .35 + c.a * .28 + (1. - portLm.r) * .06);
+    col = mix(tint * (.72 + .30 * dot(c.rgb, vec3(.3, .59, .11))) * vec3(.86, .82, .74), c.rgb * vec3(1.1, 1.02, .9), worn * .85);
+    chip = worn;
+  }
+  if (L <= 1. && !washed) col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .78) * vec3(1.26, 1.24, 1.22);
   if (wood) { float g_ = dot(col, vec3(.3, .59, .11)); col = mix(vec3(g_) * vec3(1.05, 1., .93), col, .55) * 1.55; }
   portRelief = slate ? 1.25 : L == 9. ? .7 : 1.1;
   portRough = r.b;
@@ -399,6 +418,7 @@ vec2 portDx, portDy;
     // Two centuries of cartwheels: polished lines either side of the middle, and a crown between.
     float way = smoothstep(2.4, 3., in_ + side), rut = (smoothstep(.34, .06, abs(side - .82)) + smoothstep(.34, .06, abs(side - 1.02)) * .6) * way;
     rut *= smoothstep(.2, .55, broad.r + fine.b * .2);
+    rut = max(rut, trod * smoothstep(.25, .6, fine.b + .15));
     col = mix(col, col * vec3(1.16, 1.12, 1.04), rut * high * .9);
     portRough = mix(portRough, .46, rut * smoothstep(.35, .8, high) * .9);
     // Sand and dust packed in the joints, swept to the edges; damp and moss in the gutter.

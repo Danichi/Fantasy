@@ -20,7 +20,7 @@ const bale = (m: Mason, x: number, y: number, z: number, w: number, h: number, d
 const brazier = (m: Mason, x: number, z: number, h = 0.95) => {
   for (let i = 0; i < 3; i++) { const a = (i / 3) * TAU; m.beam('metal', [x + Math.cos(a) * 0.32, 0, z + Math.sin(a) * 0.32], [x + Math.cos(a + 3.1) * 0.14, h, z + Math.sin(a + 3.1) * 0.14], 0.035, 0.035, TINT.iron); }
   m.lathe('metal', [[0.16, h - 0.24], [0.3, h - 0.05], [0.34, h + 0.06], [0.3, h + 0.05]], x, 0, z, 10, { tint: TINT.iron });
-  m.lathe('glow', [[0.29, h], [0.14, h + 0.07], [0, h + 0.09]], x, 0, z, 9, { tint: 0xff7a24, flat: true }); m.lamp(x, h + 0.25, z, 1.2); m.flame(x, h + 0.2, z);
+  m.lathe('glow', [[0.29, h], [0.14, h + 0.07], [0, h + 0.09]], x, 0, z, 9, { tint: 0x9a2c08, flat: true }); m.lamp(x, h + 0.25, z, 1.2); m.flame(x, h + 0.2, z);
 };
 
 export const PIECES: Record<string, [room: number, make: Piece]> = {
@@ -138,12 +138,12 @@ export const PIECES: Record<string, [room: number, make: Piece]> = {
   /** The lampmaker's pitch: glass in every colour on a frame, all of it lit after dark. */
   lamps: [1.6, (m, r) => {
     m.small(MID, () => { for (const x of [-1.2, 1.2]) for (const s of [-1, 1]) m.beam('timber', [x, 0, s * 0.42], [x, 2.15, 0], 0.07, 0.07, TINT.dark); m.beam('timber', [-1.35, 2.12, 0], [1.35, 2.12, 0], 0.08, 0.08, TINT.dark); board(m, 2, 0.55, 0.75); });
-    const glassy = [0xffb347, 0xff7a4a, 0x7ac8d8, 0x9bd07a, 0xd98ad0, 0xffd76a];
+    const glassy = [0xffa030, 0xff5228, 0x38a8d8, 0x58c048, 0xc850b8, 0xffc040];
     m.small(MID, () => {
-      for (let i = 0; i < 6; i++) { const x = -1.05 + i * 0.42, y = 1.55 + r() * 0.18, s = 0.8 + r() * 0.35; m.beam('metal', [x, 2.1, 0], [x, y + 0.18 * s, 0], 0.014, 0.014, TINT.iron); m.lathe('glow', [[0.05, -0.17], [0.13, -0.06], [0.14, 0.05], [0.06, 0.16]].map(([a, b]) => [a * s, b * s] as [number, number]), x, y, 0, 8, { tint: glassy[i] }); for (const [a, b] of [[0.17, 0.05], [-0.19, 0.06]]) m.lathe('metal', [[b * s, y + a * s], [0.02, y + (a + (a > 0 ? 0.07 : -0.03)) * s]], x, 0, 0, 8, { tint: TINT.bronze }); }
-      for (let i = 0; i < 4; i++) { const x = -0.7 + i * 0.46; m.lathe('glow', [[0.07, 0], [0.12, 0.08], [0.1, 0.22], [0.05, 0.28]], x, 0.76, 0.02, 8, { tint: glassy[(i * 2 + 1) % 6] }); m.lathe('metal', [[0.06, 0.28], [0.03, 0.36], [0, 0.37]], x, 0.76, 0.02, 7, { tint: TINT.bronze }); }
+      for (let i = 0; i < 6; i++) { const x = -1.05 + i * 0.42, y = 1.55 + r() * 0.18, s = 0.8 + r() * 0.35; m.beam('metal', [x, 2.1, 0], [x, y + 0.18 * s, 0], 0.014, 0.014, TINT.iron); m.lathe('glow', [[0.05, -0.17], [0.13, -0.06], [0.14, 0.05], [0.06, 0.16]].map(([a, b]) => [a * s, b * s] as [number, number]), x, y, 0, 8, { tint: tone(glassy[i], 0.34) }); for (const [a, b] of [[0.17, 0.05], [-0.19, 0.06]]) m.lathe('metal', [[b * s, y + a * s], [0.02, y + (a + (a > 0 ? 0.07 : -0.03)) * s]], x, 0, 0, 8, { tint: TINT.bronze }); }
+      for (let i = 0; i < 4; i++) { const x = -0.7 + i * 0.46; m.lathe('glow', [[0.07, 0], [0.12, 0.08], [0.1, 0.22], [0.05, 0.28]], x, 0.76, 0.02, 8, { tint: tone(glassy[(i * 2 + 1) % 6], 0.3) }); m.lathe('metal', [[0.06, 0.28], [0.03, 0.36], [0, 0.37]], x, 0.76, 0.02, 7, { tint: TINT.bronze }); }
     });
-    m.lamp(0, 1.5, 0.4, 1.6); m.flame(0, 1.5, 0.05); m.solid(2.2, 1, 0.6, 0, 0, 0);
+    m.lamp(0, 2.3, 0.9, 0.7); m.solid(2.2, 1, 0.6, 0, 0, 0);
   }],
   /** Tallow, wick and moulds: candles hung in pairs to set. */
   candles: [1.4, (m, r) => {

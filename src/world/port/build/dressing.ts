@@ -1,4 +1,4 @@
-import { AURELLE, BASIN_QUAY, CITY_QUAY, LADDERS, PIER_HALF, PIER_LINE, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, STREETS, along, localGround, shoreAt, streetAt, toLocal, type P2 } from '../../portCity';
+import { AURELLE, BASIN_QUAY, CITY_QUAY, LADDERS, pavedIn, PIER_HALF, PIER_LINE, PORT_BERTHS, PORT_LANDING, SKIFF_STEPS, STREETS, along, localGround, shoreAt, streetAt, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import { gulls } from './gulls';
 import { boat, heap, oar, pot } from './basin-craft';
@@ -118,6 +118,13 @@ export function buildDressing(y: PortYard) {
     const [pad, make] = T[pick(r, ['cargo', 'casks', 'cargo', 'rope', 'timber', 'cartCasks'])], u = p.u - p.dir[1] * s * 17.6, v = p.v + p.dir[0] * s * 17.6;
     if (shoreAt(u, v).d > 2 && room(u, v, pad)) { make(u, v, Math.atan2(-p.dir[1], p.dir[0])); claim(u, v, pad); }
   }
+  // ---- grass in the joints where nobody walks: along kerbs, walls and the squares' edges ----------
+  const GREENS = [0x6f7f3a, 0x86883f, 0x57692e, 0x9a8f4c], sprig = (u: number, v: number) => {
+    const g = localGround(u, v) + 0.02, n = 5 + Math.floor(r() * 6), c = pick(r, GREENS);
+    m.small(NEAR * 0.6, () => { for (let i = 0; i < n; i++) { const a = r() * 6.283, d = r() * 0.11, x = u + Math.cos(a) * d, z = v + Math.sin(a) * d, h = 0.07 + r() * 0.14, lean = 0.04 + r() * 0.06, q = r() * 3.1, w = 0.009, A: V3 = [x - Math.cos(q) * w, g, z - Math.sin(q) * w], B: V3 = [x + Math.cos(q) * w, g, z + Math.sin(q) * w], C: V3 = [x + Math.cos(a) * lean, g + h, z + Math.sin(a) * lean], up: V3[] = [[0, 1, 0], [0, 1, 0], [0, 1, 0]]; m.face('plain', [A, B, C], [tone(c, 0.6), tone(c, 0.6), c], undefined, up); m.face('plain', [B, A, C], [tone(c, 0.6), tone(c, 0.6), c], undefined, up); } });
+  };
+  for (const st of STREETS) if (st.id !== 'approach') for (const p of along(st.pts, 2.6)) for (const s of [1, -1]) if (r() < 0.55) { const out = st.half - 0.5 + r() * 0.8, u = p.u - p.dir[1] * s * out, v = p.v + p.dir[0] * s * out; if (pavedIn(u, v).in > 0 && shoreAt(u, v).d > 1 && room(u, v, 0.05, true)) sprig(u, v); }
+  for (let i = 0; i < 260; i++) { const u = -46 + r() * 104, v = -20 + r() * 52, edge = Math.min(u + 46, 58 - u, v + 20, 32 - v); if ((edge < 6 || r() < 0.18) && localGround(u, v) > 5.5 && room(u, v, 0.05, true)) sprig(u, v); }
   // ---- what the wind leaves -------------------------------------------------------------------
   for (const [u, v, w] of m.blossom) if (shoreAt(u, v).d > 0.6) fallen(m, r, u, v, 0.7 + w * 0.45, Math.min(34, Math.round(w * 6)), [0x9a7cc4, 0xb79be0, 0x7d62ad, 0xcdb8ea], ground);
   const crowns = m.grove?.crowns ?? [];

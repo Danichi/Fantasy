@@ -146,6 +146,8 @@ export function buildTown(y: PortYard) {
       front: busy && r() < 0.62 ? 'shop' : l.street === 'quay' && r() < 0.5 ? 'arcade' : 'home', awning: AWNINGS[Math.floor(r() * AWNINGS.length)],
       oriel: !infill && r() < (busy ? 0.42 : 0.2), wisteria: r() < (infill ? 0.08 : 0.2), plain: infill && r() < 0.6, banner: busy && r() < 0.28, footing: l.y - l.low + 1.4, roof: r() < 0.12 ? 'cross' : undefined,
     };
+    // Limewash by the water and in the low lanes, squared stone up the hill, bare rubble by the forges.
+    o.masonry = ['lowTown', 'lowCross', 'tavern', 'spit', 'spitNorth'].includes(l.street) ? ['washed', 'washed', 'washed', 'plaster', 'plaster', 'rubble'] : hill ? ['ashlar', 'ashlar', 'plaster', 'washed', 'rubble'] : l.street.startsWith('north') ? ['rubble', 'rubble', 'washed', 'ashlar', 'plaster'] : undefined;
     m.grain = infill ? 0.95 : 0.7;
     m.at(l.u, l.v, l.y, l.yaw, () => {
       const h = house(m, l.w, l.d, o);

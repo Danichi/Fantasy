@@ -268,7 +268,7 @@ export function frontDoor(m: Mason, x: number, y: number, z: number, kind: 'plan
 
 export interface HouseOpts {
   /** seed */ n?: number;
-  floors?: number;
+  /** what its walls may be built of */ masonry?: readonly Mat[]; floors?: number;
   roof?: 'hip' | 'gable' | 'cross';
   wall?: Mat; tint?: Colour;
   /** ground floor: plain house, arcaded, or a shop with a striped awning */
@@ -289,8 +289,9 @@ export interface HouseOpts {
  * origin, ground floor at y = 0. Returns where its door stands.
  */
 export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
-  const r = seeded(o.n ?? 1), floors = o.floors ?? 2, fh = 3.1, H = floors * fh + 0.35, wall: Mat = o.wall ?? (r() < 0.55 ? 'ashlar' : r() < 0.8 ? 'rubble' : 'plaster');
-  const tint = o.tint ?? pick(r, wall === 'plaster' ? [0xfff0d8, 0xf6e4c4, 0xffe9c8] : [TINT.cream, TINT.pale, TINT.honey, 0xf6e8cc, 0xffeed2]), foot = tone(tint, 0.68), foots = o.footing ?? 1.2, zf = d / 2;
+  const r = seeded(o.n ?? 1), floors = o.floors ?? 2, fh = 3.1, H = floors * fh + 0.35, wall: Mat = o.wall ?? pick(r, o.masonry ?? ['ashlar', 'ashlar', 'rubble', 'washed', 'washed', 'plaster', 'plaster', 'plaster']);
+  const coarse = m.coarse; m.coarse = 1.05 + seeded((o.n ?? 1) * 7)() * 0.6;
+  const tint = o.tint ?? pick(r, wall === 'plaster' || wall === 'washed' ? [0xfff4e0, 0xfbf6ea, 0xf3dfb4, 0xf0cfae, 0xdfe3df, 0xf6e9cf, 0xe9c79a] : [TINT.cream, TINT.pale, TINT.honey, 0xf6e8cc, 0xffeed2]), foot = tone(tint, 0.68), foots = o.footing ?? 1.2, zf = d / 2;
   const slate = pick(r, [TINT.slate, TINT.slate, TINT.slateDark, TINT.slateWarm, 0xe4e8f2]), roof = o.roof ?? (r() < 0.62 ? 'hip' : 'gable'), front = o.front ?? 'home';
   const timbered = o.timbered ?? (!o.plain && r() < 0.16), top = timbered ? H - fh : H, shutters = r() < 0.34 ? (r() < 0.6 ? 'shutter' as const : 'shutterBrown' as const) : undefined;
   m.box('rubble', w + 0.24, foots + 0.55, d + 0.24, 0, -foots, 0, { tint: tone(tint, 0.86), foot, skip: 'Y' });
@@ -352,6 +353,7 @@ export function house(m: Mason, w: number, d: number, o: HouseOpts = {}) {
     else if (front === 'shop') { const n = Math.round(w / 3); for (let i = 0; i < n; i++) { const x = -w / 2 + 2.3 + (i / n) * (w - 2.6), k = q(); m.at(x, zf + 0.62, 0, 0, () => (k < 0.3 ? basket(m, 0, 0, 0, 1, pick(q, [0xe8862a, 0xc23a26, 0x9db33a, 0xc48a45])) : k < 0.5 ? markedCrate(m, 0, 0, 0, 0.62, (q() - 0.5) * 0.3, Math.floor(q() * 8)) : k < 0.66 ? sack(m, 0, 0, 0, 0.9, pick(q, [0xe5d9b8, 0xd89a2a, 0x6e5a2c])) : k < 0.8 ? pottedPlant(m, 0, 0, 0, 1.4, q) : barrel(m, 0, 0, 0, 0.75))); } }
   }
   if (o.solid !== false) m.solid(w, H + rise * 0.6 + foots, d, 0, -foots, 0);
+  m.coarse = coarse;
   return { door: [front === 'shop' ? -w / 2 + 1.05 : doorAt, zf + 1.1] as P2, height: y + rise, floors };
 }
 export { TINT, tone, mix };

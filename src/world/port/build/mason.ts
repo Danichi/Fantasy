@@ -27,6 +27,7 @@ export type Mat =
   /** worn slabs: squares, quays, floors */ | 'paving'
   /** cobbles */ | 'setts'
   /** cut and smoothed limestone: columns, steps, mouldings (thin 'ashlar' pieces become this by themselves) */ | 'dressed'
+  /** rubble under limewash of the tint's colour */ | 'washed'
   /** colour comes from the tint: paint, carved stone, rope */ | 'plain'
   /** gilding, bronze, iron */ | 'metal'
   /** windows, doors (use decal) */ | 'fittings'
@@ -53,7 +54,7 @@ export const TINT = {
 export type Colour = number;
 
 /** Metres one texture tile covers. */
-const TILE: Partial<Record<Mat, number>> = { ashlar: 3.4, rubble: 3, rock: 7, slate: 3.2, plaster: 4, timber: 1.7, planks: 2.2, paving: 3.3, setts: 2.7, plain: 2.4, metal: 1.6, dressed: 2.8 };
+const TILE: Partial<Record<Mat, number>> = { ashlar: 3.4, rubble: 3, rock: 7, slate: 3.2, plaster: 4, timber: 1.7, planks: 2.2, paving: 3.3, setts: 2.7, plain: 2.4, metal: 1.6, dressed: 2.8, washed: 3 };
 const CHUNK = 128, FAR_CHUNK = 128, NEAR_CHUNK = 64;
 /** What is few triangles is cut into far bigger blocks: windows, cloth, leaves, water, signs. */
 const THIN_CHUNK = 512;
@@ -135,6 +136,8 @@ export class Mason {
   charts: Charts | null = new Charts();
   /** metres between two spots of baked light */
   grain = 0.6;
+  /** How much smaller than usual the stones of the walls being laid are (each house has its own mason). */
+  coarse = 1;
   /** where flowers hang over the ground, and shed: [u, v, width] */
   readonly blossom: [number, number, number][] = [];
   /** what stands solid in the city: [u, v, half width, half depth, yaw, foot, top] */
@@ -197,7 +200,7 @@ export class Mason {
   }
   /** World-scale texture coordinates for a point on a face with this normal. */
   private st(mat: Mat, p: V3, n: V3): [number, number] {
-    const k = 1 / (TILE[mat] ?? 1), f = this.f, ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
+    const k = (mat === 'ashlar' || mat === 'rubble' || mat === 'washed' ? this.coarse : 1) / (TILE[mat] ?? 1), f = this.f, ax = Math.abs(n[0]), ay = Math.abs(n[1]), az = Math.abs(n[2]);
     // Roof planes run their courses along the eave; walls run along their length.
     if (ay > 0.9) return [(f.u + p[0] * f.c + p[2] * f.s) * k, (f.v - p[0] * f.s + p[2] * f.c) * k];
     const slope = 1 / Math.max(0.2, Math.sqrt(1 - ay * ay));
@@ -639,7 +642,7 @@ export class Mason {
       if (solid) mesh.renderOrder = -1; // (walls and streets first: the ground and sea behind them are dear)
       this.root.add(mesh);
       this.built.push(mesh);
-      if (far) this.near.push({ mesh, reach: Number(far) * (far === '170' ? 0.76 : 1) + g.boundingSphere!.radius * 0.5 });
+      if (far) this.near.push({ mesh, reach: Number(far) * (far === '170' ? 0.74 : far === '90' ? 0.8 : 1) + g.boundingSphere!.radius * 0.5 });
     }
     this.buffers.clear();
     return this.built;
@@ -647,7 +650,7 @@ export class Mason {
   /** Another yard on the same ground, sharing this one's materials: a village down the coast. */
   static beside(from: Mason, name: string): Mason {
     const m = Object.create(Mason.prototype) as Mason, f: Frame = { u: 0, v: 0, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, grove: from.grove, reach: 0, walks: true });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, coarse: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], models: [], light: from.light, charts: null, grove: from.grove, reach: 0, walks: true });
     m.root.name = name;
     m.root.position.copy(from.root.position);
     m.root.updateMatrixWorld(true);
@@ -656,7 +659,7 @@ export class Mason {
   /** Build something that moves (a ship, a cart) with this yard's materials, about its own origin: a free group of merged meshes. */
   static model(from: Mason, name: string, fn: (m: Mason) => void): THREE.Group {
     const m = Object.create(Mason.prototype) as Mason, half = CHUNK / 2, f: Frame = { u: half, v: half, y: 0, c: 1, s: 0, yaw: 0 };
-    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, grove: null, reach: 0, walks: from.walks });
+    Object.assign(m, { root: new THREE.Group(), mats: from.mats, grain: 1, coarse: 1, boards: from.boards, colliders: [], glows: [], buffers: new Map(), stack: [f], f, owned: [], built: [], near: [], light: from.light, charts: null, grove: null, reach: 0, walks: from.walks });
     fn(m);
     for (const mesh of m.finish()) { mesh.geometry.translate(-half, 0, -half); from.models.push(mesh.geometry); }
     m.root.name = name;
