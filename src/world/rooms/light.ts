@@ -56,6 +56,9 @@ function solve(key: string, plan: RoomPlan | undefined, sky: Sky, again: boolean
 const v = new THREE.Vector3(), w = new THREE.Vector3();
 let pmrem: THREE.PMREMGenerator | null = null;
 
+/** Firelight on a face: half its colour is enough. */
+const pale = (c: THREE.Color) => { const l = 0.3 * c.r + 0.55 * c.g + 0.15 * c.b; c.lerp(grey.setRGB(l, l, l), 0.5); }, grey = new THREE.Color();
+
 export class RoomLight {
   /** the first light is in: the room can be shown */
   readonly ready: Promise<void>;
@@ -215,11 +218,13 @@ export class RoomLight {
     if (!stage || stage.room !== this || !this.baked) return;
     const { count, lo, gap } = this.plan, at = (k: number, p: number) => THREE.MathUtils.clamp(Math.round((p - lo[k]) / gap[k]), 0, count[k] - 1);
     const i = (at(0, eye.x - INTERIOR_AT.x) + count[0] * (at(1, 1.3) + count[1] * at(2, eye.z - INTERIOR_AT.z))) * 12, a = this.baked.air;
-    const up = v.set(a[i] + a[i + 2], a[i + 4] + a[i + 6], a[i + 8] + a[i + 10]).multiplyScalar(Math.PI).max(w.setScalar(0)), h = stage.hemi, k = 0.85;
+    const up = v.set(a[i] + a[i + 2], a[i + 4] + a[i + 6], a[i + 8] + a[i + 10]).multiplyScalar(Math.PI).max(w.setScalar(0)), h = stage.hemi, k = 2.4; // (more than the room has: dark cloth against a bright window must still read)
     h.intensity = 1;
     h.color.setRGB(up.x * k, up.y * k, up.z * k);
+    pale(h.color);
     const down = w.set(a[i] - a[i + 2], a[i + 4] - a[i + 6], a[i + 8] - a[i + 10]).multiplyScalar(Math.PI).max(v.setScalar(0));
     h.groundColor.setRGB(down.x * k, down.y * k, down.z * k);
+    pale(h.groundColor);
     const here = 0.3 * a[i] + 0.55 * a[i + 4] + 0.15 * a[i + 8];
     this.scene.environmentIntensity = THREE.MathUtils.clamp((here * Math.PI) / ROOM.uMean.value, 0.45, 1.6) * 1.25;
   }

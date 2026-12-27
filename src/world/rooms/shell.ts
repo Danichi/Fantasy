@@ -146,10 +146,12 @@ function gable(r: Room, s: 'n' | 's', at: number, eave: number, ridge: number, T
 /** A barrel vault from side wall to side wall, with stone ribs. */
 export function vault(r: Room, spring: number, crown: number, look: Look = {}, ribs = Math.max(2, Math.round(r.D / 3)), surf: Surf = 'limewash') {
   const { k, W, D } = r, rise = crown - spring, arc = (a: number): [number, number] => [-Math.cos(a * Math.PI) * (W / 2), spring + Math.sin(a * Math.PI) * rise];
-  k.sheet(surf, 28, Math.round(D / 0.8), (a, b) => { const [x, y] = arc(a); return [x, y, -D / 2 - 0.04 + (D + 0.08) * b]; }, { tint: '#d9cfbe', ...look, solid: false }, [W / 2 + rise * 2, D], false);
+  k.sheet(surf, 28, Math.round(D / 0.8), (a, b) => { const [x, y] = arc(a); return [x, y, -D / 2 - 0.3 + (D + 0.6) * b]; }, { tint: '#d9cfbe', ...look, solid: false }, [W / 2 + rise * 2, D], false);
+  // A roof a hand above it, never seen: it throws its shadow from far enough off to close the seam along the end walls.
+  k.sheet(surf, 14, 1, (a, b) => { const [x, y] = arc(a), g = Math.PI * a; return [x - Math.cos(g) * 0.3, y + Math.sin(g) * 0.3, -D / 2 - 0.5 + (D + 1) * b]; }, { solid: false }, [1, 1], false);
   // The solver sees it as a dozen flat courses.
   for (let i = 0; i < 12; i++) { const [x0, y0] = arc(i / 12), [x1, y1] = arc((i + 1) / 12), l = Math.hypot(x1 - x0, y1 - y0); k.at((x0 + x1) / 2, 0, 0, () => k.block(l + 0.1, 0.2, D, 0, 0.12, 0, 0, [0.5, 0.46, 0.4]), (y0 + y1) / 2, Math.atan2(y1 - y0, x1 - x0)); }
-  for (const z of [-1, 1]) for (let i = 0; i < 28; i++) { const [x0, y0] = arc(i / 28), [x1, y1] = arc((i + 1) / 28), zz = z * D / 2; k.sheet(surf, 1, 1, (a, b) => { const x = x0 + (x1 - x0) * a, y = y0 + (y1 - y0) * a; return [x, spring + (y + 0.04 - spring) * b, zz]; }, { tint: '#d9cfbe', ...look, solid: false }, [Math.abs(x1 - x0), rise], z > 0); }
+  for (const z of [-1, 1]) for (let i = 0; i < 28; i++) { const [x0, y0] = arc(i / 28), [x1, y1] = arc((i + 1) / 28), zz = z * D / 2; k.sheet(surf, 1, 1, (a, b) => { const x = x0 + (x1 - x0) * a, y = y0 + (y1 - y0) * a; return [x, spring + (y + 0.3 - spring) * b, zz]; }, { tint: '#d9cfbe', ...look, solid: false }, [Math.abs(x1 - x0), rise], z > 0); }
   for (let j = 0; j < ribs; j++) {
     const z = -D / 2 + (D * (j + 0.5)) / ribs, pts = Array.from({ length: 21 }, (_, i) => arc(i / 20));
     for (let i = 0; i < 20; i++) { const [x0, y0] = pts[i], [x1, y1] = pts[i + 1], l = Math.hypot(x1 - x0, y1 - y0); k.at((x0 + x1) / 2, z, 0, () => k.box('plain', l + 0.02, 0.24, 0.34, 0, -0.1, 0, { tint: '#b3a48c', edge: 0.03, solid: false }), (y0 + y1) / 2, Math.atan2(y1 - y0, x1 - x0)); }
