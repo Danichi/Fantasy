@@ -119,6 +119,9 @@ clutter), `kit.ts` (the geometry: one mesh per material).
   `public/assets/rooms`.
 - `RoomLook` holds a room's dials: which way the sun comes in, what lies outside, haze,
   wetness, mirror, how much the lamps burn by day.
+- **Cost** at `medium`: 80,000 to 320,000 triangles and 65 to 90 draws, shadows included, against
+  about 170,000 and 160 to 430 before (without the hero). Solving takes 0.5 to 1.7 s in the worker
+  while the door opens. `tests/aurelle-rooms.spec.ts` walks every room.
 - To look at one alone: `/rooms.html?room=Exchange&hour=17.5` (`src/world/rooms/yard.ts`).
 
 A new room: write a function like the others in `aurelle.ts` and name it in `aurelleRoom`.
