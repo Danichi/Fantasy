@@ -20,27 +20,31 @@ export interface Chunk {
 export interface Built {
   chunks: Chunk[];
   solids: Solid[];
+  /** what heights its tide lines are told in (mason.ts) */
+  span?: readonly [number, number];
 }
 export interface Part {
   name: string;
   far?: number;
   shadow?: boolean;
+  /** its bronze is as big as its stone, and is seen from as far */
+  big?: boolean;
   lay(stone: Mason, ash: Mason, bronze: Mason, grain: Mason): void;
 }
 /** Lay every stone, a structure at a time so no frame is held long. */
-export async function layParts(parts: readonly Part[], seed: number, keepOff: [number, number, number] | null = null): Promise<Built> {
+export async function layParts(parts: readonly Part[], seed: number, keepOff: [number, number, number] | null = null, span?: readonly [number, number]): Promise<Built> {
   const chunks: Chunk[] = [], solids: Solid[] = [];
   for (const [i, part] of parts.entries()) {
-    const s = new Mason(seed + i * 37), a = new Mason(seed + 200 + i * 37), b = new Mason(seed + 400 + i * 37), g = new Mason(seed + 600 + i * 37);
+    const s = new Mason(seed + i * 37, span), a = new Mason(seed + 200 + i * 37, span), b = new Mason(seed + 400 + i * 37, span), g = new Mason(seed + 600 + i * 37, span);
     s.keepOff = keepOff;
     part.lay(s, a, b, g);
     for (const [m, mat] of [[s, 'stone'], [a, 'ash'], [b, 'bronze'], [g, 'grain']] as const) {
       solids.push(...m.solids);
-      if (m.buf.nv) chunks.push({ name: `${part.name}-${mat}`, mat, geo: m.take(), plain: m.takeFar(), far: mat === 'stone' ? part.far ?? 700 : mat === 'grain' ? 220 : 160, shadow: (mat === 'stone' || mat === 'bronze') && part.shadow !== false });
+      if (m.buf.nv) chunks.push({ name: `${part.name}-${mat}`, mat, geo: m.take(), plain: m.takeFar(), far: mat === 'stone' || (mat === 'bronze' && part.big) ? part.far ?? 700 : mat === 'grain' ? 220 : 160, shadow: (mat === 'stone' || mat === 'bronze') && part.shadow !== false });
     }
     await new Promise((r) => setTimeout(r, 0));
   }
-  return { chunks, solids };
+  return { chunks, solids, span };
 }
 
 /** how far off (m from its edge) worn stones can be told from plain ones */
@@ -57,8 +61,9 @@ export class Stones {
     this.ready = laid.then((b) => {
       this.built = b;
       mats ??= { stone: courtStone(), ash: ashDrift(), bronze: oldBronze(), grain: stoneGrain() };
+      const own = b.span && courtStone(0.8, b.span);
       for (const c of b.chunks) {
-        const mesh = new THREE.Mesh(c.geo, mats[c.mat]);
+        const mesh = new THREE.Mesh(c.geo, own && c.mat === 'stone' ? own : mats[c.mat]);
         mesh.name = c.name;
         mesh.castShadow = c.shadow;
         mesh.receiveShadow = true;

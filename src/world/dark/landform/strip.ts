@@ -163,6 +163,8 @@ export class Strip {
       if ((k & 1023) === 0 && performance.now() - t0 > 4) { yield; t0 = performance.now(); }
     }
     normals();
+    // Its two ends are tucked under the land they meet: no light gets in between.
+    for (const a of [0, rows - 1]) for (let b = 0; b < across; b++) P[(a * across + b) * 3 + 1]! -= 0.6;
     yield;
     const out: THREE.BufferGeometry[] = [], per = Math.max(2, Math.round(chunk / fine));
     for (let a0 = 0; a0 < rows - 1; a0 += per) {
@@ -181,8 +183,11 @@ export class Strip {
       g.setAttribute('paint', new THREE.BufferAttribute(paint, 4, true));
       g.setIndex(idx);
       // Which way up? (depends on the hand the line runs)
-      const i0 = idx[0]! * 3, i1 = idx[1]! * 3, i2 = idx[2]! * 3, p = g.attributes.position!.array, ux = p[i1]! - p[i0]!, uz = p[i1 + 2]! - p[i0 + 2]!, vx = p[i2]! - p[i0]!, vz = p[i2 + 2]! - p[i0 + 2]!;
-      if (uz * vx - ux * vz < 0) { const ix = g.index!.array; for (let t = 0; t < ix.length; t += 3) { const s = ix[t + 1]!; ix[t + 1] = ix[t + 2]!; ix[t + 2] = s; } }
+      // (most of a sheet lies face up; no one triangle of it can be trusted to)
+      const p = g.attributes.position!.array;
+      let up = 0;
+      for (let t = 0; t < idx.length; t += 3) { const i0 = idx[t]! * 3, i1 = idx[t + 1]! * 3, i2 = idx[t + 2]! * 3; up += (p[i1 + 2]! - p[i0 + 2]!) * (p[i2]! - p[i0]!) - (p[i1]! - p[i0]!) * (p[i2 + 2]! - p[i0 + 2]!); }
+      if (up < 0) { const ix = g.index!.array; for (let t = 0; t < ix.length; t += 3) { const s = ix[t + 1]!; ix[t + 1] = ix[t + 2]!; ix[t + 2] = s; } }
       g.computeBoundingSphere();
       g.computeBoundingBox();
       out.push(g);

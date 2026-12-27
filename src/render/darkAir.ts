@@ -15,6 +15,9 @@ const LOOK = {
 };
 type Look = typeof LOOK.day;
 
+/** How low the air's own floor lies where you are: a place far below the sea keeps no more haze than one beside it. */
+export const AIR_FLOOR = { value: 0, mist: 1 };
+
 export class DarkAir {
   readonly sky = new DarkSky();
   private saved: null | { env: THREE.Texture | null; rim: THREE.Color; rimI: number; realism: number; wet: number; shafts: number; adapt: number; radius: number } = null;
@@ -74,12 +77,13 @@ export class DarkAir {
     if (u) {
       (u.uHazeColor.value as THREE.Color).copy(a.haze).lerp(b.haze, night);
       (u.uSunColor.value as THREE.Color).copy(a.glow).lerp(b.glow, night);
-      u.uHaze.value = L(a.thick, b.thick, night);
+      u.uHaze.value = L(a.thick, b.thick, night) * (0.55 + 0.45 * AIR_FLOOR.mist);
       u.uClear.value = 1; // (the living world's blue distance has no place here)
       u.uMist.value = 0;
       u.uClouds.value = 0;
       u.uExposure.value = 1;
-      u.valleyMist.value = L(a.mist, b.mist, night);
+      u.valleyMist.value = L(a.mist, b.mist, night) * AIR_FLOOR.mist;
+      u.airFloor.value = AIR_FLOOR.value;
       u.overcast.value = 0;
       u.airDrift.value += dt * 0.9;
       u.reservoirs.value.set(0, 0, 0, 0);
