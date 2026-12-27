@@ -7,7 +7,7 @@ import { physics } from '../../physics/physics';
 import { mulberry32 } from '../../core/math';
 import { StaticBatch } from '../cityKit';
 import { carvedText } from '../roadNetwork';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import type { FX } from '../../fx/particles';
 
 // The builder's toolbox for the wayside places: everything static goes into

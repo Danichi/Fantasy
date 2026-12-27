@@ -9,20 +9,26 @@ import { kinds as living, species, type Species } from './species';
 import { woodModel, type TreeKind } from './deadwood';
 import type { Stem } from './woods';
 import type { Scatter } from '../scatter';
+import { sparser, thinned } from '../thinned';
 const V = T.Vector3;
 const PLOT = 32;
 type Placed = { at: T.Vector3; r: number; tall: number };
 
 export function groves(scatter: Scatter, stems: Stem[], material: T.Material) {
   const plots = new Map<string, { trees: Placed[]; solids: ReturnType<typeof physics.addBox>[] | null; x: number; z: number }>();
-  for (const k of [...living, 19, 20, 21, 22] as TreeKind[])
-    scatter.kind(k, { name: k >= 19 ? 'Dead timber' : 'Trees', material, reach: 1250, shadowFrom: k >= 19 ? 2 : 1, tiers: [
+  for (const k of [...living, 19, 20, 21, 22] as TreeKind[]) {
+    const dead = k >= 19, far = woodModel(k, 0), near = woodModel(k, 1), bare = sparser(far, 2), least = sparser(far, 5), some = thinned(near, 0.4);
+    // (`some` has lost most of its twigs: good enough for a shadow, not to be looked at)
+    scatter.kind(k, { name: dead ? 'Dead timber' : 'Trees', material, reach: 1250, shadowFrom: dead ? 3 : 1, shade: some, tiers: [
       // (bare trees across a valley: every other one is plenty)
-      ...(k >= 19 ? [{ geometry: woodModel(k, 0), every: 2 }, { geometry: woodModel(k, 0), within: 330 }] : [{ geometry: woodModel(k, 0) }]),
-      { geometry: woodModel(k, 1), within: 100 },
-      { geometry: woodModel(k, 2), within: 34 },
+      ...(dead
+        ? [{ geometry: least, every: 2 }, { geometry: least, within: 420 }, { geometry: bare, within: 210 }, { geometry: far, within: 90 }]
+        : [{ geometry: least }, { geometry: bare, within: 420 }, { geometry: far, within: 170 }]),
+      { geometry: near, within: 70 },
+      { geometry: woodModel(k, 2), within: 30 },
       { geometry: woodModel(k, 3), within: 10 },
     ] });
+  }
   const spin = new T.Quaternion(), e = new T.Euler(), size = new V();
   for (const t of stems) {
     const r = mulberry32(Math.floor(t.seed * 1e9)), y = surveyHeightAt(t.x, t.z);

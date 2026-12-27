@@ -52,6 +52,7 @@ test('a sand shark hunts under the sand, leaps, and can be killed while stranded
       shark = [...g.desert.sharks.values()][0];
     }
     if (!shark) return { spawned: false };
+    shark.set('circle'); // (one slow frame can catch up on a whole attack: start again from under the sand)
     const submergedLock = shark.lockable;
     shark.set('charge');
     const hp0 = g.player.hp;

@@ -15,6 +15,7 @@ import { Q } from '../../core/settings';
 import { Ocean } from '../sea/ocean';
 import { SEA, dangerAt, dangerWaves } from '../sea/seaState';
 import { prefetchTiles } from '../tilePool';
+import { greenery } from '../glen/greenery';
 import { PORT_ORIGIN } from '../portCity';
 import { buildPortAurelle, type PortQuarter } from '../portAurelle';
 
@@ -62,6 +63,8 @@ async function yard() {
     SEA.amp = dangerWaves(dangerAt(eye.x, eye.z));
     ocean.update(dt, eye);
     port.update(dt, time.state.night);
+    // (in the game the countryside sees to the leaves' light)
+    const g = greenery(); g.sun.copy(time.state.lightDir); g.night.value = time.state.night; g.rain.value = weather.p.wet;
     r.render(dt, null);
   };
   const keys = new Set<string>(), held = (k: string) => Number(keys.has('Key' + k));
@@ -71,7 +74,7 @@ async function yard() {
   canvas.onpointerup = () => (drag = false);
   canvas.onpointermove = (e) => { if (drag) { yaw -= e.movementX * 0.003; pitch = T.MathUtils.clamp(pitch - e.movementY * 0.003, -1.5, 1.5); } };
   view(q.get('view') ?? '1');
-  Object.assign(window, { yard: { port, scene, camera, renderer, terrain, heightAt, built, look, view, frame, eye, info: () => ({ built, timings: port.timings, triangles: Math.round(port.city.triangles), meshes: port.city.root.children.length, calls: renderer.info.render.calls, drawn: renderer.info.render.triangles }) } });
+  Object.assign(window, { yard: { port, scene, camera, renderer, terrain, heightAt, built, look, view, frame, eye, time, weather, sky: r, info: () => ({ built, timings: port.timings, triangles: Math.round(port.city.triangles), meshes: port.city.root.children.length, calls: renderer.info.render.calls, drawn: renderer.info.render.triangles }) } });
   if (q.has('still')) return;
   const tick = (t: number) => {
     const dt = Math.min(0.08, (t - last) * 0.001), s = (keys.has('ShiftLeft') ? 90 : 22) * dt, f = held('W') - held('S'), g = held('D') - held('A');

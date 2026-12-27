@@ -3,14 +3,13 @@ import { fbm } from '../../../core/math';
 import { worldHeightFn } from '../../terrainHeight';
 import { ACADEMY_FRAME, CASTLE_FRAME, PARADE, STREETS, along, inFrame, localGround, pavingAt, shoreAt, streetAt, at } from '../../portCity';
 import type { PortYard } from './context';
-import { TINT, mix, tone } from './mason';
 import { bush, cypress, seeded, tree } from './parts';
 import { builtOver } from './town';
 
 // Cypress, olive and garden: the green that threads the stone. Trees stand in
 // the gaps the houses leave, thicker up the slopes, never in a street, a court
 // or a doorway. The wild meadow and grass around belong to the world's own
-// vegetation (glen/stylizedNature.ts).
+// vegetation (world/wildwood.ts).
 export function buildGreenery(y: PortYard) {
   const { m } = y, r = seeded(4141), taken: [number, number, number][] = [];
   const free = (u: number, v: number, pad: number) => shoreAt(u, v).land > 5 && streetAt(u, v).edge > 1.2 && !builtOver(u, v, pad) && !taken.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2);
@@ -53,12 +52,8 @@ export function buildGreenery(y: PortYard) {
     const [wx, wz] = at(u, v), g = worldHeightFn(wx, wz);
     if (wx < 3720 && wz < 600) continue; // the coast has its own woods, and a stag to be seen (world/coast)
     if (g < 7 || Math.hypot(u, v) < 210 && v > -330) continue;
-    const h = 4.5 + r() * 4.5, dark = tone(mix(TINT.leaf, 0x6f8450, 0.35 + r() * 0.4), 0.62 + r() * 0.3), slim = r() < 0.16;
-    if (slim) cypress(m, u, g - 0.3, v, h * 1.3, r);
-    else {
-      m.beam('timber', [u, g - 0.4, v], [u, g + h * 0.5, v], h * 0.05, h * 0.05, TINT.dark, 4);
-      for (let k = 0; k < 4; k++) { const q = (k / 4) * Math.PI * 2 + r(), o = k ? h * 0.2 : 0; m.leaves('broad', h * 0.98, h * 0.82, u + Math.cos(q) * o, g + h * (k ? 0.12 : 0.3), v + Math.sin(q) * o, q + 0.7, dark); }
-    }
+    const h = 4.5 + r() * 4.5, slim = r() < 0.16;
+    m.grove?.add(slim ? 'cypress' : 'broad', m.world(u, g - 0.3, v), h * (slim ? 1.3 : 1.15), 0.72 + r() * 0.2);
     taken.push([u, v, h * 0.22]);
   }
   chimneySmoke(y);

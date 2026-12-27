@@ -1,7 +1,9 @@
 import { ACADEMY_FRAME, BELVEDERE, CASTLE_FRAME, PARADE, PLAZA_RECT, STREETS, along, shoreAt, streetAt, localGround, type P2 } from '../../portCity';
 import type { PortYard } from './context';
 import type { Cloth } from './atlas';
+import type { V3 } from './mason';
 import { TINT, gardenWall, house, seeded, type HouseOpts } from './parts';
+import { bunting, lampLine, washing } from './wares';
 
 // The town houses that fill the slopes and streets. Lots are laid along every
 // street from the plan: walk both kerbs, set a house wherever one fits between
@@ -144,9 +146,28 @@ export function buildTown(y: PortYard) {
       front: busy && r() < 0.62 ? 'shop' : l.street === 'quay' && r() < 0.5 ? 'arcade' : 'home', awning: AWNINGS[Math.floor(r() * AWNINGS.length)],
       oriel: !infill && r() < (busy ? 0.42 : 0.2), wisteria: r() < (infill ? 0.08 : 0.2), plain: infill && r() < 0.6, banner: busy && r() < 0.28, footing: l.y - l.low + 1.4, roof: r() < 0.12 ? 'cross' : undefined,
     };
+    // Limewash by the water and in the low lanes, squared stone up the hill, bare rubble by the forges.
+    o.masonry = ['lowTown', 'lowCross', 'tavern', 'spit', 'spitNorth'].includes(l.street) ? ['washed', 'washed', 'washed', 'plaster', 'plaster', 'rubble'] : hill ? ['ashlar', 'ashlar', 'plaster', 'washed', 'rubble'] : l.street.startsWith('north') ? ['rubble', 'rubble', 'washed', 'ashlar', 'plaster'] : undefined;
+    m.grain = infill ? 0.95 : 0.7;
     m.at(l.u, l.v, l.y, l.yaw, () => {
       const h = house(m, l.w, l.d, o);
       if (!infill) y.door(h.door[0], 0.1, h.door[1], { kind: o.front === 'shop' ? 'shop' : 'home', name: l.street === 'lowTown' || l.street === 'lowCross' ? 'A Lantern Ward Lodging' : hill ? 'An Academy Heights House' : 'A Merchant’s House', w: Math.round(l.w), d: Math.round(l.d), floors: 2 });
     });
+  }
+  overhead(y);
+  m.grain = 0.6;
+}
+/** Lines across the narrow streets, wall to wall: washing in the lanes, flags on the streets that show themselves off. */
+function overhead(y: PortYard) {
+  const { m } = y, r = seeded(515);
+  for (const [id, gap, what] of [['lowTown', 8, 'washing'], ['lowCross', 8, 'washing'], ['northLow', 9, 'washing'], ['northMid', 9, 'washing'], ['spitNorth', 10, 'washing'], ['spit', 16, 'washing'], ['tavern', 9, 'lamps'], ['gate', 11, 'flags'], ['exchange', 13, 'flags'], ['southStep', 7, 'flags'], ['rise', 15, 'flags']] as const) {
+    const st = STREETS.find((s) => s.id === id)!;
+    for (const [step, p] of along(st.pts, gap, gap * 0.6).entries()) {
+      const reach = (side: 1 | -1) => { for (let d = st.half; d < st.half + 2.6; d += 0.2) if (builtOver(p.u - p.dir[1] * side * d, p.v + p.dir[0] * side * d)) return d; return 0; }, a = reach(1), b = reach(-1);
+      if (!a || !b || r() < 0.12) continue;
+      const h = p.y + 5.3 + r() * 1.3, slant = (r() - 0.5) * 3, A: V3 = [p.u - p.dir[1] * a, h, p.v + p.dir[0] * a], B: V3 = [p.u + p.dir[1] * b + p.dir[0] * slant, h + (r() - 0.5) * 0.8, p.v - p.dir[0] * b + p.dir[1] * slant];
+      if (what === 'washing') washing(m, A, B, r); else if (what === 'lamps') lampLine(m, A, B); else bunting(m, A, B, 0.8);
+      if (what === 'washing' && step % 2 === 0) m.at(p.u, p.v, 0, 0, () => lampLine(m, [A[0] - p.u + p.dir[0] * 3, h - 0.9, A[2] - p.v + p.dir[1] * 3], [B[0] - p.u + p.dir[0] * 3, h - 0.9, B[2] - p.v + p.dir[1] * 3], 1));
+    }
   }
 }

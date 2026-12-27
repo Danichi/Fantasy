@@ -19,7 +19,7 @@ import { events } from '../../core/events';
 import { audio } from '../../audio/engine';
 import { mulberry32 } from '../../core/math';
 import { worldUV, type WorldMats } from '../buildings';
-import { GRASS_MASKS } from '../groundWindow';
+import { GRASS_MASKS } from '../groundCover';
 import { LairKit } from '../wilds/lairKit';
 import { StaticBatch } from '../cityKit';
 import { finish } from './masonry';

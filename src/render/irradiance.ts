@@ -17,8 +17,6 @@ uniform sampler2D volumeLight,roofDepth;
 uniform vec3 lightOrigin;
 uniform mat4 roofVP;
 uniform float roofReady;
-uniform vec4 lamps[4];
-uniform vec3 glow[4];
 float exposed(vec3 p,out float branches){
  branches=0.;
  if(roofReady<.5)return 1.;
@@ -34,7 +32,7 @@ float exposed(vec3 p,out float branches){
    vec2 cell=floor(xy)+vec2(x,y);
    vec2 delta=cell-xy;
    float w=pow(max(0.,1.-dot(delta,delta)*.25),2.);
-   float h=(uv.z-texture2D(roofDepth,(cell+.5)/size).r)*128.;
+   float h=(uv.z-textureLod(roofDepth, (cell+.5)/size, 0.).r)*128.;
    branches+=w*smoothstep(5.,10.,h);
    blocked+=w*smoothstep(.36,1.4,h);
    weight+=w;
@@ -47,33 +45,18 @@ vec3 indirectAt(vec3 p){
  float fade=1.-smoothstep(12.,15.,max(max(abs(local.x-15.5),abs(local.y-15.5)),abs(local.z-15.5)));
  if(fade<=0.)return vec3(0.);
  vec3 grid=floor(local),f=fract(local);
- vec3 light=vec3(0.);
- for(int i=0;i<8;i++){
-   vec3 bit=vec3(float(i&1),float((i>>1)&1),float(i>>2));
-   vec3 w=mix(1.-f,f,bit);
-   light+=texture2D(volumeLight,cellUV(grid+bit)).rgb*w.x*w.y*w.z;
- }
- return light*fade;
+ // Each storey of the grid lies flat in the texture, so the card blends four
+ // cells in one read; two reads then span the storeys. (Never near a storey's rim: see fade.)
+ vec2 within=f.xz/vec2(256.,128.);
+ return mix(textureLod(volumeLight, cellUV(grid)+within, 0.).rgb,textureLod(volumeLight, cellUV(grid+vec3(0.,1.,0.))+within, 0.).rgb,f.y)*fade;
 }
-vec3 lampFog(vec3 ray,float dist,vec3 eye,float humidity){
- vec3 fog=vec3(0.);
- for(int i=0;i<4;i++){
-   if(lamps[i].w<=0.)continue;
-   vec3 delta=lamps[i].xyz-eye;
-   float t=dot(delta,ray);
-   if(t<0.||t>dist+.08)continue;
-   float r=length(delta-ray*t);
-   float falloff=1.-smoothstep(0.,lamps[i].w,r);
-   fog+=glow[i]*falloff*falloff*(.003+.024*humidity)/(.4+r*r);
- }
- return fog;
-}`;
+`;
 const grid = () =>
   new T.WebGLRenderTarget(256, 128, {
     type: T.HalfFloatType,
     depthBuffer: false,
-    minFilter: T.NearestFilter,
-    magFilter: T.NearestFilter,
+    minFilter: T.LinearFilter,
+    magFilter: T.LinearFilter,
   });
 const updateGL =
   layout +
@@ -83,7 +66,7 @@ uniform vec3 shift;
 uniform float decay;
 vec4 readCell(vec3 p){
  if(outsideCell(p)||decay==0.)return vec4(0.);
- return texture2D(previous,cellUV(p))*decay;
+ return textureLod(previous, cellUV(p), 0.)*decay;
 }
 void main(){
  vec2 tile=floor(gl_FragCoord.xy/32.);
@@ -109,13 +92,14 @@ export class Irradiance {
   private next = grid();
   private origin = new T.Vector3();
   private ready = false;
-  lanterns = 0;
   private overhead = new T.OrthographicCamera(-24, 24, 24, -24, 0.1, 128.1);
   private roof = new T.WebGLRenderTarget(256, 256, {
     type: T.HalfFloatType,
     depthTexture: new T.DepthTexture(256, 256),
   });
   private elapsed = Infinity;
+  private rest = false;
+  private owed = 0;
   private scene = new T.Scene();
   private gather = new T.ShaderMaterial({
     uniforms: {
@@ -166,8 +150,6 @@ export class Irradiance {
     roofDepth: { value: this.roof.depthTexture },
     roofVP: { value: new T.Matrix4() },
     roofReady: { value: 0 },
-    lamps: { value: Array.from({ length: 4 }, () => new T.Vector4(0, 0, 0, 0)) },
-    glow: { value: Array.from({ length: 4 }, () => new T.Color()) },
   };
   constructor() {
     const g = new T.BufferGeometry();
@@ -191,19 +173,12 @@ export class Irradiance {
   ) {
     const eye = camera.position,
       u = this.uniforms;
-    const sites = world.getObjectByName('Elder Glen')?.userData.lampSites as T.Vector3[] | undefined;
-    const nearby = (sites ?? [])
-      .filter((v) => v.distanceToSquared(eye) < 1600)
-      .sort((a, b) => a.distanceToSquared(eye) - b.distanceToSquared(eye));
-    for (let i = 0; i < 4; i++) {
-      const site = nearby[i];
-      if (!site || this.lanterns <= 0.01) {
-        u.lamps.value[i].w = 0;
-        continue;
-      }
-      u.lamps.value[i].set(site.x, site.y, site.z, 4.8);
-      u.glow.value[i].setRGB(3.9, 1.43, 0.35).multiplyScalar(this.lanterns);
-    }
+    // Light that has bounced changes slowly: every other frame will do.
+    this.owed += dt;
+    if (this.ready && this.rest) return void (this.rest = false);
+    this.rest = true;
+    dt = this.owed;
+    this.owed = 0;
     const origin = eye.clone().floor().addScalar(-16);
     const s = this.spread.uniforms;
     s.shift.value.subVectors(origin, this.origin);

@@ -122,13 +122,13 @@ export function pot(m: Mason, x: number, y: number, z: number, R: number, H: num
 }
 /** A net draped between two points on a beam, falling to `foot` (y) and swagged. Cork floats along its head if asked. */
 export function netDrape(m: Mason, a: V3, b: V3, foot: number, o: { belly?: number; gather?: number; floats?: boolean; tint?: Colour; nx?: number; nz?: number } = {}) {
-  const G = 8, V = 7, belly = o.belly ?? 0.5, g = o.gather ?? 0.12, nx = o.nx ?? 0, nz = o.nz ?? 1, t0 = o.tint ?? 0xfff0d2;
-  const p = (i: number, j: number): V3 => { const s = i / G, k = j / V, sag = Math.sin(s * Math.PI) * 0.35 * (1 - k * 0.4), y0 = a[1] + (b[1] - a[1]) * s - sag, pinch = 0.5 + (s - 0.5) * (1 - g * Math.sin(k * Math.PI) * 2), w = Math.sin(k * Math.PI * 0.9) * belly * (0.6 + 0.4 * Math.sin(s * 9)); return [a[0] + (b[0] - a[0]) * pinch + nx * w, y0 + (foot + 0.28 * Math.sin(s * 7) - y0) * k, a[2] + (b[2] - a[2]) * pinch + nz * w]; };
-  // Two or three meshes to a quad, so the cords still read across the basin.
+  const G = 12, V = 9, belly = o.belly ?? 0.5, g = o.gather ?? 0.12, nx = o.nx ?? 0, nz = o.nz ?? 1, t0 = tone(o.tint ?? 0xfff0d2, 0.72), hung = 3;
+  const p = (i: number, j: number): V3 => { const s = i / G, k = j / V, sag = (Math.sin(s * Math.PI) * 0.28 + Math.abs(Math.sin(s * Math.PI * hung)) * 0.34) * (1 - k * 0.55), y0 = a[1] + (b[1] - a[1]) * s - sag, pinch = 0.5 + (s - 0.5) * (1 - g * Math.sin(k * Math.PI) * 2), w = Math.sin(k * Math.PI * 0.9) * belly * (0.6 + 0.4 * Math.sin(s * 9)); return [a[0] + (b[0] - a[0]) * pinch + nx * w, y0 + (foot + 0.28 * Math.sin(s * 7) - y0) * k, a[2] + (b[2] - a[2]) * pinch + nz * w]; };
+  // Half a dozen meshes to a quad, so the cords still read across the basin.
   const q = netUV;
-  for (let i = 0; i < G; i++) for (let j = 0; j < V; j++) { const c = tone(t0, 0.95 + 0.25 * Math.sin(i * 1.9) ** 2), a4 = i % 4, b4 = j % 4; m.face('cloth', [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)], c, [q(a4, b4 + 1), q(a4 + 1, b4 + 1), q(a4 + 1, b4), q(a4, b4)]); }
+  for (let i = 0; i < G; i++) for (let j = 0; j < V; j++) { const c = tone(t0, 0.95 + 0.25 * Math.sin(i * 1.9) ** 2), a4 = (i % 2) * 2, b4 = (j % 2) * 2; m.face('cloth', [p(i, j + 1), p(i + 1, j + 1), p(i + 1, j), p(i, j)], c, [q(a4, b4 + 2), q(a4 + 2, b4 + 2), q(a4 + 2, b4), q(a4, b4)]); }
   if (o.floats) for (let i = 0; i <= G; i++) { const q = p(i, 0); m.lathe('plain', [[0.02, -0.12], [0.1, -0.06], [0.1, 0.06], [0.02, 0.12]], q[0], q[1] + 0.02, q[2], 7, { tint: 0xa9713e }); }
-  for (let i = 0; i < G; i++) m.beam('plain', p(i, 0), p(i + 1, 0), 0.04, 0.04, TINT.rope, 4);
+  for (let i = 0; i < G; i++) m.beam('plain', p(i, 0), p(i + 1, 0), 0.028, 0.028, TINT.rope, 4);
 }
 /** Turns of rope lashed round a post. */
 export function lashing(m: Mason, x: number, y: number, z: number, r: number, turns = 4, w = 0.09) {

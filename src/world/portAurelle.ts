@@ -5,6 +5,7 @@ import { heightAt } from './terrainHeight';
 import type { FX } from '../fx/particles';
 import type { FishingSpot } from './fishing';
 import { AURELLE, PORT_CIRCLE, PORT_ORIGIN, toLocal } from './portCity';
+import { beforeView } from '../render/view';
 import { PortKit } from './port/kit';
 import { Mason } from './port/build/mason';
 import { PortYard } from './port/build/context';
@@ -18,6 +19,10 @@ import { buildBasin } from './port/build/basin';
 import { buildTown } from './port/build/town';
 import { buildGreenery } from './port/build/greenery';
 import { buildCliffs } from './port/build/cliffs';
+import { buildDressing } from './port/build/dressing';
+import { buildPaving } from './port/build/paving';
+import { stampCity } from './port/greens';
+import { forgetCover } from './groundCover';
 
 // Port Aurelle, raised from the plan in portCity.ts. Each quarter is its own
 // file under port/build and lays its stones through one Mason, so the whole
@@ -41,13 +46,15 @@ export interface PortAurelle {
   update(dt: number, night: number): void;
   dispose(): void;
 }
-const QUARTERS = { gate: buildGate, exchange: buildExchange, academy: buildAcademy, castle: buildCastle, harbour: buildHarbour, lighthouse: buildLighthouse, basin: buildBasin, town: buildTown, greenery: buildGreenery, cliffs: buildCliffs };
+const QUARTERS = { paving: buildPaving, gate: buildGate, exchange: buildExchange, academy: buildAcademy, castle: buildCastle, harbour: buildHarbour, lighthouse: buildLighthouse, basin: buildBasin, town: buildTown, greenery: buildGreenery, cliffs: buildCliffs, dressing: buildDressing };
 export type PortQuarter = keyof typeof QUARTERS;
 
 /** `only` raises just the named quarters (the preview page uses it while one is being worked on). */
 export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | null, only?: readonly PortQuarter[]): PortAurelle {
   const kit = new PortKit(scene, mats), m = new Mason(), y = new PortYard(m, kit, mats);
+  if (new URLSearchParams(location.search).has('bakeport')) m.charts!.sink = { at: new Float32Array(6 << 20), lamps: [], panes: [], size: 0 }; // (tools/bake-port.mjs)
   kit.root.add(m.root);
+  scene.add(m.grove!.crowd.group);
   forgeAt.set(AURELLE.forge[0], heightAt(...AURELLE.forge) + 1, AURELLE.forge[1]);
   for (const name of ['memorial', 'room', 'expedition', 'festival', 'returnedCrew', 'kitchen', 'repairs', 'warehouseFamilies', 'warehouseSchool']) {
     const g = new THREE.Group();
@@ -56,10 +63,16 @@ export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | 
     m.root.add(g);
     y.stateGroups.set(name, g);
   }
-  for (const [name, build] of Object.entries(QUARTERS)) if (!only || only.includes(name as PortQuarter)) { const t0 = performance.now(); build(y); y.timings[name] = Math.round(performance.now() - t0); }
+  for (const [name, build] of Object.entries(QUARTERS)) if (!only || only.includes(name as PortQuarter)) { const t0 = performance.now(); m.charts!.open(name); build(y); y.timings[name] = Math.round(performance.now() - t0); }
+  m.charts!.open('stories');
   dressStories(y, kit);
   y.clearings.push([PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r]);
-  m.finish();
+  m.charts!.close();
+  stampCity(m.finish());
+  forgetCover();
+  if (m.charts!.sink) Object.assign(window, { portBake: m });
+  else void m.light.load(m.charts!.pages, m.charts!.rows);
+  const unlook = beforeView((eye) => m.look(eye));
   kit.finish();
   let t = 0;
   return {
@@ -77,6 +90,7 @@ export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | 
       for (const f of y.moving) f(t, night, dt);
     },
     dispose() {
+      unlook();
       y.dispose();
       m.dispose();
       kit.dispose();

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { CRAFT } from '../../../sail/shore';
 import { AURELLE, CITY_QUAY, LADDERS, LEVEL, MOLE_LINE, PIER_HALF, PIER_LINE, toLocal, type P2 } from '../../portCity';
 import type { PortYard } from './context';
@@ -200,20 +201,33 @@ function northDocks(y: PortYard) {
     for (let i = 0; i < 5; i++) m.beam('planks', [-10 + (i % 3) * 0.5, Q + 0.2 + Math.floor(i / 3) * 0.32, 5], [-10 + (i % 3) * 0.5, Q + 0.2 + Math.floor(i / 3) * 0.32, 15], 0.42, 0.3, 0xd8b488);
   });
 }
+/** A bed of coals, dark over, alight between. */
+function embers(m: Mason, x: number, y: number, z: number, w: number, d: number) {
+  const r = seeded(x * 3 + w * 7 + z);
+  m.box('glow', w * 0.9, 0.08, d * 0.85, x, y, z, { tint: 0xa83208 });
+  m.small(170, () => { for (let i = 0; i < w * d * 42; i++) { const a = (r() - 0.5) * w, b = (r() - 0.5) * d, s = 0.09 + r() * 0.09, k = 1 - Math.max(Math.abs(a / w), Math.abs(b / d)) * 1.7; m.box(r() < 0.16 ? 'glow' : 'plain', s * 1.4, s, s * 1.1, x + a, y + 0.02 + Math.max(0, k) * 0.16 * r(), z + b, { tint: r() < 0.5 ? 0x231d1c : 0x3a2a24, yaw: r() * 3 }); } });
+}
 function foundry(y: PortYard) {
   const { m } = y, [fu, fv] = toLocal(...AURELLE.forge), g = 10.6;
   m.at(-45.6, -302, g, Math.PI / 2, () => {
     const w = 17, d = 11.5; m.box('rubble', w + 0.3, 9, d + 0.3, 0, -8.6, 0, { tint: TINT.aged, foot: TINT.shade });
     m.wall('rubble', w, 6.2, 0.8, 0, 0.3, d / 2 - 0.4, [{ x: -5, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 0, w: 3.6, spring: 2.2, trim: 0.36 }, { x: 5, w: 3.6, spring: 2.2, trim: 0.36 }], { tint: TINT.honey, foot: TINT.shade, trimTint: TINT.cream, solid: true });
     m.box('rubble', w, 6.2, d - 4.8, 0, 0.3, -2.4, { tint: 0xb8a486, solid: true }); for (const s of [-1, 1]) m.box('rubble', 0.8, 6.2, 4, s * (w / 2 - 0.4), 0.3, d / 2 - 2.6, { tint: TINT.honey }); m.box('timber', w, 0.3, d, 0, 6.4, 0, { tint: TINT.dark });
-    m.box('plain', 3.4, 1.1, 0.4, 0, 1.3, 1.1, { tint: 0x2b211a }); m.box('glow', 2.6, 0.7, 0.2, 0, 1.5, 1.3, { tint: 0xff9a3c }); m.box('ashlar', 4.4, 1, 1.4, 0, 0.3, 1.7, { tint: TINT.shade }); m.decal('plank', 1.2, 2.2, -5, 0.35, 1.03); 
+    m.box('plain', 3.4, 1.1, 0.4, 0, 1.3, 1.1, { tint: 0x2b211a }); m.lamp(0, 1.8, 1.9, 6); embers(m, 0, 1.3, 1.55, 2.4, 0.5); m.box('ashlar', 4.4, 1, 1.4, 0, 0.3, 1.7, { tint: TINT.shade }); m.decal('plank', 1.2, 2.2, -5, 0.35, 1.03); 
     m.gable(w, d, 5, 0, 6.6, 0, { wall: 'rubble', wallTint: TINT.honey, coping: true, tint: TINT.slateDark }); chimney(m, 0, 8, -3.2, 9, 3, 0xb8a68a); chimney(m, -6, 8, -1, 5.4, 1, 0xb8a68a);
+    // Its two ends: a tall window each side of a buttress, soot over them, and what leans there.
+    for (const s of [-1, 1]) m.at(s * (w / 2 + 0.02), -1.2, 0, (s * Math.PI) / 2, () => {
+      for (const x of [-3, 2.6]) { m.decal('gothic', 1.5, 3, x, 1.5, 0.05); m.archTrim('ashlar', x, 1.5, 0.02, 1.5, 2.2, 0.26, 1, 'round', TINT.cream); m.box('ashlar', 2, 0.18, 0.34, x, 1.3, 0.1, { tint: TINT.cream }); m.box('rubble', 1.7, 0.06, 0.03, x, 4.9, 0.02, { tint: 0x5a5048 }); }
+      m.box('rubble', 1, 5.4, 0.8, -0.2, -0.6, 0.35, { tint: TINT.honey, foot: TINT.shade, batter: 0.25 }); m.box('ashlar', 1.15, 0.2, 0.95, -0.2, 4.75, 0.3, { tint: TINT.cream });
+      for (let i = 0; i < 7; i++) m.beam('metal', [0.9 + i * 0.13, -0.3, 0.9], [0.95 + i * 0.12, 2.3 + (i % 3) * 0.35, 0.1], 0.06, 0.06, i % 2 ? 0x6a4a38 : TINT.iron);
+      m.beam('timber', [-4.6, 2.9, 0.2], [-1.4, 2.9, 0.2], 0.09, 0.09, TINT.dark); for (let i = 0; i < 6; i++) { const x = -4.4 + i * 0.52, l = 0.9 + (i % 3) * 0.5; for (let k = 0; k < l / 0.16; k++) m.beam('metal', [x + (k % 2 ? 0.04 : 0), 2.86 - k * 0.16, 0.2 + (k % 2 ? 0 : 0.04)], [x - (k % 2 ? 0.04 : 0), 2.68 - k * 0.16, 0.2 - (k % 2 ? 0 : 0.04)], 0.07, 0.03, 0x5b4438); }
+    });
     y.sign('FORGEWATER FOUNDRY', 'Anchors · Chain · Fine steel', 0, 5.2, d / 2 + 0.2, 4.4); for (const x of [-2.5, 2.5]) wallLantern(m, x, 3.8, d / 2, 0.9);
     y.door(-5, 0.4, d / 2 + 1, { kind: 'smithy', name: 'Forgewater Foundry', keeper: 'ragna', w: 16, d: 11 });
   });
   // The forge that works in the open: hearth, hood, anvil on its block, quenching trough.
   m.at(fu - 5.4, fv, g, 0.3, () => {
-    m.box('ashlar', 2, 1, 1.5, 0, 0, -1.6, { tint: TINT.shade, solid: true }); m.box('glow', 1.3, 0.14, 0.9, 0, 0.97, -1.6, { tint: 0xff8a2c }); for (const x of [-0.9, 0.9]) m.box('timber', 0.14, 2.6, 0.14, x, 0, -0.95, { tint: TINT.dark }); m.box('metal', 2.2, 1.1, 1.7, 0, 2.5, -1.6, { tint: 0x5a4a3c, batter: 0.6 }); m.box('metal', 0.7, 2.6, 0.5, 0, 3.6, -1.6, { tint: 0x4a3e34 });
+    m.box('ashlar', 2, 1, 1.5, 0, 0, -1.6, { tint: TINT.shade, solid: true }); m.lamp(0, 1.4, -1.6, 2.5); embers(m, 0, 1, -1.6, 1.4, 1); for (const x of [-0.9, 0.9]) m.box('timber', 0.14, 2.6, 0.14, x, 0, -0.95, { tint: TINT.dark }); m.box('metal', 2.2, 1.1, 1.7, 0, 2.5, -1.6, { tint: 0x5a4a3c, batter: 0.6 }); m.box('metal', 0.7, 2.6, 0.5, 0, 3.6, -1.6, { tint: 0x4a3e34 });
     m.cyl('timber', 0.36, 0.34, 0.62, 0.6, 0, 0.5, 9, { tint: TINT.oak }); m.box('metal', 0.3, 0.12, 0.42, 0.6, 0.62, 0.5, { tint: 0x55585c }); m.box('metal', 0.95, 0.2, 0.3, 0.6, 0.74, 0.5, { tint: 0x6d7176 }); m.beam('metal', [1.05, 0.84, 0.5], [1.45, 0.88, 0.5], 0.14, 0.12, 0x6d7176, 6);
     m.box('planks', 1.6, 0.55, 0.6, -1.5, 0, 0.4, { tint: TINT.oak }); m.box('water', 1.4, 0.02, 0.44, -1.5, 0.5, 0.4, { tint: TINT.water }); barrel(m, -2.2, 0, -0.9); for (let i = 0; i < 5; i++) m.beam('metal', [2 + i * 0.12, 0, -1.4], [2.2 + i * 0.1, 2, -1.8], 0.05, 0.05, 0x5a5d62);
   });
@@ -234,10 +248,26 @@ function cranes(y: PortYard) {
   onPier(m, 297, 6.5, () => treadCrane(y, 1.02, 'sling'), -2.15, LEVEL.pier + 0.05);
 }
 function shipping(y: PortYard) {
-  const { m } = y, float = (g: ReturnType<typeof Mason.model>, x: number, z: number, yaw: number, o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
-    y.place(g, x, SEA - 0.25, z, yaw); const p = x * 0.31 + z * 0.17, bob = o.bob ?? 0.1;
-    y.moving.push((t) => { g.position.y = SEA - 0.25 + Math.sin(t * 0.8 + p) * bob; g.rotation.z = Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0); g.rotation.x = Math.sin(t * 0.5 + p * 2) * bob * 0.06; });
-    if (o.solid) CRAFT.add(m.solid(o.solid[0], o.solid[1], o.solid[2], x, -3.5, z, yaw).handle);
+  // Ships of a kind share their draws; each rides the swell by itself.
+  type Craft = [u: number, v: number, yaw: number, size?: number];
+  const { m } = y, M = new THREE.Matrix4(), at = new THREE.Vector3(), turn = new THREE.Quaternion(), tilt = new THREE.Euler(0, 0, 0, 'YXZ'), size = new THREE.Vector3();
+  const fleet = (model: ReturnType<typeof Mason.model>, craft: readonly Craft[], o: { bob?: number; solid?: [number, number, number]; roll?: number } = {}) => {
+    const bob = o.bob ?? 0.1, sets = (model.children as THREE.Mesh[]).map((part) => {
+      const set = new THREE.InstancedMesh(part.geometry, part.material, craft.length);
+      set.name = part.name + ' in ' + model.name; set.castShadow = part.castShadow; set.receiveShadow = part.receiveShadow; set.renderOrder = part.renderOrder; set.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      m.root.add(set); return set;
+    });
+    const ride = (t: number) => {
+      craft.forEach(([u, v, yaw, k = 1], i) => {
+        const p = u * 0.31 + v * 0.17;
+        M.compose(at.set(u, SEA - 0.25 + Math.sin(t * 0.8 + p) * bob, v), turn.setFromEuler(tilt.set(Math.sin(t * 0.5 + p * 2) * bob * 0.06, yaw, Math.sin(t * 0.6 + p) * 0.016 + (o.roll ?? 0))), size.setScalar(k));
+        for (const set of sets) set.setMatrixAt(i, M);
+      });
+      for (const set of sets) set.instanceMatrix.needsUpdate = true;
+    };
+    ride(0); for (const set of sets) { set.computeBoundingSphere(); set.boundingSphere!.radius += 1; }
+    y.moving.push(ride);
+    if (o.solid) for (const [u, v, yaw] of craft) CRAFT.add(m.solid(o.solid[0], o.solid[1], o.solid[2], u, -3.5, v, yaw).handle);
   };
   const moored = Mason.model(m, 'Galleon', (n) => galleon(n, false)), brown = Mason.model(m, 'Galleon', (n) => galleon(n, false, 'brown')), sailing = Mason.model(m, 'Galleon under sail', (n) => galleon(n, true)), far = Mason.model(m, 'Schooner', schooner), boat = Mason.model(m, 'Lugger', (n) => lugger(n, false)), under = Mason.model(m, 'Lugger under sail', (n) => lugger(n, true));
   // Alongside the pier's outer length, the north docks, and in the stream.
@@ -245,11 +275,11 @@ function shipping(y: PortYard) {
   { const q = pointOn(PIER_LINE, 262, PIER_HALF + 13.2); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, true]); }
   { const q = pointOn(PIER_LINE, 46, PIER_HALF + 12.4); tall.push([q.at[0], q.at[1], q.yaw - Math.PI / 2 + Math.PI, false]); }
   tall.push([26, -226, 0.06, true], [31, -176, -0.02, false], [58, -318, 0.55, false]);
-  tall.forEach(([u, v, yaw, navy], i) => float(i === 0 ? moored : (navy ? moored : brown).clone(), u, v, yaw, { solid: [8.4, 8, 32] }));
-  float(sailing, 465, -361, -1.36, { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
-  for (const [u, v, yaw, k] of [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]] as const) { const g = far.clone(); g.scale.setScalar(k); float(g, u, v, yaw, { bob: 0.25, roll: 0.07 }); }
-  for (const [u, v, yaw] of [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]] as const) float(under.clone(), u, v, yaw, { roll: 0.05, solid: [2.7, 3.4, 8.2] });
-  for (const [u, v, yaw] of [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]] as const) float(boat.clone(), u, v, yaw, { solid: [2.7, 3.4, 8.2] });
+  for (const kind of [true, false]) fleet(kind ? moored : brown, tall.filter((c) => c[3] === kind).map(([u, v, yaw]): Craft => [u, v, yaw]), { solid: [8.4, 8, 32] });
+  fleet(sailing, [[465, -361, -1.36]], { bob: 0.25, solid: [8.4, 8, 32], roll: 0.03 });
+  fleet(far, [[470, -760, -1.1, 1.25], [760, -520, 1.9, 1], [980, -300, -0.7, 1.1], [640, 40, 2.6, 1], [900, -900, 1.2, 1.2], [1150, -620, -1.6, 1.2]], { bob: 0.25, roll: 0.07 });
+  fleet(under, [[92, -20, 0.6], [226, -30, 1.9], [250, 30, -0.9], [500, -210, 2.2], [452, -228, -1.4]], { roll: 0.05, solid: [2.7, 3.4, 8.2] });
+  fleet(boat, [[54, -52, 0.3], [47, -92, 0.2], [20, -152, 0], [9, -256, 0.1], [86, -4, 0.8]], { solid: [2.7, 3.4, 8.2] });
 }
 function goods(y: PortYard) {
   const { m } = y, r = seeded(64);

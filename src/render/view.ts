@@ -9,7 +9,7 @@ import { Q } from '../core/settings';
 // - whoever keeps a crowd of copies (world/scatter.ts) is told where to look.
 
 /** The camera's sight for this frame. */
-export const VIEW = { eye: new T.Vector3(), frustum: new T.Frustum(), open: false };
+export const VIEW = { eye: new T.Vector3(), frustum: new T.Frustum(), open: false, /** drawing a small reflection: leave out what would be tiny in it, and towns over the hills */ small: false };
 /** Things nearer than this are never taken out for being off screen: they may cast a shadow into it. */
 const NEAR = 105;
 /** Still things nearer than this have their positions refreshed every frame anyway. */
@@ -32,8 +32,9 @@ T.Frustum.prototype.intersectsObject = function (object: T.Object3D) {
   const geometry = (object as T.Mesh).geometry;
   if (own === undefined && geometry.boundingSphere === null) geometry.computeBoundingSphere();
   sphere.copy(((own === undefined ? geometry.boundingSphere : (object as T.InstancedMesh).boundingSphere) as T.Sphere)).applyMatrix4(object.matrixWorld);
-  const e = VIEW.eye, c = sphere.center, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, d2 = x * x + y * y + z * z, s = sphere.radius / Q.speck;
+  const e = VIEW.eye, c = sphere.center, x = c.x - e.x, y = c.y - e.y, z = c.z - e.z, d2 = x * x + y * y + z * z, s = sphere.radius / (VIEW.small ? Q.speck * 3 : Q.speck);
   if (d2 > s * s && d2 > 100) return false;
+  if (VIEW.small && d2 > 810000 && sphere.radius < 150) return false;
   return this.intersectsSphere(sphere);
 };
 
@@ -145,6 +146,22 @@ function seen(u: Unit) {
   return true;
 }
 
+// What stands in front should be drawn first, so that the card can skip whatever
+// it hides. Three groups by material before distance; here it is a rough distance
+// first (four bands), then material, so there is little more switching than before.
+// The ground comes after everything standing on it, the sky after the ground.
+export const GROUND_ORDER = 900;
+type Item = { id: number; z: number; groupOrder: number; renderOrder: number; material: T.Material & { id: number } };
+let far = 1;
+/** Depth after projection says how far off a thing is, crowded toward 1: undo that for the bands. */
+const band = (z: number) => {
+  const metres = far / Math.max(1e-4, 1 - z);
+  return metres < 9 ? 0 : metres < 30 ? 1 : metres < 100 ? 2 : 3;
+};
+export function nearFirst(a: Item, b: Item) {
+  return a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || band(a.z) - band(b.z) || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+}
+
 const vp = new T.Matrix4();
 /** Get the scene ready for this frame's drawing. Pair with `closeView`. `mirrored`: a reflection will also be drawn, so keep what the camera itself can't see. */
 export function openView(scene: T.Scene, camera: T.PerspectiveCamera, mirrored: boolean) {
@@ -153,6 +170,7 @@ export function openView(scene: T.Scene, camera: T.PerspectiveCamera, mirrored: 
   VIEW.eye.setFromMatrixPosition(camera.matrixWorld);
   VIEW.frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
   for (const fn of lookers) fn(VIEW.eye, VIEW.frustum);
+  far = 2 * camera.near; // (1 - z is nearly 2 near / metres)
   scene.matrixWorldAutoUpdate = false; // (each pass would do it all again)
   if (scene.matrixAutoUpdate) scene.updateMatrix();
   scene.matrixWorld.copy(scene.matrix);

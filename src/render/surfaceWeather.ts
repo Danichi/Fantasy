@@ -23,12 +23,12 @@ uniform float dew,windStrength;
 float reflectionGap(vec3 p,out vec2 uv){
  vec2 scale=vec2(uProjInv[0][0],uProjInv[1][1]);
  uv=.5+.5*(-p.xy/p.z-uProjInv[3].xy)/scale;
- float z=texture2D(tDepth,uv).r;
+ float z=textureLod(tDepth, uv, 0.).r;
  return z>=.99999 ? -1e4 : viewPos(uv,z).z-p.z;
 }
 vec3 wetReflection(vec3 wp,vec3 ray,vec3 n){
  vec3 reflected=reflect(ray,n);
- vec3 fallback=.67*mix(uHazeColor,vec3(.21,.32,.53)*(.18+waterLight),clamp(reflected.y,0.,1.));
+ vec3 fallback=(.1+.57*outdoor)*mix(uHazeColor,vec3(.21,.32,.53)*(.18+waterLight),clamp(reflected.y,0.,1.));
  mat3 toView=transpose(mat3(uCamWorld));
  vec3 cam=toView*(wp-uCamPos+n*.008);
  vec3 dir=toView*reflected;
@@ -53,7 +53,7 @@ vec3 wetReflection(vec3 wp,vec3 ray,vec3 n){
    gap=reflectionGap(cam+dir*farT,uv);
    float error=1.-smoothstep(.035,.12+.012*farT,abs(gap));
    float border=.5-max(abs(uv.x-.5),abs(uv.y-.5));
-   vec3 c=texture2D(tColor,uv).rgb;
+   vec3 c=textureLod(tColor, uv, 0.).rgb;
    if(any(isnan(c))||any(isinf(c)))break;
    return mix(fallback,min(c,vec3(4.)),error*smoothstep(0.,.085,border)*smoothstep(.01,.06,farT));
  }
@@ -95,7 +95,7 @@ vec3 surfaceWeather(vec3 col,vec3 wp,vec3 ray,vec3 n,float dist,float continuity
  powder=mix(powder,frost,leaf);
  snow*=mix(slope,.53,leaf);
  float wet=clamp(reservoirs.x+.29*dew,0.,1.)*open;
- float puddle=reservoirs.z*smoothstep(.956,.999,n.y)*smoothstep(.36,.63,band+.11*fine)*open;
+ float puddle=reservoirs.z*smoothstep(.956,.999,n.y)*smoothstep(.36,.63,band+.11*fine)*smoothstep(.40,.62,.72*fine+.28*noise2(p*.83))*open;
  float fresnel=pow(1.-clamp(dot(-ray,n),0.,1.),4.);
  float gloss=continuity*(1.-green)*(puddle*(.36+.51*fresnel)+wet*(.01+.19*fresnel))*(1.-smoothstep(17.,46.,dist));
  col*=1.-.16*wet;

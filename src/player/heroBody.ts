@@ -1,3 +1,4 @@
+import { castsOnly } from '../render/standIns';
 import * as THREE from 'three';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -15,16 +16,23 @@ import type { StandIn } from '../render/standIns';
 // surface and textures are the artist's, untouched. A feminine hero has no such
 // model yet and is still sculpted in code (npc/sculpt.ts).
 //
-// The file holds three meshes:
-// - Adventurer: him, drawn as he is.
+// The sculpt (adventurer-full.glb) is only for the character creator. In play he
+// wears adventurer.glb, made from it by tools/thin-bodies.mjs: 150,000
+// triangles, a third of them in his face and hands, with the rest of the sculpt
+// painted into a normal map. From behind his shoulder the two look the same.
+//
+// Each file holds three meshes:
+// - Adventurer: him.
 // - AdventurerSeams: small hidden patches where his arms rested on his clothes.
 // - AdventurerLight: the same body thinned to 60,000 triangles. It casts his
 //   shadow, is what gets measured, and is drawn in his place only where there
 //   is no graphics card to draw him with, or where the player asks for it
 //   (Settings, Graphics, "Your hero's model"; never by a preset).
 
-const FILE = '/assets/characters/adventurer.glb';
-let file: Promise<GLTF> | null = null;
+const PLAY = '/assets/characters/adventurer.glb', SCULPT = '/assets/characters/adventurer-full.glb';
+const files = new Map<string, Promise<GLTF>>();
+/** The creator has closed: let the sculpt go (a third of a gigabyte with its textures). */
+export const forgetSculpt = () => void files.delete(SCULPT);
 
 /** Is this look worn by the scanned Adventurer (rather than sculpted)? */
 export const isAdventurer = (look: { body: 'male' | 'female' }) => look.body === 'male';
@@ -48,10 +56,12 @@ onGraphics((changed) => {
   }
 });
 
-async function adventurer() {
-  file ??= compressedGltf.loadAsync(FILE);
+async function adventurer(sculpt: boolean) {
+  const url = sculpt && !SOFTWARE_GL && G.hero === 'full' ? SCULPT : PLAY;
+  let file = files.get(url);
+  if (!file) files.set(url, (file = compressedGltf.loadAsync(url)));
   const gltf = await file.catch((e) => {
-    file = null; // (let a later try fetch it again)
+    files.delete(url); // (let a later try fetch it again)
     throw e;
   });
   const model = SkeletonUtils.clone(gltf.scene);
@@ -79,13 +89,14 @@ async function adventurer() {
         const cast = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
         cast.name = 'AdventurerShadow';
         m.material = cast;
+        castsOnly(m);
       }
     } else if (!seams) {
       anchor = m;
       m.userData.noShadow = true;
       m.visible = !SOFTWARE_GL;
     }
-    // Without these, three would skin all 900,000 points on the CPU to find them.
+    // Without these, three would skin every point on the CPU to find them.
     m.boundingSphere = new THREE.Sphere(new THREE.Vector3(0, 0, 0), 4);
     if (!light) m.boundingBox = new THREE.Box3(new THREE.Vector3(-4, -4, -4), new THREE.Vector3(4, 4, 4));
   });
@@ -96,10 +107,10 @@ async function adventurer() {
   return { model, anchor: anchor as THREE.SkinnedMesh };
 }
 
-/** The hero in `look`, on the 65-bone skeleton, with `clips` ready to play. Whoever asked sets the height. */
-export async function buildHero(look: Look, clips: string[] = []): Promise<BuiltCharacter> {
+/** The hero in `look`, on the 65-bone skeleton, with `clips` ready to play. Whoever asked sets the height. `sculpt`: the finest there is, for a portrait. */
+export async function buildHero(look: Look, clips: string[] = [], sculpt = false): Promise<BuiltCharacter> {
   if (isAdventurer(look)) {
-    const { model, anchor } = await adventurer();
+    const { model, anchor } = await adventurer(sculpt);
     model.updateMatrixWorld(true);
     return finishCharacter(model, anchor, { ...look, height: undefined, elven: false }, clips, 'adventurer');
   }

@@ -27,3 +27,12 @@ The processed WebP maps in `public/assets/elder-glen` include original procedura
 - Ground, architecture and wood use grass_ground, stony_dirt_path, jolcham_oak_bark_01, clay_roof_tiles_02, roof_slates_02, thatch_roof_angled, mossy_stone_wall, rock_wall_08, castle_brick_01 and grassy_cobblestone.
 - Vegetation uses tree_small_02, jacaranda_tree, grass_medium_01 and grass_bermuda_01.
 - The sky comes from kloppenheim_06_puresky.
+
+## Fields and farms
+
+- `glen/cropland.ts` is the plan: every sown field as an outline with a crop, the way its rows run, and ground left clear in it. Village fields are laid by hand on the level land south and west of the village and over the river; the country's grain plots are sown or left to grass by a list. `till()` adds a field beyond the country (the Crown Road uses it).
+- `glen/cropModels.ts` holds the plants: wheat, barley, stubble, cabbages, roots, flax, pumpkins, stooks, haycocks, field poppies and cornflowers, lavender, vines.
+- `glen/crops.ts` draws them in three depths. Near: whole plants. To 88 m: tufts, fewer with distance. Beyond: one surface over the field, at the height of the crop, in the same colours, which sinks under the nearer plants as you walk in. Ripeness, wind and light come from one piece of shader shared by all three.
+- `glen/farmstead.ts` adds hedgerows, gates, scarecrows, bean rows, carts and the orchard.
+- `farmLife.ts` keeps what is played: the plot, the coop, the harvest (stands along the field edges, `harvestSpots`), and draws the plot's beds from the same models.
+

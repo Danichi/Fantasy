@@ -3,22 +3,23 @@ import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import type { GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { compressedGltf } from '../core/gltf';
 import { G, Q, SOFTWARE_GL } from '../core/settings';
-import { setStandIn } from '../render/standIns';
+import { castsOnly, setStandIn } from '../render/standIns';
 
-// The orcs' bodies: two scanned-quality models (about a million triangles each,
-// 4K textures) bound to the kit's 65-bone skeleton by tools/rig-orcs, the same
-// one the hero stands on, so they play every clip the hero plays.
+// The orcs' bodies: two scanned-quality models (about a million triangles each:
+// assets-src/bodies) bound to the kit's 65-bone skeleton by tools/rig-orcs, the
+// same one the hero stands on, so they play every clip the hero plays, and made
+// light enough to fight a camp of them by tools/thin-bodies.mjs.
 //
 // - orc: the ordinary orc. The cleaver is part of the right hand.
 // - grukk: the warlord. The sword and the war bow are pieces of their own, so
 //   they can change hands, and the hide cape hangs from three bones.
 //
-// Each file also holds four thinner copies. The real one is drawn up close,
-// for the two nearest; at a distance where its triangles are smaller than a
-// pixel, a copy takes over. The light copy always casts the shadow.
+// Each file holds four copies. The near one has the rest of the sculpt painted
+// into its normal map; at a distance where its triangles are smaller than a
+// pixel, a thinner one takes over. The light copy always casts the shadow.
 
 export type OrcKind = 'orc' | 'grukk';
-type Part = 'full' | 'Near' | 'Mid' | 'Light' | 'Far';
+type Part = 'Near' | 'Mid' | 'Light' | 'Far';
 
 /** Where the orc's cleaver starts and ends, and the warlord's sword, in the right hand's grip frame (metres). */
 export const BLADE: Record<OrcKind, { base: THREE.Vector3; tip: THREE.Vector3 }> = {
@@ -38,50 +39,24 @@ function file(kind: OrcKind) {
 }
 
 const casts = Object.assign(new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }), { name: 'orc-shadow' });
-const halves = new Map<THREE.Texture, THREE.Texture>();
-/** A texture at half its size (2K for 4K): a quarter of the graphics memory, for the lighter settings. */
-function halved(src: THREE.Texture | null) {
-  if (!src) return null;
-  let t = halves.get(src);
-  if (!t) {
-    const img = src.image as ImageBitmap;
-    const c = document.createElement('canvas');
-    c.width = img.width >> 1;
-    c.height = img.height >> 1;
-    const g = c.getContext('2d')!;
-    g.imageSmoothingQuality = 'high';
-    g.drawImage(img, 0, 0, c.width, c.height);
-    t = src.clone();
-    t.source = new THREE.TextureSource(c);
-    t.needsUpdate = true;
-    halves.set(src, t);
-  }
-  return t;
-}
-
 const skins = new Map<string, THREE.MeshStandardMaterial>();
 /** One material per body and colour, shared by every orc that wears it. The plain one shows the artist's own colours. */
 function skin(kind: OrcKind, src: THREE.MeshStandardMaterial, tint?: number) {
-  const key = `${kind}-${tint ?? ''}`;
+  const key = `${kind}-${tint ?? ''}${src.normalMap ? '-near' : ''}`;
   let m = skins.get(key);
   if (!m) {
     m = src.clone();
     m.name = 'orc-' + key;
     m.userData = { styleSoftness: 0, styleRim: 0.2 };
     if (tint !== undefined) m.color.set(tint);
-    if (G.creatures === 'light') {
-      m.map = halved(m.map);
-      m.roughnessMap = halved(m.roughnessMap);
-      m.metalnessMap = halved(m.metalnessMap);
-    }
     skins.set(key, m);
   }
   return m;
 }
 
 type Slots = Map<OrcBody, { d: number; t: number }>;
-/** The orcs drawn in full, and those drawn with the fine (Near) copy: how far each is, and when it last said so. */
-const closeUps: Slots = new Map(), nearest: Slots = new Map();
+/** The orcs drawn with the near copy: how far each is, and when it last said so. */
+const nearest: Slots = new Map();
 /** A place among the `max` nearest: a free one, one nobody has used for half a second (it is hidden), or that of an orc further off. */
 function claim(slots: Slots, me: OrcBody, d: number, max: number, drop: (o: OrcBody) => void) {
   const t = performance.now();
@@ -97,7 +72,6 @@ function claim(slots: Slots, me: OrcBody, d: number, max: number, drop: (o: OrcB
   slots.set(me, { d, t });
   return true;
 }
-const fullWithin = () => (G.creatures === 'light' || SOFTWARE_GL ? 0 : 8);
 
 const bare = new WeakMap<THREE.BufferGeometry, THREE.BufferGeometry>();
 /** The same body with everything past the fist drawn down to nothing. Shared by all who need it. */
@@ -131,6 +105,7 @@ function unarmed(mesh: THREE.SkinnedMesh, whole: THREE.BufferGeometry, hand: THR
 
 export class OrcBody {
   private parts = {} as Record<Part, THREE.SkinnedMesh>;
+  private plain!: THREE.Material;
   private gone = false;
   /** the warlord's sword, war bow in hand and war bow on the back (each a group with its light copy inside) */
   sword?: THREE.Group;
@@ -153,9 +128,11 @@ export class OrcBody {
       m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 4);
       m.boundingBox = new THREE.Box3(new THREE.Vector3(-4, -4, -4), new THREE.Vector3(4, 4, 4));
       if (m.name.includes('BackBow')) this.backBow.push(m);
-      else this.parts[(/(Near|Mid|Light|Far)$/.exec(m.name)?.[1] ?? 'full') as Part] = m;
+      else this.parts[/(Near|Mid|Light|Far)$/.exec(m.name)![1] as Part] = m;
       m.userData.noShadow = !/(Light|Far)$/.test(m.name);
     });
+    this.plain = this.parts.Light.material as THREE.Material;
+    castsOnly(this.parts.Light);
     if (kind === 'grukk') {
       // Loose things carry a light copy for their shadow, and to be drawn from afar.
       const hold = (name: string) => {
@@ -164,6 +141,7 @@ export class OrcBody {
         const full = loose[name], light = loose[name + 'Light'];
         light.material = casts;
         light.castShadow = true;
+        castsOnly(light);
         g.add(full, light);
         return g;
       };
@@ -209,7 +187,7 @@ export class OrcBody {
     for (const m of Object.values(this.parts)) {
       if (!this.armed.has(m)) this.armed.set(m, m.geometry);
       const whole = this.armed.get(m)!;
-      if (this.away && m === this.parts.full && !m.visible) continue;
+      if (this.away && m === this.parts.Near && !m.visible) continue;
       m.geometry = this.away ? unarmed(m, whole, this.handBone!, this.grip) : whole;
     }
   }
@@ -219,33 +197,29 @@ export class OrcBody {
     this.dist = dist;
     if (this.gone) return;
     const p = this.parts, d = dist / size;
-    const keen = Math.min(1, Q.detail + 0.1), far = d > 45 * keen;
-    const full = d < fullWithin() && claim(closeUps, this, d, 2, (o) => o.letGo());
-    if (full) setStandIn(this, { full: p.full, light: p.Light });
-    else this.letGo();
-    // The few nearest get the fine copy, the rest of a crowd the middling one.
-    const near = !full && !SOFTWARE_GL && d < 14 * keen && claim(nearest, this, d, G.creatures === 'light' ? 2 : 4, (o) => nearest.delete(o));
-    if (!near) nearest.delete(this);
-    const mid = !full && !near && !SOFTWARE_GL && d < 24 * keen;
-    const shown = full && !p.full.visible;
-    p.full.visible = full;
-    if (shown && this.away) this.dress();
+    const keen = Math.min(1, Q.detail + 0.1), far = d > 45 * keen - (p.Far.visible ? 1.5 : 0);
+    // The few nearest get the near copy, the rest of a crowd the middling one.
+    const near = !SOFTWARE_GL && d < 14 * keen + (p.Near.visible ? 0.8 : 0) && claim(nearest, this, d, G.creatures === 'light' ? 2 : 4, (o) => o.letGo());
+    if (!near) this.letGo();
+    else setStandIn(this, { full: p.Near, light: p.Light });
+    const mid = !near && !SOFTWARE_GL && d < 24 * keen + (p.Mid.visible ? 0.8 : 0);
+    const shown = near && !p.Near.visible;
     p.Near.visible = near;
+    if (shown && this.away) this.dress();
     p.Mid.visible = mid;
     p.Far.visible = far;
     p.Light.visible = !far;
-    p.Light.material = full || near || mid ? casts : p.full.material;
-    for (const b of this.backBow) b.visible = this.bowOnBack && b.name.endsWith('Light') !== (full || near || mid);
+    p.Light.material = near || mid ? casts : this.plain;
+    for (const b of this.backBow) b.visible = this.bowOnBack && b.name.endsWith('Light') !== (near || mid);
   }
 
   private letGo() {
-    if (closeUps.delete(this)) setStandIn(this, null);
+    if (nearest.delete(this)) setStandIn(this, null);
   }
 
   dispose() {
     this.gone = true;
     this.letGo();
-    nearest.delete(this);
   }
 }
 

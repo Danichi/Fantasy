@@ -4,7 +4,7 @@ import { finish } from './glen/masonry';
 import { HOLLOW } from './glen/glenlands';
 import { StaticBatch } from './cityKit';
 import { CRYPT } from './terrain';
-import { GRASS_MASKS } from './groundWindow';
+import { GRASS_MASKS } from './groundCover';
 import { physics } from '../physics/physics';
 import { fbm, mulberry32 } from '../core/math';
 import { worldUV, type WorldMats } from './buildings';

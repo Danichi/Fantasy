@@ -7,6 +7,11 @@ import type { Door, InteriorKind } from './doors';
 import type { Interactable } from '../dungeon/instance';
 import { sunwheelTexture } from './glenLandmarks';
 import { inPortZone } from './portCity';
+import { aurelleRoom } from './rooms/aurelle';
+import { Dresser } from './rooms/dress';
+import { RoomKit } from './rooms/kit';
+import { RoomLight, type RoomLook } from './rooms/light';
+import type { Room } from './rooms/shell';
 
 /** Raked sand for the Sandbox floor (a little grain and a few rake lines). */
 function sandTexture() {
@@ -229,7 +234,9 @@ export class Interior {
     const sm = sharedMats();
     this.cloth = sm.cloth;
     this.windowMat = sm.window;
-    if (kind === 'sandbox') {
+    if (this.builtRoom()) {
+      this.spawn = kind === 'undercity' ? this.cellarDoor() : this.at(0, this.D / 2 - 1.5);
+    } else if (kind === 'sandbox') {
       this.sandboxFloor();
       this.spawn = this.at(0, 8);
     } else if (kind === 'sanctum') {
@@ -240,20 +247,17 @@ export class Interior {
       this.spawn = this.at(0, this.D / 2 - 1.6);
     } else if (kind === 'undercity') {
       this.undercity();
-      this.spawn = door.name?.includes('Vaults') ? this.at(-8,3) : door.name?.includes('Pump House') ? this.at(-7,-12) : this.at(0, this.D / 2 - 5.2);
+      this.spawn = this.cellarDoor();
     } else if (kind === 'throne' || kind === 'temple' || kind === 'library' || kind === 'lighthouse') {
       this.grandShell();
       this.spawn = this.at(0, this.D / 2 - 1.6);
       this.furnish();
-    } else if (kind === 'guild') {
-      this.guildHall();
-      this.spawn = this.at(0, this.D / 2 - 1.4);
     } else {
       this.shell();
       this.spawn = this.at(0, this.D / 2 - 1.1);
       this.furnish();
     }
-    if (kind !== 'sandbox') this.lightUp();
+    if (kind !== 'sandbox' && !this.light) this.lightUp();
     // The way out is always first so doorway interactions remain reliable even when
     // a furnished room has nearby inspection hotspots.
     const exit = kind === 'undercity' ? this.at(0, this.D / 2 - 4.2) : this.at(0, this.D / 2 - 0.5);
@@ -263,6 +267,48 @@ export class Interior {
       enabled: () => true,
       action: onLeave,
     });
+  }
+
+  /** the room's own light, where it has one (world/rooms/light.ts) */
+  private light: RoomLight | null = null;
+  /** when the room is fit to be seen: its furniture is in and its light solved */
+  get ready() { return this.light?.ready ?? Promise.resolve(); }
+  /** the same, for the tools */
+  lightReady() { return this.ready; }
+  get stats() { return this.light?.stats; }
+
+  /** The rooms built with world/rooms: planned one by one, with baked light. False: this door has an older room. */
+  private builtRoom() {
+    const { door, kind } = this;
+    // (the guild has one hall design everywhere; Port Aurelle's own rooms are its own)
+    if (kind !== 'cabin' && kind !== 'guild' && !inPortZone(door.pos.x, door.pos.z)) return false;
+    const solid = (w: number, h: number, d: number, x: number, y: number, z: number, ry = 0, rx = 0) => {
+      if (w > 0.001) this.colliders.push(physics.addBox(this.at(x, z, y), new THREE.Vector3(w / 2, h / 2, d / 2), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, 0, 'YXZ'))));
+    };
+    const kit = new RoomKit(`${kind} ${door.name ?? ''} ${door.spec.seed}`, door.spec.seed * 7 + 11, (name, at) => {
+      const o = new THREE.Object3D();
+      o.name = name;
+      o.position.copy(at);
+      this.group.add(o);
+    });
+    const look: RoomLook = {}, r: Room = {
+      k: kit, d: new Dresser(kit, solid), W: this.W, D: this.D, door, look, solid,
+      seat: (x, z, yaw, seated = true) => { this.seats.push({ pos: this.at(x, z), yaw, seated }); },
+      keeper: (x, z, yaw, y = 0, seated = false) => { this.keeperSpot = { pos: this.at(x, z, y), yaw, seated }; },
+      spot: (name, x, z, yaw, y = 0, seated = false) => { this.spots[name] = { pos: this.at(x, z, y), yaw, seated }; },
+      inspect: (x, z, label, text) => this.inspectProp(x, z, label, text),
+      station: (kind, x, z, where) => this.station(kind, x, z, where),
+    };
+    if (kind === 'guild') r.boards = this.guildBoards();
+    if (!aurelleRoom(r, kind)) return false;
+    this.light = new RoomLight(kit, this.group, this.scene, look);
+    return true;
+  }
+
+  /** Which of the ways down into the undercity you took. */
+  private cellarDoor() {
+    const n = this.door.name ?? '';
+    return n.includes('Vaults') ? this.at(-8, 3) : n.includes('Pump House') ? this.at(-7, -12) : this.at(0, this.D / 2 - 5.2);
   }
 
   /** Local room coordinates (x across, z from back to front door) to world. */
@@ -1313,144 +1359,17 @@ export class Interior {
 
   // ---- layouts --------------------------------------------------------------------
   // ---- the guild hall --------------------------------------------------------------
-  /**
-   * Two storeys under one roof. Ground floor: the Quest Wall across the back
-   * (under the gallery), the Registrar's counter on the right, the common room's
-   * long tables and the hearth, the trophy wall. A stair up the left wall to the
-   * gallery: the Hunt Map table, the Rank Ladder, the Quartermaster.
-   */
-  private guildHall() {
-    const { W, D, m } = this;
-    const hall = hallOf(this.door);
-    const GH = 8.2, UP = 3.8, GD = 5.6; // ceiling, gallery floor height, gallery depth
-    const back = -D / 2, front = D / 2, left = -W / 2, right = W / 2;
-    const wallT = 0.4;
-    const stone = m.bridgeStone ?? m.stone;
-    // Floor, stone walls to the gallery, plaster above, a beamed ceiling.
-    this.box(m.planks, W, 0.2, D, 0, -0.1, 0, 0, true);
-    this.box(stone, W + wallT * 2, GH, wallT, 0, GH / 2, back - wallT / 2, 0, true);
-    for (const sx of [-1, 1]) this.box(stone, wallT, GH, D, sx * (W / 2 + wallT / 2), GH / 2, 0, 0, true);
-    const side = (W - 2.6) / 2;
-    for (const sx of [-1, 1]) this.box(stone, side + wallT, GH, wallT, sx * (W / 2 - side / 2 + wallT / 2), GH / 2, front + wallT / 2, 0, true);
-    this.box(stone, 2.6, GH - 3.4, wallT, 0, 3.4 + (GH - 3.4) / 2, front + wallT / 2);
-    for (const sx of [-1, 1]) this.box(m.planks, 1.25, 3.3, 0.1, sx * 0.64, 1.65, front + 0.25, 0, true);
-    this.box(m.planks, W + 1, 0.2, D + 1, 0, GH + 0.1, 0);
-    for (let i = 0; i < 5; i++) this.box(m.timber, W, 0.32, 0.36, 0, GH - 0.25, back + ((i + 0.5) * D) / 5);
-    // Plaster bands above the stone, timber posts in the side walls.
-    for (const sx of [-1, 1]) for (let i = 0; i <= 4; i++) this.box(m.timber, 0.24, GH, 0.3, sx * (W / 2 - 0.05), GH / 2, back + (i * D) / 4);
-    // Tall windows in the side walls.
-    for (const sx of [-1, 1]) for (const f of [-0.15, 0.3]) {
-      const win = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.0), this.windowMat);
-      win.position.set(sx * (W / 2 - 0.02), 2.0, D * f);
-      win.rotation.y = -sx * Math.PI / 2;
-      this.group.add(win);
-      this.box(m.timber, 0.14, 2.2, 1.3, sx * (W / 2 - 0.04), 2.0, D * f);
-      const up = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 1.4), this.windowMat);
-      up.position.set(sx * (W / 2 - 0.02), UP + 1.9, back + GD / 2);
-      up.rotation.y = -sx * Math.PI / 2;
-      this.group.add(up);
-    }
-
-    // ---- the gallery: a floor over the back, posts, a railing, the stair -------------------
-    const GZ = back + GD; // the gallery's front edge
-    this.box(m.planks, W, 0.3, GD, 0, UP - 0.15, back + GD / 2, 0, true);
-    this.box(m.timber, W, 0.36, 0.3, 0, UP - 0.3, GZ);
-    for (const px of [-W / 2 + 4.2, -2.2, 2.2, W / 2 - 1.2]) this.cyl(m.timber, 0.18, UP, px, UP / 2, GZ - 0.1, true, 8);
-    // The railing (collides, except where the stair arrives on the left).
-    const SX = left + 1.0, SW = 1.6; // stair centre x and width
-    const railFrom = SX + SW / 2 + 0.2;
-    this.box(m.timber, right - railFrom, 0.1, 0.1, (right + railFrom) / 2, UP + 1.0, GZ, 0, true);
-    for (let x = railFrom; x <= right; x += 0.9) this.box(m.timber, 0.07, 1.0, 0.07, x, UP + 0.5, GZ);
-    this.colliders.push(physics.addBox(this.at((right + railFrom) / 2, GZ, UP + 0.55), new THREE.Vector3((right - railFrom) / 2, 0.55, 0.06)));
-    // The stair up the left wall, from the front of the room back to the gallery.
-    const steps = 15, rise = UP / steps, run = 0.42;
-    const z0 = GZ + steps * run; // the bottom step
-    for (let i = 0; i < steps; i++) {
-      const top = (i + 1) * rise;
-      this.box(m.planks, SW, top, run + 0.02, SX, top / 2, z0 - i * run - run / 2, 0, true);
-    }
-    this.box(m.timber, 0.1, 1.0, steps * run, SX + SW / 2 + 0.05, UP / 2 + 0.5, (z0 + GZ) / 2);
-    // (A landing at the top so the stair meets the gallery floor cleanly.)
-    this.box(m.planks, SW, 0.3, 0.8, SX, UP - 0.15, GZ + 0.2, 0, true);
-
-    // ---- ground floor -----------------------------------------------------------------------
-    // The Quest Wall: the back wall under the gallery, notices by rank and the bounty posters.
-    const wallW = W - 5, wallH = 2.9;
+  /** The hall itself is rooms/guild.ts: here are its painted boards and what you can do at them. */
+  private guildBoards() {
+    const { W, D } = this, hall = hallOf(this.door), back = -D / 2, GD = 5.6, GY = 3.8, right = W / 2;
     const look = guildHook.board?.(hall) ?? { columns: [4, 3, 2, 1, 0], bounties: 2 };
-    const tex = questWallTexture(look.columns, look.bounties);
-    const face = new THREE.Mesh(new THREE.PlaneGeometry(wallW, wallH), new THREE.MeshStandardMaterial({ map: tex, roughness: 0.9 }));
-    face.position.set(0.9, 0.5 + wallH / 2, back + 0.12);
-    this.group.add(face);
-    this.box(m.timber, wallW + 0.3, 0.2, 0.2, 0.9, 0.5 + wallH + 0.1, back + 0.12);
-    this.box(m.timber, wallW + 0.3, 0.2, 0.2, 0.9, 0.4, back + 0.12);
-    this.interactables.push({ pos: this.at(0.9, back + 1.4, 0.4), radius: 3.2, level: 1.6, label: () => 'Read the Quest Wall', enabled: () => !!guildHook.wall, action: () => guildHook.wall?.(hall) });
-    // Candles along the wall.
-    for (const x of [-wallW / 2 + 1.5, 0.9, wallW / 2 + 0.3]) this.wants.push({ pos: this.at(x, back + 1.2, 2.6), color: 0xffd8a0, intensity: 3, distance: 7, decay: 1.6, fire: false });
-    // The Registrar's counter, on the right, facing the room.
-    this.counter(right - 2.2, back + GD + 2.2, 4.2, Math.PI / 2);
-    this.keeperSpot = { pos: this.at(right - 1.1, back + GD + 2.2), yaw: -Math.PI / 2, seated: false };
-    this.shelf(right - 0.3, back + GD + 0.6, -Math.PI / 2, 1.6, 'books');
-    // The hearth on the right wall towards the front, the trophy wall above it.
-    this.hearth(right - 0.45, front - 3.4, -Math.PI / 2);
-    // The common room: two long tables and their benches.
-    for (const z of [front - 5.2, front - 2.6]) {
-      this.table(-0.6, z, Math.min(W - 7, 5.5), 1.0);
-      this.bench(-0.6, z + 0.8, Math.min(W - 7, 5.2), Math.PI);
-      this.bench(-0.6, z - 0.8, Math.min(W - 7, 5.2), 0);
-      this.seat(-1.6, z + 0.8, Math.PI);
-      this.seat(0.6, z - 0.8, 0);
-      this.seat(-2.4, z - 0.8, 0);
-    }
-    this.barrel(right - 0.7, front - 1.2);
-    this.barrel(right - 1.5, front - 0.9);
-    this.rug(-0.6, front - 3.9, Math.min(W - 6, 7), 4.4);
-    // Guild banners down the side walls.
-    for (const sx of [-1, 1]) for (const f of [-0.02]) {
-      const banner = new THREE.Mesh(new THREE.PlaneGeometry(1.2, 2.6), this.cloth[1]);
-      banner.position.set(sx * (W / 2 - 0.12), UP + 2.2, D * f + 1.5);
-      banner.rotation.y = -sx * Math.PI / 2;
-      this.group.add(banner);
-    }
-    // ---- the gallery ------------------------------------------------------------------------
-    const GY = UP;
-    // The Hunt Map: a big table with the painted map of the land on it.
-    const mapTop = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 2.2), new THREE.MeshStandardMaterial({ map: huntMapTexture(), roughness: 0.85 }));
-    mapTop.rotation.x = -Math.PI / 2;
-    mapTop.position.set(0.6, GY + 0.86, back + GD / 2 + 0.2);
-    this.group.add(mapTop);
-    this.box(m.timber, 3.6, 0.1, 2.4, 0.6, GY + 0.8, back + GD / 2 + 0.2);
-    for (const [lx, lz] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) this.box(m.timber, 0.12, 0.78, 0.12, 0.6 + lx * 1.6, GY + 0.39, back + GD / 2 + 0.2 + lz * 1.0);
-    this.colliders.push(physics.addBox(this.at(0.6, back + GD / 2 + 0.2, GY + 0.45), new THREE.Vector3(1.8, 0.45, 1.2)));
-    // Pins on the map: red for what's being hunted.
-    for (let i = 0; i < 7; i++) this.cyl(sharedMats().redHand, 0.04, 0.12, 0.6 + (this.rnd() - 0.5) * 3, GY + 0.92, back + GD / 2 + 0.2 + (this.rnd() - 0.5) * 1.8, false, 6);
-    this.interactables.push({ pos: this.at(0.6, back + GD / 2 + 1.6, GY + 0.4), radius: 2.6, level: 1.6, label: () => 'Study the Hunt Map', enabled: () => !!guildHook.map, action: () => guildHook.map?.(hall) });
-    this.wants.push({ pos: this.at(0.6, back + GD / 2, GY + 2.6), color: 0xffe2b8, intensity: 4, distance: 9, decay: 1.5, fire: false });
-    // The Rank Ladder: a carved board on the back wall above the Quest Wall.
-    const ladder = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 3.2), new THREE.MeshStandardMaterial({ map: rankLadderTexture(), roughness: 0.8 }));
-    ladder.position.set(-3.6, GY + 2.3, back + 0.1);
-    this.group.add(ladder);
-    this.box(m.timber, 4.5, 0.2, 0.18, -3.6, GY + 3.95, back + 0.1);
-    this.interactables.push({ pos: this.at(-3.6, back + 1.3, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Read the Rank Ladder', enabled: () => !!guildHook.ladder, action: () => guildHook.ladder?.(hall) });
-    // The Quartermaster's counter at the gallery's right end, with racks of guild kit.
-    this.counter(right - 2.0, back + 2.6, 2.6, Math.PI / 2);
-    this.shelf(right - 0.3, back + 1.2, -Math.PI / 2, 1.6, 'weapons');
-    this.interactables.push({ pos: this.at(right - 2.9, back + 2.6, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Trade Guild Marks with the Quartermaster', enabled: () => !!guildHook.quartermaster, action: () => guildHook.quartermaster?.(hall) });
-    // (Shift what the counters and shelves built at floor level up onto the gallery.)
-    this.raiseOntoGallery(GY, back, back + GD - 0.4, right - 3.6);
-    this.wants.push({ pos: this.at(0, 0, 3.0), color: 0xffe2b8, intensity: 3, distance: Math.max(W, D) * 1.4, decay: 1.6, fire: false });
-  }
-
-  /** The gallery's counter and shelf were built at floor height: lift those meshes (and colliders) onto the gallery. */
-  private raiseOntoGallery(y: number, z0: number, z1: number, x0: number) {
-    for (const o of this.group.children) {
-      const p = o.position;
-      if (p.y < y - 0.5 && p.x > x0 && p.z > z0 && p.z < z1) p.y += y;
-    }
-    for (const c of this.colliders) {
-      const t = c.translation();
-      const lx = t.x - INTERIOR_ORIGIN.x, lz = t.z - INTERIOR_ORIGIN.z, ly = t.y - INTERIOR_ORIGIN.y;
-      if (ly < y - 0.5 && lx > x0 && lz > z0 && lz < z1) c.setTranslation({ x: t.x, y: t.y + y, z: t.z });
-    }
+    this.interactables.push(
+      { pos: this.at(0.9, back + 1.4, 0.4), radius: 3.2, level: 1.6, label: () => 'Read the Quest Wall', enabled: () => !!guildHook.wall, action: () => guildHook.wall?.(hall) },
+      { pos: this.at(0.6, back + GD / 2 + 1.6, GY + 0.4), radius: 2.6, level: 1.6, label: () => 'Study the Hunt Map', enabled: () => !!guildHook.map, action: () => guildHook.map?.(hall) },
+      { pos: this.at(-3.6, back + 1.3, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Read the Rank Ladder', enabled: () => !!guildHook.ladder, action: () => guildHook.ladder?.(hall) },
+      { pos: this.at(right - 2.9, back + 2.6, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Trade Guild Marks with the Quartermaster', enabled: () => !!guildHook.quartermaster, action: () => guildHook.quartermaster?.(hall) },
+    );
+    return { wall: questWallTexture(look.columns, look.bounties), map: huntMapTexture(), ladder: rankLadderTexture() };
   }
 
   /** Authored Aurelle rooms share building blocks, but have distinct plans and purposes. */
@@ -1951,7 +1870,8 @@ export class Interior {
   }
 
   /** Lights by the hour outside: bright windows by day, a glow at dusk, dark at night. */
-  setDaylight(day: number) {
+  setDaylight(day: number, hour = 12) {
+    if (this.light) return this.light.setHour(hour, 1 - day);
     this.windowMat.color.setRGB(0.08, 0.1, 0.18).lerp(new THREE.Color(1.0, 0.94, 0.8), day);
     const sun = Math.pow(Math.max(0, day), 1.5);
     for (const b of this.sunBeams) {
@@ -1965,6 +1885,7 @@ export class Interior {
 
   update(dt: number) {
     this.t += dt;
+    if (this.light) return this.light.update(dt);
     for (const b of this.sunBeams) b.beam.uniforms.uT.value = this.t;
     // Dust drifting in the sunbeams.
     if (this.motes && this.motes.mat.opacity > 0.01) {
@@ -1994,6 +1915,7 @@ export class Interior {
   }
 
   dispose() {
+    this.light?.dispose();
     for (const b of this.sunBeams) {
       b.light.shadow.dispose();
       b.beam.dispose();

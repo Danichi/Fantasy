@@ -8,12 +8,12 @@ import { apronGL, surveyMap, fieldNight, fieldMap, fieldTime, countryGL } from '
 import { markClimbable } from '../player/traversalSurfaces';
 import * as THREE from 'three';
 import { MEADOW_FIELD_GLSL } from '../render/palette';
-import { worldNoise } from '../render/noise';
+import { GROUND_ORDER } from '../render/view';
+import { LATTICE_GLSL, worldNoise } from '../render/noise';
 import { paintedGround } from '../render/painted';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { fbm } from '../core/math';
 import { physics } from '../physics/physics';
-import { FLOWER_GLSL } from './flowerNoise';
 
 // ---------------------------------------------------------------------------
 // Terrain rendering for the whole continent (heights live in terrainHeight.ts).
@@ -65,7 +65,16 @@ const roadTexture = () => (roadTex ??= buildRoadTexture());
 let roadTexW: THREE.DataTexture | null = null;
 const roadTextureW = () => (roadTexW ??= buildRoadTextureWest());
 
-function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture, layers: ReturnType<typeof groundLayers>) {
+/**
+ * What the shader costs is the frame: the ground is most of the picture. So the
+ * order in it matters. Where the country's own paint (glen/fields.ts) covers the
+ * ground whole, none of the older layers under it are worked out; fine grain is
+ * only read near; noise comes from a texture; and holes are cut (`discard`, which
+ * keeps a graphics card from skipping hidden ground) only in the few tiles that
+ * have one. `hole`: 'village' for tiles the finer village grid lies in, 'tiles'
+ * for the far mesh, which gives way to the streamed tiles.
+ */
+function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture, layers: ReturnType<typeof groundLayers>, hole: 'none' | 'village' | 'tiles' = 'none') {
   // Painted ground (docs/ART-DIRECTION.md §3): each macro relief class has its
   // own painted palette (meadow, forest floor, rock strata, snow, dunes, mesa,
   // marsh, ash, lava, seabed), blended organically between 60 m cells and
@@ -75,6 +84,7 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
   const aniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const mat = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
   mat.userData.styleSoftness = 0;
+  mat.defines = { ...mat.defines, GROUND_NOISE: 1, ...(hole === 'none' ? {} : { VILLAGE_HOLE: 1 }), ...(hole === 'tiles' ? { TILE_HOLE: 1 } : {}) };
   // The painted ground kit: cobbles and packed dirt for streets and roads, turf
   // under the meadows and a rock face for cliffs.
   const litter = paintedGround('forest_floor', 3.4, aniso);
@@ -100,7 +110,6 @@ function terrainMaterial(renderer: THREE.WebGLRenderer, splat: THREE.DataTexture
     tMap: { value: paintedMapTexture() },
     uWorld: { value: new THREE.Vector4(WORLD_X0, WORLD_Z0, WORLD_W, WORLD_H) },
     uGrid: { value: new THREE.Vector2(GW, GH) },
-    uHole: { value: new THREE.Vector3(0, 0, 0) },
     tTileCoverage: { value: null as THREE.Texture | null },
     uTileRect: { value: new THREE.Vector4() },
     uWet: WET,
@@ -136,10 +145,15 @@ vFlooded=flooded; vWN = normal;`);
         float poolFilm=0.;
         float coastBed=0.;
         vec3 stoneNormal=vec3(0.);
+        uniform sampler2D tNoise;
+        vec3 posDx, posDy;
+        float groundLod;
+        #define READ(t, p, k) textureGrad(t, p, posDx.xz * (k), posDy.xz * (k))
+        ${LATTICE_GLSL}
         ${apronGL}
         ${groundGL}
         ${strataGL}
-        uniform sampler2D tAggregate, tSplat, tNoise, tMacro, tMap, tRoads, tRoadsW, tLitter;
+        uniform sampler2D tAggregate, tSplat, tMacro, tMap, tRoads, tRoadsW, tLitter;
         uniform vec2 uCobbleS, uDirtS, uTurfS, uCliffS, uLitterS;
         uniform float uTurfMean, uCliffMean, uLitterMean;
         // Painted leaf litter for the forest floor (1 = none), set before the biomes are coloured.
@@ -148,13 +162,13 @@ vFlooded=flooded; vWN = normal;`);
         uniform float uSize;
         uniform vec4 uWorld;
         uniform vec2 uGrid;
-        uniform vec3 uHole;
+        #ifdef TILE_HOLE
         uniform sampler2D tTileCoverage;
         uniform vec4 uTileRect;
+        #endif
         uniform float uWet;
         vec3 terrainGlow = vec3(0.0);
-        ${MEADOW_FIELD_GLSL}
-        ${FLOWER_GLSL}
+        ${MEADOW_FIELD_GLSL.replace(/texture2D\((noiseTex, .*?)\)\./g, 'textureLod($1, 0.).')}
         // Rock strata shared by mountains, cliffs and mesas.
         vec3 strata(vec3 a, vec3 b, float y, vec4 fN, vec4 pN, float dist) {
           float band = sin(y * 0.33 + fN.g * 2.5 + pN.r * 6.0) * 0.5 + 0.5;
@@ -193,39 +207,54 @@ vFlooded=flooded; vWN = normal;`);
       )
       .replace(
         '#include <map_fragment>',
-        `if (uHole.z > 0.0) {
+        `#ifdef TILE_HOLE
+        {
           vec2 tile = floor(vWPos.xz / ${TILE.toFixed(1)}) - uTileRect.xy;
-          if (all(greaterThanEqual(tile,vec2(0.0))) && all(lessThan(tile,uTileRect.zw)) && texture2D(tTileCoverage,(tile+0.5)/uTileRect.zw).r > 0.5) {
+          if (all(greaterThanEqual(tile,vec2(0.0))) && all(lessThan(tile,uTileRect.zw)) && textureLod(tTileCoverage,(tile+0.5)/uTileRect.zw,0.).r > 0.5) {
             // A cliff just past the loaded ground begins, on this coarse grid, on this side of its
             // edge: that slope stays, or a hill seen over water has a bite out of its foot.
             bool edge = false;
             if (vWPos.y > 0.0 && distance(vWPos.xz,cameraPosition.xz) > 900.0) for (int k=0;k<4;k++) {
               vec2 by = k==0?vec2(110.0,0.0):k==1?vec2(-110.0,0.0):k==2?vec2(0.0,110.0):vec2(0.0,-110.0);
               vec2 next = floor((vWPos.xz+by)/${TILE.toFixed(1)})-uTileRect.xy;
-              if (texture2D(tTileCoverage,(next+0.5)/uTileRect.zw).r < 0.5) edge = true;
+              if (textureLod(tTileCoverage,(next+0.5)/uTileRect.zw,0.).r < 0.5) edge = true;
             }
             if (!edge) discard;
           }
         }
+        #endif
+        #ifdef VILLAGE_HOLE
         // The valley owns this finer grid. A narrow skirt overlaps the streamed tiles.
         if (vWPos.x > -173. && vWPos.x < 177. && vWPos.z > -144. && vWPos.z < 183.) discard;
+        #endif
+        // How far the ground moves from one pixel to the next. Every read below that sits
+        // in a branch is told so outright: Direct3D cannot work it out there, and would
+        // take both sides of the branch instead of one.
+        posDx = dFdx(vWPos); posDy = dFdy(vWPos);
+        groundLod = .5 * log2(max(max(dot(posDx, posDx), dot(posDy, posDy)), 1e-8));
+        vec3 wn = normalize(vWN);
         float dist = length(vWPos - cameraPosition);
         vec4 patchN = texture2D(tNoise, vWPos.xz * 0.004);
         vec4 fineN = texture2D(tNoise, vWPos.xz * 0.05);
+        float nearK = 1.0 - smoothstep(26.0, 70.0, dist);
+        // How far the country's own paint hides what lies under it (as countryGL lays it on).
+        float inland = landEdge(vWPos.xz);
+        float painted = smoothstep(0., 102., inland) * smoothstep(-.1, 1.9, vWPos.y) * smoothstep(.54, .88, wn.y);
+        // Fallen leaves, twigs and moss under the trees (lifted: the forest floor colour is already dark).
+        if (nearK > 0.0) forestLitter = mix(vec3(1.0), READ(tLitter, vWPos.xz * uLitterS, uLitterS).rgb / uLitterMean * 1.25, 0.85 * nearK);
         vec3 gNear = mix(vec3(0.12, 0.25, 0.06), vec3(0.18, 0.31, 0.07), patchN.r);
         vec3 gFar = mix(vec3(0.22, 0.4, 0.1), vec3(0.36, 0.43, 0.13), smoothstep(0.55, 0.85, patchN.g));
+        vec3 col = gNear;
+        float snowW = 0.0, inPort = 0.0, chalkCoast = 0.0;
+        if (painted < .996) {
         vec3 field = meadowTint(vWPos.xz, tNoise);
         gNear *= field; gFar *= field;
         // Painted turf under the blades: tufts and clover in the ground itself,
         // so thin or trodden grass still reads as a meadow, not a flat colour.
         // (Its light and shade, and a little of its hue; the palette stays the field's.)
-        if (dist < 70.0) {
-          float nearK = 1.0 - smoothstep(26.0, 70.0, dist);
-          vec3 turf = turfAt(vWPos.xz * uTurfS) / uTurfMean;
+        if (nearK > 0.0) {
+          vec3 turf = turfAt(vWPos.xz * uTurfS, posDx.xz*(uTurfS), posDy.xz*(uTurfS)) / uTurfMean;
           gNear *= mix(vec3(1.0), mix(vec3(dot(turf, vec3(0.3, 0.55, 0.15))), turf, 0.45), 0.72 * nearK);
-          // Fallen leaves, twigs and moss under the trees (lifted: the forest floor colour is already dark).
-          vec3 lit = texture2D(tLitter, vWPos.xz * uLitterS).rgb / uLitterMean;
-          forestLitter = mix(vec3(1.0), lit * 1.25, 0.85 * nearK);
         }
 
         // Macro relief: blend the four surrounding 60 m cells, with a noisy
@@ -234,13 +263,11 @@ vFlooded=flooded; vWN = normal;`);
         vec2 i0 = floor(gc);
         vec2 f = smoothstep(0.0, 1.0, fract(gc));
         vec3 biome = vec3(0.0);
-        float snowW = 0.0, beachW = 0.0;
+        float beachW = 0.0;
         int rels[4];
-        for (int k = 0; k < 4; k++) {
-          vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
-          rels[k] = int(texture2D(tMacro, (i0 + o + 0.5) / uGrid).g * 255.0 + 0.5);
-        }
-        if (rels[0] == rels[1] && rels[0] == rels[2] && rels[0] == rels[3]) {
+        vec4 cell = textureLod(tMacro, (i0 + 0.5) / uGrid, 0.);
+        rels[0] = int(cell.g * 255.0 + 0.5);
+        if (cell.a > 0.5) {
           // Inside one biome (almost everywhere): colour it once, not four times.
           biome = reliefColor(rels[0], patchN, fineN, dist, gNear, gFar);
           snowW = rels[0] == 6 ? 1.0 : 0.0;
@@ -248,6 +275,7 @@ vFlooded=flooded; vWN = normal;`);
         } else {
           for (int k = 0; k < 4; k++) {
             vec2 o = vec2(float(k - (k / 2) * 2), float(k / 2));
+            if (k > 0) rels[k] = int(textureLod(tMacro, (i0 + o + 0.5) / uGrid, 0.).g * 255.0 + 0.5);
             float w = (o.x > 0.5 ? f.x : 1.0 - f.x) * (o.y > 0.5 ? f.y : 1.0 - f.y);
             biome += reliefColor(rels[k], patchN, fineN, dist, gNear, gFar) * w;
             if (rels[k] == 6) snowW += w;
@@ -256,7 +284,7 @@ vFlooded=flooded; vWN = normal;`);
         }
         // Hue of the painted map, so each region carries the map's colours.
         vec2 muv = (vWPos.xz - uWorld.xy) / uWorld.zw;
-        vec3 mapCol = texture2D(tMap, muv, 5.0).rgb;
+        vec3 mapCol = textureLod(tMap, muv, max(0., groundLod + log2(float(textureSize(tMap, 0).x) / uWorld.z)) + 5.).rgb;
         float mapL = max(dot(mapCol, vec3(0.3, 0.55, 0.15)), 0.04);
         float bioL = dot(biome, vec3(0.3, 0.55, 0.15));
         vec3 tinted = mapCol / mapL * bioL;
@@ -273,30 +301,30 @@ vFlooded=flooded; vWN = normal;`);
         // Port Aurelle's country: green downs above the sea, turning to dry gold on the
         // southern slopes, whatever the painted map says there.
         float portD = length(vWPos.xz - uPort.xy);
-        float inPort = 1.0 - smoothstep(uPort.z, uPort.z + 260.0, portD);
-        float chalkCoast = smoothstep(3900.0, 4000.0, vWPos.x) * smoothstep(5960.0, 5800.0, vWPos.x) * smoothstep(uPort.w - 700.0, uPort.w - 560.0, vWPos.z) * smoothstep(uPort.w + 40.0, uPort.w, vWPos.z);
+        inPort = 1.0 - smoothstep(uPort.z, uPort.z + 260.0, portD);
+        chalkCoast = smoothstep(3900.0, 4000.0, vWPos.x) * smoothstep(5960.0, 5800.0, vWPos.x) * smoothstep(uPort.w - 700.0, uPort.w - 560.0, vWPos.z) * smoothstep(uPort.w + 40.0, uPort.w, vWPos.z);
         if (max(inPort, chalkCoast) > 0.0) {
           vec3 down = mix(gNear, gFar, smoothstep(10.0, 70.0, dist));
           vec3 straw = mix(vec3(0.42, 0.36, 0.13), vec3(0.56, 0.47, 0.2), fineN.r);
           float dry = smoothstep(0.42, 0.72, patchN.r * 0.6 + patchN.b * 0.3 + fineN.g * 0.25) * 0.55;
           // Salt-bitten turf: olive rather than meadow green, darkened by gorse and bramble on the slopes.
           down = mix(down, dot(down, vec3(0.3, 0.55, 0.15)) * vec3(1.12, 1.0, 0.42), 0.5) * 0.86;
-          float gorse = smoothstep(0.5, 0.68, fineN.b * 0.55 + patchN.g * 0.5) * smoothstep(0.99, 0.93, normalize(vWN).y) * smoothstep(25.0, 120.0, dist);
+          float gorse = smoothstep(0.5, 0.68, fineN.b * 0.55 + patchN.g * 0.5) * smoothstep(0.99, 0.93, wn.y) * smoothstep(25.0, 120.0, dist);
           down = mix(down, vec3(0.075, 0.115, 0.035), gorse * 0.72);
           down = mix(down, straw, dry * (1.0 - 0.5 * chalkCoast));
           biome = mix(biome, down, max(inPort, chalkCoast) * step(-0.6, vWPos.y));
         }
         // The Royal Capital's lawns and gardens inside its walls.
-        biome = mix(biome, mix(gNear, gFar, smoothstep(10.0, 70.0, dist)), smoothstep(1.2, 1.0, capD));
+        if (capD < 1.2) biome = mix(biome, mix(gNear, gFar, smoothstep(10.0, 70.0, dist)), smoothstep(1.2, 1.0, capD));
 
         // Elder Glen's authored splat near the origin.
         vec2 luv = vWPos.xz / uSize + 0.5;
         float localW = 1.0 - smoothstep(0.46, 0.5, max(abs(luv.x - 0.5), abs(luv.y - 0.5)));
-        vec3 col = biome;
+        col = biome;
         if (localW > 0.001) {
-          vec4 sp = texture2D(tSplat, luv);
-          vec3 cD = earthAt(vWPos.xz * uDirtS);
-          vec3 cS = pavingAt(vWPos.xz * uCobbleS);
+          vec4 sp = READ(tSplat, luv, 1.0/uSize);
+          vec3 cD = earthAt(vWPos.xz * uDirtS, posDx.xz*(uDirtS), posDy.xz*(uDirtS));
+          vec3 cS = pavingAt(vWPos.xz * uCobbleS, posDx.xz*(uCobbleS), posDy.xz*(uCobbleS));
           vec3 w = sp.rgb + (fineN.r - 0.5) * 0.35 * vec3(1.0, 1.0, 0.0);
           w = max(w, 0.0);
           w = pow(w, vec3(1.6));
@@ -312,39 +340,33 @@ vFlooded=flooded; vWN = normal;`);
         bool inE = ruv.x > 0.0 && ruv.y > 0.0 && ruv.x < 1.0 && ruv.y < 1.0;
         bool inW = ruvW.x > 0.0 && ruvW.y > 0.0 && ruvW.x < 1.0 && ruvW.y < 1.0;
         if (inE || inW) {
-          vec2 rd = inE ? texture2D(tRoads, ruv).rg : texture2D(tRoadsW, ruvW).rg;
+          vec2 rd = inE ? READ(tRoads, ruv, 1.0/uRoadRect.zw).rg : READ(tRoadsW, ruvW, 1.0/uRoadRectW.zw).rg;
           float outside = 1.0 - localW;
           float edge = (fineN.r - 0.5) * 0.45 + (patchN.g - 0.5) * 0.2;
           float wD = smoothstep(0.2, 0.62, rd.r + edge) * outside;
           float wC = smoothstep(0.25, 0.6, rd.g + edge) * outside;
-          vec3 dirtC = earthAt(vWPos.xz * uDirtS);
-          // Two wheel ruts along the middle of the dirt.
-          dirtC *= mix(1.0, 0.86, smoothstep(0.8, 0.95, rd.r) * (0.5 + 0.5 * sin(fineN.b * 6.0)));
-          col = mix(col, dirtC, wD);
-          vec3 setts = pavingAt(vWPos.xz * uCobbleS);
-          // Port Aurelle is paved in its own pale limestone, worn smooth and sun-bleached.
-          setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(2.05, 1.84, 1.42), inPort);
-          col = mix(col, setts, wC);
+          if (wD > 0.004) {
+            vec3 dirtC = earthAt(vWPos.xz * uDirtS, posDx.xz*(uDirtS), posDy.xz*(uDirtS));
+            // Two wheel ruts along the middle of the dirt.
+            dirtC *= mix(1.0, 0.86, smoothstep(0.8, 0.95, rd.r) * (0.5 + 0.5 * sin(fineN.b * 6.0)));
+            col = mix(col, dirtC, wD);
+          }
+          if (wC > 0.004) {
+            vec3 setts = pavingAt(vWPos.xz * uCobbleS, posDx.xz*(uCobbleS), posDy.xz*(uCobbleS));
+            // Port Aurelle is paved in its own pale limestone, worn smooth and sun-bleached.
+            setts = mix(setts, pow(dot(setts, vec3(0.3, 0.55, 0.15)) * 2.05, 1.12) * vec3(2.05, 1.84, 1.42), inPort);
+            col = mix(col, setts, wC);
+            // (worn smooth by feet: it takes a sheen toward the light)
+            #ifdef SURFACE_GLOSS
+            surfaceGloss = wC * mix(.1, .34, inPort);
+            #endif
+          }
         }
 
-        // Wildflowers on meadows: dots in the middle distance, a wash far away.
-        float meadow = smoothstep(0.1, 0.02, abs(bioL - dot(gNear, vec3(0.3, 0.55, 0.15))));
-        float fDens = flowerDensity(vWPos.xz) * (1.-smoothstep(.001,.14,vFlooded)) * meadow * (1.0 - snowW);
-        if (fDens > 0.02) {
-          float kf = flowerKind(vWPos.xz);
-          vec3 fc = kf < 0.5 ? vec3(0.95, 0.93, 0.86) : kf < 1.5 ? vec3(0.95, 0.76, 0.14) : kf < 2.5 ? vec3(0.45, 0.5, 0.95) : vec3(0.86, 0.3, 0.2);
-          vec2 cellP = vWPos.xz * 3.0;
-          float pick = fh(floor(cellP));
-          float dotShape = smoothstep(0.24, 0.1, length(fract(cellP) - 0.5));
-          float mid = smoothstep(12.0, 18.0, dist) * (1.0 - smoothstep(45.0, 70.0, dist));
-          float flatGround = smoothstep(0.9, 0.97, normalize(vWN).y);
-          col = mix(col, fc, step(pick, fDens * 0.22) * dotShape * 0.8 * mid * flatGround);
-          col = mix(col, mix(col, fc, 0.4), fDens * 0.1 * smoothstep(45.0, 70.0, dist));
         }
         ${countryGL}
         // Steep ground: rock strata (snowy ledges up high), moss on gentle ledges.
-        vec3 wn = normalize(vWN);
-        bool inValley=landEdge(vWPos.xz)>0.;
+        bool inValley=inland>0.;
         float tRock = smoothstep(0.3, 0.46, 1.0 - wn.y);
         float seaStone = inValley ? smoothstep(2190.,2330.,vWPos.x+.1*min(0.,vWPos.z+500.)) : 0.;
         // Mask the regular two-metre slope grid with broken bands of outcrop.
@@ -355,26 +377,28 @@ vFlooded=flooded; vWN = normal;`);
           tRock*=1.-.94*smoothstep(1.,.8,length((vWPos.xz-vec2(3345.,-1332.))/vec2(178.,140.)));
         }
         if (tRock > 0.01) {
-          vec3 cR = strata(vec3(0.34, 0.32, 0.3), vec3(0.5, 0.47, 0.42), vWPos.y, fineN, patchN, dist);
+          float moss = smoothstep(0.62, 0.75, wn.y + (fineN.r - 0.5) * 0.3) * (1.0 - snowW);
+          vec3 cR;
+          if(!inValley){
+          cR = strata(vec3(0.34, 0.32, 0.3), vec3(0.5, 0.47, 0.42), vWPos.y, fineN, patchN, dist);
           // Detailed rock up close (the wild look): the painted rock face projected
           // on the cliff from both sides, carried as light and shade on the strata.
           if (dist < 160.0) {
             vec3 ax = abs(wn);
-            vec3 rx = rockAt(vWPos.zy * uCliffS), rz = rockAt(vWPos.xy * uCliffS);
+            vec3 rx = rockAt(vWPos.zy * uCliffS, posDx.zy*uCliffS, posDy.zy*uCliffS), rz = rockAt(vWPos.xy * uCliffS, posDx.xy*uCliffS, posDy.xy*uCliffS);
             vec3 rt = (rx * ax.x + rz * ax.z) / max(ax.x + ax.z, 1e-3);
             float detail = clamp(dot(rt, vec3(0.3, 0.55, 0.15)) / uCliffMean, 0.45, 1.6);
             cR *= mix(1.0, detail, 0.9 * (1.0 - smoothstep(90.0, 160.0, dist)));
           }
-          float moss = smoothstep(0.62, 0.75, wn.y + (fineN.r - 0.5) * 0.3) * (1.0 - snowW);
           cR = mix(cR, gNear * 1.1, moss);
           cR = mix(cR, vec3(0.86, 0.9, 0.96), snowW * smoothstep(0.55, 0.8, wn.y + fineN.g * 0.2));
-          if(inValley){
+          }else{
             vec2 fault=vec2(vWPos.x+vWPos.z,vWPos.y+.16*vWPos.x+.07*vWPos.z);
             float veins=pastureNoise(fault*vec2(.22,.58));
             float grit=pastureNoise(fault*.78);
             float strataN=sin(fault.y*1.5+3.2*veins);
             vec2 rockUV=vec2(fault.x*.62,fault.y)+.63*vec2(veins,grit);
-            float fissures=rockAt(rockUV*.077).g/max(.01,uCliffMean);
+            float fissures=rockAt(rockUV*.077, vec2((posDx.x+posDx.z)*.62, posDx.y)*.077, vec2((posDy.x+posDy.z)*.62, posDy.y)*.077).g/max(.01,uCliffMean);
             cR=mix(vec3(.168,.143,.117),vec3(.314,.291,.252),veins);
             cR*=(.16+.53*veins+.51*grit+.14*strataN)*clamp(fissures,.43,1.72);
             cR=mix(cR,vec3(.84,.89,.93),snowW*smoothstep(.55,.81,wn.y));
@@ -384,7 +408,7 @@ vFlooded=flooded; vWN = normal;`);
           vec3 lime = mix(vec3(0.44, 0.40, 0.32), vec3(0.66, 0.61, 0.5), fineN.r) * mix(0.8, 1.1, patchN.g);
           vec3 white = mix(vec3(0.74, 0.74, 0.7), vec3(0.93, 0.92, 0.87), fineN.r) * mix(0.86, 1.04, smoothstep(0.3, 0.7, sin(vWPos.y * 0.9 + patchN.r * 5.0) * 0.5 + 0.5));
           // (and the same beds, weathered gold, along the Drowned Coast)
-          cR = mix(cR, lime * vec3(.80, .70, .56) * clamp(.34 + .5 * pastureNoise(vec2((vWPos.x + vWPos.z) * .055, vWPos.y * .62 + .05 * vWPos.x)) + .5 * pastureNoise(vec2((vWPos.x - vWPos.z) * .3, vWPos.y * 1.9)) + .3 * (rockAt(vec2(vWPos.x + vWPos.z, vWPos.y) * .05).g / max(.01, uCliffMean) - 1.), .4, 1.25), seaStone);
+          if (seaStone > .004) cR = mix(cR, lime * vec3(.80, .70, .56) * clamp(.34 + .5 * pastureNoise(vec2((vWPos.x + vWPos.z) * .055, vWPos.y * .62 + .05 * vWPos.x)) + .5 * pastureNoise(vec2((vWPos.x - vWPos.z) * .3, vWPos.y * 1.9)) + .3 * (rockAt(vec2(vWPos.x + vWPos.z, vWPos.y) * .05, vec2(posDx.x+posDx.z, posDx.y)*.05, vec2(posDy.x+posDy.z, posDy.y)*.05).g / max(.01, uCliffMean) - 1.), .4, 1.25), seaStone);
           cR = mix(cR, lime, inPort * 0.8 * (1.0 - moss * 0.6));
           cR = mix(cR, white, chalkCoast);
           col = mix(col, cR, tRock);
@@ -394,10 +418,10 @@ vFlooded=flooded; vWN = normal;`);
         float incline=1.-clamp(wn.y,0.,1.);
         float debris=smoothstep(.045,.22,incline+.065*(patchN.r-.5))*(1.-smoothstep(.26,.47,incline));
         float bare=(1.-snowW)*(1.-smoothstep(80.,260.,dist));
-        if((debris>.005||tRock>.005) && snowW<.99){
+        if((debris*bare>.005||tRock>.005) && snowW<.99){
           vec4 fabric=rockFabric(vWPos,dist);
           float soak=clamp(uWet*.83+.28*fabric.z+.21*fabric.x,0.,1.);
-          vec4 chips=texture2D(tAggregate,vWPos.xz*.195);
+          vec4 chips=READ(tAggregate, vWPos.xz*.195, .195);
           vec3 rubble=mix(vec3(.168,.127,.092),vec3(.414,.382,.31),patchN.g);
           rubble*=clamp(.51+chips.b+1.26*(chips.a-.22),.29,1.83);
           float skirt=debris*bare*smoothstep(.26,.72,.55*patchN.r+.26*fabric.z+.42*chips.a);
@@ -407,12 +431,12 @@ vFlooded=flooded; vWN = normal;`);
           col=mix(col,mineralColour(col,fabric,soak,wn.y),exposed);
           if(exposed>.01 && dist<140.){
             vec2 vertical=vec2(vWPos.x*.73+vWPos.z*.63,vWPos.y+.095*vWPos.x-.057*vWPos.z);
-            vec2 relief=(texture2D(tAggregate,vertical*.26).rg-.5);
+            vec2 relief=(textureGrad(tAggregate, vertical*.26, vec2(posDx.x*.73+posDx.z*.63, posDx.y)*.26, vec2(posDy.x*.73+posDy.z*.63, posDy.y)*.26).rg-.5);
             stoneNormal=vec3(wn.z*relief.x,relief.y,-wn.x*relief.x)*1.17*exposed*(1.-smoothstep(47.,140.,dist));
           }
         }
         if(cutChalk>.004){
-          vec4 cut=texture2D(tAggregate,vWPos.xz*.21);
+          vec4 cut=READ(tAggregate, vWPos.xz*.21, .21);
           col=mix(col,vec3(.90,.895,.85)*clamp(.8+.26*cut.b+.22*(patchN.g-.5)-.16*cut.a,.6,1.12),cutChalk*(1.-.4*snowW));
         }
         // Rain collects in shallow dips. Preserve the dry mineral detail
@@ -426,20 +450,22 @@ vFlooded=flooded; vWN = normal;`);
           col+=poolFilm*vec3(.022,.032,.042)*(1.-countryNight*.88);
         }
         // Below the waterline (only where the map has sea): pale sand shelving to darker seabed.
+        if (vWPos.y < ${(SEA_LEVEL + 0.6).toFixed(2)} && coastBed < .996) {
         vec2 ec = (vWPos.xz - uWorld.xy) / 60.0 - 0.5;
         vec2 e0 = floor(ec), ef = fract(ec);
-        float me = mix(mix(texture2D(tMacro, (e0 + 0.5) / uGrid).b, texture2D(tMacro, (e0 + vec2(1.5, 0.5)) / uGrid).b, ef.x),
-                       mix(texture2D(tMacro, (e0 + vec2(0.5, 1.5)) / uGrid).b, texture2D(tMacro, (e0 + 1.5) / uGrid).b, ef.x), ef.y);
+        float me = mix(mix(textureLod(tMacro, (e0 + 0.5) / uGrid, 0.).b, textureLod(tMacro, (e0 + vec2(1.5, 0.5)) / uGrid, 0.).b, ef.x),
+                       mix(textureLod(tMacro, (e0 + vec2(0.5, 1.5)) / uGrid, 0.).b, textureLod(tMacro, (e0 + 1.5) / uGrid, 0.).b, ef.x), ef.y);
         float seaHere = smoothstep(${(SEA_LEVEL + 1.4).toFixed(2)}, ${(SEA_LEVEL + 0.4).toFixed(2)}, -80.0 + me * 800.0);
         float under = (1.0 - coastBed) * smoothstep(${(SEA_LEVEL + 0.6).toFixed(2)}, ${(SEA_LEVEL - 0.4).toFixed(2)}, vWPos.y) * seaHere;
         vec3 seabed = mix(vec3(0.86, 0.78, 0.56), vec3(0.36, 0.42, 0.36), smoothstep(${(SEA_LEVEL - 0.5).toFixed(2)}, ${(SEA_LEVEL - 12.0).toFixed(2)}, vWPos.y));
         col = mix(col, seabed * mix(0.94, 1.06, fineN.b), under);
+        }
         // The gravel and silt shelf continues behind the visible waterline.
         // Use the same scanned aggregate as the road, sorted by the current.
         if(abs(vWPos.x-820.)<49. && abs(vWPos.z-110.)<62. && vWPos.y<1.75){
           float wet=(1.-smoothstep(1.04,1.65,vWPos.y))*(1.-smoothstep(44.,62.,abs(vWPos.z-110.)));
-          vec4 shingle=texture2D(tAggregate,vWPos.xz*.148);
-          vec4 sand=texture2D(tAggregate,mat2(.55,-.4,.4,.55)*vWPos.xz);
+          vec4 shingle=READ(tAggregate, vWPos.xz*.148, .148);
+          vec4 sand=READ(tAggregate, mat2(.55,-.4,.4,.55)*vWPos.xz, mat2(.55,-.4,.4,.55));
           float drift=smoothstep(.24,.74,pastureNoise(vWPos.xz*vec2(.68,.24))+.3*(sand.b-.4));
           vec3 sediment=mix(vec3(.16,.155,.117),vec3(.44,.339,.206),drift);
           float grit=clamp(.7+1.42*(shingle.b-.35)+1.25*(shingle.a-.24)+.74*(sand.b-.31),.18,1.85);
@@ -456,7 +482,7 @@ vFlooded=flooded; vWN = normal;`);
         roughnessFactor=mix(mix(roughnessFactor,.33,roadGloss),.092,poolFilm);`)
       .replace('#include <fog_fragment>', `#include <fog_fragment>
         float edge = apron(vWPos.xz);
-        if(edge<88.){
+        if(edge<88. && edge>-6.){
           vec3 bank = pasture(vWPos,countryNight,countryTime) * (1.-.25*uWet);
           float weight = (1.-smoothstep(3.,88.,edge))*(1.-smoothstep(3.,38.,edge)*(1.-smoothstep(.5,.8,vWN.y)));
           gl_FragColor.rgb=mix(gl_FragColor.rgb,linearToOutputTexel(sRGBTransferEOTF(vec4(bank,1.))).rgb,weight);
@@ -546,6 +572,8 @@ export class Terrain {
   readonly splat: THREE.DataTexture;
   private tiles = new Map<number, TerrainTile>();
   private mat: THREE.Material;
+  /** for the tiles the village's own finer grid lies in */
+  private villageMat: THREE.Material;
   private readonly layers: ReturnType<typeof groundLayers>;
   private checked = new WeakSet<WebGLProgram>();
   private needsFallback = false;
@@ -568,12 +596,13 @@ export class Terrain {
     this.needsFallback = false;
     if (this.usingSimpleGround) return;
     this.mat.dispose();
+    this.villageMat.dispose();
     this.farMat.dispose();
     const rect = this.farUniforms.uTileRect.value;
-    this.mat = simpleGround(null, rect, TILE);
+    this.mat = this.villageMat = simpleGround(null, rect, TILE);
     this.farMat = simpleGround(this.coverage, rect, TILE);
     this.far.material = this.dark ? this.darkMats![1] : this.farMat;
-    for (const t of this.tiles.values()) t.mesh.material = this.near;
+    for (const t of this.tiles.values()) t.mesh.material = this.near(t.i, t.j);
     this.layers.dispose();
   }
   private coverageX = Math.floor(WORLD_X0 / TILE);
@@ -592,18 +621,19 @@ export class Terrain {
     this.splat = buildSplatTexture();
     this.layers = groundLayers(Math.min(8, renderer.capabilities.getMaxAnisotropy()));
     this.mat = terrainMaterial(renderer, this.splat, this.layers).mat;
-    const far = terrainMaterial(renderer, this.splat, this.layers);
+    this.villageMat = terrainMaterial(renderer, this.splat, this.layers, 'village').mat;
+    const far = terrainMaterial(renderer, this.splat, this.layers, 'tiles');
     this.farMat = far.mat;
     this.farUniforms = far.uniforms;
     this.coverage.magFilter = this.coverage.minFilter = THREE.NearestFilter;
     this.coverage.needsUpdate = true;
     this.farUniforms.tTileCoverage.value = this.coverage;
     this.farUniforms.uTileRect.value.set(this.coverageX,this.coverageZ,this.coverageW,this.coverageH);
-    this.farUniforms.uHole.value.z = 1;
     this.far = new THREE.Mesh((this.farLiving = farGeometry()), this.farMat);
     this.far.onAfterRender = this.checkProgram;
     if (renderer.capabilities.maxTextures < 14 || new URLSearchParams(location.search).get('ground') === 'safe') this.useSimpleGround();
     this.far.name = 'terrain-far';
+    this.far.renderOrder = GROUND_ORDER + 1;
     this.far.receiveShadow = false;
     this.far.frustumCulled = false;
     this.group.add(this.far);
@@ -712,7 +742,7 @@ export class Terrain {
     this.dark = on;
     setDarkGround(on ? darkHeightAt : null, on ? darkWaterAt : null);
     for (const t of this.tiles.values()) {
-      t.mesh.material = this.near;
+      t.mesh.material = this.near(t.i, t.j);
       if (!this.reshaped.has(tileKey(t.i, t.j))) continue;
       t.mesh.geometry = this.shape(t);
       if (t.collider) {
@@ -753,15 +783,18 @@ export class Terrain {
   }
   private dark = false;
   private darkMats: [THREE.Material, THREE.Material] | null = null;
-  private get near() {
-    return this.dark ? this.darkMats![0] : this.mat;
+  /** (the village stands in the four tiles round the origin: see VILLAGE_HOLE) */
+  private near(i: number, j: number) {
+    if (this.dark) return this.darkMats![0];
+    return i >= -1 && i <= 0 && j >= -1 && j <= 0 ? this.villageMat : this.mat;
   }
 
   private addTile(i: number, j: number) {
     const geos: (THREE.BufferGeometry | null)[] = [null, null, null, null];
-    const mesh = new THREE.Mesh(this.shape({ i, j, geos, lod: 3 } as TerrainTile), this.near);
+    const mesh = new THREE.Mesh(this.shape({ i, j, geos, lod: 3 } as TerrainTile), this.near(i, j));
     mesh.receiveShadow = true;
     mesh.name = 'terrain';
+    mesh.renderOrder = GROUND_ORDER;
     mesh.onAfterRender = this.checkProgram;
     this.group.add(mesh);
     this.setCoverage(i, j, true);
@@ -790,6 +823,7 @@ export class Terrain {
     this.farLiving.dispose();
     this.farDark?.dispose();
     this.mat.dispose();
+    this.villageMat.dispose();
     this.farMat.dispose();
     for (const m of this.darkMats ?? []) m.dispose();
     for (const l of this.reshapedTiles?.values() ?? []) for (const g of l) g?.dispose();

@@ -261,7 +261,9 @@ export function wildMaterial(sun: T.Vector3, night: { value: number }, rain: { v
  float cloud=.83+.17*sin(.018*V.x-.013*V.z+1.51*sin(.013*V.x+.037*V.z)-clock*.072);
  if(abs(aux.y-1.)>.1)direct*=1.16;
  if(speciesCode>18.5) color*=mix(.82,1.25,fenWeight);
- color=filterGrass(color); color*=direct*cloud*max(.46,aux.x);
+ vec3 open=color;color=filterGrass(color); color*=direct*cloud*max(.46,aux.x);
+ // Leaves let light through: a crown in its own shade is deep green, never black.
+ if(abs(aux.y-1.)>.1&&speciesCode<18.5)color=max(color,open*vec3(.5,.57,.54)*(.75+.25*aux.x));
  color*=mix(vec3(1.),vec3(.34,.42,.59),night);
  color*=1.-rain*.18;
  color=mix(color,vec3(.64,.742,.815)*(1.-.74*night),1.-exp(-distanceToEye*(.00019+distanceToEye*.00000026+rain*.0016)));
