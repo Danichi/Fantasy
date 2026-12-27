@@ -32,10 +32,35 @@ export function notes(r: Room, w: number, h: number, y: number, n: number) {
   for (let i = 0; i < n; i++) d.pinned(k.pick(['letter', 'list', 'notice', 'letter'] as const), 0.24, 0.31, -w / 2 + 0.22 + ((w - 0.44) * ((i * 0.618) % 1)), y - h / 2 + 0.24 + (h - 0.48) * ((i * 0.377 + 0.2) % 1), 0.038 + i * 0.0015, (k.rnd() - 0.5) * 0.2);
 }
 /** A model ship, hung or standing. */
+/** A shipwright's model, `s` metres from stem to stern, its keel at y: hull, decks, three masts, sails set. */
 export function ship(r: Room, x: number, y: number, z: number, ry: number, s = 1, hung = 0) {
-  // (the model is a real ship, nineteen metres and more: `s` is about its length here in metres)
-  const { k } = r, q = k.prop('ship', x, y, z, ry, { s: s / 19 });
-  if (hung) for (const e of [-1, 1]) k.cord('plain', [[x + Math.cos(ry) * e * q.w * 0.25, y + q.h * 0.3, z - Math.sin(ry) * e * q.w * 0.25], [x, hung, z]], 0.005, { tint: '#6a5a44', solid: false }, 3);
+  const { k } = r, DARK: Look = { tint: '#6a4c34', rough: 0.6, solid: false }, RIG: Look = { tint: '#4a3c2c', solid: false }, SAIL: Look = { tint: '#e6dac0', solid: false };
+  if (s < 0.05) return;
+  k.at(x, z, ry, () => {
+    // t runs from the stem (0) to the stern (1), a round the hull from rail to rail.
+    const wide = (t: number) => 0.125 * s * Math.pow(Math.sin(Math.PI * Math.min(1, 0.06 + t * 0.74)), 0.55), rail = (t: number) => s * (0.2 + 0.1 * Math.pow(Math.abs(t - 0.45) / 0.55, 2.2)), keel = (t: number) => s * (0.1 * Math.pow(Math.max(0, 1 - t / 0.16), 2) + 0.04 * Math.pow(Math.max(0, (t - 0.8) / 0.2), 2));
+    const hull = (t: number, a: number, f = 1): V3 => { const q = Math.PI * a, c = Math.cos(q), b = Math.sin(q); return [(t - 0.5) * s, keel(t) + (rail(t) - keel(t)) * (1 - Math.pow(b, 0.7)), Math.sign(c) * Math.pow(Math.abs(c), 0.55) * wide(t) * f]; };
+    k.sheet('boards', 30, 20, (t, a) => hull(t, a), { tint: '#a8835c', rough: 0.7, scale: 0.35, solid: false }, [s, s * 0.5], false);
+    k.sheet('boards', 30, 20, (t, a) => hull(t, a, 0.94), { tint: '#5a4434', scale: 0.35, solid: false }, [s, s * 0.5], true);
+    k.sheet('boards', 24, 4, (t, a) => [(t - 0.5) * s, rail(t) - 0.03 * s, (0.5 - a) * 2 * wide(t) * 0.97], { tint: '#c8a87c', scale: 0.25, solid: false }, [s, s * 0.25], false);
+    for (const e of [0, 1]) { k.cord('plain', Array.from({ length: 21 }, (_, i) => hull(i / 20, e, 1.03)), 0.006 * s, { ...METAL.BRASS, solid: false }, 5); k.cord('plain', Array.from({ length: 19 }, (_, i) => { const p = hull(0.05 + i / 20, e, 1.02); return [p[0], p[1] - 0.055 * s, p[2]] as V3; }), 0.007 * s, DARK, 5); }
+    k.box('joinery', 0.014 * s, 0.1 * s, 0.2 * s, 0.5 * s, 0.25 * s, 0, { ...DARK, edge: 0.003 });
+    k.beam('plain', [-0.42 * s, 0.27 * s, 0], [-0.72 * s, 0.4 * s, 0], 0.014 * s, 0.014 * s, DARK, 0);
+    const masts: [number, number][] = [[-0.27, 0.74], [0.03, 0.88], [0.31, 0.62]];
+    masts.forEach(([mx, top], m) => {
+      k.cyl('plain', 0.008 * s, (top - 0.15) * s, mx * s, ((top + 0.15) / 2) * s, 0, DARK, 7);
+      const n = m === 2 ? 2 : 3;
+      for (let i = 0; i < n; i++) {
+        const y0 = (0.31 + ((top - 0.34) * i) / n) * s, h = ((top - 0.34) / n) * s * 0.9, w = (0.2 - i * 0.04) * s;
+        k.cyl('plain', 0.005 * s, w * 2.1, mx * s, y0 + h, 0, DARK, 6, Math.PI / 2);
+        k.sheet('linen', 7, 6, (a, b) => { const q = w * (1 - b * 0.16); return [mx * s - 0.008 * s - Math.sin(b * Math.PI * 0.85) * 0.045 * s, y0 + b * h, (a - 0.5) * 2 * q]; }, SAIL, [w * 2, h]);
+      }
+      for (const e of [-1, 1]) for (const q of [-0.03, 0.03, 0.08]) k.cord('plain', [[(mx + q) * s, 0.22 * s, e * 0.11 * s], [mx * s, (top - 0.12) * s, 0]], 0.0016 * s, RIG, 3);
+    });
+    for (const [a, b] of [[[-0.72, 0.4], [-0.27, 0.72]], [[-0.6, 0.35], [-0.27, 0.5]], [[-0.27, 0.72], [0.03, 0.86]], [[0.03, 0.86], [0.31, 0.61]], [[0.31, 0.61], [0.5, 0.3]]] as [number, number][][]) k.cord('plain', [[a[0] * s, a[1] * s, 0], [b[0] * s, b[1] * s, 0]], 0.0016 * s, RIG, 3);
+    if (!hung) for (const e of [-0.2, 0.2]) k.box('joinery', 0.03 * s, 0.09 * s, 0.17 * s, e * s, 0.02 * s, 0, { ...DARK, edge: 0.003 });
+  }, y);
+  if (hung) for (const e of [-1, 1]) k.cord('plain', [[x + Math.cos(ry) * e * 0.38 * s, y + 0.3 * s, z - Math.sin(ry) * e * 0.38 * s], [x, hung, z]], 0.004, { tint: '#6a5a44', solid: false }, 3);
 }
 /** Someone against the wall: a shelf unit that faces into the room from a side wall. */
 export const on = (r: Room, side: Side, along: number, fn: () => void, out = 0) => r.k.at(side === 'w' ? -r.W / 2 + out : side === 'e' ? r.W / 2 - out : along, side === 'n' ? -r.D / 2 + out : side === 's' ? r.D / 2 - out : along, side === 'w' ? Math.PI / 2 : side === 'e' ? -Math.PI / 2 : side === 's' ? Math.PI : 0, fn);
@@ -647,7 +672,7 @@ function home(r: Room, kind: HomeKind) {
   on(r, 'w', back + 1.0, () => d.shelves(1.3, rich ? 2.5 : 1.9, 0.32, rich ? 6 : 4, (y, w, i, cl) => d.stock(kind === 'scholar' || kind === 'court' ? 'books' : ['books', 'jars', 'odds', 'plates', 'books', 'odds'][i], y, w, cl, 0.3)));
   if (kind === 'goldsmith') k.at(right - 1.2, 1.0, -Math.PI / 2, () => { const y = d.table(1.3, 0.6); d.scales(0, y, 0); k.prop('strongbox', -0.4, y, 0, 0, { s: 0.5 }); d.candle(0.45, y, 0, true, 1.6); });
   if (kind === 'cloth') { for (let i = 0; i < 5; i++) k.cyl('linen', 0.1, 1.4, right - 0.4 - (i % 2) * 0.22, 0.7, 0.4 + (i >> 1) * 0.24, { tint: Object.values(CLOTH)[i] }, 12, 0.03, 0, 0.04); k.prop('spinningWheel', right - 1.4, 0, 0.9, -1.2); }
-  if (kind === 'captain' || kind === 'keeper') { ship(r, 1.2, 0, 0, 0, 0.001); on(r, 'n', left + 2.2, () => { framed(r, 'chart', 1.2, 0.84, 0, 1.95); }); d.telescope(left + 0.95, D / 2 - 1.2, -1.2); k.prop('seaChest', right - 0.7, 0, 0.8, -Math.PI / 2); }
+  if (kind === 'captain' || kind === 'keeper') { on(r, 'n', left + 2.2, () => { framed(r, 'chart', 1.2, 0.84, 0, 1.95); }); d.telescope(left + 0.95, D / 2 - 1.2, -1.2); k.prop('seaChest', right - 0.7, 0, 0.8, -Math.PI / 2); }
   if (kind === 'scholar') { d.globe(right - 0.9, 0.95, 0.9, 0.28); d.stack(left + 0.5, 0, D / 2 - 0.6, 7); d.stack(left + 0.8, 0, D / 2 - 0.5, 4); }
   if (rich) on(r, 's', right - 0.62 - 0, () => void 0); on(r, 'e', 0.15, () => d.painting(0, 1.95, rich, rich ? 0.8 : 0.9));
   if (!rich) { for (let i = 0; i < 4; i++) { const x = -1.2 + i * 0.5; k.cord('plain', [[x, H - 0.2, back + 1.3], [x, H - 0.6, back + 1.3]], 0.005, { tint: '#8a6a3c', solid: false }, 3); for (let j = 0; j < 12; j++) d.leaf(x + (k.rnd() - 0.5) * 0.13, H - 0.85 + k.rnd() * 0.28, back + 1.3 + (k.rnd() - 0.5) * 0.13, 0.045); } d.barrel(right - 0.5, D / 2 - 0.55, 0, 0.85); d.basketOf('apples', right - 1.15, 0, D / 2 - 0.5, 0.2); }
