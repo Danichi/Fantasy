@@ -324,6 +324,7 @@ vec2 portDx, portDy;
   vec2 uv = vTile;
   bool street = L >= ${STREET}.; float rose = 1., trod = 0.;
   float dist = length(vViewPosition), flat_ = smoothstep(.72, .95, n.y), wall = 1. - smoothstep(.35, .7, abs(n.y));
+  float ragged = texture2D(tPortNoise, w.xz * .16).r;
   if (street) {
     L -= ${STREET}.;
     // The paving's ragged edge: stones missing, grass and earth between.
@@ -335,13 +336,13 @@ vec2 portDx, portDy;
       float R = length(sq), A = atan(sq.y, sq.x) * 2.546479, ray = abs(fract(A + .5) - .5) * R * .7854, spoke = mix(1.75, .12, smoothstep(8.3, 15.4, R));
       if (R > 16.6) { vec2 b = abs(fract((sq + vec2(1.65, 3.3)) / 9.9) - .5) * 9.9; if (max(b.x, b.y) > 4.6) L = ${LAYER.setts}.; }
       else if (R > 15.4 || (R > 7.6 && R < 8.3)) L = ${LAYER.setts}.;
-      else if (R >= 8.3) { inlay = ray < spoke; rose = inlay ? .60 : 1.13; rose *= 1. - .5 * smoothstep(.05, .02, abs(ray - spoke)); }
+      else if (R >= 8.3) { rose = ray < spoke ? .60 : 1.13; rose *= 1. - .5 * smoothstep(.05, .02, abs(ray - spoke)); }
     }
-    if (vTile.y + (texture2D(tPortNoise, w.xz * .16).r - .5) * 1.9 < -.55) discard;
+    if (vTile.y + (ragged - .5) * 1.9 < -.55) discard;
     // (the same grid as flags laid on anything else, so they join)
     uv = (w.xz - vec2(${PORT_ORIGIN[0]}., ${PORT_ORIGIN[1]}.)) / (L == ${LAYER.setts}. ? 2.7 : 3.3);
   }
-  bool dressed = L == ${LAYER.dressed}., washed = L == ${LAYER.washed}., inlay = false;
+  bool dressed = L == ${LAYER.dressed}., washed = L == ${LAYER.washed}.;
   if (washed) L = ${LAYER.rubble}.;
   if (dressed) { L = ${LAYER.plain}.; tint *= vec3(.80, .74, .63); }
   vec4 broad = texture2D(tPortNoise, w.xz * .013 + w.y * .009);
