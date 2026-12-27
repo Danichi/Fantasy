@@ -252,18 +252,18 @@ passes together. Not everywhere is there yet. Measured at 1280x720:
 
 | Spot | Draws before | now | Triangles before | now |
 | --- | --- | --- | --- | --- |
-| Village square | 626 | 402 | 6.7M | 3.7M |
-| Fields west of the village | 983 | 666 | 8.9M | 4.8M |
-| King's road farms | 1,073 | 600 | 28.8M | 3.8M |
-| Orc country | 795 | 524 | 6.9M | 3.2M |
-| Saltreach | 353 | 291 | 3.5M | 1.8M |
-| Port Aurelle, quay | 506 | 462 | 5.0M | 2.8M |
-| Port Aurelle, town | 253 | 233 | 4.6M | 3.1M |
+| Village square | 626 | 396 | 6.7M | 3.2M |
+| Fields west of the village | 983 | 760 | 8.9M | 4.1M |
+| King's road farms | 1,073 | 567 | 28.8M | 2.9M |
+| Orc country | 795 | 567 | 6.9M | 3.3M |
+| Saltreach | 353 | 155 | 3.5M | 0.9M |
+| Port Aurelle, quay | 506 | 214 | 5.0M | 1.2M |
+| Port Aurelle, town | 253 | 227 | 4.6M | 1.7M |
 
-The meadow and the old grass are 0.5M to 1.5M of what is left at every spot but
-Saltreach. Pictures on the graphics card went from about 2.2 GB to 1.5 GB. The
-page's memory is 813 MB when play starts (884 before) and about 780 MB after a
-visit to all seven spots (998 before); the aim is 450 MB.
+At Balanced every spot is under 3M. Pictures on the graphics card went from about
+2.2 GB to 1.5 GB at High and 1.1 GB at Balanced. After a clean-up the page holds
+750 to 900 MB of memory, two thirds of it shapes waiting to be sent to the card;
+the aim is 450 MB.
 
 What a thing may cost: the hero 150,000 triangles, a creature 60,000 (the rock
 troll is still 80,000), anything beyond 100 m a few hundred, a place beyond
