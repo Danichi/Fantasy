@@ -188,8 +188,8 @@ void main() {
 
 // (the picture's alpha says how polished a thing is, render/stylize.ts: leave it alone)
 const add = { transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor } as const;
-let quad: { scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial } | null = null;
-let half: THREE.WebGLRenderTarget | null = null;
+let quad: { scene: THREE.Scene; cam: THREE.OrthographicCamera; mat: THREE.ShaderMaterial; lay: THREE.ShaderMaterial; mesh: THREE.Mesh } | null = null;
+let half: THREE.WebGLRenderTarget | null = null, whole: THREE.WebGLRenderTarget | null = null;
 
 /** Materials are kept between visits, so entering a second room compiles nothing. */
 let beamMat: THREE.ShaderMaterial | null = null, plainBeam: THREE.ShaderMaterial | null = null, dustMat: THREE.ShaderMaterial | null = null, fireMat: THREE.ShaderMaterial | null = null;
@@ -277,6 +277,9 @@ export class RoomAir {
     const w = Math.max(1, target.width >> 1), h = Math.max(1, target.height >> 1);
     half ??= new THREE.WebGLRenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false });
     half.setSize(w, h);
+    // (the picture cannot be drawn on while its own depth is being read: the beams are made fine beside it, then laid over)
+    whole ??= new THREE.WebGLRenderTarget(target.width, target.height, { type: THREE.HalfFloatType, depthBuffer: false });
+    whole.setSize(target.width, target.height);
     this.beamScene.position.copy(INTERIOR_AT);
     const u = beamUniforms;
     u.tDepth.value = target.depthTexture;
@@ -284,11 +287,12 @@ export class RoomAir {
     u.uUnproject.value.copy(camera.projectionMatrixInverse);
     u.uEyeAt.value.copy(camera.position).sub(INTERIOR_AT);
     if (!quad) {
-      const mat = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: COPY, depthTest: false, ...add });
+      const mat = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: COPY, depthTest: false, depthWrite: false });
+      const lay = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null } }, vertexShader: mat.vertexShader, fragmentShader: 'varying vec2 vUv; uniform sampler2D tIn; void main() { gl_FragColor = texture2D( tIn, vUv ); }', depthTest: false, ...add });
       const scene = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
       m.frustumCulled = false;
       scene.add(m);
-      quad = { scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat };
+      quad = { scene, cam: new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), mat, lay, mesh: m };
     }
     const auto = r.autoClear, clear = r.getClearColor(new THREE.Color()), alpha = r.getClearAlpha(), shadows = r.shadowMap.needsUpdate;
     r.shadowMap.needsUpdate = false;
@@ -296,10 +300,15 @@ export class RoomAir {
     r.setClearColor(0, 0);
     r.autoClear = true;
     r.render(this.beamScene, camera);
-    r.autoClear = false;
-    r.setRenderTarget(target);
     const q = quad.mat.uniforms;
     q.tIn.value = half.texture; q.tDepth.value = target.depthTexture; q.uSize.value.set(w, h); q.uRange.value.set(camera.near, camera.far);
+    quad.mesh.material = quad.mat;
+    r.setRenderTarget(whole);
+    r.render(quad.scene, quad.cam);
+    r.autoClear = false;
+    r.setRenderTarget(target);
+    quad.lay.uniforms.tIn.value = whole.texture;
+    quad.mesh.material = quad.lay;
     r.render(quad.scene, quad.cam);
     r.autoClear = auto;
     r.setClearColor(clear, alpha);
@@ -311,6 +320,8 @@ export class RoomAir {
     this.fires?.geometry.dispose();
     half?.dispose();
     half = null;
+    whole?.dispose();
+    whole = null;
   }
 }
 /** How brightly the fires burn just now. */
