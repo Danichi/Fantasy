@@ -50,6 +50,28 @@ export function polyInside(poly: readonly P2[], u: number, v: number) {
   }
   return inside ? Math.sqrt(d) : -Math.sqrt(d);
 }
+/** The same for the long shoreline, asked thousands of times while the city is raised: each 16 m square of ground keeps the few edges that can be nearest there. */
+const near = new Map<number, { edges: Float64Array; sign: number }>();
+function shoreInside(poly: readonly P2[], u: number, v: number) {
+  const size = 16, R = size * 0.7072, i = Math.floor(u / size), j = Math.floor(v / size), key = i * 65536 + j;
+  let cell = near.get(key);
+  if (!cell) {
+    const cu = (i + 0.5) * size, cv = (j + 0.5) * size, mid = polyInside(poly, cu, cv), reach = Math.abs(mid) + 2 * R + 1e-6, edges: number[] = [];
+    if (Math.abs(mid) > R) for (let q = 0, p = poly.length - 1; q < poly.length; p = q++) {
+      const [ax, ay] = poly[p], ex = poly[q][0] - ax, ey = poly[q][1] - ay, k = 1 / (ex * ex + ey * ey), t = Math.max(0, Math.min(1, ((cu - ax) * ex + (cv - ay) * ey) * k));
+      if (Math.hypot(cu - ax - ex * t, cv - ay - ey * t) <= reach) edges.push(ax, ay, ex, ey, k);
+    }
+    near.set(key, (cell = { edges: Float64Array.from(edges), sign: mid > 0 ? 1 : -1 }));
+  }
+  const e = cell.edges;
+  if (!e.length) return polyInside(poly, u, v); // (an edge runs through this square)
+  let d = Infinity;
+  for (let k = 0; k < e.length; k += 5) {
+    const wx = u - e[k], wy = v - e[k + 1], t = Math.max(0, Math.min(1, (wx * e[k + 2] + wy * e[k + 3]) * e[k + 4])), dx = wx - e[k + 2] * t, dy = wy - e[k + 3] * t;
+    d = Math.min(d, dx * dx + dy * dy);
+  }
+  return cell.sign * Math.sqrt(d);
+}
 /** Signed distance to a turned rectangle: negative inside. */
 function rect(u: number, v: number, cu: number, cv: number, hu: number, hv: number, yaw = 0) {
   const c = Math.cos(yaw),
@@ -171,7 +193,7 @@ const rockD = (u: number, v: number) => {
 };
 /** Metres inside the shoreline (negative in the water), and which shore it is. */
 export function shoreAt(u: number, v: number) {
-  const land = polyInside(MAINLAND, u, v),
+  const land = shoreInside(MAINLAND, u, v),
     pier = pierD(u, v),
     mole = moleD(u, v),
     rock = rockD(u, v);
@@ -424,6 +446,35 @@ export function pavingAt(x: number, z: number) {
   return p;
 }
 const localGroundLow = (u: number, v: number) => hills(u, v);
+/** The street nearest a spot, for its stones to follow. */
+export const streetBeside = (u: number, v: number) => STREETS.find((s) => s.id === streetAt(u, v).id);
+/** Metres to the left (+) or right (-) of a street's middle line. */
+export function sideOf(s: Street, u: number, v: number) {
+  let best = Infinity, side = 0;
+  for (let i = 1; i < s.pts.length; i++) {
+    const a = s.pts[i - 1], b = s.pts[i], ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((u - a[0]) * ex + (v - a[1]) * ey) / (ex * ex + ey * ey)));
+    const dx = u - a[0] - ex * t, dy = v - a[1] - ey * t, d = Math.hypot(dx, dy);
+    if (d < best) (best = d), (side = d * (ex * dy - ey * dx < 0 ? 1 : -1));
+  }
+  return side;
+}
+/** How far inside the paving a spot lies (negative: outside), and whether that paving is a square's slabs rather than a street's setts. */
+export function pavedIn(u: number, v: number) {
+  const sh = shoreAt(u, v), slabs = Math.max(
+    -rect(u, v, PLAZA_RECT.at[0], PLAZA_RECT.at[1], PLAZA_RECT.hu + 5, PLAZA_RECT.hv + 4),
+    -rect(u, v, ACADEMY_FRAME.at[0], ACADEMY_FRAME.at[1], ACADEMY_FRAME.hu, ACADEMY_FRAME.hv, ACADEMY_FRAME.yaw),
+    -rect(u, v, CASTLE_FRAME.at[0], CASTLE_FRAME.at[1], CASTLE_FRAME.hu, CASTLE_FRAME.hv, CASTLE_FRAME.yaw),
+    -rect(u, v, BELVEDERE.at[0], BELVEDERE.at[1], BELVEDERE.hu, BELVEDERE.hv, BELVEDERE.yaw),
+    sh.pier, sh.mole,
+  );
+  if (sh.rock > sh.land && sh.rock > 0) return { in: 13.5 - Math.hypot(u - LIGHTHOUSE_LOCAL[0], v - LIGHTHOUSE_LOCAL[1]), slabs: true };
+  if (sh.d < -1) return { in: -9, slabs: false };
+  let street = -Infinity;
+  if (streetAt(u, v).edge < 12) for (const b of streetBoxes) if (u > b.u0 && u < b.u1 && v > b.v0 && v < b.v1) street = Math.max(street, b.s.half - nearest(b.s.pts, u, v).d);
+  // Yards behind the low town's houses are flagged too.
+  const yard = v < 125 && v > -350 && u > -115 ? Math.min((10 - localGroundLow(u, v)) * 0.8, 3) : -9;
+  return { in: Math.max(street, slabs, yard), slabs: slabs > street || yard > Math.max(street, slabs) };
+}
 
 // ---- places ------------------------------------------------------------------------------------
 export const WEST_GATE: P2 = at(-55, 101);

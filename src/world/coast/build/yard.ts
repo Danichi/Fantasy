@@ -40,8 +40,7 @@ export function stand(c: CoastYard, o: THREE.Group, x: number, y: number, z: num
     if (!mesh.isMesh) return;
     mesh.updateMatrixWorld(true);
     mesh.matrixAutoUpdate = false;
-    const mat = mesh.material as THREE.Material;
-    if (solid && (mat === c.m.mats.planks || mat === c.m.mats.timber || mat === c.m.mats.ashlar || mat === c.m.mats.rubble)) c.solids.add(mesh.geometry, mesh.matrixWorld);
+    if (solid && mesh.userData.walked) c.solids.add(mesh.geometry, mesh.matrixWorld);
   });
   return o;
 }
