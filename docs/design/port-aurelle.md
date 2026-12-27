@@ -49,6 +49,9 @@ Each view matches one reference painting. `PORT_VIEWS` in `src/world/port/yard.t
 - **Baked light.** `public/assets/port/light.bin` holds, for every half metre or so of the city: how much open sky it sees, the sunlight the stone around throws back in the morning and in the evening, and the light of lamps and windows after dark. The sun itself stays live. **After changing anything a quarter is built from, run `node tools/bake-port.mjs`** (a few minutes, no browser). A quarter that no longer fits its page logs a warning and is lit plainly until then.
 - **Pieces drop out with distance** by themselves: anything thin (`Mason.fine`) and whatever is laid inside `m.small(metres, ...)`.
 - **Paving** is the city's own (`port/build/paving.ts`), laid on the terrain's triangles; trees are the country's species (`port/build/grove.ts`); rooms behind shop windows and arches are worked out in the shader (`portRoom`).
+- **Walls differ by house.** `house()` picks its walls from `masonry` (squared stone, rubble, limewashed rubble, plaster) and the size of its stones; `town.ts` gives each quarter its own mixture: limewash by the water and in the low lanes, stone up the hill, rubble by the forges.
+- **Crags** (`cliffs.ts`) lay rock over the hill wherever it is too steep for turf. The paving stands level behind the quay walls, where the ground itself dips.
+- Each quarter's trade (drying fish and gutting benches in Netters' Basin, sealed bales and the tallyman on the Bonded Pier, straw and troughs at Kingsgate, anvils and coal in Forgewater, lamps and candles in Lantern Ward, books and glasses on the hill) is in `port/build/trades.ts`.
 - Goods, carts, washing, flags and lamps for the streets are in `port/build/wares.ts`; `port/build/dressing.ts` sets them out along kerbs, quays and the Exchange square, clear of doors, quest places, gangways and ladders.
 
 ### The building yard
