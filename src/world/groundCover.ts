@@ -5,6 +5,7 @@ import { roadCoverage } from './roadNetwork';
 import { heightAt, hasTile, LOCAL_R0, TILE } from './terrainHeight';
 import { reliefAt, RELIEF, WORLD_X0, WORLD_Z0, CELL, SEA_LEVEL } from './worldMap';
 import { cityGround } from './port/limits';
+import { cityGreen } from './port/greens';
 
 // What grows on the ground beyond the Glen and the coast, which have a painted
 // survey of their own (glen/fields.ts). Everywhere else the painted world map
@@ -26,6 +27,9 @@ const COAST = new Set<number>([RELIEF.deep, RELIEF.shelf, RELIEF.beach, RELIEF.s
 const STEP = 2, SQUARE = 32, N = SQUARE / STEP + 1, MOST = 700;
 const squares = new Map<number, Float32Array>();
 
+/** Work the ground out anew: something was built on it. */
+export const forgetCover = () => squares.clear();
+
 /** Are the heights under this square of ground here yet? (Asking for one that is not works a whole tile out on the spot.) */
 export function landReady(x: number, z: number, size: number) {
   if (Math.hypot(x, z) + size * 1.5 < LOCAL_R0) return true;
@@ -41,8 +45,10 @@ function survey(i: number, j: number) {
     let [grass, flower, tint] = blendedGround(x, z);
     const h = heightAt(x, z), slope = Math.hypot(heightAt(x + 2.5, z) - h, heightAt(x, z + 2.5) - h) / 2.5;
     const water = landscapeWaterAt(x, z);
+    const city = cityGround(x, z, 0), green = city && h > SEA_LEVEL + 1.5 && cityGreen(x, z);
+    if (green) (grass = Math.max(grass, 0.85)), (flower = Math.max(flower, 0.5)), (tint = 0); // (the painted map has sea under the lighthouse)
     if (
-      waterSurfaceAt(x, z) !== null || cityGround(x, z, 0) || (inElvenForest(x, z) && forestTrailDistance(x, z) < 2.7) ||
+      waterSurfaceAt(x, z) !== null || (city && !green) || (inElvenForest(x, z) && forestTrailDistance(x, z) < 2.7) ||
       (water && h < water.level + 0.3) || landscapeTrailDistance(x, z) < 1.7
     ) continue;
     // Beach sand only near the waterline: above it, the grass comes back.

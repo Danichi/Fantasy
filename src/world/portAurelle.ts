@@ -21,6 +21,8 @@ import { buildGreenery } from './port/build/greenery';
 import { buildCliffs } from './port/build/cliffs';
 import { buildDressing } from './port/build/dressing';
 import { buildPaving } from './port/build/paving';
+import { stampCity } from './port/greens';
+import { forgetCover } from './groundCover';
 
 // Port Aurelle, raised from the plan in portCity.ts. Each quarter is its own
 // file under port/build and lays its stones through one Mason, so the whole
@@ -66,7 +68,8 @@ export function buildPortAurelle(scene: THREE.Scene, mats: WorldMats, _fx: FX | 
   dressStories(y, kit);
   y.clearings.push([PORT_CIRCLE.x, PORT_CIRCLE.z, PORT_CIRCLE.r]);
   m.charts!.close();
-  m.finish();
+  stampCity(m.finish());
+  forgetCover();
   if (m.charts!.sink) Object.assign(window, { portBake: m });
   else void m.light.load(m.charts!.pages, m.charts!.rows);
   const unlook = beforeView((eye) => m.look(eye));
