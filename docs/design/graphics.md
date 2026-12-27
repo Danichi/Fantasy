@@ -80,7 +80,8 @@ brings the parts that fit an open world with a day cycle.
 
 ### Interiors (`src/world/interior.ts`)
 
-Standard rooms (homes, taverns, shops, smithies) now have:
+Port Aurelle's rooms, ship cabins and every guild hall are the newer kind, below. The other
+towns' standard rooms (homes, taverns, shops, smithies) have:
 
 - **Sunlight through the windows** on one side: a shadow-casting spot light
   just inside each pane, projecting the window's panes through a cookie
@@ -92,6 +93,40 @@ Standard rooms (homes, taverns, shops, smithies) now have:
 - **Floor grime**: mud tracked in from the door, straw, old stains and dust
   along the walls (a procedural decal atlas, no downloads).
 - A lower fill light and ambient level, so the window light does the work.
+
+### Rooms with baked light (`src/world/rooms/`)
+
+A room is planned in room coordinates (x across, z from the back wall to the door) and built
+in a few milliseconds from code: `aurelle.ts` (the rooms), `guild.ts`, `under.ts` (the
+undercity), `shell.ts` (floors, walls, ceilings, arcades, stairs), `dress.ts` (furniture and
+clutter), `kit.ts` (the geometry: one mesh per material).
+
+- **Bounced light** is solved in a worker when the door opens (`trace.ts`, `bake.ts`): the
+  kit tells the solver about its walls, tables and lamps as boxes; every texel (about 14,000,
+  a hand's breadth each) and every probe in the air looks along 64 rays, at each window
+  and at each lamp, once. What each ray met is kept, so a new hour only sends light round
+  the same rays again. The result is two small lightmaps (daylight; lamps, which flicker and
+  dim on their own) and a grid of probes for small things, people and relief.
+- **Lamps cost nothing.** Only the sun (or the moon) is a real light in here, with one
+  shadow map fitted to the room.
+- **Beams** (`air.ts`) are worked out in closed form, window by window, bars included, at
+  half size, and sharpened by the depth of the picture. Dust hangs in them; flames are small
+  quads.
+- **Floors** that `look.mirror` marks draw the room again from below at 512 pixels, every
+  other frame, blurred by their roughness. Everything else reflects one picture of the room
+  taken from its middle and cast on its walls.
+- **Surfaces and props** are Poly Haven's, graded and packed by `tools/pack-rooms.mjs` into
+  `public/assets/rooms`.
+- `RoomLook` holds a room's dials: which way the sun comes in, what lies outside, haze,
+  wetness, mirror, how much the lamps burn by day.
+- **Cost** at `medium`: 80,000 to 320,000 triangles and 65 to 90 draws, shadows included, against
+  about 170,000 and 160 to 430 before (without the hero). Solving takes 0.5 to 1.7 s in the worker
+  while the door opens. `tests/aurelle-rooms.spec.ts` walks every room.
+- To look at one alone: `/rooms.html?room=Exchange&hour=17.5` (`src/world/rooms/yard.ts`).
+
+A new room: write a function like the others in `aurelle.ts` and name it in `aurelleRoom`.
+Declare furniture with `d.` where it exists: it adds its own collider and its own box for the
+light. Keep the picture's alpha alone when drawing over it: it says how wet a thing is.
 
 ## Light and air (2026-12-25)
 
@@ -246,11 +281,9 @@ branches first.
 
 ## Not done yet
 
-- **Pre-computed bounce light** (the multi-bounce GI Afterlight bakes) for
-  interiors and dungeons. The window light, ambient occlusion and grade carry
-  most of the look for now.
+- **Baked bounce light** in other towns' rooms and in dungeons (Port Aurelle and the guild
+  halls have it).
 - **Outdoor clutter decals** (litter, leaves) around buildings.
 - **Grass and trees** are still the stylised meshes, which now stand out next
   to the photographed ground.
-- The grand rooms (palace, temple, library) and the undercity don't have
-  window sunlight yet.
+- The grand rooms outside Port Aurelle (palace, temple) don't have window sunlight yet.

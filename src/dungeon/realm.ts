@@ -23,6 +23,7 @@ import type { FX } from '../fx/particles';
 import type { HUD } from '../ui/hud';
 import type { Rewards } from '../progression/progression';
 import { Interior, type LightLender } from '../world/interior';
+import { setStage } from '../world/rooms/light';
 import type { Door, InteriorKind } from '../world/doors';
 import type { WorldMats } from '../world/buildings';
 
@@ -205,6 +206,7 @@ export class Realm {
     readonly cryptDoor: THREE.Vector3,
     readonly mineDoor: THREE.Vector3,
   ) {
+    setStage(r);
     this.overworldInteractables.push({
       pos: cryptDoor,
       radius: 3.2,
@@ -602,6 +604,8 @@ export class Realm {
     const it = new Interior(door, kind, this.r.scene, mats, () => void this.leaveInterior(), lights, onInspect);
     this.interior = it;
     setGroundOverride(it.groundAt);
+    // (furnished and lit before the door opens on it; never waited for long)
+    const ready = Promise.race([it.ready, new Promise((r) => setTimeout(r, 9000))]);
     this.interiorExtras = this.onInterior?.(it) ?? [];
     this.player.teleport(it.spawn.clone().setY(it.spawn.y + 0.3));
     this.player.yaw = it.spawnYaw;
@@ -609,7 +613,7 @@ export class Realm {
     this.cam.yaw = it.spawnYaw;
     this.cam.distance = 2.8; // close in under the beams
     this.cam.snapTo(this.player.pos);
-    await new Promise((r) => setTimeout(r, 120));
+    await Promise.all([ready, new Promise((r) => setTimeout(r, 120))]);
     await this.hud.fade(false);
     this.busy = false;
   }

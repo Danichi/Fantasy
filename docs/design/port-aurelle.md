@@ -27,6 +27,26 @@ There are four berths along the pier’s sheltered side for owned ships, and a s
 
 The old customs vault, Quiet Landing and flooded cistern share the undercity. The red-hand trapdoor still follows the existing Quiet Hands quest. The old customs and pump-house doors provide additional entrances. The lighthouse has a separate two-level signal interior, machinery well and walkable gallery.
 
+## Indoors
+
+Every door in the city opens on a room planned for it, with its own light (how it works: [graphics.md](graphics.md)). The rooms are in `src/world/rooms/aurelle.ts`, the Guild in `guild.ts`, the undercity in `under.ts`.
+
+| Room | What it is about |
+|---|---|
+| Merchants’ Exchange | The grand room: tall windows, waxed parquet, an aisle of columns, the ship model at the door |
+| Academy Library | A vaulted hall of books, Mell's desk before the great window |
+| Salty Anchor, Netmaker's Arms | Bar, casks and hearth under a beamed ceiling, tables in the window light |
+| Drowned Lantern | The same below the street: brick vault, wet flags, green lamps |
+| Netters' Communal Kitchen | Two long tables and one fire |
+| Aurelle Light | The lens on its stone pier, the gallery round it, the clockwork below |
+| Undercity | The tunnel, the Quiet Hands' den, the canal landing, the cistern under its grate |
+| Adventurer's Guild | Quest Wall, common room, and the gallery with the Hunt Map |
+| Citadel, Assembly Hall, dormitory, Armoury | The Academy's working rooms |
+| Customs House, Bonded Warehouse, Fish Market, Coach House, Expedition Office | The harbour's trades |
+| Shipwrights, Foundry, Sail Loft | A hull on the stocks, the forge, a sail on the table |
+| Apothecary, chandlers, rings, oysters | Shops, each with its own stock |
+| Homes | Merchant, scholar, goldsmith, cloth, captain, keeper, court lodgings |
+
 ## The five views
 
 Each view matches one reference painting. `PORT_VIEWS` in `src/world/port/yard.ts` holds the cameras.

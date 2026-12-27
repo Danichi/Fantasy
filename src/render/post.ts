@@ -8,6 +8,7 @@ import { surfaceGL, surfaceUniforms } from './surfaceWeather';
 import {airUniforms} from './atmosphere';
 import { WaterOptics, waterGL } from './waterOptics';
 import * as THREE from 'three';
+import type { RoomEye } from './renderer';
 
 /** How much of the picture belongs to the Dark (0..1): `render/darkAir.ts` lights it, the grade here steps aside for it. */
 export const DARK = { value: 0 };
@@ -466,6 +467,8 @@ export class Post {
   private lampLook=0;
   readonly indirect=new Irradiance();
   outdoors=true;
+  /** the room you are in, when it lights itself (render/renderer.ts) */
+  room:RoomEye|null=null;
   private lastOutdoors=true;
   readonly water = new WaterOptics();
   private scene: THREE.WebGLRenderTarget;
@@ -609,6 +612,7 @@ export class Post {
 
     R.toneMapping = THREE.NoToneMapping; // tone mapping happens in the final pass
     this.water.capture(R,scene,camera,this.scene);
+    this.room?.after(R,camera,this.scene);
 
     const u = this.finalMat.uniforms, pass=(m:THREE.ShaderMaterial,t:THREE.WebGLRenderTarget|null)=>this.pass(m,t), sun=this.sunlight;
     (u.uProjInv.value as THREE.Matrix4).copy(camera.projectionMatrixInverse);
@@ -625,7 +629,7 @@ export class Post {
 
     const far=this.outdoors&&this.thrift<2&&this.far.update(R,scene,camera,sunDir,sun.reach,Q.shadowMapSize);
     u.farOn.value=far;
-    this.indirect.update(R,scene,camera,this.scene,dt,pass);
+    if(!this.room)this.indirect.update(R,scene,camera,this.scene,dt,pass);
     // The air: lamps and beams near you, the clouds' shadow over the land, and the light between.
     this.lampSites.length=0;
     if(this.outdoors&&sun.lit>.01){

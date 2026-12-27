@@ -15,6 +15,14 @@ import { cover } from '../world/glen/woodlot';
 export const SUN_DIR = new THREE.Vector3(-0.415, 0.557, 0.732).normalize();
 export const FOG_COLOR = new THREE.Color(0xcfe7ef);
 
+/** What a room with its own light does for the renderer. */
+export interface RoomEye {
+  aim(sun: THREE.DirectionalLight): void;
+  before(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.PerspectiveCamera): void;
+  /** over the finished picture, before the screen effects */
+  after(r: THREE.WebGLRenderer, camera: THREE.PerspectiveCamera, target: THREE.WebGLRenderTarget): void;
+}
+
 export class Renderer {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
@@ -99,6 +107,8 @@ export class Renderer {
     window.addEventListener('resize', () => this.resize());
   }
 
+  /** the room you are in, if it has light of its own (world/rooms/light.ts): it aims the sun, and draws its mirror and its beams */
+  room: RoomEye | null = null;
   /** half the width of the square of ground that has moving shadows */
   private shadowReach = 42;
   private configureShadow() {
@@ -272,6 +282,7 @@ export class Renderer {
 
   /** Keep the shadow frustum centred on the player so it stays sharp. */
   followShadow(focus: THREE.Vector3) {
+    if (this.room) { this.room.aim(this.sun); this.shadowReach = 0; return; }
     this.groundY += (focus.y - this.groundY) * (Math.abs(focus.y - this.groundY) > 40 ? 1 : 0.04);
     focus = this.reachShadow(focus);
     const texel = (this.shadowReach * 2) / Q.shadowMapSize;
@@ -409,7 +420,11 @@ export class Renderer {
   private draw(dt: number, surface: number | null) {
     renderRiverMirror(this.renderer, this.scene, this.camera);
     this.reflect?.(this.renderer, this.scene, this.camera);
-    if (this.post) this.post.render(this.scene, this.camera, SUN_DIR, dt);
+    this.room?.before(this.renderer, this.scene, this.camera);
+    if (this.post) {
+      this.post.room = this.room;
+      this.post.render(this.scene, this.camera, SUN_DIR, dt);
+    }
     else if(surface!==null && this.camera.position.y < surface){
       const old=this.scene.fog;
       this.scene.fog=new THREE.FogExp2(0x16434b,.135);
