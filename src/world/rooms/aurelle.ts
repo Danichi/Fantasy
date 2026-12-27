@@ -294,7 +294,7 @@ function signal(r: Room) {
   k.at(left + 0.95, 1.2, Math.PI / 2, () => { const y = d.table(1.5, 0.6, { h: 0.76 }); d.openBook(0, y, 0); d.candle(0.5, y, 0, true, 1.6); }, 4.05);
   k.at(right - 1.0, back + 0.55, 0, () => { gear(r, -0.3, 1.0, 0.1, 0.3); gear(r, 0.16, 1.24, 0.1, 0.2); k.box('joinery', 1.3, 1.7, 0.1, 0, 0.85, 0, OAK); }, 0);
   d.lantern(left + 1.7, 2.6, -1.2, 3.9, 6); on(r, 'e', back + 2.8, () => d.sconce(2.0)); on(r, 's', 2.9, () => d.sconce(2.0));
-  r.inspect(left + 1.6, 2, 'Read Edda’s signal book', 'Two flashes: the main channel. Three flashes: a signal retired forty years ago. Edda has underlined the distinction twice.');
+  r.inspect(left + 2.2, 2, 'Read Edda’s signal book', 'Two flashes: the main channel. Three flashes: a signal retired forty years ago. Edda has underlined the distinction twice.');
   r.inspect(right - 1, back + 1.5, 'Inspect the shutter mechanism', 'A hand crank, a brass timing wheel and an older shutter cut with fresh tool marks. The public lamp could have been copied from below.');
   r.spot('signal', 0, back + 1.4, 0, 4.1);
 }
@@ -337,7 +337,7 @@ function chartRoom(r: Room) {
   on(r, 's', -5.8, () => framed(r, 'chart', 1.7, 1.2, 0, 2.2));
   d.chandelier(0, H - 2.6, 0, H, 1.3, 22);
   for (const x of [-W * 0.23, 0, W * 0.23]) k.at(x, back, 0, () => d.sconce(2.2, false, 1.8));
-  r.inspect(0, 0, 'Study the approaches chart', 'Reefs, channels and signal bearings, corrected in a careful hand after every winter storm. An older channel is crossed out in red.');
+  r.inspect(0, 1.15, 'Study the approaches chart', 'Reefs, channels and signal bearings, corrected in a careful hand after every winter storm. An older channel is crossed out in red.');
 }
 /** The Academy's mess and assembly hall. */
 function assembly(r: Room) {
@@ -463,7 +463,7 @@ function warehouse(r: Room) {
   k.at(2.6, 1.2, 0.5, () => { k.box('boards', 0.7, 0.05, 1.3, 0, 0.26, 0, { tint: '#b3a088' }); for (const a of [-1, 1]) for (const b of [-1, 1]) k.cyl('joinery', 0.11, 0.06, a * 0.3, 0.11, b * 0.45, OAK, 12, 0, 0, Math.PI / 2); k.cord('joinery', [[-0.3, 0.28, 0.6], [-0.3, 1.0, 0.85], [0.3, 1.0, 0.85], [0.3, 0.28, 0.6]], 0.02, OAK, 6); d.sack(0, 0.29, -0.2, 1.1); });
   d.lantern(-0.6, 3.0, 0.6, 5.0, 10); d.lantern(-0.6, 3.0, back + 3.4, 5.0, 9); d.litter(W, D, 'straw', 46, (x) => Math.abs(x) < W / 2 - 3); d.litter(W, D, 'paper', 3);
   r.inspect(0, back + 2, 'Read Renn’s private cargo tally', 'Renn’s private cargo tally. The pages record people, work and promises that keep the harbour running.');
-  r.inspect(left + 2, 0, 'Inspect the company marks', 'Fresh Renn Maritime paint barely covers a fishing cooperative’s stamp. A smaller mark records the date of insurance.');
+  r.inspect(left + 2.6, 0, 'Inspect the company marks', 'Fresh Renn Maritime paint barely covers a fishing cooperative’s stamp. A smaller mark records the date of insurance.');
   void right;
 }
 /** The fish market: wet flags, slabs of ice and silver, gulls' light from the quay. */
@@ -563,7 +563,7 @@ function sailLoft(r: Room) {
   on(r, 's', -2.7, () => { k.box('joinery', 1.7, 0.1, 0.04, 0, 1.9, 0.03, OAK); for (let i = 0; i < 6; i++) d.coat; for (let i = 0; i < 5; i++) { const pts: V3[] = []; for (let j = 0; j <= 14; j++) { const a = (j / 14) * 6.283; pts.push([-0.65 + i * 0.32 + Math.cos(a) * 0.12, 1.66 + Math.sin(a) * 0.22, 0.08]); } k.cord('plain', pts, 0.016, { tint: '#c4a878' }, 5); } });
   d.lantern(-1.6, 2.7, 0, 3.0, 5); d.lantern(1.8, 2.7, 0.4, 3.0, 5);
   r.keeper(-W * 0.18, -2.1, 0);
-  r.inspect(0, 0, 'Inspect the cutting pattern', 'A cutter’s mainsail, annotated with repair patches and measurements in three different hands.');
+  r.inspect(0, 1.4, 'Inspect the cutting pattern', 'A cutter’s mainsail, annotated with repair patches and measurements in three different hands.');
 }
 function expedition(r: Room) {
   const { k, d, W, D } = r, back = -D / 2, left = -W / 2, right = W / 2;
@@ -578,7 +578,7 @@ function expedition(r: Room) {
   for (let i = 0; i < 4; i++) k.prop(i % 2 ? 'lanternDrop' : 'lanternWood', left + 1.5 + i * 0.36, 0, 3.9 + (i % 2) * 0.1, i);
   shelfUnit(r, 'w', back + 1.3, 2.2, 2.3, ['boxes', 'jars', 'cloth', 'bottles', 'odds']); on(r, 'n', right - 1.0, () => d.pegs(1.5, 1.9)); on(r, 'n', right - 1.0, () => { for (let i = 0; i < 3; i++) k.prop('axe', -0.4 + i * 0.4, 0.2, 0.14, 0, { rz: 0.08 }); });
   on(r, 's', -3.4, () => { k.prop('ladder', 0, 0, 0.3, 0, { rx: -0.12 }); }); d.rug(0, 1.0, 2.4, 3.0, 0, 1); d.wheel(0, 2.7, 0.6, 3.7, 0.75, 9, 12);
-  r.inspect(0, back + 2, 'Read Bruni’s packing list', 'Lanterns tested. Rope inspected. Food for the crossing and seven days beyond it. Every box carries a second signature.');
+  r.inspect(0, back + 2.7, 'Read Bruni’s packing list', 'Lanterns tested. Rope inspected. Food for the crossing and seven days beyond it. Every box carries a second signature.');
 }
 
 // ---- shops --------------------------------------------------------------------------------------------------------

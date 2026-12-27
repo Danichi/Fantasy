@@ -11,10 +11,11 @@ test('every room of Port Aurelle is planned, and all of it can be reached on foo
     g.realm.overworldInteractables.find((x: { pos: { x: number; z: number }; label: () => string }) => Math.hypot(x.pos.x - door.pos.x, x.pos.z - door.pos.z) < 0.4 && /^Enter/.test(x.label())).action();
     await wait(50);
     while (g.realm.busy) await wait(50);
-    const Interior = g.realm.interior.constructor, mats = g.realm.interior.m, own = g.realm.interior, out = [];
+    const Interior = g.realm.interior.constructor, mats = g.realm.interior.m, out = [];
     const near = g.doors.filter((d: { pos: { x: number; z: number } }) => Math.hypot(d.pos.x - door.pos.x, d.pos.z - door.pos.z) < 700);
     const seen = new Set();
     for (const d of near) {
+      if (/farm/.test(d.name ?? '')) continue; // (outside the walls: a country house)
       const key = `${d.name} ${d.kind} ${d.spec.w} ${d.spec.d}`;
       if (seen.has(key)) continue;
       seen.add(key);
@@ -43,10 +44,8 @@ test('every room of Port Aurelle is planned, and all of it can be reached on foo
       out.push({ key, planned: !!it.light, exit: /Leave|Climb/.test(it.interactables[0].label()), stands: !!free[si + nx * sj], room: been.reduce((a: number, b: number) => a + b, 0) * S * S, far });
       it.dispose();
     }
-    void own;
     return out;
   });
-  console.log(rooms.map((r) => `${r.key}: ${r.planned ? '' : 'OLD '}${r.stands ? '' : 'STUCK '}${r.room.toFixed(0)} m2 ${r.far.join(', ')}`).join('\n'));
   expect(rooms.length).toBeGreaterThan(25);
   expect(rooms.filter((r) => !r.planned || !r.exit || !r.stands || r.far.length)).toEqual([]);
 });
