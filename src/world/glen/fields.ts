@@ -377,6 +377,9 @@ export const countryGL = `
  natural=mix(natural,natural*vec3(1.42,1.12,.72),gold*(.4+.5*broad)*(1.-wheat));
  meadow*=.44+.39*streaks+.44*ripple+.22*broad+.31*dither;
  natural=mix(natural,meadow,(1.-wheat)*smoothstep(9.,50.,dist)*.84);
+ // Underfoot the short turf of the moor is as dark as the grass is at its roots, so no bald earth shows between.
+ float roots=coastal*(1.-wheat)*(1.-.55*gold)*(1.-smoothstep(16.,52.,dist));
+ natural=mix(natural,mix(vec3(.052,.108,.052),vec3(.128,.205,.075),clamp(textureGrass.g*2.6+.5*dither,0.,1.)),roots*.8);
  // Both teams follow the bend, but each wheel path wanders a little.
  float side=(land.g*255.-128.)/21.;
  float meander=.13*sin(.167*along+2.4*patchN.g)+.066*sin(.43*along+.75*side)+.08*dither;
