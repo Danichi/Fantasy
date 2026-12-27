@@ -21,7 +21,7 @@ export function levelQuays() {
 }
 
 export function buildPaving(y: PortYard) {
-  const m = y.m, up: V3 = [0, 1, 0], level = levelQuays();
+  const m = y.m, up: V3 = [0, 1, 0], level = levelQuays(), basin = along(BASIN_QUAY, 2);
   for (let v = -544; v < 304; v += BLOCK) for (let u = -352; u < 480; u += BLOCK) {
     if (pavedIn(u + BLOCK / 2, v + BLOCK / 2).in < -BLOCK) continue;
     const inside = Array.from({ length: (N + 1) ** 2 }, (_, i) => pavedIn(u + (i % (N + 1)) * STEP, v + Math.floor(i / (N + 1)) * STEP).in);
@@ -35,7 +35,9 @@ export function buildPaving(y: PortYard) {
       const hs = [h(i, j), h(i + 1, j), h(i, j + 1), h(i + 1, j + 1)];
       if (Math.min(...hs) < -0.6) return null; // (over a quay's edge)
       const cu = u + (i + 0.5) * STEP, cv = v + (j + 0.5) * STEP, at = pavedIn(cu, cv), s = streetBeside(cu, cv), quay = s && ['quay', 'pier', 'mole', 'tavern'].includes(s.id);
-      const ways = corners.map((c, e): P2 => [s && !(at.slabs && !quay) ? sideOf(s, cu + ((e & 1) - 0.5) * STEP, cv + ((e >> 1) - 0.5) * STEP) : 90, inside[c]]);
+      // The basin's apron joins on here: no kerb, so no gutter and no ragged edge.
+      const joins = basin.some((p) => (p.u - cu) ** 2 + (p.v - cv) ** 2 < 49);
+      const ways = corners.map((c, e): P2 => [s && !(at.slabs && !quay) ? sideOf(s, cu + ((e & 1) - 0.5) * STEP, cv + ((e >> 1) - 0.5) * STEP) : 90, joins ? Math.max(inside[c], 3) : inside[c]]);
       // (a cell that straddles the middle of the way must not fold over)
       return { mat: at.slabs || quay ? 'paving' : 'setts', tint: tone(TINT.white, at.slabs ? 1 : 0.94), ways };
     });
