@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { Q } from '../core/settings';
 
 // One picture, one place in memory. A dozen parts of the world wear the same
 // timber, plaster and stone, and each used to load and upload its own copy: a
@@ -22,7 +23,7 @@ T.TextureLoader.prototype.load = function (this: T.TextureLoader, url: string, o
   pictures.set(key, mine);
   new T.ImageLoader(this.manager).setCrossOrigin(this.crossOrigin).setPath(this.path).load(url, (image) => {
     mine.ready = true;
-    mine.source.data = image;
+    mine.source.data = fitted(image, url) as HTMLImageElement;
     mine.source.needsUpdate = true;
     for (const w of mine.waiting) w.t.version++;
     for (const w of mine.waiting) w.done?.(w.t);
@@ -33,3 +34,24 @@ T.TextureLoader.prototype.load = function (this: T.TextureLoader, url: string, o
   });
   return t;
 };
+
+/** Lettering, maps and cut-outs keep their size: small print goes to mush, and leaves lose the colour round their edges. */
+const KEEP = /(aggregate|frame|ribbon|arms|sign|banner|map|tree\d?|atlas|alphabet)\w*\.webp$/;
+/**
+ * The full pictures take a gigabyte and a half on the graphics chip, and a chip
+ * built into the processor borrows that from the machine's own memory. Below
+ * full detail the picture on screen is smaller too, so stone and timber come at
+ * half their size, a quarter of the memory.
+ */
+function fitted(image: HTMLImageElement, url: string): HTMLImageElement | HTMLCanvasElement {
+  const w = image.naturalWidth, h = image.naturalHeight, most = /sky\.webp$/.test(url) ? 3072 : 1024;
+  if (Q.detail >= 1 || Math.max(w, h) <= most || KEEP.test(url)) return image;
+  const c = document.createElement('canvas'), k = most / Math.max(w, h);
+  c.width = Math.round(w * k);
+  c.height = Math.round(h * k);
+  const pen = c.getContext('2d');
+  if (!pen) return image;
+  pen.imageSmoothingQuality = 'high';
+  pen.drawImage(image, 0, 0, c.width, c.height);
+  return c;
+}

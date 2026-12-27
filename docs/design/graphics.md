@@ -124,6 +124,10 @@ What a frame is made of, in order. Everything after the scene is a full-screen p
 
 ## Settings and speed
 
+Below High the pictures of stone, timber and cloth are loaded at 1024 across instead of
+2048 (`fitted` in `sharedImages.ts`), about 390 MB less on the graphics chip. Pictures
+with see-through parts and lettering keep their size. Changing it needs a restart.
+
 Settings, Graphics (title and pause screens, `src/ui/graphicsMenu.ts`) has five
 presets, Very low to Ultra, and every option on its own. They live in
 `src/core/settings.ts`: `G` holds the choices, `Q` the numbers behind them.
