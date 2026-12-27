@@ -18,12 +18,15 @@ test('walk into the inn and step back out onto the doorstep', async ({ game }) =
       while (!f() && performance.now() - t0 < ms * slow) await wait(50);
       return f();
     };
-    const lights = () => { let n = 0; g.r.scene.traverse((o: { isLight?: boolean }) => o.isLight && n++); return n; };
-    const inn = g.doors.find((d: { keeper?: string }) => d.keeper === 'innkeeper');
-    const out: Record<string, unknown> = { doors: g.doors.length, lights0: lights() };
+    // (lamps and fires; the sun through a window is a light of the room's own)
+    const lights = () => { let n = 0; g.r.scene.traverse((o: { isPointLight?: boolean }) => o.isPointLight && n++); return n; };
+    const inn = g.doors.find((d: { kind: string; name?: string }) => d.kind === 'tavern' && d.name);
+    const out: Record<string, unknown> = { doors: g.doors.length, name: inn.name };
+    g.terrain.warm(inn.pos);
     // Stand on the doorstep: the prompt offers the door.
     g.player.teleport(new T.Vector3(inn.pos.x, inn.pos.y + 0.4, inn.pos.z));
     await (window as any).waitSteps(20);
+    out.lights0 = lights(); // (counted here: the inn's own neighbourhood brings some along)
     out.doorPrompt = prompt();
     await press();
     out.entered = await until(() => g.realm.mode === 'interior' && !g.realm.busy);
@@ -45,13 +48,13 @@ test('walk into the inn and step back out onto the doorstep', async ({ game }) =
     return out;
   }, SLOW);
   expect(res.doors).toBeGreaterThan(100);
-  expect(res.doorPrompt).toBe('Enter the Wayfarer Inn');
+  expect(res.doorPrompt).toBe('Enter ' + res.name);
   expect(res.entered).toBe(true);
   expect(res.kind).toBe('tavern');
   expect(res.lightsIn).toBe(res.lights0);
   expect(res.inRoom).toBe(true);
   expect(res.stillInRoom).toBe(true);
-  expect(res.exitPrompt).toBe('Leave the Wayfarer Inn');
+  expect(res.exitPrompt).toBe('Leave ' + res.name);
   expect(res.left).toBe(true);
   expect(res.backAtDoor).toBe(true);
   expect(res.lights1).toBe(res.lights0);
