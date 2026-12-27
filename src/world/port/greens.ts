@@ -50,6 +50,6 @@ export function cityGreen(x: number, z: number) {
   if (!laid) return false;
   const i = Math.floor(x - PORT_ORIGIN[0] - U0), j = Math.floor(z - PORT_ORIGIN[1] - V0);
   if (i < 1 || j < 1 || i >= W - 1 || j >= H - 1) return true;
-  for (let b = -1; b < 2; b++) for (let a = -1; a < 2; a++) if (laid[(j + b) * W + i + a]) return false;
-  return true;
+  const k = j * W + i;
+  return !(laid[k] || laid[k - 1] || laid[k + 1] || laid[k - W] || laid[k + W]);
 }
