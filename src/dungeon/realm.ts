@@ -604,8 +604,8 @@ export class Realm {
     const it = new Interior(door, kind, this.r.scene, mats, () => void this.leaveInterior(), lights, onInspect);
     this.interior = it;
     setGroundOverride(it.groundAt);
-    // (furnished and lit before the door opens on it; never waited for long)
-    const ready = Promise.race([it.ready, new Promise((r) => setTimeout(r, 9000))]);
+    // (furnished and lit before the door opens on it: before that there is nothing to see)
+    const ready = Promise.race([it.ready, new Promise((r) => setTimeout(r, 25000))]);
     this.interiorExtras = this.onInterior?.(it) ?? [];
     this.player.teleport(it.spawn.clone().setY(it.spawn.y + 0.3));
     this.player.yaw = it.spawnYaw;
