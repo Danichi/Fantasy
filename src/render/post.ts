@@ -210,7 +210,7 @@ const FINAL_VERT = /* glsl */ `
     }
   }`;
 const FINAL_FRAG = /* glsl */ `
-  uniform float overcast, valleyMist;
+  uniform float overcast, valleyMist, airFloor;
   uniform sampler2D tColor, tDepth, tBloom, tNoise;
   uniform mat4 uProjInv, uCamWorld;
   uniform vec3 uCamPos, uSunDir, uSunColor, uHazeColor;
