@@ -129,7 +129,12 @@ diffuseColor.rgb *= vTint.rgb * 2.0;
 #ifdef ROOM_BROAD
   // The same picture seen broadly over itself: no two metres alike, and no repeat to see.
   {
-    vec3 wide = texture2D( map, vMapUv * 0.171 + 0.37, 2.0 ).rgb, mean = textureLod( map, vMapUv, 12.0 ).rgb;
+    #ifdef ROOM_WALL
+      const float soft_ = 5.0;
+    #else
+      const float soft_ = 3.0;
+    #endif
+    vec3 wide = textureLod( map, vMapUv * 0.171 + 0.37, soft_ ).rgb, mean = textureLod( map, vMapUv, 12.0 ).rgb;
     diffuseColor.rgb *= mix( vec3( 1.0 ), clamp( wide / max( mean, 0.004 ), 0.55, 1.6 ), 0.55 );
   }
 #endif
