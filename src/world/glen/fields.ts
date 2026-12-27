@@ -330,6 +330,7 @@ export function prepareFields() {
       texture.magFilter = T.LinearFilter;
       texture.minFilter = T.LinearMipmapLinearFilter;
       texture.generateMipmaps = true;
+      texture.onUpdate = () => { (texture.image as { data: unknown }).data = null; texture.onUpdate = null; }; // (the card has it now)
       texture.needsUpdate = true;
       fieldMap.value = texture;
       bakeSurvey();

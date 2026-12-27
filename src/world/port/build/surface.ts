@@ -129,8 +129,8 @@ void portBounce(inout vec3 irradiance, inout vec3 ibl, inout vec3 radiance, vec3
     float back = portLm.g * portLm.g * uPortSun.x + portLm.b * portLm.b * uPortSun.y;
     irradiance += directionalLights[0].color * stone * back * 1.15 * portAO;
   #endif
-  irradiance += vec3(1., .56, .22) * (portLm.a * portLm.a * uPortSun.z * 26.) * mix(1., portAO, .6);
-  irradiance += vec3(.55, .62, .85) * uPortSun.z * (.07 + .16 * sky) * portAO;
+  irradiance += vec3(1., .56, .22) * (portLm.a * portLm.a * uPortSun.z * 32.) * mix(1., portAO, .6);
+  irradiance += vec3(.55, .62, .85) * uPortSun.z * (.17 + .2 * sky) * portAO;
   radiance *= mix(smoothstep(.05, .75, open), 1., .12);
 }
 `;
@@ -276,6 +276,8 @@ export function solidMaterial(light: PortLight, aniso: number, own: (t: THREE.Te
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
       t.anisotropy = srgb ? aniso : Math.min(4, aniso);
       t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter;
+      // (the card keeps them; the copy in memory can go)
+      t.onUpdate = () => { for (const m of t.mipmaps!) (m as { data: unknown }).data = null; t.onUpdate = null; };
       t.needsUpdate = true;
       u[key].value.dispose();
       u[key].value = t;
@@ -392,6 +394,12 @@ vec2 portDx, portDy;
   col *= mix(vec3(1.), slate ? vec3(.55, .56, .6) : vec3(.47, .42, .34), grime * (.55 + .45 * joint + .35 * (1. - lum)));
   // Edges and high faces of the stone are rubbed pale.
   if (stone && !street) col *= 1. + .13 * smoothstep(.62, .95, high) * (1. - grime);
+  // Straw and hay: the plain stone's picture gives way to stalks, laid along the bale.
+  if (L == ${LAYER.plain}. && abs(tint.g / tint.r - .65) < .07 && abs(tint.b / tint.r - .16) < .06) {
+    float stalk = texture2D(tPortNoise, uv * vec2(.55, 7.3)).a * .55 + texture2D(tPortNoise, uv * vec2(1.3, 15.1) + .37).a * .45;
+    col = tint * (.34 + 1.05 * smoothstep(.28, .74, stalk)) * mix(vec3(1.), vec3(.93, .97, .8), broad.r);
+    portRough = .95;
+  }
   float wet = uStyleWet;
   // Moss: on what faces the sky or the north, out of the joints first.
   if (stone || wood) {
@@ -431,7 +439,7 @@ vec2 portDx, portDy;
     // Puddles lie where the stones have sunk: a few on a dry day, most of the street in the rain.
     float dip = broad.g * .46 + fine.r * .42 + .16 * gutter + .1 * rut;
     dip_ = dip;
-    pool = smoothstep(.70, .735, dip + wet * .085 - high * .06) * smoothstep(.985, .998, n.y);
+    pool = smoothstep(.70, .735, dip + wet * .125 - high * .06) * smoothstep(.985, .998, n.y);
   }
   // The harbour's wall: weed to the tide line, black slime over it, then a white bloom of salt.
   float tide = w.y + 1.2 + (fine.g - .5) * .7;
@@ -449,7 +457,7 @@ vec2 portDx, portDy;
   portRough = mix(portRough, wood ? .42 : .3, soak * .8);
   portRough = mix(portRough, .07, pool);
   portRelief *= 1. - .96 * pool;
-  surfaceGloss = max(pool * .5, wet * soak * smoothstep(.75, .95, n.y) * .16 * smoothstep(.3, .8, high) * (.4 + fine.g));
+  surfaceGloss = max(pool * .5, wet * soak * smoothstep(.75, .95, n.y) * .3 * smoothstep(.3, .8, high) * (.4 + fine.g));
   portAO = mix(1., r.a, .85) * mix(1., .72 + .28 * smoothstep(.1, .6, high), stone ? 1. : .5);
   // Relief fades before it can shimmer.
   portRelief *= 1. - .75 * smoothstep(30., 130., dist);
