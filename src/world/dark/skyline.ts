@@ -155,32 +155,39 @@ function fallenWheel() {
 
 const VERT = /* glsl */ `
 varying vec3 vDW, vDN;
-void main(){ vDW=position; vDN=normal; vec4 p=projectionMatrix*viewMatrix*vec4(position,1.); p.z=p.w*DEPTH; gl_Position=p; }`;
+uniform vec3 shift; uniform vec4 open;
+void main(){ vDW=position+shift; vDN=normal;
+  // (where the open sea is, there is nothing beyond it)
+  vec2 way=normalize(position.xz-vec2(${FROM[0].toFixed(1)},${FROM[1].toFixed(1)}));
+  vDW.y-=open.z*1300.*smoothstep(open.w,open.w+.3,dot(way,open.xy));
+  vec4 p=projectionMatrix*viewMatrix*vec4(vDW,1.); p.z=p.w*DEPTH; gl_Position=p; }`;
 const FRAG = /* glsl */ `
 varying vec3 vDW, vDN;
+uniform vec3 shift;
 uniform sampler2D slate, rock, rockN;
 ${darkGL}
 ${darkSkyGL.replace('uniform float dkNight, dkTime;\nuniform vec3 dkSun;', '')}
 void main(){
+  vec3 vQ=vDW-shift;
   vec3 n=normalize(vDN), w=dBlend(n), toP=vDW-cameraPosition; float dist=length(toP); vec3 V=toP/dist;
-  vec3 N=dTriN(rockN,vDW/210.,n,w,1.7); N=normalize(N+(dTriN(rockN,vDW/47.,n,w,1.3)-n)*.75);
-  vec3 a=dTri(rock,vDW/170.,w)/.16*.6+dTri(slate,vDW/61.,w)/.045*.4;
+  vec3 N=dTriN(rockN,vQ/210.,n,w,1.7); N=normalize(N+(dTriN(rockN,vQ/47.,n,w,1.3)-n)*.75);
+  vec3 a=dTri(rock,vQ/170.,w)/.16*.6+dTri(slate,vQ/61.,w)/.045*.4;
   float L=dot(a,vec3(.2126,.7152,.0722));
   // Beds tilted the way the whole land was pushed; screes below, bare stone above.
-  float bed=(vDW.y+vDW.x*.10-vDW.z*.05)/46.+dF(vDW/260.)*4.;
+  float bed=(vDW.y+vQ.x*.10-vQ.z*.05)/46.+dF(vQ/260.)*4.;
   float band=smoothstep(.38,.62,dN(vec3(bed,1.,3.)))*.65+.35*dN(vec3(bed*4.3,7.,1.));
   vec3 col=mix(vec3(.078,.066,.066),vec3(.128,.108,.103),band)*mix(.5,1.45,clamp(L*.62,0.,1.));
   col=mix(col,vec3(.125,.108,.102)*(.7+.4*L),smoothstep(.72,.90,n.y)*.8);
   // A dead forest climbs its feet.
-  float wood=(1.-smoothstep(40.,250.,vDW.y+150.*dF(vDW/170.)-60.))*smoothstep(.45,.75,n.y);
-  col=mix(col,vec3(.028,.020,.020)*(.6+.8*dN(vDW/vec3(7.,60.,7.))),wood*.85);
+  float wood=(1.-smoothstep(40.,250.,vDW.y+150.*dF(vQ/170.)-60.))*smoothstep(.45,.75,n.y);
+  col=mix(col,vec3(.028,.020,.020)*(.6+.8*dN(vQ/vec3(7.,60.,7.))),wood*.85);
   float up=.5+.5*N.y, lit=max(0.,dot(N,dkSun));
   vec3 sunL=mix(vec3(1.9,.62,.42),vec3(2.4,.36,.10),dkNight), sky=mix(vec3(.54,.30,.31),vec3(.165,.128,.124),dkNight);
   // Light creeping over every edge that has the sun behind it.
   float edge=pow(1.-abs(dot(N,-V)),3.)*pow(max(0.,dot(V,dkSun)),2.);
   vec3 c=col*(sky*mix(.42,1.,up)*mix(.6,1.25,clamp(L*.5,0.,1.))+sunL*lit*1.3)+sunL*edge*.10;
   // Violet, very far off, in a crack or two.
-  float vn=dVein(vDW/62.,.012); c+=vec3(.20,.10,1.)*vn*.34;
+  float vn=dVein(vQ/62.,.012); c+=vec3(.20,.10,1.)*vn*.34;
   // Miles of air: thickest along the ground.
   float side=pow(.5+.5*dot(normalize(V.xz),normalize(dkSun.xz)),3.);
   vec3 air=mix(mix(vec3(.066,.019,.024),vec3(.225,.048,.043),side),mix(vec3(.0025,.001,.001),vec3(.040,.0085,.0045),side),dkNight);
@@ -199,13 +206,16 @@ export class DarkSkyline {
   readonly group = new THREE.Group();
   readonly ready = Promise.resolve();
   private mats: THREE.ShaderMaterial[] = [];
+  private shift = { value: new THREE.Vector3() };
+  /** the way to the open sea (x, z), how open it is, and how wide */
+  private open = { value: new THREE.Vector4(0.93, 0.37, 0, -0.25) };
   constructor() {
     this.group.name = 'dark-skyline';
     // Farthest first, each a hair nearer than the last, all of them behind everything that is really there.
     geometry().forEach((g, i) => {
       const depth = 0.99999 + (4 - i) * 0.0000015;
       const m = new THREE.ShaderMaterial({
-        uniforms: { ...DARK_U, slate: { value: darkTex(SCANS.slate[0]) }, rock: { value: darkTex(SCANS.rock[0]) }, rockN: { value: darkTex(SCANS.rock[1], true) } },
+        uniforms: { ...DARK_U, shift: this.shift, open: this.open, slate: { value: darkTex(SCANS.slate[0]) }, rock: { value: darkTex(SCANS.rock[0]) }, rockN: { value: darkTex(SCANS.rock[1], true) } },
         vertexShader: VERT.replace('DEPTH', depth.toFixed(8)),
         fragmentShader: FRAG,
         side: THREE.FrontSide,
@@ -216,6 +226,12 @@ export class DarkSkyline {
       mesh.renderOrder = 990 + i;
       this.group.add(mesh);
     });
+  }
+  /** The mountains stand round the Gravewood and the Glen. Go farther than that and they keep their distance. */
+  update(_dt: number, eye: THREE.Vector3) {
+    const dx = eye.x - FROM[0], dz = eye.z - FROM[1], d = Math.hypot(dx, dz), k = Math.max(0, d - 900) / Math.max(1, d);
+    this.shift.value.set(dx * k, 0, dz * k);
+    this.open.value.z = 1 - sm(900, 1700, Math.hypot(eye.x - 4140, eye.z + 1260));
   }
   dispose() {
     this.group.removeFromParent();

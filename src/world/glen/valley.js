@@ -2731,6 +2731,9 @@ void main(){
  float lift=h*fade*(1.-.58*load);
  float width=(1.+.014*min(25.,range))*(1.+.21*low);
  width*=mix(.45,1.,smoothstep(2.,16.,range))+.31*(1.-step(25.,growth.z));
+ // Short turf on the moor grows broad, or the earth shows between.
+ float heath=smoothstep(1720.,2170.,root.x)*(1.-wild)*(1.-smoothstep(.10,.34,h));
+ width*=1.+1.1*heath;
  vec2 view=walker.xz-base;
  vec2 eye=view*inversesqrt(.001+dot(view,view));
  vec2 lateral=vec2(eye.y,-eye.x);
@@ -2760,6 +2763,7 @@ void main(){
  vec3 bottom=mix(vec3(.067,.176,.093),hue*.43,.48);
  vec3 top=hue+vec3(.129,.089,.026)+vec3(.17,.129,.074)*glint;
  top+=vec3(.195,.18,.131)*gloss;
+ bottom=mix(bottom,hue*.74,heath*.8);
  vec3 colour=mix(bottom,top,smoothstep(-.08,1.07,along));
  float moor=smoothstep(1720.,2170.,root.x)*(1.-wild);
  float gold=sere(root);

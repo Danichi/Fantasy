@@ -1,3 +1,4 @@
+import { darkWater } from '../world/terrainHeight';
 import type { Seat } from '../sail/skipper';
 import { gripWith, seatHero, type Grip } from '../sail/seat';
 import { AdventureTraversal } from './adventureTraversal';
@@ -1270,7 +1271,7 @@ export class Player {
     this.pos.set(next.x, next.y - CENTER_Y - 0.02, next.z);
 
     // Fell out of the world: back to where this realm (overworld, dungeon, room) restarts you.
-    if (this.pos.y < -30) this.teleport(this.fallBack?.().clone().setY(this.fallBack().y + 1) ?? new THREE.Vector3(0, 2, 10));
+    if (this.pos.y < (darkWater ? -80 : -30)) this.teleport(this.fallBack?.().clone().setY(this.fallBack().y + 1) ?? new THREE.Vector3(0, 2, 10));
   }
 
   private onLand() {

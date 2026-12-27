@@ -342,7 +342,7 @@ const FINAL_FRAG = /* glsl */ `
       // Analytic height fog integrated along the view ray: dense in the
       // valleys, thin up high, correct from any camera altitude.
       const float k = 0.018;
-      float camH = max(uCamPos.y, -5.0);
+      float camH = max(uCamPos.y - airFloor, -5.0);
       float dy = ray.y * dist;
       float amount = abs(dy) > 0.05
         ? uHaze * exp(-k * camH) * (1.0 - exp(-k * dy)) / (k * ray.y)
