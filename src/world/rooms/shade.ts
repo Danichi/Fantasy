@@ -176,6 +176,8 @@ const LIGHT = /* glsl */ `
     float flat_ = roomLuma( roomAir( at, wG ) );
     light *= clamp( ( roomLuma( roomAir( at, wN ) ) + 0.02 ) / ( flat_ + 0.02 ), 0.45, 1.8 );
   } else light = roomAir( at, wN );
+  // (the shade is lifted a little, as an eye grown used to it would)
+  light *= 1.0 + 0.45 * uMean / ( uMean + roomLuma( light ) + 1e-4 );
   irradiance = light * vLook.w;
   iblIrradiance = vec3( 0.0 );
   #ifdef USE_ENVMAP
@@ -219,7 +221,7 @@ function roomed(m: THREE.MeshStandardMaterial, defines: string[] = []) {
   m.defines = { ...(m.defines ?? {}), ...Object.fromEntries(defines.map((d) => [d, 1])) };
   m.userData.styleSoftness = 0;
   m.userData.styleRim = 0;
-  m.shadowSide = THREE.FrontSide; // (the outer face casts: no line of sun under a ceiling board)
+  m.shadowSide = THREE.DoubleSide; // (both faces cast: a vault has only an inside, and no line of sun may pass a ceiling board)
   m.onBeforeCompile = hook;
   return m;
 }

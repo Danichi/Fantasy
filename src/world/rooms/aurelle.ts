@@ -503,7 +503,7 @@ function smithy(r: Room, foundry: boolean) {
   k.prop('hammer', 0.1, 0.875, back + 2.6, 0.8);
   k.prop('tub', right - 1.4, 0, back + 1.5, 0); k.cyl('plain', 0.24, 0.01, right - 1.4, 0.3, back + 1.5, { tint: '#10181a', rough: 0.05 }, 18); d.barrel(right - 0.6, back + 0.7);
   d.barrel(right - 0.6, back + 2.3, 0, 0.95);
-  on(r, 'w', 0, () => d.shelves(Math.min(D - 4, 3.4), 2.2, 0.42, 4, (y, w, i, c) => d.stock(i % 2 ? 'tools' : 'boxes', y, w, c, 0.4)));
+  on(r, 'w', 0, () => d.shelves(1.5, 2.2, 0.42, 4, (y, w, i, c) => d.stock(i % 2 ? 'tools' : 'boxes', y, w, c, 0.4)));
   on(r, 'n', left + W * 0.16, () => { rack(r, 2.6, ['sabre', 'axe', 'estoc', 'mace', 'warHammer'], 1.9); }); on(r, 'n', right - W * 0.14, () => tongs(r));
   k.at(left + W * 0.27, D * 0.18, 0.05, () => { const y = d.table(2.4, 0.85, { turned: false, h: 0.88 }); k.prop('vice', -0.9, y, 0.2, 0.3); k.prop('plane', 0.2, y, 0.05, 0.5); k.prop('hammer', 0.6, y, 0.1, 1.2); k.prop('shield', 0.2, y + 0.02, -0.12, 0, { s: 0.5, rx: -Math.PI / 2 }); for (let i = 0; i < 6; i++) k.cyl('plain', 0.012, 0.7, -0.35 + i * 0.03, y + 0.012, -0.2, { ...IRON, metal: 0.8 }, 6, Math.PI / 2, 1.4 + i * 0.03); });
   // Runestone.
@@ -668,7 +668,7 @@ function home(r: Room, kind: HomeKind) {
   // The bed in its corner with a chest at the foot.
   k.at(right - 0.75, back + 1.25, 0, () => d.bed(c)); k.prop('chest', right - 0.75, 0, back + 2.65, 0, { s: 0.85 }); r.solid(0.9, 0.5, 0.5, right - 0.75, 0.25, back + 2.65);
   k.at(right - 1.65, back + 0.4, 0, () => { k.prop('tabouret', 0, 0, 0, 0, { s: 0.75 }); d.candle(0.05, 0.47, 0, true, 1.2); d.stack(-0.08, 0.47, 0.03, 2); });
-  on(r, 'e', D / 2 - 1.6, () => { if (rich) { k.prop('cupboard', 0, 0, 0.3, 0); r.solid(1.2, 2.0, 0.6, right - 0.35, 1, D / 2 - 1.6, Math.PI / 2); } else d.shelves(1.7, 2.1, 0.36, 5, (y, w, i, cl) => d.stock(['boxes', 'plates', 'jars', 'mugs', 'odds'][i], y, w, cl, 0.34)); });
+  on(r, 'e', D / 2 - 1.6, () => { if (rich) { k.prop('cupboard', 0, 0, 0.3, 0, { tint: '#7d6a50' }); r.solid(1.2, 2.0, 0.6, right - 0.35, 1, D / 2 - 1.6, Math.PI / 2); } else d.shelves(1.7, 2.1, 0.36, 5, (y, w, i, cl) => d.stock(['boxes', 'plates', 'jars', 'mugs', 'odds'][i], y, w, cl, 0.34)); });
   on(r, 'w', back + 1.0, () => d.shelves(1.3, rich ? 2.5 : 1.9, 0.32, rich ? 6 : 4, (y, w, i, cl) => d.stock(kind === 'scholar' || kind === 'court' ? 'books' : ['books', 'jars', 'odds', 'plates', 'books', 'odds'][i], y, w, cl, 0.3)));
   if (kind === 'goldsmith') k.at(right - 1.2, 1.0, -Math.PI / 2, () => { const y = d.table(1.3, 0.6); d.scales(0, y, 0); k.prop('strongbox', -0.4, y, 0, 0, { s: 0.5 }); d.candle(0.45, y, 0, true, 1.6); });
   if (kind === 'cloth') { for (let i = 0; i < 5; i++) k.cyl('linen', 0.1, 1.4, right - 0.4 - (i % 2) * 0.22, 0.7, 0.4 + (i >> 1) * 0.24, { tint: Object.values(CLOTH)[i] }, 12, 0.03, 0, 0.04); k.prop('spinningWheel', right - 1.4, 0, 0.9, -1.2); }
@@ -690,7 +690,7 @@ function yourRoom(r: Room) {
   k.at(0, back + 0.95, 0, () => { const y = d.table(1.7, 0.85); d.paper('chart', 1.0, 0.7, -0.05, y, 0, 0.05); k.prop('compass', 0.55, y, 0.12, 0.3); d.candelabrum(-0.68, y, -0.18, 3, 0, 2); d.ink(0.5, y, -0.2); d.stack(0.72, y, -0.1, 3); }); k.prop('chair', 0.1, 0, back + 1.85, Math.PI + 0.3); r.seat(0, back + 2.8, Math.PI);
   d.rug(0, 1, 3.4, 2.5, 0.03, 1); on(r, 'e', 1.3, () => d.hearth(1.75, 2.9)); k.prop('tubChair', right - 2.3, 0, 2.2, -2.2); k.prop('rocker', right - 2.4, 0, 0.35, -1.0);
   on(r, 'w', D / 2 - 0.75, () => d.pegs(1.0, 1.75)); on(r, 'e', D / 2 - 0.9, () => d.painting(0, 1.9)); k.at(right - 0.35, back + 3.3, -Math.PI / 2, () => { k.prop('tabouret', 0, 0, 0); d.candle(0, 0.62, 0, true, 1); });
-  ship(r, -1.4, 2.35, 1.2, 0.4, 0.8, 3.6); d.lantern(0.6, 2.35, 1.6, 2.9, 5); k.prop('dresser', left + 0.45, 0, 0.1, Math.PI / 2, { s: 0.9 }); r.solid(0.6, 1, 1.3, left + 0.45, 0.5, 0.1); d.pot(left + 0.45, 0.95, 0.35, 0.9);
+  ship(r, -1.4, 2.35, 1.2, 0.4, 0.8, 3.6); d.lantern(0.6, 2.35, 1.6, 2.9, 5); k.prop('dresser', left + 0.45, 0, 0.1, Math.PI / 2, { s: 0.9, tint: '#9a7450' }); r.solid(0.6, 1, 1.3, left + 0.45, 0.5, 0.1); d.pot(left + 0.45, 0.95, 0.35, 0.9);
   r.inspect(left + 1.4, back + 2, 'Inspect your chest', 'A sound lock, a dry lining and your name on a blue tag. Things left here will wait for you.');
   r.inspect(0, back + 1.5, 'Read the pinned chart', 'Aurelle is marked in blue ink: Academy above, Exchange in the middle, the sea beyond. There is room in the margin for the places you will go.');
 }

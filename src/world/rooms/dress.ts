@@ -378,7 +378,7 @@ export class Dresser {
       // Sets stand together: a few volumes alike.
       const set = k.rnd() < 0.4 ? 3 + Math.floor(k.rnd() * 5) : 1, w = 0.022 + k.rnd() * 0.034, h = max * (0.62 + k.rnd() * 0.34), tint = k.pick(LEATHER), c = Math.floor(k.rnd() * 8), d = depth * (0.7 + k.rnd() * 0.25);
       for (let i = 0; i < set && x + w < len / 2; i++) {
-        const heap = k.heap(book, { tint: bright(tint), rough: 0.8 }), put = k.here(x + w / 2, y, 0), a = k.here(x + w / 2 + 1, y, 0).sub(put), f = k.here(x + w / 2, y, 1).sub(put), lean = set === 1 && k.rnd() < 0.06 ? 0.16 : 0, jut = (k.rnd() - 0.5) * 0.02;
+        const heap = k.heap(book, { tint: new THREE.Color(tint).multiplyScalar(1.5), rough: 0.8 }), put = k.here(x + w / 2, y, 0), a = k.here(x + w / 2 + 1, y, 0).sub(put), f = k.here(x + w / 2, y, 1).sub(put), lean = set === 1 && k.rnd() < 0.06 ? 0.16 : 0, jut = (k.rnd() - 0.5) * 0.02;
         const p = (sx: number, sy: number, sz: number, nx: number, nz: number, ny: number, u: number, v: number) => {
           const lx = sx * w * 0.5 - sy * lean * h, z = (sz * d) / 2 + jut, Y = put.y + sy * h;
           return heap.vert(put.x + a.x * lx + f.x * z, Y, put.z + a.z * lx + f.z * z, a.x * nx + f.x * nz, ny, a.z * nx + f.z * nz, u, v);
