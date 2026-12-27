@@ -6,6 +6,7 @@ import type { PortYard } from './context';
 import type { Cloth } from './atlas';
 import { Mason, TINT, mix, tone, type Colour, type Mat, type V3 } from './mason';
 import { barrel, basket, bench, bush, chimney, crate, dormer, frontDoor, house, ivy, lantern, oriel, planter, ropeCoil, seeded, stall, table, tree, wallLantern, window } from './parts';
+import { levelQuays } from './paving';
 import { boat, boulder, heap, lashing, netDrape, oar, post, pot } from './basin-craft';
 
 // Netters' Basin: Wisteria Quay and its taverns, the three-arched bridge at the
@@ -48,7 +49,7 @@ function copingAt(u: number, v: number) {
   return Q + 0.06 + 2.5 * Math.max(0, 1 - d / 26) ** 1.3;
 }
 function quayWalls(y: PortYard) {
-  const { m } = y, W = 6.3;
+  const { m } = y, W = 6.3, level = levelQuays();
   // Fine points along the edge, with an inward (landward) normal at each.
   const pts: { p: P2; h: number }[] = [];
   for (let i = 1; i < EDGE.length; i++) { const a = EDGE[i - 1], b = EDGE[i], n = Math.max(1, Math.round(Math.hypot(b[0] - a[0], b[1] - a[1]) / 5)); for (let k = i === 1 ? 0 : 1; k <= n; k++) { const t = k / n, p: P2 = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]; pts.push({ p, h: copingAt(...p) }); } }
@@ -56,7 +57,7 @@ function quayWalls(y: PortYard) {
   const out = nor.map((n) => [-n[0], -n[1]] as P2); // toward the water is -n; check below keeps the sense honest
   const mid = pts[pts.length >> 1], toWater = Math.sign((90 - mid.p[0]) * nor[pts.length >> 1][0] + (90 - mid.p[1]) * nor[pts.length >> 1][1]);
   const land = toWater > 0 ? out : nor;
-  const slab = pts.map((q, i) => { const e: P2 = [q.p[0] + land[i][0] * W, q.p[1] + land[i][1] * W]; return { e, h: Math.max(q.h, localGround(...e) + 0.05) }; });
+  const slab = pts.map((q, i) => { const e: P2 = [q.p[0] + land[i][0] * W, q.p[1] + land[i][1] * W]; return { e, h: Math.max(q.h, level(...e, localGround(...e)) + 0.05) }; });
   for (let i = 1; i < pts.length; i++) {
     const a = pts[i - 1], b = pts[i], A = slab[i - 1], B = slab[i], la = land[i - 1], lb = land[i], at = (p: P2, l: P2, d: number, h: number): V3 => [p[0] + l[0] * d, h, p[1] + l[1] * d];
     const up = (q: V3[]) => { const s = (q[1][0] - q[0][0]) * (q[2][2] - q[0][2]) - (q[1][2] - q[0][2]) * (q[2][0] - q[0][0]); return s < 0 ? q : [...q].reverse(); };

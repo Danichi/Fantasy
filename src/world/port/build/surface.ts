@@ -365,7 +365,7 @@ vec2 portDx, portDy;
   if (washed) {
     // Lime laid on year after year: thick in the hollows, worn to the stone at corners and near the ground.
     float worn = smoothstep(.56, .74, fine.g * .5 + broad.b * .35 + c.a * .28 + (1. - portLm.r) * .06);
-    col = mix(tint * (.72 + .30 * dot(c.rgb, vec3(.3, .59, .11))) * vec3(.86, .82, .74), c.rgb * vec3(1.1, 1.02, .9), worn * .85);
+    col = mix(mix(tint, vec3(dot(tint, vec3(.33))), .35) * (.74 + .34 * dot(c.rgb, vec3(.3, .59, .11))) * vec3(.90, .90, .90), c.rgb * vec3(1.1, 1.02, .9), worn * .85);
     chip = worn;
   }
   if (L <= 1. && !washed) col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .78) * vec3(1.26, 1.24, 1.22);

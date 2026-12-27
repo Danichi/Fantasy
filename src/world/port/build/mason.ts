@@ -163,6 +163,12 @@ export class Mason {
       glow: new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffae4a, emissiveIntensity: 0.7, roughness: 0.4 }),
       water: new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.08, metalness: 0.1, transparent: true, opacity: 0.86 }),
     };
+    // Coloured glass and dull embers shine in their own colour, the rest like any lamp.
+    this.mats.glow.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <emissivemap_fragment>', `{
+      float top = max(vColor.r, max(vColor.g, vColor.b)), own = smoothstep(.72, .86, 1. - min(vColor.r, min(vColor.g, vColor.b)) / max(top, .001));
+      totalEmissiveRadiance = mix(totalEmissiveRadiance, vColor.rgb * totalEmissiveRadiance.r, own);
+    }`); };
+    this.mats.glow.customProgramCacheKey = () => 'aurelle-glow';
     this.owned.push(...Object.values(this.mats));
   }
 
@@ -263,7 +269,8 @@ export class Mason {
     const [X, Y] = c.take(size, size, sum + u * 1.3 + v * 1.7);
     if (c.sink) for (let j = 0; j < size; j++) for (let i = 0; i < size; i++) {
       const I = Math.min(n - 1, Math.floor(i / k)), J = Math.min(n - 1, Math.floor(j / k)), a = i / k - I, b = j / k - J, p = h(I, J), q = h(I + 1, J), r = h(I, J + 1), s = h(I + 1, J + 1), nn = normal(I + Math.round(a), J + Math.round(b));
-      c.mark(X + i, Y + j, u + (i / k) * step, lift + (a + b <= 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b)), v + (j / k) * step, ...nn);
+      // (sampled a hand above, so an apron or a mat laid over it does not stain the flags beside it)
+      c.mark(X + i, Y + j, u + (i / k) * step, lift + 0.12 + (a + b <= 1 ? p + (q - p) * a + (r - p) * b : s + (r - s) * (1 - a) + (q - s) * (1 - b)), v + (j / k) * step, ...nn);
     }
     const buf = this.buffer('paving', u + (n * step) / 2 - this.f.u, v + (n * step) / 2 - this.f.v);
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {

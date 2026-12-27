@@ -10,7 +10,7 @@ import { TINT, tone, type V3 } from './mason';
 const STEP = 2, BLOCK = 16, N = BLOCK / STEP;
 
 /** The ground dips over its last metres to the water, behind the quay walls. The quays stand level there, and so does their paving. */
-function levelQuays() {
+export function levelQuays() {
   const line = [...along(CITY_QUAY, 4), ...along(BASIN_QUAY, 4)];
   return (u: number, v: number, h: number) => {
     const d = shoreAt(u, v).d;

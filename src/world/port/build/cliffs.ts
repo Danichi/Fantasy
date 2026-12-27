@@ -59,7 +59,7 @@ function crags(y: PortYard) {
     const W = N + 1, pos = new Float32Array(W * W * 3), out = new Float32Array(W * W), idx: number[] = []; let any = false;
     for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) {
       const u = u0 + i * S, v = v0 + j * S, h = ground(u, v), a = (ground(u + 1.5, v) - ground(u - 1.5, v)) / 3, b = (ground(u, v + 1.5) - ground(u, v - 1.5)) / 3, steep = Math.hypot(a, b), k = clamp((steep - 0.82) / 0.35) * clamp((h - 3.5) / 2) * (pavedIn(u, v).in > -1.4 || builtOver(u, v, 0.8) ? 0 : 1), l = Math.hypot(a, 1, b), along = (u * -b + v * a) / (steep || 1);
-      const ledge = 0.5 + 0.5 * Math.sin(h * 1.15 + noise(along * 0.16, 3) * 2.2), rib = noise(along * 0.42, h * 0.12), push = k > 0 ? -0.7 + k * (1.15 + ledge * 0.55 + rib * 0.7) : -0.7;
+      const ledge = 0.5 + 0.5 * Math.sin(h * 1.15 + noise(along * 0.16, 3) * 2.2), rib = noise(along * 0.42, h * 0.12), push = k > 0 ? -0.7 + k * (1.15 + ledge * 0.55 + rib * 0.7 + clamp((steep - 1.2) / 0.9) * 1.7) : -0.7; // (the ground is drawn coarsely up there, and bulges)
       out[j * W + i] = k; if (k > 0) any = true;
       pos.set([u - (a / l) * push, h + (1 / l) * push, v - (b / l) * push], (j * W + i) * 3);
     }
