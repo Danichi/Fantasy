@@ -141,8 +141,8 @@ export function pillar(m: Mason, x: number, z: number, y: number, w: number, h: 
   while (v < h - 0.1) {
     const c = Math.min(m.rnd(0.62, 0.88), h - v), ww = w * (1 - 0.07 * (v / 6.5)), last = !whole && v + c > h - 0.75, q = new THREE.Euler(last ? m.rnd(-0.06, 0.06) : 0, turn + m.rnd(-0.012, 0.012), 0);
     if (m.r() < 0.5) {
-      const s = m.r() < 0.5, d = ww / 4;
-      for (const k of [-1, 1]) if (!(last && k > 0)) m.stone([x + (s ? k * d : 0), y + v + c / 2, z + (s ? 0 : k * d)], s ? [ww / 2 - 0.012, c - 0.016, ww] : [ww, c - 0.016, ww / 2 - 0.012], q, { rough: 0.045, bevel: 0.05, chip: last ? 0.6 : 0.2, skew: 0.012, tint });
+      const s = m.r() < 0.5, d = ww / 4, ox = s ? Math.cos(turn) : Math.sin(turn), oz = s ? -Math.sin(turn) : Math.cos(turn);
+      for (const k of [-1, 1]) if (!(last && k > 0)) m.stone([x + ox * k * d, y + v + c / 2, z + oz * k * d], s ? [ww / 2 - 0.012, c - 0.016, ww] : [ww, c - 0.016, ww / 2 - 0.012], q, { rough: 0.045, bevel: 0.05, chip: last ? 0.6 : 0.2, skew: 0.012, tint });
     } else m.stone([x + m.rnd(-0.012, 0.012), y + v + c / 2, z + m.rnd(-0.012, 0.012)], [ww, c - 0.016, ww], q, { rough: 0.05, bevel: 0.055, chip: last ? 0.7 : 0.22, skew: 0.012, tint });
     v += c;
   }

@@ -53,7 +53,7 @@ test('production terrain, turf, woodland and outcrops render without shader erro
       V.openView(scene, camera, false);
       renderer.render(scene, camera);
       V.closeView(scene);
-      const drawn = (name: string) => { let n = 0; scene.traverse((o: any) => { if (o.name.startsWith(name) && o.visible) n += o.count ?? o.geometry.instanceCount; }); return n; };
+      const drawn = (name: string) => { let n = 0; scene.traverse((o: any) => { if (o.name.startsWith(name) && o.visible) n += o.geometry.instanceCount ?? o.count; }); return n; };
       return { height: p.y, rocks: dressing.stats, trees: drawn('Trees'), turf: drawn('Meadow clumps'), programs: renderer.info.programs?.length };
     };
   });
@@ -66,8 +66,11 @@ test('production terrain, turf, woodland and outcrops render without shader erro
     console.log(label, r);
     await page.screenshot({ path: info.outputPath(`${label}.png`) });
     expect(r.rocks.instances).toBeGreaterThan(20);
-    expect(r.trees).toBeGreaterThan(20);
-    if (label !== 'mountains') expect(r.turf).toBeGreaterThan(2000);
+    // (the mountain spot stands at 607 m; the treeline is at 500)
+    if (label !== 'mountains') {
+      expect(r.trees).toBeGreaterThan(20);
+      expect(r.turf).toBeGreaterThan(2000);
+    }
   }
   expect(errors).toEqual([]);
 });

@@ -17,14 +17,14 @@ type Placed = { at: T.Vector3; r: number; tall: number };
 export function groves(scatter: Scatter, stems: Stem[], material: T.Material) {
   const plots = new Map<string, { trees: Placed[]; solids: ReturnType<typeof physics.addBox>[] | null; x: number; z: number }>();
   for (const k of [...living, 19, 20, 21, 22] as TreeKind[]) {
-    const dead = k >= 19, far = woodModel(k, 0), near = woodModel(k, 1), bare = sparser(far, 2), some = thinned(near, 0.4);
+    const dead = k >= 19, far = woodModel(k, 0), near = woodModel(k, 1), bare = sparser(far, 2), least = sparser(far, 5), some = thinned(near, 0.4);
     // (`some` has lost most of its twigs: good enough for a shadow, not to be looked at)
     scatter.kind(k, { name: dead ? 'Dead timber' : 'Trees', material, reach: 1250, shadowFrom: dead ? 3 : 1, shade: some, tiers: [
       // (bare trees across a valley: every other one is plenty)
       ...(dead
-        ? [{ geometry: bare, every: 2 }, { geometry: bare, within: 330 }, { geometry: far, within: 130 }]
-        : [{ geometry: bare }, { geometry: far, within: 300 }]),
-      { geometry: near, within: 100 },
+        ? [{ geometry: least, every: 2 }, { geometry: least, within: 420 }, { geometry: bare, within: 210 }, { geometry: far, within: 90 }]
+        : [{ geometry: least }, { geometry: bare, within: 420 }, { geometry: far, within: 170 }]),
+      { geometry: near, within: 70 },
       { geometry: woodModel(k, 2), within: 30 },
       { geometry: woodModel(k, 3), within: 10 },
     ] });

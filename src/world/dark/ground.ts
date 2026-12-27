@@ -22,6 +22,38 @@ export function nearestTrodden(eye: THREE.Vector3) {
 /** A round hole in the land (a shaft goes down there): x, z, radius. */
 export const DARK_HOLE = { value: new THREE.Vector3(0, 0, 0) };
 
+/** A sea bed gone dry: x, z, radius, and the height its mud comes up to. */
+export const DRY_BED = { value: new THREE.Vector4(0, 0, 0.001, -100) };
+const DRIED = /* glsl */ `
+      float bedIn=1.-smoothstep(gDry.z-14.,gDry.z,distance(p,gDry.xy));
+      if(bedIn>.004){
+        // Under the old sea nothing ever grew: silt, not straw.
+        vec3 silt=mix(vec3(.128,.108,.100),vec3(.215,.186,.170),smoothstep(.3,.7,broad*.5+fine*.5))*mix(1.,grL,.8);
+        float flat_=smoothstep(.10,.03,slope+(fine-.5)*.05);
+        col=mix(col,silt,bedIn*flat_*.86);
+        float low=bedIn*flat_*(1.-smoothstep(gDry.w-1.4,gDry.w+.6,vDW.y+(broad-.5)*1.6));
+        if(low>.004){
+          // Mud, dried and split; salt where the last of the water stood; ripples the tide left.
+          float near_=1.-smoothstep(26.,95.,dist); vec3 c1=mudCell(p*.62+broad*.8), c2=mudCell(p*2.1+fine);
+          float w1=mix(.055,.11,broad), split=max(1.-smoothstep(w1*.35,w1,c1.x),(1.-smoothstep(.03,.10,c2.x))*.6*smoothstep(.35,.6,fine));
+          float salt=smoothstep(.50,.66,dF(P*.052+31.)*.7+fine*.36)*(1.-trod*.6);
+          vec3 mud=mix(vec3(.082,.068,.064),vec3(.165,.139,.127),c1.z*.55+broad*.45)*mix(1.,grL,.55);
+          mud=mix(mud,vec3(.395,.352,.322)*mix(1.,grL,.35),salt*(.55+.45*smoothstep(.05,.3,c1.x)));
+          mud*=1.-split*mix(.25,.88,near_);
+          col=mix(col,mud,low);
+          float rp=sin(p.x*5.2+p.y*2.1+dF(P*.21)*22.)*(1.-salt)*smoothstep(.45,.6,1.-broad);
+          tilt=n1.xy*.55*near_+n2.xy*.4*mid+vec2(.83,.33)*rp*.20*near_;
+          dn=normalize(mix(dn,normalize(N+vec3(tilt.x,0.,tilt.y)+vec3(c2.y-.5,0.,c1.y-.5)*.16*near_),low));
+          dRough=mix(dRough,mix(.96,.78,salt),low);
+        }
+      }`;
+const MUD = /* glsl */ `
+      uniform vec4 gDry;
+      // How far to the nearest split, and two numbers of its own for each plate.
+      vec2 mudP(vec2 i){ return fract(sin(vec2(dot(i,vec2(127.1,311.7)),dot(i,vec2(269.5,183.3))))*43758.5453); }
+      vec3 mudCell(vec2 q){ vec2 i=floor(q),f=fract(q); float a=9.,b=9.; vec2 id=vec2(0.);
+        for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ vec2 o=vec2(float(x),float(y)),h=mudP(i+o),d=o+h*.86-f; float l=dot(d,d); if(l<a){ b=a; a=l; id=h; } else if(l<b) b=l; }
+        return vec3(sqrt(b)-sqrt(a),id); }`;
 /** What `paint` says: x flowstone, y violet light, z trodden dust, w the canyon's red beds. */
 const LAND = /* glsl */ `
       float steep=mix(smoothstep(.10,.45,slope),smoothstep(.03,.2,slope),vPaint.w);
@@ -75,7 +107,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
   const slate = T('slate'), gravel = T('gravel'), litter = T('litter'), rock = T('rock');
   const uniforms: Record<string, THREE.IUniform> = {
     ...DARK_U, gSlate: slate.a, gSlateN: slate.n, gGrav: gravel.a, gGravN: gravel.n, gLit: litter.a, gLitN: litter.n, gRock: rock.a, gRockN: rock.n,
-    gPlaces: DARK_PLACES, gHole: DARK_HOLE,
+    gPlaces: DARK_PLACES, gHole: DARK_HOLE, gDry: DRY_BED,
     ...(far ? { gCover: { value: far.coverage }, gRect: { value: far.rect } } : {}),
   };
   m.onBeforeCompile = (sh) => {
@@ -92,7 +124,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
       ${darkGL}
       float dRough=1.; vec3 dn, dGlow=vec3(0.);
       const mat2 TURN=mat2(.809,.588,-.588,.809);
-      vec3 lay(vec4 a){ return a.xyz*2.-1.; }`)
+      vec3 lay(vec4 a){ return a.xyz*2.-1.; }${MUD}`)
       .replace('#include <map_fragment>', `
       ${far ? `{ vec2 tile=floor(vDW.xz/${TILE.toFixed(1)})-gRect.xy;
         if(all(greaterThanEqual(tile,vec2(0.)))&&all(lessThan(tile,gRect.zw))&&texture2D(gCover,(tile+.5)/gRect.zw).r>.5)discard; }` : ''}
@@ -141,6 +173,7 @@ export function darkGround(far?: { coverage: THREE.Texture; rect: THREE.Vector4 
         float vn=dVein(vDW,.009)*smoothstep(.75,1.,edge)*smoothstep(.55,.9,crag)*(1.-smoothstep(90.,200.,dist));
         col*=1.-.7*vn; dGlow+=vec3(.20,.10,1.)*vn*.95;
       }
+      ${DRIED}
       ${land ? LAND.replaceAll('WORN', land === 'boulder' ? '1.' : '0.') : ''}
       // Wet margins: dark, slick, with standing films in the dips.
       if(vWet>.004){ float wet=smoothstep(.02,.75,vWet+(fine-.5)*.3);

@@ -49,13 +49,14 @@ export function airUniforms() {
     airDrift: { value: 0 },
     overcast: { value: 0.05 },
     valleyMist: { value: 0 },
+    airFloor: { value: 0 }, // the level haze and mist lie on
     // Clean air off the open sea: deep blue overhead, crisp white cumulus.
     seaAir: { value: 0 },
   };
 }
 export const densityGL = /* glsl */ `
 uniform highp sampler3D cloudField;
-uniform float airDrift,overcast,valleyMist,seaAir;
+uniform float airDrift,overcast,valleyMist,seaAir,airFloor;
 const float baseHeight=410.;
 const float thickness=230.;
 float density(vec3 p,float footprint){
