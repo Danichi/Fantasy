@@ -67,7 +67,7 @@ uniform float waterLevel;
 uniform mat4 uProjInv,uCamWorld,previousVP;
 uniform vec3 uCamPos;
 uniform vec4 thick; // near the ground, one over how fast it thins upward, at every height, height of the ground
-uniform float valleyMist,airDrift,turn,valid,rays,uClouds,humid,airFade;
+uniform float valleyMist,airDrift,airFloor,turn,valid,rays,uClouds,humid,airFade;
 uniform int steps;
 varying vec2 vUv;
 float lit(vec3 p){
@@ -101,7 +101,7 @@ void main(){
   float wisps=1.;
   if(valleyMist>.01){
    wisps=smoothstep(.18,.79,textureLod(tNoise,(p.xz-blown)*.0027,1.).r);
-   mist+=exp(-max(0.,p.y-2.)*.087)*wisps*dt;
+   mist+=exp(-max(0.,p.y-2.-airFloor)*.087)*wisps*dt;
   }
   if(rays>.001){
    float rho=(thick.x*exp(-h*thick.y)+thick.z)*(.55+.45*wisps)*exp(-t*airFade);
@@ -185,13 +185,13 @@ export class Air {
         ...this.cloudUniforms,
         ...Object.fromEntries(['farShade', 'farSpace', 'sunVisibility', 'lightSpace', 'tDepth', 'tNoise', 'uProjInv', 'uCamWorld', 'uCamPos', 'uClouds', 'lamps', 'glow', 'lampCount', 'shaftBox', 'shaftPower', 'shaftCount', 'waterDepthMap', 'waterLevel'].map((k) => [k, s[k]])),
         steps: { value: 12 }, airFade: { value: 0.018 }, history: { value: null }, previousVP: { value: new T.Matrix4() }, thick: { value: new T.Vector4(0.002, 1 / 24, 0.0002, 0) },
-        valleyMist: s.valleyMist, airDrift: s.airDrift, turn: { value: 0 }, valid: { value: 0 }, rays: { value: 0 }, humid: { value: 0 },
+        valleyMist: s.valleyMist, airDrift: s.airDrift, airFloor: s.airFloor, turn: { value: 0 }, valid: { value: 0 }, rays: { value: 0 }, humid: { value: 0 },
       },
     });
   }
   /** After the sky is ready its uniforms replace the first ones: take them over. */
   adopt() {
-    for (const m of [this.bakeMat, this.marchMat]) for (const k of ['cloudField', 'airDrift', 'overcast', 'valleyMist', 'seaAir']) if (m.uniforms[k]) m.uniforms[k] = this.shared[k];
+    for (const m of [this.bakeMat, this.marchMat]) for (const k of ['cloudField', 'airDrift', 'overcast', 'valleyMist', 'seaAir', 'airFloor']) if (k in m.uniforms) m.uniforms[k] = this.shared[k];
   }
   reset() {
     this.live = false;
