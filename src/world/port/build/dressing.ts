@@ -24,8 +24,11 @@ export function buildDressing(y: PortYard) {
   const stands = new Map<string, (typeof m.stands)[number][]>(), cell = (a: number) => Math.floor(a / 12);
   const stand = (s: (typeof m.stands)[number]) => { const q = Math.hypot(s[2], s[3]); if (q > 60 || s[6] < localGround(s[0], s[1]) + 0.12 || s[5] > localGround(s[0], s[1]) + 2.6) return; for (let i = cell(s[0] - q); i <= cell(s[0] + q); i++) for (let j = cell(s[1] - q); j <= cell(s[1] + q); j++) { const k = i + ',' + j; (stands.get(k) ?? stands.set(k, []).get(k)!).push(s); } };
   m.stands.forEach(stand);
+  // The middle of every way stays open, and the ways people take across the square and round the bridge.
+  const WAYS: (readonly (readonly number[])[])[] = [...STREETS.map((q) => q.pts), [[-30, 34], [-30, 6], [-8, -10], [40, -8], [60, 14], [66, 22], [69, 29.5], [80, 29.5], [104, 29.5], [131, 30], [147, 60]], [[-114, -104], [-132, -92]]];
+  const onWay = (u: number, v: number, pad: number) => WAYS.some((w) => w.some((b, i) => { if (!i) return false; const a = w[i - 1], ex = b[0] - a[0], ey = b[1] - a[1], t = Math.max(0, Math.min(1, ((u - a[0]) * ex + (v - a[1]) * ey) / (ex * ex + ey * ey))); return (u - a[0] - ex * t) ** 2 + (v - a[1] - ey * t) ** 2 < (pad + 0.9) ** 2; }));
   /** Is there room for something `pad` metres round? */
-  const room = (u: number, v: number, pad: number, square = false) => (square || !builtOver(u, v, pad * 0.75)) && !keep.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2)
+  const room = (u: number, v: number, pad: number, square = false) => !onWay(u, v, pad) && (square || !builtOver(u, v, pad * 0.75)) && !keep.some(([a, b, q]) => (a - u) ** 2 + (b - v) ** 2 < (q + pad) ** 2)
     && !(stands.get(cell(u) + ',' + cell(v)) ?? []).some((s) => { const c = Math.cos(s[4]), t = Math.sin(s[4]), x = u - s[0], z = v - s[1]; return Math.abs(x * c - z * t) < s[2] + pad && Math.abs(x * t + z * c) < s[3] + pad; });
   const claim = (u: number, v: number, pad: number) => { keep.push([u, v, pad]); };
   const ground = (u: number, v: number) => localGround(u, v) + 0.03;
