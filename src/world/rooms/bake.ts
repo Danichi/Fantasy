@@ -181,14 +181,14 @@ export class Solver {
         if (T.nearest(px, py, pz, dx, dy, dz)) this.seen[t * R + i] = this.owner(px, py, pz, dx, dy, dz);
       }
       this.windows(px, py, pz, nx, ny, nz, cell, (sky, ground) => { this.skyE[t] += sky; this.groundE[t] += ground; });
-      for (const l of lamps) for (let k = 0; k < 2; k++) {
-        const o = l.size, qx = l.p[0] + (fract(cell * 0.618 + k * 0.5) - 0.5) * o, qy = l.p[1] + (fract(cell * 0.324 + k * 0.5) - 0.5) * o, qz = l.p[2] + (fract(cell * 0.7548 + k * 0.5) - 0.5) * o;
+      for (const l of lamps) for (let k = 0; k < 4; k++) {
+        const o = l.size, qx = l.p[0] + (fract(cell * 0.618 + k * 0.7549) - 0.5) * o, qy = l.p[1] + (fract(cell * 0.324 + k * 0.5698) - 0.5) * o, qz = l.p[2] + (fract(cell * 0.7548 + k * 0.4301) - 0.5) * o;
         let dx = qx - px, dy = qy - py, dz = qz - pz;
         const d2 = dx * dx + dy * dy + dz * dz, d = Math.sqrt(d2);
         dx /= d; dy /= d; dz /= d;
         const c = dx * nx + dy * ny + dz * nz;
         if (c <= 0 || T.blocked(px, py, pz, dx, dy, dz, d - o)) continue;
-        const e = (0.5 * c) / (d2 + 0.12);
+        const e = (0.25 * c) / (d2 + 0.12);
         for (let m = 0; m < 3; m++) this.lampE[t * 3 + m] += l.color[m] * e;
       }
     }
@@ -365,8 +365,8 @@ export class Solver {
     for (let i = 0; i < np; i++) for (let m = 0; m < 3; m++) for (let k = 0; k < 4; k++) air[i * 12 + m * 4 + k] += this.skyP[i * 4 + k] * s.sky[m] + this.groundP[i * 4 + k] * s.ground[m];
     let lamp: Uint16Array | null = null;
     if (!this.lampAir || lampsToo) {
-      const l = this.bounce(this.lampE, 3), b = this.smooth(l.got);
-      for (let i = 0; i < b.length; i++) b[i] += this.lampE[i];
+      const l = this.bounce(this.lampE, 3), b = this.smooth(l.got), own = this.smooth(this.lampE);
+      for (let i = 0; i < b.length; i++) b[i] += own[i];
       for (let i = 0; i < l.air.length; i++) l.air[i] += this.lampP[i];
       // Eyes get used to a room: bring its lamps most of the way to the same level everywhere.
       let sum = 0, many = 0;

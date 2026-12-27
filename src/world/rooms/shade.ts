@@ -50,14 +50,14 @@ export const clearRoom = () => {
 
 const VERT_HEAD = /* glsl */ `
 attribute vec4 aLook; attribute vec4 aTint; attribute vec2 aMap;
-varying vec4 vLook; varying vec4 vTint; varying vec3 vMapAt; varying vec3 vRoom;`;
+varying vec4 vLook; varying vec4 vTint; varying vec3 vMapAt; varying vec3 vRoom; varying float vUp;`;
 const VERT = /* glsl */ `
 #include <project_vertex>
-vLook = aLook; vTint = aTint;
+vLook = aLook; vTint = aTint; vUp = normal.y;
 vMapAt = vec3( aMap, aMap.x > 0.0 ? 1.0 : 0.0 );
 vRoom = transformed; // (the room's own coordinates: forty kilometres out, the world's are too coarse)`;
 const HEAD = /* glsl */ `
-varying vec4 vLook; varying vec4 vTint; varying vec3 vMapAt; varying vec3 vRoom;
+varying vec4 vLook; varying vec4 vTint; varying vec3 vMapAt; varying vec3 vRoom; varying float vUp;
 uniform sampler2D tDay, tLamp;
 uniform highp sampler3D tAir;
 uniform vec3 uAirLo, uAirSize, uAirCount, uBoxLo, uBoxHi, uEye;
@@ -79,7 +79,7 @@ vec3 roomAir( vec3 p, vec3 n ) {
   return max( vec3( dot( textureLod( tAir, vec3( g.xy, z ), 0.0 ), b ), dot( textureLod( tAir, vec3( g.xy, z + 1.0 / 3.0 ), 0.0 ), b ), dot( textureLod( tAir, vec3( g.xy, z + 2.0 / 3.0 ), 0.0 ), b ) ), vec3( 0.0 ) );
 }
 float roomLuma( vec3 c ) { return dot( c, vec3( 0.3, 0.55, 0.15 ) ); }
-float roomWet = 0.0;
+float roomWet = 0.0, roomWorn = 0.0;
 `;
 
 /** Packed relief: normal x, normal y, roughness in one picture. */
@@ -94,6 +94,9 @@ float roughnessFactor = roughness;
   #endif
 #endif
 roughnessFactor = clamp( roughnessFactor * vLook.y * 2.0, 0.04, 1.0 );
+#ifdef ROOM_WOOD
+  roughnessFactor *= 1.0 - 0.45 * roomWorn;
+#endif
 #ifdef ROOM_FLOOR
   // Water lies in the low places of a wet floor.
   if ( uWet > 0.0 ) {
@@ -128,6 +131,18 @@ diffuseColor.rgb *= vTint.rgb * 2.0;
   {
     vec3 wide = texture2D( map, vMapUv * 0.171 + 0.37, 2.0 ).rgb, mean = textureLod( map, vMapUv, 12.0 ).rgb;
     diffuseColor.rgb *= mix( vec3( 1.0 ), clamp( wide / max( mean, 0.004 ), 0.55, 1.6 ), 0.55 );
+  }
+#endif
+#ifdef ROOM_WOOD
+  // Handled wood: tops and edges rubbed pale and smooth, grime in the lee of them, each metre a little its own.
+  roomWorn = smoothstep( 0.35, 0.95, vUp ) * ( 0.35 + 0.65 * roomNoise( vRoom.xz * 2.6 + vRoom.y * 3.1 ) );
+  {
+    float patch_ = roomNoise( vec2( vRoom.x * 1.3 + vRoom.z * 1.7, vRoom.y * 1.9 + vRoom.z * 0.6 ) );
+    float hand = smoothstep( 0.55, 0.9, vRoom.y ) * ( 1.0 - smoothstep( 1.1, 1.5, vRoom.y ) ) * patch_;
+    float l = roomLuma( diffuseColor.rgb );
+    diffuseColor.rgb = mix( diffuseColor.rgb, vec3( l ) * vec3( 1.28, 1.0, 0.72 ), 0.3 * patch_ + 0.35 * roomWorn );
+    diffuseColor.rgb *= ( 0.74 + 0.52 * patch_ ) * ( 1.0 + 0.75 * roomWorn + 0.3 * hand ) * mix( 0.72, 1.0, smoothstep( 0.0, 0.35, vRoom.y ) );
+    roomWorn = max( roomWorn, hand * 0.8 );
   }
 #endif
 #ifdef ROOM_WALL
@@ -199,6 +214,7 @@ function roomed(m: THREE.MeshStandardMaterial, defines: string[] = []) {
   m.defines = { ...(m.defines ?? {}), ...Object.fromEntries(defines.map((d) => [d, 1])) };
   m.userData.styleSoftness = 0;
   m.userData.styleRim = 0;
+  m.shadowSide = THREE.FrontSide; // (the outer face casts: no line of sun under a ceiling board)
   m.onBeforeCompile = hook;
   return m;
 }
@@ -215,8 +231,8 @@ const SORTS: Record<string, Sort> = {
   limewash: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.8 },
   worn: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.6 },
   brick: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.1 },
-  joinery: { grain: 'u', rough: 0.95, relief: 1.6 },
-  boards: { defines: ['ROOM_BROAD'], grain: 'v', rough: 1, relief: 1.2 },
+  joinery: { defines: ['ROOM_WOOD'], grain: 'u', rough: 0.95, relief: 1.6 },
+  boards: { defines: ['ROOM_BROAD', 'ROOM_WOOD'], grain: 'v', rough: 1, relief: 1.2 },
   damask: { rough: 1, relief: 1 },
   linen: { rough: 1, relief: 1.2 },
   leather: { rough: 1, relief: 1.3 },

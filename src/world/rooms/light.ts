@@ -35,6 +35,8 @@ export interface RoomLook {
   underground?: boolean;
   /** how much of the lamps' light there is by day (they burn low, or not at all) */
   lampsByDay?: number;
+  /** more daylight than its windows would give (the grand rooms) */
+  day?: number;
 }
 
 let worker: Worker | null = null, calls = 0;
@@ -148,6 +150,7 @@ export class RoomLight {
     if (moon) this.sunColor.add(new THREE.Color(0.42, 0.6, 1).multiplyScalar(0.7 * (night - 0.5) * 2));
     this.skyColor.setRGB(0.86, 0.95, 1.0).lerp(new THREE.Color(1.0, 0.8, 0.62), low * 0.75).multiplyScalar(17 * lit).add(new THREE.Color(0.03, 0.045, 0.09).multiplyScalar(1.6 * night));
     this.groundColor.setRGB(1, 0.86, 0.66).lerp(new THREE.Color(1, 0.62, 0.36), low * 0.7).multiplyScalar(8 * lit).add(new THREE.Color(0.02, 0.026, 0.05).multiplyScalar(night));
+    this.sunColor.multiplyScalar(look.day ?? 1); this.skyColor.multiplyScalar(look.day ?? 1); this.groundColor.multiplyScalar(look.day ?? 1);
     this.glass(1);
     this.air?.sun(this.sunDir, this.sunColor, (look.haze ?? 1) * 0.0085 * (moon ? 1.6 : 1));
   }
@@ -212,13 +215,13 @@ export class RoomLight {
     if (!stage || stage.room !== this || !this.baked) return;
     const { count, lo, gap } = this.plan, at = (k: number, p: number) => THREE.MathUtils.clamp(Math.round((p - lo[k]) / gap[k]), 0, count[k] - 1);
     const i = (at(0, eye.x - INTERIOR_AT.x) + count[0] * (at(1, 1.3) + count[1] * at(2, eye.z - INTERIOR_AT.z))) * 12, a = this.baked.air;
-    const up = v.set(a[i] + a[i + 2], a[i + 4] + a[i + 6], a[i + 8] + a[i + 10]).multiplyScalar(Math.PI).max(w.setScalar(0)), h = stage.hemi, k = 0.34;
+    const up = v.set(a[i] + a[i + 2], a[i + 4] + a[i + 6], a[i + 8] + a[i + 10]).multiplyScalar(Math.PI).max(w.setScalar(0)), h = stage.hemi, k = 0.85;
     h.intensity = 1;
     h.color.setRGB(up.x * k, up.y * k, up.z * k);
     const down = w.set(a[i] - a[i + 2], a[i + 4] - a[i + 6], a[i + 8] - a[i + 10]).multiplyScalar(Math.PI).max(v.setScalar(0));
     h.groundColor.setRGB(down.x * k, down.y * k, down.z * k);
     const here = 0.3 * a[i] + 0.55 * a[i + 4] + 0.15 * a[i + 8];
-    this.scene.environmentIntensity = THREE.MathUtils.clamp((here * Math.PI) / ROOM.uMean.value, 0.45, 1.6) * 0.95;
+    this.scene.environmentIntensity = THREE.MathUtils.clamp((here * Math.PI) / ROOM.uMean.value, 0.45, 1.6) * 1.25;
   }
 
   // ---- what the renderer asks of the room it is in ---------------------------------------------
@@ -235,7 +238,7 @@ export class RoomLight {
     this.outdoors ??= { sun, radius: sun.shadow.radius, bias: sun.shadow.bias, normalBias: sun.shadow.normalBias };
     sun.shadow.radius = 1.6;
     sun.shadow.bias = -0.0009;
-    sun.shadow.normalBias = 0.012;
+    sun.shadow.normalBias = 0.03;
     // The room's corners as the sun sees them.
     const right = new THREE.Vector3(0, 1, 0).cross(dir).normalize(), up = new THREE.Vector3().crossVectors(dir, right), half = this.box.getSize(w).multiplyScalar(0.5).addScalar(0.7);
     const reach = (a: THREE.Vector3) => Math.abs(a.x) * half.x + Math.abs(a.y) * half.y + Math.abs(a.z) * half.z;

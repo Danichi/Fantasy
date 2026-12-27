@@ -72,7 +72,7 @@ function shelfUnit(r: Room, side: Side, at: number, w: number, h: number, kinds:
 /** The Merchants' Exchange: a trading floor under brass, all glass to the harbour. */
 function exchange(r: Room) {
   const { k, d, W, D } = r, H = 6.8;
-  Object.assign(r.look, { sunFrom: 'n', views: { n: 'harbour', w: 'roofs' }, mirror: 1, haze: 1.1, lampsByDay: 0.35 });
+  Object.assign(r.look, { sunFrom: 'n', views: { n: 'harbour', w: 'roofs' }, mirror: 1, haze: 1.1, day: 1.35, lampsByDay: 0.35 });
   shell(r, { h: H, wall: 'limewash', floor: 'parquet', ceiling: 'coffers', panel: 1.15, thick: 0.5, doorW: 1.9, doorH: 2.9, windows: { n: { at: [-5.2, -2.6, 0, 2.6, 5.2].map((x) => (x * W) / 15.4), s: { ...TALL, y0: 1.35, y1: 5.7 } }, w: { at: along(3, D / 2 - 0.9), s: { ...TALL, y0: 1.35, y1: 5.7, curtain: CLOTH.madder } } } });
   // An aisle of columns down the east side carries a clerks' gallery wall.
   const zs = [-D / 2 + 0.3, -D / 6, D / 6, D / 2 - 0.3], ax = W / 2 - 3;

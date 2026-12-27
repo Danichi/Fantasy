@@ -158,12 +158,19 @@ export class Dresser {
       if (k.rnd() < 0.6) this.coat(x, y - 0.02, 0.09, k.pick(Object.values(CLOTH)));
     }
   }
+  /** A coat on its peg: hung by the collar, shoulders fallen in, sleeves down the sides, the skirts in folds. */
   coat(x: number, y: number, z: number, tint: string) {
-    const { k } = this, len = 0.8 + k.rnd() * 0.35, ph = k.rnd() * 6;
-    k.sheet('linen', 12, 8, (a, b) => {
-      const t = (a - 0.5) * 2, w = 0.05 + 0.2 * Math.min(1, b * 3) ** 0.6 + 0.05 * b;
-      return [x + t * w, y - b * len, z + (1 - t * t) * 0.07 * Math.min(1, b * 3) + Math.sin(a * 16 + ph) * 0.016 * b];
-    }, { tint, solid: false }, [0.5, len]);
+    const { k } = this, len = 0.85 + k.rnd() * 0.3, ph = k.rnd() * 6, look: Look = { tint, solid: false, rough: 1 };
+    const body = (a: number, b: number): V3 => {
+      const q = (a - 0.5) * Math.PI * 1.1, w = 0.045 + 0.125 * Math.min(1, b * 3.2) ** 0.7 + 0.055 * b, deep = 0.035 + 0.06 * Math.min(1, b * 4) + 0.03 * b, fold = Math.sin(a * 21 + ph) * 0.017 * Math.min(1, b * 1.6) + Math.sin(a * 9 + b * 5 + ph) * 0.012;
+      return [x + Math.sin(q) * (w + fold * 0.5), y - b * len - Math.sin(a * 12 + ph) * 0.012 * b, z - 0.07 + Math.max(0, Math.cos(q)) * (deep + fold) + 0.012];
+    };
+    k.sheet('linen', 44, 16, body, look, [0.62, len]);
+    // The edge of the front, a collar, the sleeves.
+    k.cord('linen', Array.from({ length: 13 }, (_, i) => { const p = body(0.56, 0.02 + (i / 12) * 0.96); return [p[0], p[1], p[2] + 0.002] as V3; }), 0.007, look, 5);
+    k.sheet('linen', 14, 3, (a, b) => { const q = (a - 0.5) * 4.4, w = 0.052 + b * 0.028; return [x + Math.sin(q) * w, y + 0.012 - b * 0.055, z - 0.045 + Math.cos(q) * w * 0.75]; }, { ...look, shade: 0.85 }, [0.3, 0.07]);
+    for (const s of [-1, 1]) k.cord('linen', [[x + s * 0.085, y - 0.08, z - 0.03], [x + s * 0.165, y - 0.2, z - 0.025], [x + s * 0.19, y - 0.4, z - 0.01 + 0.02 * k.rnd()], [x + s * (0.18 + 0.02 * k.rnd()), y - 0.62, z + 0.012]], 0.043, { ...look, shade: 0.92 }, 10);
+    for (let i = 0; i < 5; i++) { const p = body(0.535, 0.16 + i * 0.13); k.cyl('plain', 0.009, 0.006, p[0], p[1], p[2] + 0.006, METAL.BRASS, 8, Math.PI / 2); }
   }
 
   // ---- overhead --------------------------------------------------------------------------------

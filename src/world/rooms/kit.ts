@@ -42,6 +42,7 @@ const TEXEL = 0.19;
 const col = new THREE.Color();
 /** Wood, stone and plaster have their own colour: a tint only leans on it. Paint and cloth are the tint. */
 const tinted = (s: string) => s !== 'plain' && s !== 'water' && s !== 'cloth' && s !== 'linen' && s !== 'damask';
+const fract = (v: number) => v - Math.floor(v);
 const soften = (c: THREE.Color) => c.setRGB(Math.sqrt(c.r), Math.sqrt(c.g), Math.sqrt(c.b));
 
 
@@ -69,9 +70,11 @@ class Heap {
     this.pos = wide(this.pos); this.nor = wide(this.nor); this.uv = wide(this.uv); this.tint = wide(this.tint); this.look = wide(this.look); this.panel = wide(this.panel); this.on = wide(this.on);
   }
   soft = false;
+  /** no two pieces of timber quite the same colour */
+  wood = false;
   set(l: Look) {
     col.set(l.tint ?? 0xffffff);
-    if (this.soft) soften(col);
+    if (this.soft) { soften(col); if (this.wood) { const l = 0.78 + 0.44 * fract((this.n + 1) * 0.0137 + this.n * 0.618), w = 0.95 + 0.1 * fract(this.n * 0.377); col.setRGB(Math.min(1, col.r * l), Math.min(1, col.g * l * w), Math.min(1, col.b * l * w)); } }
     const c = (v: number) => Math.min(255, Math.max(0, Math.round(v * 127.5)));
     this.r = c(col.r); this.g = c(col.g); this.b = c(col.b);
     this.metal = Math.round((l.metal ?? 0) * 255);
@@ -169,7 +172,7 @@ export class RoomKit {
     }
     const k = still ? key : `${key} light`;
     let h = this.heaps.get(k);
-    if (!h) { this.heaps.set(k, (h = new Heap(mat, still))); h.soft = typeof surf === 'string' && tinted(surf); }
+    if (!h) { this.heaps.set(k, (h = new Heap(mat, still))); h.soft = typeof surf === 'string' && tinted(surf); h.wood = surf === 'joinery' || surf === 'boards'; }
     h.set(look);
     return h;
   }

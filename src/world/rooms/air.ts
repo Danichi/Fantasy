@@ -107,7 +107,18 @@ void main() {
   gl_FragColor = vec4( uSunColor * ( ( 1.0 - exp( -( b - a ) * uFog ) ) * open * dust * phase * fade * edge ), 1.0 );
 }`;
 
-const COPY = /* glsl */ `varying vec2 vUv; uniform sampler2D tIn; void main() { gl_FragColor = texture2D( tIn, vUv ); }`;
+const COPY = /* glsl */ `varying vec2 vUv; uniform sampler2D tIn, tDepth; uniform vec2 uSize, uRange;
+float away( vec2 uv ) { float d = textureLod( tDepth, uv, 0.0 ).r; return uRange.x * uRange.y / ( uRange.y - d * ( uRange.y - uRange.x ) ); }
+void main() {
+  // Half as fine as the picture: take it from the neighbours that stand as far off, so edges stay clean.
+  vec2 p = vUv * uSize - 0.5, f = fract( p ), b = floor( p ) + 0.5; float here = away( vUv ), sum = 0.0; vec3 c = vec3( 0.0 );
+  for ( int i = 0; i < 4; i ++ ) {
+    vec2 o = vec2( i == 1 || i == 3 ? 1.0 : 0.0, i > 1 ? 1.0 : 0.0 ), uv = ( b + o ) / uSize, m = mix( 1.0 - f, f, o );
+    float w = ( m.x * m.y + 0.002 ) / ( 0.02 + abs( away( uv ) - here ) / here );
+    c += textureLod( tIn, uv, 0.0 ).rgb * w; sum += w;
+  }
+  gl_FragColor = vec4( c / sum, 0.0 );
+}`;
 
 const DUST_VERT = /* glsl */ `
 attribute vec4 aSeed;
@@ -273,7 +284,7 @@ export class RoomAir {
     u.uUnproject.value.copy(camera.projectionMatrixInverse);
     u.uEyeAt.value.copy(camera.position).sub(INTERIOR_AT);
     if (!quad) {
-      const mat = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: COPY, depthTest: false, ...add });
+      const mat = new THREE.ShaderMaterial({ uniforms: { tIn: { value: null }, tDepth: { value: null }, uSize: { value: new THREE.Vector2() }, uRange: { value: new THREE.Vector2() } }, vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4( position.xy, 0.0, 1.0 ); }', fragmentShader: COPY, depthTest: false, ...add });
       const scene = new THREE.Scene(), m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), mat);
       m.frustumCulled = false;
       scene.add(m);
@@ -287,7 +298,8 @@ export class RoomAir {
     r.render(this.beamScene, camera);
     r.autoClear = false;
     r.setRenderTarget(target);
-    quad.mat.uniforms.tIn.value = half.texture;
+    const q = quad.mat.uniforms;
+    q.tIn.value = half.texture; q.tDepth.value = target.depthTexture; q.uSize.value.set(w, h); q.uRange.value.set(camera.near, camera.far);
     r.render(quad.scene, quad.cam);
     r.autoClear = auto;
     r.setClearColor(clear, alpha);
