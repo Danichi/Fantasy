@@ -3,6 +3,9 @@
 > **Removed for now.** The system described here was taken out ahead of the quest and NPC
 > rework. This file is kept as a record of the old design; the code is in git
 > history (`git log -- src/social`).
+>
+> The new character models are planned in
+> [npc-models/NPC-MODEL-HANDOFF.md](npc-models/NPC-MODEL-HANDOFF.md).
 
 Everything lives in `src/social/`, plus a few hooks in `npcManager.ts`,
 `town.ts`, `questLog.ts`, `dialogue.ts` and `main.ts`.
