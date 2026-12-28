@@ -12,6 +12,8 @@ export class ThirdPersonCamera {
   /** a glass to your eye: the view stays where you point it */
   steady = false;
   distance = 4.8;
+  /** 1 under a low ceiling: it comes in close, whatever distance you like outdoors */
+  roofed = 0;
   /** extra arm length and height (at a ship's helm: see the whole ship) */
   extra = 0;
   seafaring = false;
@@ -109,7 +111,7 @@ export class ThirdPersonCamera {
     const back = fwd.clone().negate();
     const room = this.lockTarget ? Math.min(1.8, Math.max(0, this.lockTarget.distanceTo(focus) - 2) * 0.22) : 0;
     this.combatRoom = damp(this.combatRoom, room, 4, dt);
-    const want = origin.clone().addScaledVector(right, shoulder * 0.5).addScaledVector(back, (this.distance + this.extra + this.combatRoom) * (1 - this.aim) + 2.1 * this.aim);
+    const want = origin.clone().addScaledVector(right, shoulder * 0.5).addScaledVector(back, (this.distance + (Math.min(this.distance, 2.7) - this.distance) * this.roofed + this.extra + this.combatRoom) * (1 - this.aim) + 2.1 * this.aim);
 
     // Spring arm: a bundle of rays (centre plus a 0.25 m ring) approximates a
     // sphere sweep, so the camera never ends up hugging a wall face.

@@ -6,7 +6,7 @@ A new character starts on the south side of the market oak. The Adventurers’ G
 
 - `src/world/glen/layout.js` generates the parcels, grades, lanes and river from a fixed seed. The terrain worker and renderer use the same heights. The surrounding terrain blends back into the regional height field over 68 metres. Keep cosmetic randomness independent of parcel generation.
 - `src/world/glen/valley.js` builds the district in Three.js. It streams meadow patches around the player, varies branch and leaf geometry by distance, and caches a shadow map until the direction of the main light changes. At low quality the depth map is 2048 pixels across, compared with 4096 at full quality.
-- `src/world/glen/district.ts` connects the geometry to Rapier, gates, native interiors, the farm and orchard, guild trophies and interactions. The 101 properties and the guild use the RPG's interior system. The separate walkthrough's camera, demo inventory, and scripted tour are excluded.
+- `src/world/glen/district.ts` connects the geometry to Rapier, gates, native interiors, the farm and orchard, guild trophies and interactions. Its doors are real: see "Houses you walk into".
 - The overworld uses the same sky panorama, environment capture, wind functions and common surface maps as the village. Time, weather, post-processing, player control, combat and saving remain game systems. Other regions keep their own geometry, vegetation distribution and specialty materials.
 - Saves resume at the stored position unless the player chose the Ghagrabba gate. Positions inside new obstacles or in the river are moved to the square. Bridge positions use the height of the deck.
 
@@ -18,7 +18,22 @@ A future population pass will need new jobs, door assignments, routes, schedules
 
 ## Checks
 
-Run `npm run build` and `npx playwright test tests/glenImmersion.spec.ts --workers=1`. The integration test boots the game with the low graphics preset, checks door and collision data, and enters and leaves both the bakery and guild. For a manual review use `npm run dev`, start a character and follow the east lane. Check the crown of the bridge, trade at a stall and return at dusk.
+Run `npm run build` and `npx playwright test tests/glenImmersion.spec.ts tests/glenHomes.spec.ts --workers=1`. The integration test boots the game with the low graphics preset, checks collision data. `glenHomes` checks the plan of every house (stairs, counters and bedrooms can be reached), then opens five doors and walks in, upstairs and out again. For a manual review use `npm run dev`, start a character and follow the east lane. Check the crown of the bridge, trade at a stall and return at dusk.
+
+## Houses you walk into
+
+All 104 buildings (101 houses, the Adventurers' Guild, the abbey, the windmill) have a door that opens in the street and a room behind it, in the same world. There is no loading and no second place. The code is in `src/world/glen/homes/`.
+
+- `plan.ts` is the one list of doors and windows. The outside (`valley.js`), the walls you bump into (`village.ts`) and the room inside all read it, so a window seen from the street is the window you look out of.
+- `bones.ts` builds the shell of a house: floors, walls with openings, sills and curtains, hearth, stair, roof timbers. `rooms.ts` furnishes it: twenty trades, bedrooms upstairs, the inn, the guild hall. `halls.ts` has the abbey and the mill. `sites.ts` says what each plot needs.
+- `build.worker.ts` puts a room together on another thread (about 0.05 s; the game's own thread is held for a few milliseconds). `rooms/bake.worker.ts` then solves its light.
+- `light.ts` takes the light from the world's own sun and sky through the room's own windows. A neighbour's roof takes the sun away. It is worked out again as the hours pass. By night the hearth and the lamps carry it. People and creatures inside take the room's light (`STYLE.room` in `render/stylize.ts`).
+- `village.ts` keeps the rooms near you: built within 24 m, let go of beyond 40 m, at most five (two on Low). Within 13 m the panes turn clear and you see in. A door waits for its room.
+- Services moved into the rooms: `HomeHooks` has trade, sleep, stations, the guild's boards.
+
+The outside keeps out of the rooms: `height` in `layout.js` digs the ground back to each floor (the hill used to rise through the guild), `wallsAt`/`indoors` keep trees, rocks, boughs and herbs off the plots, and dormers end at their roof (`meeting` in `valley.js`). Anything new placed in the village should ask `indoors(x, z)` first.
+
+To look at one room without the village, open `/rooms.html?still` and call `yard.house(site, hour)`.
 
 ## Materials and credits
 

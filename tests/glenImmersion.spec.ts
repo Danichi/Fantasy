@@ -42,7 +42,7 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
   await page.waitForFunction(() => (window as any).__ready, null, { timeout: 300_000 * SLOW });
   const result = await page.evaluate(async () => {
     const g = (window as any).__game;
-    const { valley, physics, player, realm, world, THREE, doors, stepSim } = g;
+    const { valley, physics, player, realm, THREE, doors } = g;
     const { safeResume } = await import('/src/world/glen/district.ts' as string);
     const { surfaceAt } = await import('/src/world/terrainHeight.ts' as string);
     const down = new THREE.Vector3(0, -1, 0);
@@ -57,18 +57,8 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
       .map((d: any) => d.name);
     const start = player.pos.toArray();
     const resumed = safeResume(valley, new THREE.Vector3(5, 0, 1)).toArray();
-    const visits = [];
-    for (const door of [local.find((d: any) => d.name === 'The Wheatsheaf'), local.find((d: any) => d.kind === 'guild')]) {
-      player.teleport(door.pos.clone().add(new THREE.Vector3(0, 0.18, 0)));
-      stepSim(12);
-      await realm.enterInterior(door, door.kind, world.mats, g.spells, () => {});
-      const inside =
-        realm.mode === 'interior' && realm.interior.kind === door.kind && !valley.group.visible;
-      await realm.leaveInterior();
-      visits.push(inside && realm.mode === 'overworld' && valley.group.visible && player.pos.distanceTo(door.pos) < 2);
-    }
     return {
-      visits,
+      homes: g.homes.sites.length,
       start,
       resumed,
       inaccessible,
@@ -81,12 +71,12 @@ test('Elder Glen connects the market, bridge and spring to the playable overworl
     };
   });
   expect(errors).toEqual([]);
-  expect(result.visits).toEqual([true, true]);
+  expect(result.homes).toBe(104); // (walked into in glenHomes.spec.ts)
   expect(result.start[0]).toBeCloseTo(5, 1);
   expect(result.start[2]).toBeCloseTo(13, 1);
   expect(result.resumed[2]).toBeCloseTo(13, 1);
   expect(result.lots).toBe(101);
-  expect(result.doors).toBe(102);
+  expect(result.doors).toBe(0); // (its doors are real ones: none leads to a room elsewhere)
   expect(result.shops).toBe(12);
   expect(result.upkeep).toEqual([1, 0]);
   expect(result.surfaces).toEqual(['stone', 'stone', 'stone']);

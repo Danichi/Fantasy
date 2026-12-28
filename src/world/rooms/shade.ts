@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { Q } from '../../core/settings';
-import data from './props.json';
+import { shop, SORTS } from './stuff';
 
 // How everything in a room is shaded: the light solved for the room
 // (rooms/bake.ts) in place of the outdoor sky, the room itself mirrored in
@@ -48,6 +48,36 @@ export const clearRoom = () => {
   ROOM.tMirror.value = null;
 };
 
+/** How many windows and doors a room that stands in the open world can tell its surfaces of. */
+export const WAYS = 40;
+/** The same for a room that stands in the open world, behind the real windows of a real house (glen/homes/): it has these too. */
+export function liveRoom() {
+  const fours = () => ({ value: Array.from({ length: WAYS }, () => new THREE.Vector4()) });
+  return {
+    ...Object.fromEntries(Object.entries(ROOM).map(([k, u]) => [k, { value: (u.value as { isTexture?: boolean })?.isTexture || typeof u.value !== 'object' || !u.value ? u.value : (u.value as THREE.Vector3).clone() }])) as unknown as typeof ROOM,
+    /** turns the world's directions into the room's */
+    uTurn: { value: new THREE.Matrix3() },
+    /** toward the sun, in the room, and what it is where it falls in */
+    uSunIn: { value: new THREE.Vector3(0, 1, 0) },
+    uSunHue: { value: new THREE.Color(0, 0, 0) },
+    /** each opening: its middle and half its width; which way it lets in (x, z), half its height, and how much of the sun comes that far (2 more: a door, with no bars) */
+    uWayA: fours(),
+    uWayB: fours(),
+    /** how many of them the sun stands before (they come first), and how many there are */
+    uWays: { value: new THREE.Vector2() },
+    /** the sky as it is mirrored in what is polished */
+    uPane: { value: new THREE.Color(0, 0, 0) },
+    /** the open door: its middle and area, and the light that comes in at it */
+    uDoorAt: { value: new THREE.Vector4(0, 1, 1, 3) },
+    uDoorSky: { value: new THREE.Color(0, 0, 0) },
+    /** seen from the street by day a room is dimmer than when your eyes are used to it */
+    uGain: { value: 1 },
+    uStock: { value: null as THREE.Texture | null },
+  };
+}
+export type LiveRoom = ReturnType<typeof liveRoom>;
+export const emptyRoom = (u: LiveRoom) => { u.tDay.value = u.tLamp.value = blank; u.tAir.value = black; };
+
 const VERT_HEAD = /* glsl */ `
 attribute vec4 aLook; attribute vec4 aTint; attribute vec2 aMap;
 varying vec4 vLook; varying vec4 vTint; varying vec3 vMapAt; varying vec3 vRoom; varying float vUp;`;
@@ -80,6 +110,26 @@ vec3 roomAir( vec3 p, vec3 n ) {
 }
 float roomLuma( vec3 c ) { return dot( c, vec3( 0.3, 0.55, 0.15 ) ); }
 float roomWet = 0.0, roomWorn = 0.0;
+#ifdef ROOM_LIVE
+uniform mat3 uTurn; uniform vec3 uSunIn, uSunHue, uPane, uDoorSky; uniform vec4 uWayA[${WAYS}], uWayB[${WAYS}], uDoorAt; uniform vec2 uWays; uniform float uGain;
+// How much of an opening a line from p along d goes through, blurred this much for each metre it goes.
+float roomWay( int i, vec3 p, vec3 d, float blur ) {
+  vec4 a = uWayA[i], b = uWayB[i];
+  float s = dot( d.xz, b.xy ), t = dot( a.xz - p.xz, b.xy ) / min( s, -1e-4 );
+  if ( s > -1e-3 || t <= 0.0 ) return 0.0;
+  vec3 q = p + d * t - a.xyz;
+  float soft = 0.006 + blur * t, k = b.w, u = abs( q.x * b.y - q.z * b.x ), v = abs( q.y );
+  vec2 e = clamp( vec2( a.w - u, b.z - v ) / soft + 0.5, 0.0, 1.0 );
+  if ( k > 1.5 ) k -= 2.0;
+  else k *= clamp( ( u - 0.035 ) / soft + 0.5, 0.0, 1.0 ) * clamp( ( v - 0.036 ) / soft + 0.5, 0.0, 1.0 );
+  return e.x * e.y * k;
+}
+vec3 roomSun( vec3 p ) {
+  float lit = 0.0;
+  for ( int i = 0; i < ${WAYS}; i ++ ) { if ( float( i ) >= uWays.x ) break; lit += roomWay( i, p, uSunIn, 0.0093 ); }
+  return uSunHue * min( lit, 1.0 );
+}
+#endif
 `;
 
 /** Packed relief: normal x, normal y, roughness in one picture. */
@@ -169,6 +219,9 @@ totalEmissiveRadiance += diffuseColor.rgb * vLook.z * 24.0;
 const LIGHT = /* glsl */ `
 {
   vec3 wN = transformNormalByInverseViewMatrix( geometryNormal, viewMatrix ), wG = transformNormalByInverseViewMatrix( nonPerturbedNormal, viewMatrix );
+  #ifdef ROOM_LIVE
+    wN = uTurn * wN; wG = uTurn * wG;
+  #endif
   vec3 at = vRoom + wG * 0.14, light;
   if ( vMapAt.z > 0.5 ) {
     light = textureLod( tDay, vMapAt.xy, 0.0 ).rgb + textureLod( tLamp, vMapAt.xy, 0.0 ).rgb * uLamps;
@@ -178,9 +231,26 @@ const LIGHT = /* glsl */ `
   } else light = roomAir( at, wN );
   // (the shade is lifted a little, as an eye grown used to it would)
   light *= 1.0 + 0.45 * uMean / ( uMean + roomLuma( light ) + 1e-4 );
+  #ifdef ROOM_LIVE
+    // Daylight in at the open door.
+    vec3 toDoor = uDoorAt.xyz - at; float far2 = dot( toDoor, toDoor ); toDoor *= inversesqrt( far2 );
+    light += uDoorSky * ( max( 0.0, dot( wN, toDoor ) * 0.75 + 0.25 ) * max( 0.0, toDoor.z ) * uDoorAt.w / ( far2 + uDoorAt.w * 0.4 ) * step( at.y, uDoorAt.y * 2.0 + 0.7 ) );
+    light *= uGain;
+  #endif
   irradiance = light * vLook.w;
   iblIrradiance = vec3( 0.0 );
-  #ifdef USE_ENVMAP
+  #if defined( ROOM_LIVE ) && defined( USE_ENVMAP )
+    vec3 r = uTurn * transformDirectionByInverseViewMatrix( normalize( mix( reflect( - geometryViewDir, geometryNormal ), geometryNormal, pow4( material.roughness ) ) ), viewMatrix );
+    vec3 far = max( ( uBoxHi - vRoom ) / r, ( uBoxLo - vRoom ) / r );
+    vec3 hit = vRoom + r * max( 0.05, min( far.x, min( far.y, far.z ) ) ) - uEye;
+    // The light that comes from over there, with a room's sort of shapes in it; and the windows where they stand.
+    radiance = mix( light, roomAir( at + r * 0.4, r ) * uGain, 0.7 ) * RECIPROCAL_PI * textureCubeUV( envMap, hit, material.roughness ).rgb;
+    if ( material.roughness < 0.62 ) {
+      float seen_ = 0.0;
+      for ( int i = 0; i < ${WAYS}; i ++ ) { if ( float( i ) >= uWays.y ) break; seen_ += roomWay( i, vRoom, r, 0.05 + 1.1 * material.roughness * material.roughness ); }
+      radiance += uPane * seen_ * smoothstep( 0.62, 0.4, material.roughness );
+    }
+  #elif defined( USE_ENVMAP )
     vec3 r = reflect( - geometryViewDir, geometryNormal );
     r = normalize( mix( r, geometryNormal, pow4( material.roughness ) ) );
     r = transformDirectionByInverseViewMatrix( r, viewMatrix );
@@ -205,7 +275,7 @@ const LIGHT = /* glsl */ `
 
 type Shader = THREE.WebGLProgramParametersWithUniforms;
 function hook(this: THREE.MeshStandardMaterial, sh: Shader) {
-  Object.assign(sh.uniforms, ROOM, { uGrime: { value: (this.userData.grime as number) ?? 1 } });
+  Object.assign(sh.uniforms, (this.userData.room as typeof ROOM | undefined) ?? ROOM, { uGrime: { value: (this.userData.grime as number) ?? 1 } });
   sh.vertexShader = sh.vertexShader.replace('#include <common>', `#include <common>\n${VERT_HEAD}`).replace('#include <project_vertex>', VERT);
   sh.fragmentShader = sh.fragmentShader
     .replace('#include <common>', `#include <common>\n${HEAD}\nuniform float uGrime;`)
@@ -226,30 +296,7 @@ function roomed(m: THREE.MeshStandardMaterial, defines: string[] = []) {
   return m;
 }
 
-// ---- the surfaces rooms are made of ----------------------------------------------------
-interface Sort { file?: string; metres?: number; defines?: string[]; rough?: number; relief?: number; grain?: 'u' | 'v'; mean?: number[]; sides?: THREE.Side; alpha?: number; grime?: number }
-const S = data.surfaces as Record<string, { metres: number; mean: number[] }>;
-const SORTS: Record<string, Sort> = {
-  waxed: { defines: ['ROOM_BROAD', 'ROOM_FLOOR', 'ROOM_MIRROR'], grain: 'u', rough: 0.72, relief: 1.6 },
-  parquet: { defines: ['ROOM_BROAD', 'ROOM_FLOOR', 'ROOM_MIRROR'], rough: 1.5, relief: 1.4 },
-  checker: { defines: ['ROOM_BROAD', 'ROOM_FLOOR', 'ROOM_MIRROR'], rough: 0.62, relief: 1.6 },
-  flags: { defines: ['ROOM_BROAD', 'ROOM_FLOOR', 'ROOM_MIRROR'], rough: 0.7, relief: 1.6 },
-  slate: { defines: ['ROOM_BROAD', 'ROOM_FLOOR', 'ROOM_MIRROR'], rough: 1.2, relief: 1.2 },
-  limewash: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.8 },
-  worn: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.6 },
-  brick: { defines: ['ROOM_BROAD', 'ROOM_WALL'], rough: 1, relief: 1.1 },
-  joinery: { defines: ['ROOM_WOOD'], grain: 'u', rough: 0.95, relief: 1.6 },
-  boards: { defines: ['ROOM_BROAD', 'ROOM_WOOD'], grain: 'v', rough: 1, relief: 1.2 },
-  damask: { rough: 1, relief: 1 },
-  linen: { rough: 1, relief: 1.2 },
-  leather: { rough: 1, relief: 1.3 },
-};
-/** Surfaces whose picture has a direction, and which way it runs. */
-export const grainOf = (s: string) => SORTS[s]?.grain;
-export const metresOf = (s: string) => S[s]?.metres ?? 1;
-export const meanOf = (s: string): number[] => S[s]?.mean ?? [0.5, 0.5, 0.5];
-export const isFloor = (s: string) => !!SORTS[s]?.defines?.includes('ROOM_FLOOR');
-
+// ---- the surfaces rooms are made of (what they are is in stuff.ts) ---------------------
 const loader = new THREE.ImageBitmapLoader().setOptions({ imageOrientation: 'none' });
 const pending = new Map<THREE.Texture, Promise<void>>();
 /** Rooms on modest settings keep half-size pictures: a quarter of the memory. */
@@ -334,6 +381,18 @@ export function adopt(src: THREE.Material): THREE.MeshStandardMaterial {
   return m;
 }
 
+/** A surface's twin for one room of the open world: the same pictures, that room's own light. */
+export function lodge(src: THREE.MeshStandardMaterial, room: LiveRoom) {
+  const m = src.clone();
+  m.defines = { ...src.defines, ROOM_LIVE: 1 };
+  delete m.defines.ROOM_MIRROR;
+  m.userData.room = room;
+  m.onBeforeCompile = hook;
+  m.envMap = room.uStock.value;
+  m.shadowSide = THREE.DoubleSide;
+  return m;
+}
+
 // ---- the room as its polished things see it ---------------------------------------------
 let env: THREE.Texture | null = null;
 export function setMirrorOf(t: THREE.Texture | null) {
@@ -349,3 +408,4 @@ export function forgetSurfaces() {
     for (const t of [m.map, m.normalMap]) if (t && t !== white) { t.dispose(); }
   }
 }
+Object.assign(shop, { surface, pictured, adopt });

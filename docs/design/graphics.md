@@ -128,6 +128,10 @@ A new room: write a function like the others in `aurelle.ts` and name it in `aur
 Declare furniture with `d.` where it exists: it adds its own collider and its own box for the
 light. Keep the picture's alpha alone when drawing over it: it says how wet a thing is.
 
+### Rooms in the open world (2026-12-28)
+
+Elder Glen's houses use the same room builder and light solver, but stand in the street (`docs/design/elder-glen.md`, "Houses you walk into"). `ROOM_LIVE` in `rooms/shade.ts` marks their materials: one set of paints to each of the five rooms kept, so nothing compiles again when you come to the next house. The sun comes in only where it passes a window or the open door, whatever the shadow map says.
+
 ## Light and air (2026-12-25)
 
 What a frame is made of, in order. Everything after the scene is a full-screen pass.

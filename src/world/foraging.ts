@@ -1,3 +1,4 @@
+import { indoors } from './glen/layout.js';
 import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -354,7 +355,8 @@ export class Foraging {
       const cl = c0 + Math.floor(rnd() * (c1 - c0 + 1));
       for (let c = 0; c < cl; c++) {
         const px = x + (rnd() - 0.5) * 6, pz = z + (rnd() - 0.5) * 6;
-        this.addNode({ id: `${i},${j},${k},${c}`, herb, pos: new THREE.Vector3(px, heightAt(px, pz) + (def.lift ?? 0), pz), yaw: rnd() * 6.28, scale: 0.85 + rnd() * 0.3, tile: key, roll });
+        const yaw = rnd() * 6.28, scale = 0.85 + rnd() * 0.3;
+        if (!indoors(px, pz)) this.addNode({ id: `${i},${j},${k},${c}`, herb, pos: new THREE.Vector3(px, heightAt(px, pz) + (def.lift ?? 0), pz), yaw, scale, tile: key, roll });
       }
     }
     // The hand-placed rare spots in this tile.

@@ -79,14 +79,13 @@ test('the smithy’s forge opens the craft page; the timing step makes the sword
     clear(['ironIngot', 'leather', 'shortsword']);
     p.equip.add('ironIngot', 2);
     p.equip.add('leather', 1);
-    // Into Fröst's smithy, to the forge.
-    const door = g.doors.find((d: { keeper?: string }) => d.keeper === 'froest');
-    p.teleport(new T.Vector3(door.pos.x, door.pos.y + 0.4, door.pos.z));
-    await window.W(20);
-    await press();
-    for (let i = 0; i < 400 && !(g.realm.mode === 'interior' && !g.realm.busy); i++) await window.W(5);
-    const labels = g.realm.interactables.map((i: { label: () => string }) => i.label());
-    const forge = g.realm.interactables.find((i: { label: () => string }) => /forge/i.test(i.label()) && /Work/.test(i.label()));
+    // Into the Glen's forge (a house you walk into: world/glen/homes/), to the hearth.
+    const H2 = g.homes, smithy = H2.places.find((q: { site: { lot: { type: number } } }) => q.site.lot.type === 17), at = smithy.site;
+    p.teleport(new T.Vector3(at.x, at.y + 0.3, at.z + 0.6));
+    for (let i = 0; i < 1200 && !smithy.home?.ready; i++) await window.W(5);
+    const near = g.realm.interactables.filter((i: { pos: { distanceTo: (v: unknown) => number } }) => i.pos.distanceTo(p.pos) < 9);
+    const labels = near.map((i: { label: () => string }) => i.label());
+    const forge = near.find((i: { label: () => string }) => /forge/i.test(i.label()) && /Work/.test(i.label()));
     const rune = labels.some((l: string) => /runes/i.test(l));
     p.teleport(forge.pos.clone().setY(forge.pos.y + 0.2));
     await window.W(10);
@@ -105,12 +104,6 @@ test('the smithy’s forge opens the craft page; the timing step makes the sword
     const note = document.querySelector('.shop2.craft .sc-note')?.textContent ?? '';
     const made = p.equip.items.some((it: { def: { id: string } }) => it.def.id === 'shortsword');
     ui.close();
-    // Out by the door you came in.
-    const exit = g.realm.interior.interactables[0];
-    p.teleport(exit.pos.clone().setY(exit.pos.y + 0.4));
-    await window.W(10);
-    await press();
-    for (let i = 0; i < 400 && !(g.realm.mode === 'overworld' && !g.realm.interior && !g.realm.busy); i++) await window.W(5);
     return { labels: labels.length, forge: !!forge, rune, open, timing, note, made, mode: g.realm.mode };
   }, HELPERS);
   expect(res.forge).toBe(true);

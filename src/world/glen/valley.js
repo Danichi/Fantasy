@@ -20,6 +20,7 @@ import { apronGL, fieldMap, fieldNight, fieldIndex, grainAt, countrySoil, facet 
 import { heightAt } from '../terrainHeight';
 import { countryside } from './countryside';
 import { dug, fieldAt } from './cropland';
+import { ABBEY, DOOR, GUILD, MILL_LIGHTS, ROSE, abbeyWindows, guildWindows, windowsOf } from './homes/plan';
 const V = T.Vector3,
   M = T.Matrix4,
   Q = T.Quaternion,
@@ -53,11 +54,13 @@ export async function makeValley(renderer, fast) {
     green,
     sq,
     bucket,
+    wallsAt,
     assign,
     terrace,
     height,
     field,
     reset,
+    aside,
   } = createLayout();
   const hot = [],
     gates = [],
@@ -110,6 +113,9 @@ export async function makeValley(renderer, fast) {
       depth: val(shadow.depthTexture),
       baking: val(false),
     };
+  // Houses whose rooms are there to be looked into: their panes are clear (homes/live.ts).
+  common.liveAt = val(Array.from({ length: 6 }, () => new T.Vector4()));
+  common.liveBox = val(Array.from({ length: 6 }, () => new T.Vector4(0, 0, 0, 0)));
   const plainTone = new T.Color(1, 1, 1);
   // Shared air flow. Bands drift across the pasture and break into smaller eddies.
 
@@ -190,6 +196,9 @@ export async function makeValley(renderer, fast) {
         `
  varying vec3 P,N,C;varying vec2 tc;
  uniform vec3 sun,sunTone,skyTone;uniform mat4 mat;uniform float clock;uniform bool baking,reflecting,hasMirror;uniform sampler2D reflectedView;uniform vec2 screen;
+ #ifdef GLASS
+ uniform vec4 liveAt[6],liveBox[6];
+ #endif
  uniform sampler2D occlusion,depth,base,normalTex,dirt,stones,straw;
  #ifdef LAND
  ${apronGL}
@@ -341,11 +350,19 @@ export async function makeValley(renderer, fast) {
  col*=.56+.44*sh;
  #endif
  #ifdef GLASS
+ float clear=0.;
+ for(int i=0;i<6;i++){
+ vec4 box=liveBox[i];
+ vec2 q=P.xz-liveAt[i].xy;
+ q=abs(vec2(q.x*liveAt[i].z-q.y*liveAt[i].w,q.x*liveAt[i].w+q.y*liveAt[i].z));
+ if(q.x<box.x&&q.y<box.y&&P.y<box.z)clear=max(clear,box.w);
+ }
  vec2 pane=abs(fract(vec2(tc.x+tc.y*.61,tc.x-tc.y*.61)*5.)-.5);
  vec2 diamond=vec2(tc.x+tc.y*.61,tc.x-tc.y*.61)*5.;
  float patina=fract(sin(dot(floor(diamond+.5),vec2(25.24,71.56)))*1873.);
  vec3 R=reflect(ray,normalize(n+.035*vec3(patina-.5,.5-patina,.0)));
  float metal=1.-smoothstep(.014,.048+min(.136,fwidth(diamond.x)*.181),min(pane.x,pane.y));
+ if(clear>0.&&metal<.5&&fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))))<clear)discard;
  float warm=texture2D(dirt,P.xy*.61+P.zy*.22).r;
  vec3 glaze=mix(vec3(.168,.132,.096)*(.62+warm),atmosphere(R)*vec3(.48,.52,.57),smoothstep(-.63,.33,R.y));
  glaze+=vec3(.18,.121,.048)*smoothstep(.32,.74,warm)*(1.-smoothstep(.1,.45,abs(tc.x-.45)));
@@ -425,11 +442,20 @@ export async function makeValley(renderer, fast) {
     frame = old;
   }
   const euler = (a = 0, b = 0, c = 0) => new Q().setFromEuler(new T.Euler(b, a, c, 'YXZ'));
+  // A dormer ends where it meets its roof, so nothing of it hangs in the room below. The roof's
+  // height at z is `top - slope * z`, seen from the dormer.
+  let cut = null;
+  function meeting(top, slope, fn) {
+    cut = { top, slope };
+    fn();
+    cut = null;
+  }
   function put(k, g, x, y, z, w, h, d, c, q = new Q(), repeat = 0) {
     let a = (batches[k] ??= { v: [], n: [], uv: [], c: [], i: [] }),
       base = a.v.length / 3,
       { position: p, normal: n, uv: u } = g.attributes;
-    let mat = frame.clone().multiply(new M().compose(new V(x, y, z), q, new V(w, h, d))),
+    let own = new M().compose(new V(x, y, z), q, new V(w, h, d)),
+      mat = frame.clone().multiply(own),
       nn = new T.Matrix3().getNormalMatrix(mat),
       v = new V(),
       o = new V(),
@@ -437,7 +463,12 @@ export async function makeValley(renderer, fast) {
       j0 = r(),
       j1 = r();
     for (let i = 0; i < p.count; i++) {
-      v.fromBufferAttribute(p, i).applyMatrix4(mat);
+      v.fromBufferAttribute(p, i);
+      if (cut) {
+        v.applyMatrix4(own);
+        v.z = max(v.z, (cut.top - v.y) / cut.slope);
+        v.applyMatrix4(frame);
+      } else v.applyMatrix4(mat);
       o.fromBufferAttribute(n, i).applyMatrix3(nn).normalize();
       a.v.push(...v);
       a.n.push(...o);
@@ -465,6 +496,55 @@ export async function makeValley(renderer, fast) {
   function beam(x, y, z, X, Y, Z, w, d, c = '855536', k = 'w') {
     let v = new V(X - x, Y - y, Z - z);
     put(k, cube, (x + X) / 2, (y + Y) / 2, (z + Z) / 2, w, v.length(), d, c, new Q().setFromUnitVectors(up, v.normalize()), 2.2);
+  }
+  // The four sides of a box as walls with openings in them, and nothing else: no top, no
+  // floor, and hollow behind. `open(side)` lists what is cut out as [left, right, bottom, top].
+  // Rolls the dice as one box would. `ledge`: the box stands out this far, and its top is seen.
+  function skin(k, w, h, d, y, c, open, s = 3, ledge = 0) {
+    let a = (batches[k] ??= { v: [], n: [], uv: [], c: [], i: [] }),
+      cc = color(c),
+      drift = k === 's' || k === 'w',
+      j0 = r(),
+      j1 = r(),
+      v = new V(),
+      n = new V();
+    for (let side = 0; side < 4; side++) {
+      let W = side % 2 ? d : w,
+        Z = (side % 2 ? w : d) / 2,
+        mat = frame.clone().multiply(new M().makeRotationY(side * H)),
+        turn = new T.Matrix3().getNormalMatrix(mat),
+        lo = y - h / 2,
+        hi = y + h / 2,
+        holes = open(side).map(([a, b, e, f]) => [max(-W / 2, a), min(W / 2, b), max(lo, e), min(hi, f)]).filter((q) => q[1] > q[0] && q[3] > q[2]);
+      let quad = (x0, x1, y0, y1, flat = 0) => {
+        if (x1 - x0 < 1e-3 || y1 - y0 < 1e-3) return;
+        let base = a.v.length / 3;
+        n.set(0, flat ? 1 : 0, flat ? 0 : 1).applyMatrix3(turn).normalize();
+        for (let [x, q] of [[x0, y0], [x1, y0], [x1, y1], [x0, y1]]) {
+          if (flat) v.set(x, hi, Z - (q - y0));
+          else v.set(x, q, Z);
+          v.applyMatrix4(mat);
+          a.v.push(v.x, v.y, v.z);
+          a.n.push(n.x, n.y, n.z);
+          a.uv.push((x + W / 2) / s + (drift ? j0 : 0), (q - lo) / s + (drift ? j1 : 0));
+          a.c.push(...cc);
+        }
+        a.i.push(base, base + 1, base + 2, base, base + 2, base + 3);
+      };
+      let cuts = [-W / 2, W / 2, ...holes.flatMap((q) => [q[0], q[1]])].sort((p, q) => p - q);
+      for (let i = 0; i + 1 < cuts.length; i++) {
+        let mid = (cuts[i] + cuts[i + 1]) / 2,
+          at = lo,
+          topped = true;
+        for (let q of holes.filter((q) => q[0] < mid && q[1] > mid).sort((p, q) => p[2] - q[2])) {
+          quad(cuts[i], cuts[i + 1], at, q[2]);
+          at = q[3];
+          if (at >= hi) topped = false;
+        }
+        quad(cuts[i], cuts[i + 1], at, hi);
+        if (ledge && topped) quad(cuts[i], cuts[i + 1], hi, hi + ledge, 1);
+      }
+    }
   }
   function flush() {
     for (let k in batches) {
@@ -661,18 +741,26 @@ export async function makeValley(renderer, fast) {
       for (let s of [-1, 1])
         for (let j = -2; j <= 2; j++)
           local(j * w * 0.179, y + 0.91, s * (d * 0.5 - 0.4), s < 0 ? pi : 0, () => {
-            box('p', 0, 0.81, -0.82, 1.55, 1.79, 2.19, 'e5d2b3');
+            meeting((0.4 * h) / (d / 2) - 0.91, h / (d / 2), () => box('p', 0, 0.81, -0.82, 1.55, 1.79, 2.19, 'e5d2b3'));
             wallTri(1.68, 1, 0.286, 1.63, 'ecd3a8');
             box('plain', 0, 0.86, 0.29, 1, 1.44, 0.05, black);
             for (let a of [-1, 1]) {
-              box('slate', a * 0.51, 2.05, -1.03, 1.55, 0.15, 3.15, 'a4b6c6', 0, 0, -a * 0.88);
+              meeting((0.4 * h) / (d / 2) - 0.91, h / (d / 2), () => box('slate', a * 0.51, 2.05, -1.03, 1.55, 0.15, 3.15, 'a4b6c6', 0, 0, -a * 0.88));
               box('w', 0.59 * a, 0.8, 0.36, 0.14, 1.71, 0.1, wood);
             }
             box('w', 0, 0.8, 0.36, 0.065, 1.5, 0.09, wood);
           });
   }
   function windowAt(x, y, z, w, h, shutters = false) {
-    box('w', x, y, z, w + 0.21, h + 0.21, 0.148, dark);
+    // (a frame with nothing behind the glass but the room: see homes/)
+    aside(() => {
+      for (let s of [-1, 1]) {
+        box('w', x + s * (w / 2 + 0.05), y, z, 0.11, h + 0.21, 0.148, dark);
+        box('w', x, y + s * (h / 2 + 0.05), z, w, 0.11, 0.148, dark);
+      }
+    });
+    r();
+    r();
     box('glass', x, y, z + 0.087, w, h, 0.04, '292d30', 0, 0, 0, 1);
 
     box('w', x, y, z + 0.14, 0.069, h, 0.1, wood);
@@ -701,11 +789,21 @@ export async function makeValley(renderer, fast) {
     }
     for (let a of [-1, 1]) box(m, x + a * (R + 0.15), y + Ht * 0.5, z, 0.32, Ht, d, c);
   }
+  // The leaf itself hangs apart, on its hinges (homes/doors.ts); here are its posts, lintel and step.
+  const leaves = [];
+  function hang(id, x, z, w, h, c, flip = false) {
+    let at = new V(x - (flip ? -w : w) / 2, 0.155, z).applyMatrix4(frame),
+      out = new V(0, 0, 1).transformDirection(frame);
+    leaves.push({ id, x: at.x, y: at.y, z: at.z, yaw: Math.atan2(out.x, out.z), w, h: h - 0.155, tint: color(c), flip });
+  }
+  const skip = (n) => {
+    while (n--) r();
+  };
   function door(x, z, w = 1.42, h = 2.28) {
-    box('o', x, h / 2, z + 0.085, w, h, 0.17, '8c5937');
+    skip(2);
     for (let s of [-1, 1]) {
       box('w', x + s * w * 0.53, h / 2, z + 0.167, 0.143, h, 0.2, dark);
-      for (let t of [0.37, h - 0.38]) box('plain', x + s * w * 0.34, t, z + 0.18, w * 0.3, 0.082, 0.045, '372b21');
+      skip(4);
     }
     box('w', x, h + 0.06, z + 0.173, w + 0.39, 0.217, 0.22, wood);
     box('s', x, 0.068, z + 0.35, w + 0.48, 0.17, 0.82);
@@ -808,7 +906,14 @@ export async function makeValley(renderer, fast) {
   }
   function oriel(X, Y, Z, W, paint) {
     local(X, Y, Z, 0, () => {
-      box('p', 0, 0, 0.209, W + 0.248, 1.59, 0.55, 'fae1aa');
+      // (a bay you can stand in from the room behind)
+      skip(2);
+      aside(() => {
+        for (let j of [-1, 1]) box('p', j * (W / 2 + 0.09), 0, 0.209, 0.07, 1.59, 0.55, 'fae1aa');
+        for (let [y, t] of [[-0.69, 0.21], [0.71, 0.17]]) box('p', 0, y, 0.209, W + 0.248, t, 0.55, 'fae1aa');
+        box('p', 0, 0, 0.45, 0.17, 1.4, 0.06, 'fae1aa');
+        for (let j of [-1, 1]) box('p', j * (W * 0.5 + 0.04), 0, 0.45, 0.16, 1.4, 0.06, 'fae1aa');
+      });
       box('w', 0, -0.808, 0.315, W + 0.52, 0.18, 0.847, wood);
       for (let j of [-1, 1]) {
         box('o', j * (W * 0.5 + 0.126), 0, 0.497, 0.151, 1.74, 0.145, paint);
@@ -821,21 +926,19 @@ export async function makeValley(renderer, fast) {
   }
   function threshold(lot, Z) {
     let { color: c, id, type } = lot;
-    for (let i = -3; i <= 3; i++) {
-      box('o', i * 0.193, 1.132, Z + 0.178, 0.184, 2.25, 0.04, tint(c, 0.96 + 0.14 * hash(id, i)), 0, 0, 0, 1.68);
-      for (let j of [0.384, 1.91]) box('plain', i * 0.193, j, Z + 0.243, 0.034, 0.034, 0.035, 'baa06d', 0, 0, 0.785);
-    }
+    hang(id, 0, Z + 0.1, DOOR.w, DOOR.h, c);
+    skip(7 * 6);
     for (let s of [-1, 1]) {
       box('w', s * 0.807, 1.182, Z + 0.178, 0.207, 2.406, 0.241, '774b31');
       box('o', s * 0.742, 1.166, Z + 0.306, 0.044, 2.311, 0.048, 'bd8e5b');
       box('s', s * 0.816, 0.179, Z + 0.223, 0.296, 0.358, 0.34, 'dcd2b7');
       box('w', s * 0.814, 2.153, Z + 0.178, 0.343, 0.207, 0.381, wood);
       beam(s * 0.677, 2.066, Z + 0.246, s * 0.431, 2.305, Z + 0.246, 0.103, 0.097, wood);
-      for (let j of [0.384, 1.91]) box('plain', s * 0.418, j, Z + 0.215, 0.605, 0.077, 0.028, '332b24');
+      skip(4);
     }
     box('w', 0, 2.325, Z + 0.143, 2.004, 0.173, 0.355, wood);
     box('o', 0, 2.451, Z + 0.197, 2.142, 0.092, 0.387, c);
-    box('plain', 0.464, 1.216, Z + 0.212, 0.175, 0.214, 0.028, '342822', 0, 0, 0.785);
+    skip(2);
     box('s', 0, 0.022, Z + 0.57, 2.12, 0.091, 0.92, 'd1c4aa');
   }
 
@@ -869,17 +972,34 @@ export async function makeValley(renderer, fast) {
     c = ['ffe3b1', 'd1ceb0', 'e8bc89', 'ecd49f', 'f3d0b4', 'f6e6bd', 'ceb6a0'][lot.id % 7];
     if (t === 'tile') rc = ['c9957c', '945c48', 'd39463', 'ad8574', 'd4a373', 'b2735a'][lot.id % 6];
     block(x, z, w + 0.2, d + 0.2, a);
+    obstacles.at(-1).hollow = lot.id;
     houses.push([x, z, w, d]);
     local(x, y, z, a, () => {
-      box(mode === 1 || mode === 3 ? 'brick' : 's', 0, -0.284, 0, w + 0.195, 3.05, d + 0.195, stone);
-      box('s', 0, 0.18, 0, w + 0.296, 0.395, d + 0.296, stone);
-      box('p', 0, (h + 1.12) / 2, 0, w + 0.22, h - 1.12, d + 0.22, c);
+      let ways = windowsOf(lot);
+      let open = (side) => [
+        ...ways.filter((q) => q.side === side).map((q) => [q.at - q.w / 2 - 0.02, q.at + q.w / 2 + 0.02, q.y0 - 0.02, q.y1 + 0.02]),
+        ...(side ? [] : [[-DOOR.w / 2, DOOR.w / 2, -1, DOOR.h]]),
+      ];
+      skin(mode === 1 || mode === 3 ? 'brick' : 's', w + 0.195, 3.05, d + 0.195, -0.284, stone, open);
+      skin('s', w + 0.296, 0.395, d + 0.296, 0.18, stone, open, 3, 0.05);
+      skin('p', w + 0.22, h - 1.12, d + 0.22, (h + 1.12) / 2, c, open);
       for (let s of [-1, 1]) for (let b of [-1, 1]) box('w', (s * w) / 2, h / 2, (b * d) / 2, 0.31, h + 0.3, 0.31, dark);
       for (let i = 0; i < 4; i++)
         local(0, 0, 0, i * H, () => {
           let W = i % 2 ? d : w,
             Z = (i % 2 ? w : d) / 2 + 0.12;
-          for (let j of [1.14, 2.89, h]) box('w', 0, j, Z, W + 0.36, 0.173, 0.19, wood);
+          for (let j of [1.14, 2.89, h]) {
+            if (i || j !== 1.14) {
+              box('w', 0, j, Z, W + 0.36, 0.173, 0.19, wood);
+              continue;
+            }
+            // (the rail stops at the door posts)
+            let e = (W + 0.36) / 2;
+            aside(() => {
+              for (let s of [-1, 1]) box('w', (s * (e + 0.8)) / 2, j, Z, e - 0.8, 0.173, 0.19, wood);
+            });
+            skip(2);
+          }
           if (floors > 1) jetty(W, Z, h, mode, paint);
           if (i === 0) {
             door(0, Z);
@@ -916,25 +1036,32 @@ export async function makeValley(renderer, fast) {
       let span = reverse ? w : d,
         run = reverse ? d : w,
         rise = span * r(0.425, 0.598);
+      lot.rise = rise;
       local(0, 0, 0, reverse ? H : 0, () => {
         roof(run, span, h + 0.12, rise, t, rc);
         fascia(run, span, h + 0.12, rise, t, paint, mode);
       });
 
       if (!reverse && lot.id % 3 === 1 && w > 8.1 && t === 'tile') {
+        lot.dormers = true;
         for (let side of [-1, 1])
           local(0, h + 0.46, side * (d * 0.5 - 0.42), side === 1 ? 0 : pi, () => {
-            box('p', 0, 0.47, -0.47, 1.24, 1.28, 1.86, c);
+            const pitch = rise / (d / 2);
+            meeting(0.42 * pitch - 0.34, pitch, () => box('p', 0, 0.47, -0.47, 1.24, 1.28, 1.86, c));
             wallTri(1.26, 0.76, 0.46, 1.09, c);
-            for (let sign of [-1, 1]) box('tile', sign * 0.38, 1.42, -0.69, 1.25, 0.13, 2.56, rc, 0, 0, -sign * 0.83);
+            meeting(0.42 * pitch - 0.34, pitch, () => {
+              for (let sign of [-1, 1]) box('tile', sign * 0.38, 1.42, -0.69, 1.25, 0.13, 2.56, rc, 0, 0, -sign * 0.83);
+            });
             windowAt(0, 0.54, 0.47, 0.58, 0.76);
           });
       }
-      let X = reverse ? 0 : w * 0.31 * r(-1, 1),
+      // (the stack stands over the hearth, which is on the gable wall: homes/bones.ts)
+      let X = reverse ? 0 : (r(-1, 1) < 0 ? -1 : 1) * (w / 2 - 0.62),
         Y = h + rise,
-        back = reverse ? -d * 0.259 : 0;
+        back = reverse ? -(d / 2 - 0.62) : 0;
+      lot.flue = [X, back];
       local(0, 0, back, 0, () => {
-        box('brick', X, Y, 0, 0.77, 3.36, 0.84, 'dd9c73', 0, 0, 0, 2.3);
+        box('brick', X, Y + 0.44, 0, 0.77, 2.48, 0.84, 'dd9c73', 0, 0, 0, 2.3);
         for (let j of [1.19, 1.36]) box('brick', X, Y + j, 0, 0.891, 0.13, 0.96, 'c3896a');
         for (let j of [-1, 1])
           put('s', new T.CylinderGeometry(0.154, 0.205, 0.55, 10, 1, true), X + 0.21 * j, Y + 1.96, 0, 1, 1, 1, 'b56645');
@@ -1133,6 +1260,7 @@ export async function makeValley(renderer, fast) {
       }
     }
     door(0, 13, 2.776, 3.591);
+    for (let s of [false, true]) hang(210 + s, s ? ABBEY.door.w / 4 : -ABBEY.door.w / 4, 13.1, ABBEY.door.w / 2, ABBEY.door.h, '5c4030', s);
     for (let j = 0; j < 3; j++) arch(0, 0, 13.305 + j * 0.167, 1.447 + 0.198 * j, 3.61, 0.431, stone, 's', 21);
     for (let y of [4.71, 8.598]) box('s', 0, y, 13.142, 18.56, 0.21, 0.517, stone);
     rose(6.811, 13.505, 1.54);
@@ -1154,8 +1282,21 @@ export async function makeValley(renderer, fast) {
   const hy = height(-24, -3);
   local(-24, hy, -3, -0.14, () => {
     block(-24, -3, 23.6, 13.6, -0.14);
-    box('s', 0, 1.38, 0, 23, 6.42, 13, stone);
-    box('p', 0, 7.11, 0, 23.7, 5.12, 13.7, 'f2dcb9');
+    obstacles.at(-1).hollow = 200;
+    let ways = guildWindows(),
+      open = (side) => [
+        ...ways.filter((q) => q.side === side).map((q) => [q.at - q.w / 2 - 0.02, q.at + q.w / 2 + 0.02, q.y0 - 0.02, q.y1 + 0.02]),
+        ...(side ? [] : [[-GUILD.door.w / 2, GUILD.door.w / 2, -1, GUILD.door.h]]),
+      ];
+    skin('s', 23, 6.42, 13, 1.38, stone, open);
+    skin('p', 23.7, 5.12, 13.7, 7.11, 'f2dcb9', open);
+    // (the upper storey stands out over the lower: its underside)
+    aside(() => {
+      for (let s of [-1, 1]) {
+        box('w', 0, 4.57, s * 6.67, 23.7, 0.06, 0.4, wood);
+        box('w', s * 11.67, 4.57, 0, 0.4, 0.06, 13.1, wood);
+      }
+    });
     for (let i = 0; i < 4; i++)
       local(0, 0, 0, i * H, () => {
         let W = i % 2 ? 13.76 : 23.8,
@@ -1173,13 +1314,17 @@ export async function makeValley(renderer, fast) {
               beam(X + (a * W) / count, 9.45, Z, X + ((a ? 0.76 : 0.24) * W) / count, 6.14, Z, 0.17, 0.19, dark);
           }
         }
-        if (i) for (let j = -1; j <= 1; j++) windowAt(j * W * 0.3, 2.56, Z - 0.278, 1.32, 2.11);
+        // (two of the back ones are only walls: the Quest Wall and the tower stand behind them)
+        if (i) for (let j = -1; j <= 1; j++) if (i !== 2 || j > 0) windowAt(j * W * 0.3, 2.56, Z - 0.278, 1.32, 2.11);
       });
     roof(23.7, 13.7, 9.62, 6.71, 'slate', '8193ad', true);
     for (let j = -2; j <= 2; j++) {
       arch(j * 4.52, 0, 8.68, 2, 2.11, 0.92, stone);
       box('s', j * 4.52, 4.46, 8.68, 4.56, 0.6, 1.23, stone);
-      if (!j) door(0, 6.58, 3.29, 3.8);
+      if (!j) {
+        door(0, 6.58, 3.29, 3.8);
+        for (let s of [false, true]) hang(200 + s, s ? GUILD.door.w / 4 : -GUILD.door.w / 4, 6.68, GUILD.door.w / 2, GUILD.door.h, '6b4a30', s);
+      }
       else windowAt(j * 4.52, 2.46, 6.61, 1.68, 2.26);
     }
     for (let s of [-1, 1]) {
@@ -1202,12 +1347,27 @@ export async function makeValley(renderer, fast) {
     box('brick', 0, -0.172, 13.091, 18.58, 0.714, 0.708, stone);
     box('s', 0, 0.031, 13.78, 5.7, 0.206, 1.57, stone);
     box('s', 0, -0.062, 14.72, 6.081, 0.221, 0.41, stone);
-    box('s', 0, 2, 0, 18, 14, 26, 'e4c9aa');
+    let ways = abbeyWindows();
+    skin('s', 18, 14, 26, 2, 'e4c9aa', (side) => [
+      ...ways.filter((q) => q.side === side).map((q) => [q.at - q.w / 2 - 0.02, q.at + q.w / 2 + 0.02, q.y0 - 0.02, q.y1 + 0.02]),
+      ...(side ? [] : [[-ABBEY.door.w / 2, ABBEY.door.w / 2, -1, ABBEY.door.h], [-ROSE.r * 0.71, ROSE.r * 0.71, ROSE.y - ROSE.r * 0.71, ROSE.y + ROSE.r * 0.71]]),
+    ]);
+    // Tall lights between the buttresses, all down the nave.
+    aside(() => {
+      for (let q of ways)
+        if (q.side)
+          local(0, 0, 0, q.side * H, () => {
+            windowAt(q.at, (q.y0 + q.y1) / 2, 9.02, q.w, q.y1 - q.y0);
+            arch(q.at, q.y0 - 0.1, 9.1, q.w / 2 + 0.06, q.y1 - q.y0 + 0.1, 0.3, stone);
+            box('s', q.at, q.y0 - 0.2, 9.16, q.w + 0.6, 0.2, 0.44, stone);
+          });
+    });
     roof(18, 26, 9, 7.16, 'slate', '7e8ca2');
     abbeyFront();
-    for (let a of [-1, 1]) for (let j = -2; j <= 2; j++) box('s', a * 9, 4.15, j * 5, 1.6, 10, 1);
+    for (let a of [-1, 1]) for (let j = -2; j <= 2; j++) box('s', a * 9.4, 4.15, j * 5, 0.8, 10, 1);
   });
   block(-56, -52, 20, 27.52, 0.11);
+  obstacles.at(-1).hollow = 210;
   for (let x of [-62, -50]) steeple(x, -42, cy, 3.88, 16.6, 10.51, true);
   for (let lot of lots) {
     const { x, z, w, d, a, roof: t, floors } = lot;
@@ -1248,16 +1408,50 @@ export async function makeValley(renderer, fast) {
   const mx = 106,
     mz = -43,
     my = height(mx, mz);
+  // The mill's round wall opens for its door, which stands in a squared stone porch.
+  function millway(g) {
+    let p = g.attributes.position, keep = [];
+    for (let i = 0, n = g.index.array; i < n.length; i += 3) {
+      let x = 0, y = 0, z = 0;
+      for (let j = 0; j < 3; j++) (x += p.getX(n[i + j]) / 3), (y += p.getY(n[i + j]) / 3), (z += p.getZ(n[i + j]) / 3);
+      if (z > 0 && abs(x) < 0.86 && y + 4.59 < 2.6 && hypot(x, z) > 2.5) continue;
+      let to = Math.atan2(x, z);
+      if (y + 4.59 > MILL_LIGHTS.y0 - 0.12 && y + 4.59 < MILL_LIGHTS.y1 + 0.12 && MILL_LIGHTS.turns.some((q) => abs(Math.sin((q - to) / 2)) * 8.4 < MILL_LIGHTS.w / 2 + 0.1)) continue;
+      if (abs(y) < 6.4) keep.push(n[i], n[i + 1], n[i + 2]);
+    }
+    g.setIndex(keep);
+    put('p', g, 0, 4.59, 0, 1, 1, 1, 'f3dfbb');
+    door(0, 4.5);
+    aside(() => {
+      for (let s of [-1, 1]) box('s', s * 0.95, 1.1, 4.12, 0.4, 2.9, 0.98, stone);
+      box('s', 0, 2.54, 4.12, 2.3, 0.44, 0.98, stone);
+      box('slate', 0, 2.86, 4.1, 2.7, 0.14, 1.4, '6b6d76', 0, 0.2);
+      // (the hill falls away here: steps up to the sill)
+      for (let i = 0; i < 6; i++) box('s', 0, 0.12 - i * 0.165 - 0.6, 4.95 + i * 0.32, 2.1 + i * 0.05, 1.2, 0.34, stone);
+    });
+    // Four lights round its foot, each in a surround of stone.
+    aside(() => {
+      let { w, y0, y1 } = MILL_LIGHTS, m = (y0 + y1) / 2;
+      for (let q of MILL_LIGHTS.turns)
+        local(0, 0, 0, q, () => {
+          for (let s of [-1, 1]) box('s', s * (w / 2 + 0.17), m, 4.05, 0.32, y1 - y0 + 0.36, 0.62, stone);
+          box('s', 0, y1 + 0.13, 4.05, w + 0.1, 0.26, 0.62, stone);
+          box('s', 0, y0 - 0.13, 4.1, w + 0.1, 0.26, 0.66, stone);
+          windowAt(0, m, 4.2, w, y1 - y0);
+        });
+    });
+    hang(220, 0, 4.6, DOOR.w, DOOR.h, '4c5a5e');
+  }
   local(mx, my, mz, 0, () => {
-    let g = new T.CylinderGeometry(2.72, 4.72, 13, 42);
+    let g = new T.CylinderGeometry(2.72, 4.72, 13, 96, 60);
     let uv = g.attributes.uv;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 6, uv.getY(i) * 3);
-    put('p', g, 0, 4.59, 0, 1, 1, 1, 'f3dfbb');
     put('slate', new T.ConeGeometry(3.58, 4.1, 18), 0, 13, 0, 1, 1, 1, '6b6d76');
-    door(0, 4.05);
+    millway(g);
     for (let y of [4.8, 8.1]) windowAt(0, y, 4.21 - y * 0.132, 0.65, 1.23);
   });
   block(mx, mz, 8.2, 8.2);
+  obstacles.at(-1).hollow = 220;
   flush();
   let mill = new T.Group(),
     sails = [];
@@ -1305,6 +1499,8 @@ export async function makeValley(renderer, fast) {
       a = new Map();
       groups.set(g, a);
     }
+    // (no stone comes up through a floor and no bough hangs in a room)
+    if ((k === 'rock' || k === 'leaf') && wallsAt(x, z).e < (k === 'rock' ? 0.15 : sprays.includes(g) ? w * 0.9 : -0.1)) return;
     if (!a.has(k)) a.set(k, []);
     a.get(k).push([new M().compose(new V(x, y, z), q, new V(w, h, d)), color(c)]);
   }
@@ -1602,6 +1798,16 @@ export async function makeValley(renderer, fast) {
     }
   }
   function tree(x, z, h, type = 0) {
+    // (a tree that has a house on it moves out to the yard)
+    let by = wallsAt(x, z);
+    if (by.e < 1) {
+      let { q, u, v } = by,
+        side = q.w / 2 - abs(u) < q.d / 2 - abs(v),
+        U = side ? Math.sign(u) * (q.w / 2 + 1.8) : u,
+        V = side ? v : Math.sign(v) * (q.d / 2 + 1.8);
+      x = q.x + U * cos(q.a) + V * sin(q.a);
+      z = q.z - U * sin(q.a) + V * cos(q.a);
+    }
     let y = height(x, z),
       s = h / 14,
       elder = h > 18,
@@ -2504,8 +2710,6 @@ export async function makeValley(renderer, fast) {
           if (id % 3 === 1) beam(0, 5.65, Z, s * w * 0.167, 4.96, Z, 0.16, 0.129, c);
         }
       }
-      put('plain', new T.TorusGeometry(0.098, 0.021, 6, 20), 0.473, 1.15, Z + 0.157, 1, 1, 1, 'c7985c');
-      put('plain', orb, 0.473, 1.25, Z + 0.14, 0.042, 0.042, 0.062, 'a7793c');
     });
     if (id % 13 === 12) flush();
   }
@@ -3347,5 +3551,5 @@ void main(){gl_FragColor=sRGBTransferEOTF(vec4(filterGrass(max(bladeColour,vec3(
     if (!group.userData.jammed) mill.rotation.z -= dt * (0.19 + 0.17 * wind);
     updateOutdoor(clock * 1000, dt, player);
   }
-  return { group, obstacles, gates, orchard, lots, hot, update, deck, upkeep, wares, connect, waterMaterial: mats.water };
+  return { group, obstacles, gates, orchard, lots, hot, update, deck, upkeep, wares, connect, waterMaterial: mats.water, leaves, material, live: { at: common.liveAt.value, box: common.liveBox.value } };
 }

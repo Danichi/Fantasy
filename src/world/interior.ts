@@ -189,6 +189,12 @@ export const guildHook: {
   board?: (hall: string) => { columns: number[]; bounties: number };
 } = {};
 
+/** The guild's Quest Wall, Hunt Map and Rank Ladder, painted as the game stands. */
+export function paintedBoards(hall: string) {
+  const look = guildHook.board?.(hall) ?? { columns: [4, 3, 2, 1, 0], bounties: 2 };
+  return { wall: questWallTexture(look.columns, look.bounties), map: huntMapTexture(), ladder: rankLadderTexture() };
+}
+
 /** Which guild chapter a hall belongs to, from its door. */
 export function hallOf(door: Door) {
   return /Grand Hall/.test(door.name ?? '') ? 'capital' : door.keeper === 'guildmaster' ? 'port' : 'glen';
@@ -299,6 +305,7 @@ export class Interior {
       inspect: (x, z, label, text) => this.inspectProp(x, z, label, text),
       station: (kind, x, z, where) => this.station(kind, x, z, where),
     };
+    r.port = !!inPortZone(door.pos.x, door.pos.z);
     if (kind === 'guild') r.boards = this.guildBoards();
     if (!aurelleRoom(r, kind)) return false;
     this.light = new RoomLight(kit, this.group, this.scene, look);
@@ -1362,14 +1369,13 @@ export class Interior {
   /** The hall itself is rooms/guild.ts: here are its painted boards and what you can do at them. */
   private guildBoards() {
     const { W, D } = this, hall = hallOf(this.door), back = -D / 2, GD = 5.6, GY = 3.8, right = W / 2;
-    const look = guildHook.board?.(hall) ?? { columns: [4, 3, 2, 1, 0], bounties: 2 };
     this.interactables.push(
       { pos: this.at(0.9, back + 1.4, 0.4), radius: 3.2, level: 1.6, label: () => 'Read the Quest Wall', enabled: () => !!guildHook.wall, action: () => guildHook.wall?.(hall) },
       { pos: this.at(0.6, back + GD / 2 + 1.6, GY + 0.4), radius: 2.6, level: 1.6, label: () => 'Study the Hunt Map', enabled: () => !!guildHook.map, action: () => guildHook.map?.(hall) },
       { pos: this.at(-3.6, back + 1.3, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Read the Rank Ladder', enabled: () => !!guildHook.ladder, action: () => guildHook.ladder?.(hall) },
       { pos: this.at(right - 2.9, back + 2.6, GY + 0.4), radius: 1.8, level: 1.6, label: () => 'Trade Guild Marks with the Quartermaster', enabled: () => !!guildHook.quartermaster, action: () => guildHook.quartermaster?.(hall) },
     );
-    return { wall: questWallTexture(look.columns, look.bounties), map: huntMapTexture(), ladder: rankLadderTexture() };
+    return paintedBoards(hall);
   }
 
   /** Authored Aurelle rooms share building blocks, but have distinct plans and purposes. */

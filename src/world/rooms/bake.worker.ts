@@ -11,7 +11,7 @@ onmessage = (e: MessageEvent<{ id: number; key: string; plan?: RoomPlan; sky: Sk
     s = new Solver(plan);
     solved = performance.now() - t0;
     kept.set(key, s);
-    if (kept.size > 3) kept.delete(kept.keys().next().value!);
+    if (kept.size > 9) kept.delete(kept.keys().next().value!);
   }
   const l = s.light(sky, again), took = performance.now() - t0;
   postMessage({ id, ...l, solved, took }, { transfer: [l.day.buffer, l.probes.buffer, l.air.buffer, ...(l.lamp ? [l.lamp.buffer] : [])] });

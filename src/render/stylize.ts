@@ -23,6 +23,13 @@ export const STYLE = {
   realism: { value: 0.72 },
   /** 0 dry .. 1 soaked: surfaces darken and turn glossy in the rain (the weather sets it). */
   wet: { value: 0 },
+  /** inside a house of the open world (glen/homes/): people and things take the room's light, not the sky's.
+      The camera's space into the room's; the room's half width, height, half depth, and 1 when you are in one; the light there, colour by colour. */
+  room: { value: new THREE.Matrix4() },
+  roomBox: { value: new THREE.Vector4() },
+  roomR: { value: new THREE.Vector4() },
+  roomG: { value: new THREE.Vector4() },
+  roomB: { value: new THREE.Vector4() },
   rimColor: { value: new THREE.Color(0.78, 0.9, 1.0) },
   rimStrength: { value: 0.18 },
 };
@@ -74,6 +81,32 @@ patch(
 		if ( material.roughness > 0.7 ) iblRadiance = iblIrradiance * RECIPROCAL_PI;
 		else iblRadiance = getIBLRadiance( geometryViewDir, geometryNormal, material.roughness );`,
 );
+
+// A room that stands in the open world lets the sun in only at its windows (rooms/shade.ts).
+patch(
+  'lights_fragment_begin',
+  `getDirectionalLightInfo( directionalLight, directLight );`,
+  `getDirectionalLightInfo( directionalLight, directLight );
+		#ifdef ROOM_LIVE
+		directLight.color = roomSun( vRoom );
+		#endif`,
+);
+// And whoever is in it stands in its light.
+(S as Record<string, string>).lights_fragment_maps += `
+#if defined( STANDARD ) && defined( RE_IndirectDiffuse )
+if ( uRoomBox.w > 0.0 ) {
+	vec3 inAt = ( uRoomFrom * vec4( - vViewPosition, 1.0 ) ).xyz;
+	if ( abs( inAt.x ) < uRoomBox.x && abs( inAt.z ) < uRoomBox.z && inAt.y < uRoomBox.y && inAt.y > - 1.0 ) {
+		vec4 inN = vec4( 1.0, mat3( uRoomFrom ) * geometryNormal );
+		irradiance = max( vec3( dot( uRoomR, inN ), dot( uRoomG, inN ), dot( uRoomB, inN ) ), vec3( 0.0 ) );
+		iblIrradiance = vec3( 0.0 );
+		#if defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+		radiance = irradiance * 0.3;
+		#endif
+	}
+}
+#endif
+`;
 
 // Texture sampling: full detail. (A material may ask for a whisper of the broad
 // colour mixed in: define STYLE_SOFT and set userData.styleSoftness. It costs a
@@ -139,6 +172,7 @@ patch(
 uniform float uStyleRealism;
 uniform float uStyleWet;
 uniform float uStyleGloss;
+uniform mat4 uRoomFrom; uniform vec4 uRoomBox, uRoomR, uRoomG, uRoomB;
 // How much a surface mirrors what stands on it: a shader may set its own, pixel by pixel.
 #define SURFACE_GLOSS
 float surfaceGloss = -1.;
@@ -234,6 +268,11 @@ const addStyleUniforms = (sh: THREE.WebGLProgramParametersWithUniforms, mat: Sty
   sh.uniforms.uStyleRimStrength = typeof rim === 'number' ? { value: rim } : STYLE.rimStrength;
   sh.uniforms.uStyleRealism = STYLE.realism;
   sh.uniforms.uStyleWet = STYLE.wet;
+  sh.uniforms.uRoomFrom = STYLE.room;
+  sh.uniforms.uRoomBox = STYLE.roomBox;
+  sh.uniforms.uRoomR = STYLE.roomR;
+  sh.uniforms.uRoomG = STYLE.roomG;
+  sh.uniforms.uRoomB = STYLE.roomB;
   sh.uniforms.uStyleNoise = { value: worldNoise() };
   sh.uniforms.uStyleGloss = { get value() { return typeof mat.userData.wet === 'number' ? mat.userData.wet : 0; } } as THREE.IUniform;
 };

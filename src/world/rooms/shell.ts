@@ -18,6 +18,10 @@ export interface Room {
   /** the guild's painted boards, when it is a guild hall */
   boards?: { wall: THREE.Texture; map: THREE.Texture; ladder: THREE.Texture };
   look: RoomLook;
+  /** its walls, floor and roof are already up (glen/homes/): only furnish it */
+  bones?: boolean;
+  /** it stands in Port Aurelle */
+  port?: boolean;
   /** something to bump into that is not drawn; rx tilts it (ramps) */
   solid(w: number, h: number, d: number, x: number, y: number, z: number, ry?: number, rx?: number): void;
   seat(x: number, z: number, yaw: number, seated?: boolean): void;

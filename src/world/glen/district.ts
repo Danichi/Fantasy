@@ -1,7 +1,6 @@
 import * as T from 'three';
 import { physics } from '../../physics/physics';
 import { Q } from '../../core/settings';
-import { DOORS, type InteriorKind } from '../doors';
 import { heightAt } from '../terrainHeight';
 import type { Farmstead } from '../farmstead';
 import type { Village } from '../village';
@@ -12,33 +11,13 @@ import { inValley } from './layout.js';
 const at = (x: number, z: number) => new T.Vector3(x, heightAt(x, z), z);
 const up = new T.Vector3(0, 1, 0);
 const rotation = (yaw: number) => new T.Quaternion().setFromAxisAngle(up, yaw);
-const shops: Record<number, InteriorKind> = { 4: 'tavern', 3: 'home', 13: 'library', 16: 'home', 17: 'smithy' };
 
-function registerPlots(v: Valley) {
-  for (const p of v.lots) {
-    const { w, d, floors, roof } = p;
-    DOORS.push({
-      name: p.name,
-      kind: shops[p.type] ?? 'shop',
-      spec: { w, d, floors, roof: roof === 'straw' ? 'thatch' : roof, seed: p.id + 1 },
-      yaw: p.a,
-      pos: at(p.px + 0.45 * Math.sin(p.a), p.pz + 0.45 * Math.cos(p.a)),
-    });
-  }
-  const door = at(-25.1, 4.82);
-  DOORS.push({
-    name: 'Elder Glen Adventurers’ Guild',
-    kind: 'guild',
-    spec: { w: 23.6, d: 13.6, floors: 2, roof: 'slate', seed: 741 },
-    yaw: -0.14,
-    pos: door,
-  });
-  return door;
-}
+/** Where the guild's great door is. (You walk in: glen/homes/.) */
+const guildDoor = () => at(-25.1, 4.82);
 
 function colliders(v: Valley) {
   // Rendered parcel boxes carry half sizes and the original yaw basis.
-  for (const [x, z, w, d, c, s, top] of v.obstacles) {
+  for (const [x, z, w, d, c, s, top] of v.obstacles.filter((o) => o.hollow === undefined)) {
     const height = top ?? (w > 3 && d > 2 ? 8 : w > 1.9 && d > 1 ? 2.3 : w < 0.24 && d < 0.24 ? 1.4 : 1.12);
     const center = at(x, z);
     center.y += height * 0.5 - 0.28;
@@ -69,7 +48,7 @@ export async function district(scene: T.Scene, renderer: T.WebGLRenderer) {
   const valley = await makeValley(renderer, Q.detail < 0.6);
   scene.add(valley.group);
   const syncGates = colliders(valley);
-  const door = registerPlots(valley);
+  const door = guildDoor();
   const village: Village = {
     lanternMat: new T.MeshStandardMaterial(),
     treeSpots: [],
@@ -120,8 +99,11 @@ export async function district(scene: T.Scene, renderer: T.WebGLRenderer) {
   return { valley, village, farm, orchards, guildHall };
 }
 
-export function safeResume(v: Valley, old: T.Vector3) {
+export function safeResume(v: Valley, old: T.Vector3, doorstep: (at: T.Vector3) => T.Vector3 | null = () => null) {
   if (!inValley(old.x, old.z)) return old;
+  // (whoever stopped in a house starts again on its doorstep)
+  const step = doorstep(old);
+  if (step) return step.add(new T.Vector3(0, 0.25, 0));
   if (Math.abs(old.z - 12) < 2.4 && Math.abs(old.x - 64) < 15.55) return old.setY(v.deck(old.x) + 0.28);
   const blocked = v.obstacles.some(
     ([x, z, w, d, c, s]) =>

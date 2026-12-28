@@ -1,3 +1,4 @@
+import { indoors } from './glen/layout.js';
 import { audio } from '../audio/engine';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -279,7 +280,7 @@ export class GatheringNodes {
       for (let k = 0; k < count; k++) {
         const x = i * T + rnd() * T, z = j * T + rnd() * T;
         const kind = this.pick(x, z, rnd(), rnd());
-        if (!kind) continue;
+        if (!kind || indoors(x, z)) continue;
         this.nodes.set(`${i},${j},${k}`, { id: `${i},${j},${k}`, kind, pos: new THREE.Vector3(x, heightAt(x, z) - 0.05, z), yaw: rnd() * 6.28, tile: key });
       }
     }

@@ -10,9 +10,12 @@ export const propSize = (name: PropName) => LIST[name].size;
 export const propTris = (name: PropName) => LIST[name].c / 3;
 
 export interface PropShape { pos: Uint16Array; uv: Uint16Array; idx: Uint16Array; nor: Int8Array; met: Uint8Array; size: number[] }
+let from = `${import.meta.env.BASE_URL}assets/rooms/props.bin`;
+/** Where the file is, for a worker (which stands somewhere else). */
+export const propsAt = (url: string) => { from = url; };
 let file: Promise<ArrayBuffer> | null = null, bytes: ArrayBuffer | null = null;
 export function propsReady() {
-  return (file ??= fetch(`${import.meta.env.BASE_URL}assets/rooms/props.bin`).then(async (r) => (bytes = await r.arrayBuffer())));
+  return (file ??= fetch(from).then(async (r) => (bytes = await r.arrayBuffer())));
 }
 export function propShape(name: PropName): PropShape | null {
   if (!bytes) return null;
