@@ -47,7 +47,7 @@ test('walk into the inn and step back out onto the doorstep', async ({ game }) =
     out.lights1 = lights();
     return out;
   }, SLOW);
-  expect(res.doors).toBeGreaterThan(100);
+  expect(res.doors).toBeGreaterThan(80); // (Elder Glen's are not among them: those you walk through, see glenHomes.spec.ts)
   expect(res.doorPrompt).toBe('Enter ' + res.name);
   expect(res.entered).toBe(true);
   expect(res.kind).toBe('tavern');

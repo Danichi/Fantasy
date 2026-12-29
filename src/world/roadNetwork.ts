@@ -230,7 +230,7 @@ export function buildRoadFurniture(scene: THREE.Scene, m: WorldMats, talk: (who:
 
   // Signposts: [x, z, [label, heading in radians (0 = +z)][]].
   const signs: [number, number, [string, number][]][] = [
-    [128, 12, [['PORT AURELLE ►', Math.PI / 2 - 0.1], ['◄ ELDER GLEN', -Math.PI / 2]]],
+    [130.2, 20.6, [['PORT AURELLE ►', Math.PI / 2 - 0.1], ['◄ ELDER GLEN', -Math.PI / 2]]],
     [-330, 128, [['CROWN ROAD · ROYAL CAPITAL', -1.7], ['ELDER GLEN', 1.4]]],
     // The Royal Capital: outside the East Gate, the West Gate, and where the Queen's Road meets the Caravan Way.
     [-3150, -1044, [['ROYAL CAPITAL', -1.62], ['CROWN ROAD · ELDER GLEN', 1.0]]],

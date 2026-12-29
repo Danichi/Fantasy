@@ -184,7 +184,31 @@ export function createLayout() {
   // Leave a level parvis at the abbey and ease its edges into the hill.
   const abbeyY = rawHeight(-56, -52);
   const terrace = rawHeight(springX, springZ);
+  // Where a building stands on a slope, or a neighbour's terrace runs under it, the ground is
+  // dug back to its own level, so no hill comes up through a floor.
+  const dug = new Map();
+  /** The building nearest this spot, how far off its walls are (less than nothing: inside), and where that is on its own plan. */
+  function wallsAt(x, z) {
+    let e = 9,
+      q = null,
+      u = 0,
+      v = 0;
+    for (let o of bucket(dug, x, z)) {
+      let U = (x - o.x) * cos(o.a) - (z - o.z) * sin(o.a),
+        V = (x - o.x) * sin(o.a) + (z - o.z) * cos(o.a),
+        E = max(abs(U) - o.w / 2, abs(V) - o.d / 2);
+      if (E < e) (e = E), (q = o), (u = U), (v = V);
+    }
+    return { e, q, u, v };
+  }
   function height(x, z) {
+    let base = lay(x, z);
+    let { e: near, q: own } = wallsAt(x, z);
+    // (a plot answers for its own ground only: next door may stand higher)
+    if (own) base = min(base, own.y + max(0, near - own.flat) * 1.7);
+    return base;
+  }
+  function lay(x, z) {
     let base = rawHeight(x, z);
     if (abs(x + 56) < 27 && abs(z + 52) < 32) {
       let u = abs((x + 56) * cos(0.11) - (z + 52) * sin(0.11)),
@@ -337,6 +361,10 @@ export function createLayout() {
     );
   }
 
+  for (let q of [...lots.map((l) => ({ x: l.x, z: l.z, a: l.a, w: l.w, d: l.d, flat: 1.45 })), { x: -24, z: -3, a: -0.14, w: 23, d: 13, flat: 1.7 }, { x: 106, z: -43, a: 0, w: 9, d: 9, flat: 1.45 }, { x: -56, z: -52, a: 0.11, w: 18, d: 26, flat: 1.45 }]) {
+    q.y = lay(q.x, q.z);
+    assign(dug, q.x, q.z, hypot(q.w, q.d) / 2 + 6, q);
+  }
   return {
     r,
     pick,
@@ -361,9 +389,16 @@ export function createLayout() {
     assign,
     terrace,
     height,
+    wallsAt,
     field,
     reset(v) {
       seed = v;
+    },
+    /** Build something without moving the dice on for whatever comes after it. */
+    aside(fn) {
+      const was = seed;
+      fn();
+      seed = was;
     },
     roads: paths,
   };
@@ -371,7 +406,8 @@ export function createLayout() {
 const plan = createLayout();
 export const valleyHeight = plan.height,
   valleyRiver = plan.river,
-  valleyRoad = plan.road;
+  valleyRoad = plan.road,
+  indoors = (x, z) => plan.wallsAt(x, z).e < 0.2;
 // Keep the established parcels but draw the walking route around the planting bed.
 export const valleyRoutes = plan.roads.map(([x, z, u, v]) => {
   const detour = (X, Z) => [X + (13 - X) * plan.sm(12, 6, Math.abs(Z - 1)) * plan.sm(4, 2, Math.abs(X - 5)), Z];

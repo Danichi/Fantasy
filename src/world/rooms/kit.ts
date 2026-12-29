@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Lamp, Panel, Portal, RoomPlan } from './bake';
-import { adopt, grainOf, meanOf, metresOf, surface } from './shade';
+import { adopt, grainOf, meanOf, metresOf, surface } from './stuff';
 import { propShape, propSize, propsReady, type PropName } from './props';
 
 // The room builder. Everything a room is made of goes through here: walls with

@@ -41,7 +41,7 @@ export interface RoomLook {
 
 let worker: Worker | null = null, calls = 0;
 const waiting = new Map<number, (r: (Baked & { solved: number; took: number; missing?: boolean })) => void>();
-function solve(key: string, plan: RoomPlan | undefined, sky: Sky, again: boolean) {
+export function solve(key: string, plan: RoomPlan | undefined, sky: Sky, again: boolean) {
   if (!worker) {
     worker = new Worker(new URL('./bake.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (e) => { const f = waiting.get(e.data.id); waiting.delete(e.data.id); f?.(e.data); };

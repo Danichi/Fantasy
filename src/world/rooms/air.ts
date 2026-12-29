@@ -195,6 +195,23 @@ let half: THREE.WebGLRenderTarget | null = null, whole: THREE.WebGLRenderTarget 
 let beamMat: THREE.ShaderMaterial | null = null, plainBeam: THREE.ShaderMaterial | null = null, dustMat: THREE.ShaderMaterial | null = null, fireMat: THREE.ShaderMaterial | null = null;
 const beamUniforms = { ...WINDOWS, uFloor: { value: 0 }, uEyeAt: { value: new THREE.Vector3() }, uFog: { value: 0.05 }, tDepth: { value: null as THREE.Texture | null }, uUnproject: { value: new THREE.Matrix4() }, uSize: { value: new THREE.Vector2(1, 1) } };
 
+/** Every flame of a room, in one draw. */
+export function fires(flames: Flame[]) {
+  const f = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
+  f.index = q.index;
+  f.setAttribute('position', q.getAttribute('position'));
+  f.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(flames.flatMap((v) => [v.x, v.y, v.z, v.size])), 4));
+  f.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(flames.map((v) => v.kind)), 1));
+  f.instanceCount = flames.length;
+  fireMat ??= new THREE.ShaderMaterial({ uniforms: { uT: WINDOWS.uT, uBurn: { value: 1 } }, vertexShader: FIRE_VERT, fragmentShader: FIRE_FRAG, ...add });
+  const m = new THREE.Mesh(f, fireMat);
+  m.frustumCulled = false;
+  m.renderOrder = 8;
+  return m;
+}
+/** Move the fires on (rooms in the open world; a room of its own does it in update). */
+export const flicker = (dt: number) => { WINDOWS.uT.value += dt; };
+
 export class RoomAir {
   readonly group = new THREE.Group();
   private beams: THREE.Mesh | null = null;
@@ -203,7 +220,7 @@ export class RoomAir {
   private shining = false;
   private fires: THREE.Mesh | null = null;
 
-  constructor(kit: RoomKit, floor: number, dust: number, private stopped: boolean) {
+  constructor(kit: Pick<RoomKit, 'portals' | 'flames' | 'lo' | 'hi'>, floor: number, dust: number, private stopped: boolean) {
     const wins = kit.portals.slice(0, MAX), g = new THREE.BufferGeometry();
     WINDOWS.uWinCount.value = wins.length;
     beamUniforms.uFloor.value = floor;
@@ -243,19 +260,7 @@ export class RoomAir {
       this.dust.renderOrder = 7;
       this.group.add(this.dust);
     }
-    if (kit.flames.length) {
-      const f = new THREE.InstancedBufferGeometry(), q = new THREE.PlaneGeometry(1, 1);
-      f.index = q.index;
-      f.setAttribute('position', q.getAttribute('position'));
-      f.setAttribute('aAt', new THREE.InstancedBufferAttribute(new Float32Array(kit.flames.flatMap((v: Flame) => [v.x, v.y, v.z, v.size])), 4));
-      f.setAttribute('aKind', new THREE.InstancedBufferAttribute(new Float32Array(kit.flames.map((v: Flame) => v.kind)), 1));
-      f.instanceCount = kit.flames.length;
-      fireMat ??= new THREE.ShaderMaterial({ uniforms: { uT: WINDOWS.uT, uBurn: { value: 1 } }, vertexShader: FIRE_VERT, fragmentShader: FIRE_FRAG, ...add });
-      this.fires = new THREE.Mesh(f, fireMat);
-      this.fires.frustumCulled = false;
-      this.fires.renderOrder = 8;
-      this.group.add(this.fires);
-    }
+    if (kit.flames.length) this.group.add((this.fires = fires(kit.flames)));
   }
   /** Where the sun stands (toward it) and the light it sends in. */
   sun(dir: THREE.Vector3, colour: THREE.Color, fog: number) {

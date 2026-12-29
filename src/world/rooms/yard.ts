@@ -14,6 +14,9 @@ import { Weather } from '../weather';
 import { WorldTime } from '../worldTime';
 import { INTERIOR_AT } from './place';
 import { setStage } from './light';
+import { Home } from '../glen/homes/home';
+import { Lodging } from '../glen/homes/light';
+import type { Site } from '../glen/homes/sites';
 
 /** Name, kind, and the house outside (width, depth). */
 export const ROOMS: [string, InteriorKind, number, number][] = [
@@ -59,7 +62,36 @@ async function yard() {
     tag.textContent = `${name} · ${hour.toFixed(1)} h`;
     return { name, kind, W: it.W, D: it.D, built: Math.round(built), ready: Math.round(performance.now() - t), stats: it.stats };
   };
+  // A house of Elder Glen, as it stands in the open world: its sun and sky, no village round it.
+  let home: Home | null = null, slot: Lodging | null = null;
+  const house = async (site: Site, dayHour: number, open = 0) => {
+    it?.dispose(); it = null;
+    const t = performance.now();
+    if (home?.site.id !== site.id) {
+      if (home) { home.gone || home.dispose(); }
+      home = new Home(site, (slot ??= new Lodging(r)), r, [], -1, { read() {}, rest() {}, sleep() {}, trade() {}, herbs() {}, guild: { wall() {}, map() {}, ladder() {}, quartermaster() {} } });
+      scene.add(home.group);
+    }
+    time.skipTo(dayHour); hour = dayHour;
+    r.applyTime(0.1, time.state, weather.p);
+    if (r.post) { r.post.outdoors = true; }
+    scene.background = new T.Color().copy(r.hemi.color).multiplyScalar(r.hemi.intensity);
+    home.night = time.state.night;
+    if (!home.ready) await home.build();
+    while (!home.reveal());
+    home.group.visible = true;
+    home.enter(true);
+    home.swing(site.door.leaves === 2 ? [open * 1.6, -open * 1.6] : [open * 1.6]);
+    home.light!.update(4, true, open, time.state.night);
+    await home.light!.solve();
+    const near = home;
+    indoors = (dt) => { r.applyTime(dt, time.state, weather.p); near.light!.update(dt, true, open, time.state.night); near.light!.lend(camera, near.at(0, 0, 0)); near.stir(dt); };
+    return { ms: Math.round(performance.now() - t), ...home.stats, solved: home.light!.stats };
+  };
+  let indoors: ((dt: number) => void) | null = null;
+  const into = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { eye.copy(home!.at(x, y, z)); camera.lookAt(home!.at(tx, ty, tz)); };
   const frame = (dt: number) => {
+    if (indoors) { indoors(dt); r.followShadow(eye); r.render(dt, null); return; }
     it?.setDaylight(1 - night(), hour);
     it?.update(dt);
     r.followShadow(eye);
@@ -67,7 +99,7 @@ async function yard() {
   };
   const setHour = (h: number) => { hour = (h + 24) % 24; };
   const look = (x: number, y: number, z: number, tx: number, ty: number, tz: number) => { eye.set(x, y, z).add(INTERIOR_AT); camera.lookAt(new T.Vector3(tx, ty, tz).add(INTERIOR_AT)); };
-  Object.assign(window, { yard: { r, open, frame, setHour, look, scene, camera, renderer, rooms: ROOMS, get room() { return it; } } });
+  Object.assign(window, { yard: { r, lit: () => home?.light?.room, open, house, into, frame, setHour, look, scene, camera, renderer, rooms: ROOMS, get room() { return it; } } });
   if (q.has('still')) return;
   await open(Math.max(0, ROOMS.findIndex(([a]) => a.includes(q.get('room') ?? 'Salty Anchor'))));
   const keys = new Set<string>(), held = (k: string) => Number(keys.has('Key' + k)), canvas = renderer.domElement;

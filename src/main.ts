@@ -3,6 +3,7 @@ import { settle } from './render/settled';
 import { cameraWaterLevel } from './world/waterLevel';
 import { forgetSurvey } from './world/glen/environment';
 import { services as valleyServices, safeResume } from './world/glen/district';
+import { Homes } from './world/glen/homes/village';
 import { inValley } from './world/glen/layout.js';
 import { TraversalView } from './player/traversalView';
 import { FrontierLife } from './world/frontiers/frontierLife';
@@ -556,8 +557,18 @@ async function boot() {
       showShop('Market ledger',name,'Leave payment in the strongbox.',stock.length?stock:[['trailRation',5]]);
     }
   }));
+  // ---- Elder Glen's houses: every door opens, and you walk in (world/glen/homes/) ----------
+  const homes = SANDBOX_MODE ? null : new Homes(valley, r, r.scene, {
+    read: (title, text) => dialogue.show('Elder Glen', title, text, [{ label: 'Step back.', run: () => dialogue.close() }]),
+    rest: (name) => { player.hp = player.maxHp; player.mana = player.maxMana; player.stamina = player.maxStamina; hud.toast(`You rest a while in ${name}.`); },
+    sleep: () => { time.skipTo(7); player.hp = player.maxHp; player.mana = player.maxMana; player.stamina = player.maxStamina; save(); hud.toast('You sleep until morning.'); },
+    trade: (name, stock) => showShop('Elder Glen', name, 'Leave payment in the box on the counter.', stock.filter(([item]) => !!ITEMS[item])),
+    herbs: (name) => herbalism.openStation(name),
+    guild: { wall: () => guildHook.wall?.('glen'), map: () => guildHook.map?.('glen'), ladder: () => guildHook.ladder?.('glen'), quartermaster: () => guildHook.quartermaster?.('glen') },
+  }, realm.overworldInteractables, () => player.pos, () => realm.mode === 'overworld' && !player.mounted);
+  const underRoof = () => realm.mode === 'overworld' && !!homes?.indoors(player.pos);
   // Lightbinders gather Radiance under the open sky by day.
-  skillRt.env = () => ({ daylight: realm.mode === 'overworld' && time.hour >= 6 && time.hour < 19 && weather.p.rain < 0.5 });
+  skillRt.env = () => ({ daylight: realm.mode === 'overworld' && time.hour >= 6 && time.hour < 19 && weather.p.rain < 0.5 && !underRoof() });
   // ---- Farm life and landmarks (World Expansion phase 3) ----------------------
   const countItem = (id: string) => player.equip.items.filter((i) => i.def.id === id).reduce((n, i) => n + i.qty, 0);
   const takeItem = (id: string, n: number) => {
@@ -1099,7 +1110,7 @@ async function boot() {
   const resume = saveData?.world?.pos;
   if (resume && !TEST_MODE && !sailing.aboard) {
     const old = new THREE.Vector3(resume[0], resume[1], resume[2]);
-    player.teleport(inValley(old.x,old.z) ? safeResume(valley,old) : saveData?.world?.flags?.['terrain:revision'] === TERRAIN_REVISION
+    player.teleport(inValley(old.x,old.z) ? safeResume(valley, old, (at) => homes?.doorstep(at) ?? null) : saveData?.world?.flags?.['terrain:revision'] === TERRAIN_REVISION
       ? old.setY(Math.max(old.y, heightAt(old.x, old.z)) + .2) : migrateTerrainPosition(old));
   }
   dialogue.onToggle = (open) => {
@@ -1648,7 +1659,7 @@ async function boot() {
   // The Golden Expanse wears you down: heat, thirst, the sandstorm.
   gearRt.exposure = new Exposure({
     player, arms: arms.runtime, toast: (m) => hud.toast(m), region: hereRegion, hour: () => time.hour,
-    sheltered: () => realm.mode !== 'overworld' || !!realm.interior,
+    sheltered: () => realm.mode !== 'overworld' || !!realm.interior || underRoof(),
     snow: () => weather.p.snow * Math.max(0.35, weather.p.wind),
     warmSpot: () => mtn.mountains.warmAt(player.pos.x, player.pos.z),
     warmBlood: () => /dwarf|dragon/i.test(String(player.prog.origin ?? '')),
@@ -2320,6 +2331,7 @@ async function boot() {
     const here = realm.mode === 'dungeon' ? 'cresha' : realm.interior ? regionAt(realm.interior.door.pos.x, realm.interior.door.pos.z) : regionAt(player.pos.x, player.pos.z);
     weather.update(worldRunning ? dt : 0, here === 'ocean' ? 'portAurelle' : here, time.hour);
     const ts = time.state, wp = realm.mode === 'overworld' ? localWeather(weather.p, player.pos.x, player.pos.z) : weather.p;
+    if (realm.mode !== 'overworld') homes?.update(0, ts.night, false);
     if (realm.mode === 'overworld') {
       r.applyTime(dt, ts, wp);
       gravewood.atmosphere(r, player.pos);
@@ -2357,6 +2369,8 @@ async function boot() {
       world.mats.windowLit instanceof THREE.MeshStandardMaterial && (world.mats.windowLit.emissiveIntensity = 0.28 + ts.night * 2.4 * shutters);
       world.village.lanternMat.emissiveIntensity = 0.6 + ts.night * 2.6;
       valley.update(worldRunning ? dt : 0, streamPos(), ts.night, wp.rain, SUN_DIR, wp.wind, wp.wet);
+      homes?.update(worldRunning ? dt : 0, ts.night);
+      cam.roofed += ((homes?.here ? 1 : 0) - cam.roofed) * Math.min(1, dt * 3);
       farmLife.update(worldRunning ? dt : 0);
       landmarks.update(dt, ts.night, gameHours());
       foraging.update(dt, player.pos);
@@ -2560,7 +2574,7 @@ async function boot() {
       resetForTest, creative, techniques, techniqueLibrary, traversalView, darkJourney,
       sleep: (on: boolean) => (asleep = on),
       get stormSky() { return stormSky; }, get farLand() { return farLand; },
-      THREE, r, coast, drownedWalk, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, wildwood, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
+      THREE, r, coast, drownedWalk, orcCamps, orcRaids, input, player, cam, physics, fx, wheels, showShop, shopUI, slimes, population, raids, bosses, sites, spells, skillRt, hud, inv, skills, realm, rewards, mapUI, save, guild, dialogue, wildwood, world, discovery, worldMap, terrain, ocean, events, time, weather, farm, quests, farmLife, landmarks, questUI, foraging, roads, kingsRoad, encounters, caravans, port: { ...port, berth: PORT_SPOTS.berth }, portLife, capital, crownRoad, sailing, seaState, seaPanel, fishing, valley, homes, sound, desert, mountains: mtn, archipelagos, elves, landscape, terrainDressing, duel, book, doors: DOORS, stepSim: (n = 1) => { for (let i = 0; i < n; i++) simStep(); }, worldFlags, gravewood, boats, exportIcons: exportAllIcons, gearRt, catalogSources, locks, specials,
       microDiscoveries, fieldLife,
       arms, // Arms and Crafting (feat/arms)
       sandbox, overlays, combatDebug, telegraphs, // combat rework: the F9 overlay

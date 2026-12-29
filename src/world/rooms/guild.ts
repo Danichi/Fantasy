@@ -1,8 +1,7 @@
 import * as THREE from 'three';
-import { inPortZone } from '../portCity';
 import { along, caskTable, dummy, hung, OAK, on, rack } from './aurelle';
 import { CLOTH } from './dress';
-import { pictured } from './shade';
+import { pictured } from './stuff';
 import { railing, shell, stair, tableSet, type Room } from './shell';
 
 // The Adventurer's Guild: two storeys under one roof. The Quest Wall across the
@@ -16,11 +15,12 @@ const ALL: [number, number, number, number] = [0, 0, 1, 1];
 const H = 8.2, UP = 3.8, GD = 5.6; // height, the gallery's floor, its depth
 
 export function guild(r: Room) {
-  const port = inPortZone(r.door.pos.x, r.door.pos.z);
   const { k, d, W, D } = r, back = -D / 2, front = D / 2, left = -W / 2, right = W / 2;
-  Object.assign(r.look, { sunFrom: 'w', views: { w: !!port ? 'roofs' : 'garden', e: 'street' }, mirror: 0.3, haze: 1.3, lampsByDay: 0.7 });
+  Object.assign(r.look, { sunFrom: 'w', views: { w: r.port ? 'roofs' : 'garden', e: 'street' }, mirror: 0.3, haze: 1.3, lampsByDay: 0.7 });
   const wz = along(3, D / 2 - 1.2, 0.8);
-  shell(r, { h: H - 1.8, ridge: H + 1.6, wall: 'limewash', wallLook: { tint: '#dcc8a4' }, floor: 'waxed', floorLook: { tint: '#b8a48e' }, ceiling: 'open', thick: 0.5, doorW: 2.4, doorH: 3.3, panel: 1.3, windows: { w: { at: wz.slice(1), s: { w: 1.6, y0: 3.4, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, e: { at: [wz[1] - 0.2], s: { w: 1.6, y0: 3.5, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, s: { at: [-W / 2 + 3.4, W / 2 - 3.4], s: { w: 1.6, y0: 1.6, y1: 4.6, arch: 0.8, cols: 4, rows: 6, iron: true } } } });
+  if (!r.bones) shell(r, { h: H - 1.8, ridge: H + 1.6, wall: 'limewash', wallLook: { tint: '#dcc8a4' }, floor: 'waxed', floorLook: { tint: '#b8a48e' }, ceiling: 'open', thick: 0.5, doorW: 2.4, doorH: 3.3, panel: 1.3, windows: { w: { at: wz.slice(1), s: { w: 1.6, y0: 3.4, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, e: { at: [wz[1] - 0.2], s: { w: 1.6, y0: 3.5, y1: 6.0, arch: 0.8, cols: 4, rows: 5, iron: true, sill: false } }, s: { at: [-W / 2 + 3.4, W / 2 - 3.4], s: { w: 1.6, y0: 1.6, y1: 4.6, arch: 0.8, cols: 4, rows: 6, iron: true } } } });
+  // (in Elder Glen the bell tower stands in the far corner, and windows where the port has walls)
+  const glen = !!r.bones, rz = glen ? back + 3.1 : back + GD + 2.2, rl = glen ? 3.2 : 4.2, fz = glen ? 1.2 : front - 3.4, qz = back + (glen ? 3.5 : 2.6);
   // The gallery on hewn posts.
   const gz = back + GD;
   k.box('joinery', W, 0.12, GD, 0, UP - 0.06, back + GD / 2, { tint: '#b8a28a', rough: 0.8 });
@@ -43,18 +43,18 @@ export function guild(r: Room) {
     k.picture(mat, ALL, w, h, x, y, z, 0);
     for (const s of [-1, 1]) { k.box('joinery', w + 0.36, 0.18, 0.14, x, y + s * (h / 2 + 0.09), z - 0.02, OAK); k.box('joinery', 0.18, h, 0.14, x + s * (w / 2 + 0.09), y, z - 0.02, OAK); }
   };
-  const ww = W - 5, b = r.boards!;
-  board('quest wall', b.wall, ww, 2.6, 0.9, 1.85, back + 0.14);
+  const ww = glen ? 11.4 : W - 5, wx = glen ? -0.4 : 0.9, b = r.boards!;
+  board('quest wall', b.wall, ww, 2.6, wx, 1.85, back + 0.14);
   for (const x of [-ww / 2 + 1.2, 0.9, ww / 2 + 0.6]) d.lantern(x, 2.6, back + 1.7, UP - 0.1, 6);
   // The Registrar.
-  k.at(right - 2.2, gz + 2.2, -Math.PI / 2, () => { const y = d.counter(4.2, { brass: true }); d.openBook(0.3, y, 0, 0.1, 1.2); d.stack(-1.6, y, -0.1, 6); d.stack(-1.3, y, 0.05, 3); d.ink(0.85, y, -0.1); d.candelabrum(1.5, y, -0.05, 3, 0, 2.2); d.scroll(-0.7, y, 0.1, 0.36, 0.5); d.paper('list', 0.22, 0.3, -0.35, y, 0.12, 0.2); k.prop('bust', -1.95, y, 0, 0.3, { s: 0.5 }); });
-  r.keeper(right - 1.1, gz + 2.2, -Math.PI / 2);
-  on(r, 'e', gz + 0.75, () => d.shelves(1.7, 2.5, 0.36, 6, (y, w, i, c) => d.stock(i % 3 === 2 ? 'scrolls' : 'books', y, w, c, 0.3)));
+  k.at(right - 2.2, rz, -Math.PI / 2, () => { const y = d.counter(rl, { brass: true }); d.openBook(0.3, y, 0, 0.1, 1.2); d.stack(-1.6, y, -0.1, 6); d.stack(-1.3, y, 0.05, 3); d.ink(0.85, y, -0.1); d.candelabrum(1.5, y, -0.05, 3, 0, 2.2); d.scroll(-0.7, y, 0.1, 0.36, 0.5); d.paper('list', 0.22, 0.3, -0.35, y, 0.12, 0.2); k.prop('bust', -1.95, y, 0, 0.3, { s: 0.5 }); });
+  r.keeper(right - 1.1, rz, -Math.PI / 2);
+  on(r, 'e', glen ? back + 3.95 : gz + 0.75, () => d.shelves(glen ? 1.35 : 1.7, 2.5, 0.36, 6, (y, w, i, c) => d.stock(i % 3 === 2 ? 'scrolls' : 'books', y, w, c, 0.3)));
   // The hearth, the common tables.
-  on(r, 'e', front - 3.4, () => { const m = d.hearth(2.6, H - 2.2); k.prop('shield', 0, 2.75, 0.72, 0); for (const q of [-1, 1]) k.prop('sabre', 0, 2.7, 0.68, 0, { rz: q * 0.75 }); d.candles(-0.7, m, 0.76, 3); k.prop('mantelClock', 0.6, m, 0.76); });
+  on(r, 'e', fz, () => { const m = d.hearth(2.6, H - 2.2); k.prop('shield', 0, 2.75, 0.72, 0); for (const q of [-1, 1]) k.prop('sabre', 0, 2.7, 0.68, 0, { rz: q * 0.75 }); d.candles(-0.7, m, 0.76, 3); k.prop('mantelClock', 0.6, m, 0.76); });
   const tw = Math.min(W - 7, 5.5);
   for (const z of [front - 5.2, front - 2.6]) tableSet(r, -0.6, z, tw, 1.0, 0, { laid: 1 });
-  d.rug(right - 2.4, front - 3.4, 1.9, 2.6, 0, 1); k.at(right - 2.4, front - 1.7, Math.PI, () => d.settle());
+  d.rug(right - 2.4, fz, 1.9, 2.6, 0, 1); k.at(right - 2.4, front - 1.7, Math.PI, () => d.settle());
   caskTable(r, left + 5.2, front - 1.3); caskTable(r, right - 5.4, front - 4.6); dummy(r, left + 3.4, front - 1.4);
   d.rug(-0.6, front - 3.9, tw + 1.6, 4.6, 0, 3);
   hung(r, [[-4, gz + 0.06], [3.4, gz + 0.06], [6.6, gz + 0.06]], UP - 0.45);
@@ -69,13 +69,13 @@ export function guild(r: Room) {
   });
   r.solid(3.6, 0.9, 2.4, 0.6, UP + 0.45, back + GD / 2 + 0.2);
   // The Rank Ladder, and the Quartermaster at the right end with his racks.
-  board('rank ladder', b.ladder, 3.4, 2.5, -3.6, UP + 1.55, back + 0.14); for (const s of [-1, 1]) k.at(-3.6 + s * 2.1, back + 0.02, 0, () => d.candle(0, UP + 1.6, 0.14, true, 1.6));
-  k.at(right - 2.0, back + 2.6, -Math.PI / 2, () => { const y = d.counter(2.6, { brass: true }); k.prop('strongbox', -0.7, y, 0, 0.1, { s: 0.6 }); d.scales(0.2, y, 0, 0.42); d.candles(0.85, y, 0, 3, 1.6); k.prop('knife', 0.5, y, 0.15, 0.5); }, UP);
-  r.solid(0.7, 1, 2.6, right - 2.0, UP + 0.5, back + 2.6);
-  k.at(right, back + 2.6, -Math.PI / 2, () => rack(r, 3.2, ['axe', 'warHammer', 'estoc', 'mace', 'sabre'], 1.5), UP);
-  k.at(right - 2.6, back, 0, () => { k.prop('shield', 0, 1.7, 0.1, 0); k.prop('shield', -0.9, 1.7, 0.1, 0, { s: 0.85 }); }, UP);
+  board('rank ladder', b.ladder, 3.4, 2.5, -3.6, UP + (glen ? 1.36 : 1.55), back + 0.14); for (const s of [-1, 1]) k.at(-3.6 + s * 2.1, back + 0.02, 0, () => d.candle(0, UP + 1.6, 0.14, true, 1.6));
+  k.at(right - 2.0, qz, -Math.PI / 2, () => { const y = d.counter(2.6, { brass: true }); k.prop('strongbox', -0.7, y, 0, 0.1, { s: 0.6 }); d.scales(0.2, y, 0, 0.42); d.candles(0.85, y, 0, 3, 1.6); k.prop('knife', 0.5, y, 0.15, 0.5); }, UP);
+  r.solid(0.7, 1, 2.6, right - 2.0, UP + 0.5, qz);
+  k.at(right, qz, -Math.PI / 2, () => rack(r, 3.2, ['axe', 'warHammer', 'estoc', 'mace', 'sabre'], 1.5), UP);
+  k.at(right - 2.6, back + (glen ? 1.5 : 0), 0, () => { k.prop('shield', 0, 1.7, 0.1, 0); k.prop('shield', -0.9, 1.7, 0.1, 0, { s: 0.85 }); }, UP);
   d.crate(right - 0.7, back + 4.9, 0.6, UP, 0.2, true); k.prop('chest', left + 1.0, UP, back + 0.6, 0);
   d.litter(W * 0.7, D * 0.5, 'straw', 40, (x, z) => z > gz && x > sx + sw);
   // Whatever hangs in the smoke.
-  k.prop('bull', 0, H - 2.2, front - 0.35, Math.PI, { s: 1.3 });
+  k.prop('bull', 0, H - (glen ? 2.9 : 2.2), front - 0.35, Math.PI, { s: 1.3 });
 }

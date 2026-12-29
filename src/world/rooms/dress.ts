@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { mulberry32 } from '../../core/math';
 import type { Hole, Look, RoomKit } from './kit';
 import type { PropName } from './props';
-import { pictured } from './shade';
+import { pictured } from './stuff';
 
 // The things rooms are dressed with, a size up from the kit's boxes and turned
 // legs: windows, hearths, laid tables, stocked shelves, ropes and rugs. Every
@@ -513,10 +513,10 @@ export class Dresser {
   }
   stool(x: number, z: number) { this.k.prop('stool', x, 0, z, this.k.rnd() * 6, { s: 0.92 }); }
   /** A bar or shop counter, panelled in front (+z), built round the origin. */
-  counter(len: number, o: { d?: number; h?: number; tint?: string; brass?: boolean } = {}) {
+  counter(len: number, o: { d?: number; h?: number; tint?: string; brass?: boolean; rough?: number } = {}) {
     const { k } = this, d = o.d ?? 0.62, h = o.h ?? 1.04, look: Look = { tint: o.tint ?? '#a98e74' }, n = Math.max(1, Math.round(len / 0.72));
     k.box('joinery', len - 0.06, h - 0.1, d - 0.1, 0, (h - 0.1) / 2 + 0.03, -0.02, { ...look, edge: 0 });
-    k.box('joinery', len + 0.12, 0.055, d + 0.12, 0, h - 0.027, 0, { tint: '#c9ad8c', rough: 0.42, edge: 0.018 });
+    k.box('joinery', len + 0.12, 0.055, d + 0.12, 0, h - 0.027, 0, { tint: '#c9ad8c', rough: o.rough ?? 0.42, edge: 0.018 });
     k.box('joinery', len + 0.02, 0.1, d - 0.02, 0, 0.05, 0, { tint: '#7d6a58' });
     const z = d / 2 - 0.055;
     for (let i = 0; i < n; i++) {
@@ -822,3 +822,5 @@ const globes = () => pictured('globe', drawn([512, 256], (g, r) => {
   for (let i = 0; i < 9; i++) { g.fillStyle = ['#c9ad74', '#b7975c', '#a7a068'][i % 3]; g.beginPath(); const x = r() * 512, y = 50 + r() * 150; for (let k = 0; k < 14; k++) { const a = (k / 14) * 6.283, q = 22 + r() * 34; g.lineTo(x + Math.cos(a) * q * 1.5, y + Math.sin(a) * q); } g.fill(); }
   g.strokeStyle = 'rgba(60,40,20,.4)'; for (let i = 0; i < 16; i++) { g.beginPath(); g.moveTo(i * 32, 0); g.lineTo(i * 32, 256); g.stroke(); } for (let i = 0; i < 8; i++) { g.beginPath(); g.moveTo(0, i * 32); g.lineTo(512, i * 32); g.stroke(); }
 }, true), { roughness: 0.5 });
+/** The painted sheets by name (for rooms put together on another thread). */
+export const PAINTED: Record<string, () => THREE.Material> = { spines, papers, rugs, rope, net: mesh, globe: globes };
