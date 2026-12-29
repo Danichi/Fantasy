@@ -117,7 +117,7 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
   g.fillRect(0, 0, W, H);
   const X = (i: number) => (i - ox) * cs, Y = (j: number) => (j - oy) * cs;
   // Faint grid inside the floor bounds.
-  g.strokeStyle = 'rgba(255, 255, 255, 0.09)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.14)';
   g.lineWidth = 1;
   g.beginPath();
   for (let i = 0; i <= d.w; i++) {

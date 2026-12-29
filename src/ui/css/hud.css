@@ -177,7 +177,7 @@
 @keyframes sand-blow { from { background-position: 0 0, 0 0; } to { background-position: 400px 40px, 0 0; } }
 
 /* ---- what gives way to a menu ---- */
-body.book-open :is(.vitals, .wmini, .quest-tracker, .loadout-wrap, .hb-buffs, .technique-launcher, .prompt, .region-card, .banner) { visibility: hidden; }
+body.book-open :is(.vitals, .wmini, .dmap-mini, .quest-tracker, .loadout-wrap, .hb-buffs, .technique-launcher, .prompt, .region-card, .banner) { visibility: hidden; }
 body.book-open :is(.compass, .quest-mark, .bossbar) { display: none !important; }
 .inv-open .loadout-wrap { display: none; }
 
