@@ -74,7 +74,7 @@
 .wmini-lbl { position: absolute; right: 0; left: 0; top: 194px; text-align: center; white-space: nowrap; font: 500 14px/1 var(--ui); text-shadow: var(--shade); }
 .dmap-mini { position: absolute; right: var(--edge); top: 24px; width: 196px; }
 .dmap-mini canvas { display: block; width: 196px; height: 196px; box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.3); }
-.dmap-mini .lbl { position: absolute; left: 8px; top: 7px; font: 700 12px/1 var(--ui); color: #3b2f22; }
+.dmap-mini .lbl { position: absolute; left: 8px; top: 7px; font: 700 12px/1 var(--ui); color: var(--dim); }
 .dmap-mini .hint { margin-top: 8px; text-align: right; font: 500 13px/1 var(--ui); text-shadow: var(--shade); position: static; }
 .compass { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); z-index: 6; width: min(480px, 40vw); height: 24px; pointer-events: none; transition: opacity 0.8s;
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); mask-image: linear-gradient(90deg, transparent, #000 22%, #000 78%, transparent); }
@@ -186,3 +186,4 @@ body.book-open :is(.compass, .quest-mark, .bossbar) { display: none !important; 
   .wmini { width: 140px; height: 140px; } .wmini-lbl { top: 148px; } .quest-tracker { top: 180px; width: 210px; }
   .hotbar .slot { width: 44px; height: 44px; } .hand { width: 76px; height: 54px; } .hand.off { width: 54px; }
 }
+body.book-open .toast { bottom: 26px; background: #26272b; }

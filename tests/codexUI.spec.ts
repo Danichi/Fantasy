@@ -189,6 +189,11 @@ test('the real skill hover, selected skill, inventory, journal and technique lib
       r = g.worldMap.canvas.getBoundingClientRect();
     return { id: note.id, x: r.left + at.x, y: r.top + at.y };
   });
+  // Closing the technique library asks for the pointer and the map lets it go again: that
+  // resets the test mouse to the corner, so let it settle before pointing at the mark.
+  await page.waitForTimeout(500);
+  await page.waitForFunction(() => document.pointerLockElement === null);
+  await page.mouse.move(mark.x + 3, mark.y);
   await page.mouse.move(mark.x, mark.y);
   await expect(page.getByRole('tooltip')).toContainText('A hidden river crossing');
   await shot('map-note');

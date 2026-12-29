@@ -53,6 +53,8 @@ button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focu
 b, strong { font-weight: 700; }
 kbd { font: 700 12px/1 var(--ui); }
 /* (important: every `font:` shorthand would reset it) */
+/* (important: many blocks set their own `display`) */
+.hidden { display: none !important; }
 body * { font-variant-numeric: lining-nums !important; }
 * { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
 

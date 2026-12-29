@@ -64,7 +64,7 @@ body.in-sandbox :is(.quest-tracker, .wmini, .compass, .waypoint, .region-card, .
 .sandbox-panel nav .grow { flex: 1; }
 .sbx-safe { margin-bottom: 12px; color: var(--faint); font-size: 14px; }
 .sbx-main { min-width: 0; min-height: 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; }
-.sbx-top { display: flex; justify-content: flex-end; padding: 36px 0 0; }
+.sbx-top { position: relative; z-index: 1; display: flex; justify-content: flex-end; padding: 36px 0 0; pointer-events: none; }
 .sandbox-panel .body { margin-top: -20px; padding: 0 18px 28px 0; overflow: auto; }
 .sandbox-panel h3 { margin: 0 0 6px; font: 500 26px/1.2 var(--title); }
 .sandbox-panel p { max-width: 68ch; margin: 0 0 18px; color: var(--dim); }

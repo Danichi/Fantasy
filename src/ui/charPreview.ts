@@ -9,7 +9,7 @@ const LAYER = 2;
 
 export class CharPreview {
   private cam = new THREE.PerspectiveCamera(28, 1, 0.1, 30);
-  yaw = -0.5; // orbit from straight ahead: he stands side on, so start nearer his face; dragging adds to it
+  yaw = -1.05; // orbit from straight ahead: he stands side on, so start where his face and gear show; dragging adds to it
   private dragging = false;
   private el: HTMLElement | null = null;
 
@@ -53,7 +53,7 @@ export class CharPreview {
     // yaw 0 = facing the camera. (Not root.rotation.y: past 90 degrees it can come
     // back as pi - yaw with x and z flipped, which showed the hero's back.)
     const ang = this.player.yaw + this.yaw;
-    const dist = 4.7;
+    const dist = 4.3;
     this.cam.aspect = r.width / r.height;
     this.cam.position.set(target.x + Math.sin(ang) * dist, target.y + 0.25, target.z + Math.cos(ang) * dist);
     this.cam.lookAt(target);

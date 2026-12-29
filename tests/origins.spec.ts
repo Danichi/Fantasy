@@ -307,9 +307,9 @@ test('O3: the Legacy family shows in the Skills screen with Renown and the tree'
   await expect(sk.locator('.lg-tier')).toHaveCount(6);
   await expect(sk.locator('.lg-tier.open')).toHaveCount(3); // the birthright and tiers I and II
   await page.screenshot({ path: 'test-results/origins-legacy.png' });
-  // Put Rally on the moves bar from the page.
-  await sk.locator('[data-bar="rally"][data-i="2"]').click();
-  expect(await page.evaluate(() => (window as any).__game.player.equip.moves[2])).toBe('origin:rally');
+  // Put Rally on V from the page.
+  await sk.locator('[data-v="rally"]').click();
+  expect(await page.evaluate(() => (window as any).__game.player.prog.legacy.slot)).toBe('rally');
   // Back out to the atlas before closing (the screen reopens where it was left).
   await page.evaluate(() => {
     const s = (window as any).__game.skills;

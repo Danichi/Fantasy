@@ -40,8 +40,8 @@ export function emptyMap(w: number, h: number): MapData {
 
 type Tool = 'wall' | 'floor' | 'erase' | 'note' | Icon;
 
-const INK = '#3b2a1a';
-const PAPER = '#dcc9a0';
+const INK = '#edece8';
+const PAPER = '#1b1d21';
 
 function drawIcon(g: CanvasRenderingContext2D, icon: Icon, x: number, y: number, s: number) {
   g.save();
@@ -81,7 +81,7 @@ function drawIcon(g: CanvasRenderingContext2D, icon: Icon, x: number, y: number,
       g.stroke();
       break;
     case 'enemy':
-      g.fillStyle = '#8a1c14';
+      g.fillStyle = '#e0604c';
       g.moveTo(0, -r);
       g.lineTo(r, r);
       g.lineTo(-r, r);
@@ -115,17 +115,9 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
   const W = cols * cs, H = rows * cs;
   g.fillStyle = PAPER;
   g.fillRect(0, 0, W, H);
-  // Aged paper: blotches and fibres.
-  g.fillStyle = 'rgba(120, 90, 50, 0.05)';
-  for (let k = 0; k < 18; k++) {
-    const x = ((k * 97) % 100) / 100 * W, y = ((k * 57) % 100) / 100 * H;
-    g.beginPath();
-    g.arc(x, y, cs * (1 + (k % 3)), 0, Math.PI * 2);
-    g.fill();
-  }
   const X = (i: number) => (i - ox) * cs, Y = (j: number) => (j - oy) * cs;
   // Faint grid inside the floor bounds.
-  g.strokeStyle = 'rgba(90, 64, 34, 0.18)';
+  g.strokeStyle = 'rgba(255, 255, 255, 0.09)';
   g.lineWidth = 1;
   g.beginPath();
   for (let i = 0; i <= d.w; i++) {
@@ -137,12 +129,12 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
     g.lineTo(X(d.w), Y(j));
   }
   g.stroke();
-  // A builders' or guild plan: brown, dashed, under everything you drew.
+  // A builders' or guild plan: amber, dashed, under everything you drew.
   if (plan && plan.fill.length === d.w * d.h) {
-    g.fillStyle = 'rgba(150, 100, 50, 0.10)';
+    g.fillStyle = 'rgba(217, 164, 65, 0.10)';
     for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) if (plan.fill[j * d.w + i]) g.fillRect(X(i), Y(j), cs, cs);
     g.save();
-    g.strokeStyle = 'rgba(128, 74, 30, 0.85)';
+    g.strokeStyle = 'rgba(217, 164, 65, 0.9)';
     g.lineWidth = Math.max(1, cs * 0.07);
     g.setLineDash([Math.max(2, cs * 0.22), Math.max(1.5, cs * 0.12)]);
     g.beginPath();
@@ -166,7 +158,7 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
         g.moveTo(x + r, y - r);
         g.lineTo(x - r, y + r);
       };
-      g.strokeStyle = '#b3241c';
+      g.strokeStyle = '#e0604c';
       g.lineWidth = Math.max(1.5, cs * 0.08);
       g.beginPath();
       for (const idx of plan.wrongH) {
@@ -182,9 +174,9 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
   }
   // The automap's faint blue wash and lines, under your own ink.
   if (auto && auto.fill.length === d.w * d.h) {
-    g.fillStyle = 'rgba(70, 100, 140, 0.16)';
+    g.fillStyle = 'rgba(110, 160, 220, 0.16)';
     for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) if (auto.fill[j * d.w + i]) g.fillRect(X(i), Y(j), cs, cs);
-    g.strokeStyle = 'rgba(52, 78, 120, 0.75)';
+    g.strokeStyle = 'rgba(120, 170, 230, 0.85)';
     g.lineWidth = Math.max(1, cs * 0.06);
     g.beginPath();
     for (let j = 0; j <= d.h; j++) for (let i = 0; i < d.w; i++) if (auto.hw[j * d.w + i]) {
@@ -205,7 +197,7 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
     g.globalAlpha = 1;
   }
   // Floor shading.
-  g.fillStyle = 'rgba(120, 88, 48, 0.22)';
+  g.fillStyle = 'rgba(255, 255, 255, 0.13)';
   for (let j = 0; j < d.h; j++) for (let i = 0; i < d.w; i++) if (d.fill[j * d.w + i]) g.fillRect(X(i) + 1, Y(j) + 1, cs - 2, cs - 2);
   // Walls in ink.
   g.strokeStyle = INK;
@@ -237,8 +229,8 @@ function paint(g: CanvasRenderingContext2D, d: MapData, cs: number, ox: number, 
     g.save();
     g.translate(X(player.x), Y(player.y));
     g.rotate(player.yaw);
-    g.fillStyle = '#b3261e';
-    g.strokeStyle = '#fff4dc';
+    g.fillStyle = '#ef4a3a';
+    g.strokeStyle = '#ffffff';
     g.lineWidth = 1.5;
     const a = cs * 0.34;
     g.beginPath();
@@ -292,7 +284,7 @@ export class DungeonMapUI {
     this.editor.className = 'dmap-editor hidden';
     const tools: [Tool, string][] = [['wall', 'Wall'], ['floor', 'Floor'], ['erase', 'Erase'], ['note', 'Note'], ...ICONS.map((i) => [i, ICON_LABEL[i]] as [Tool, string])];
     this.editor.innerHTML = `
-      <div class="dmap-head"><h2>Map</h2><span class="floor"></span><span class="tip">Draw what you find. The game only shows where you are. Plans you've read show in brown, and plans can be wrong.</span></div>
+      <div class="dmap-head"><h2>Map</h2><span class="floor"></span><span class="tip">Draw what you find. The game only shows where you are. Plans you've read show in amber, and plans can be wrong.</span></div>
       <div class="dmap-body">
         <div class="tools">${tools.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join('')}</div>
         <div class="sheet"><canvas></canvas></div>
@@ -339,7 +331,7 @@ export class DungeonMapUI {
   }
 
   private autoBtn: HTMLButtonElement | null = null;
-  /** the plan pieces you've read for this floor, in brown (dungeon/plans.ts) */
+  /** the plan pieces you've read for this floor, in amber (dungeon/plans.ts) */
   plan: PlanLayer | null = null;
   /** Cartographer's Eye: wrong walls on a plan are crossed out where you've seen the room */
   eye = false;

@@ -56,7 +56,7 @@ export function renderLegacy(body: HTMLElement, player: Player, toast: (m: strin
       <div class="lg-sub">Your people</div>
       <ul class="lg-pass">${def.passives.map((p) => `<li><b>${esc(p.name)}</b> ${esc(p.text)}</li>`).join('')}</ul>
       <div class="lg-sub">Birthright</div>
-      <div class="lg-tier open innate"><div class="lg-num">·</div><div class="lg-body"><div class="lg-head"><b>${esc(def.innate.name)}</b><span class="lg-kind">Active</span></div><p>${esc(def.innate.text)}</p><small>${costText(def.innate)}</small>${actions(def.innate)}</div></div>
+      <div class="lg-tier open innate"><div class="lg-body"><div class="lg-head"><b>${esc(def.innate.name)}</b><span class="lg-kind">Active</span></div><p>${esc(def.innate.text)}</p><small>${costText(def.innate)}</small>${actions(def.innate)}</div></div>
       <div class="lg-sub">Deeds</div>
       <ul class="lg-deeds">${deeds.length ? deeds.join('') : '<li>No great deeds yet. The world is waiting.</li>'}</ul>
       <p class="sk-note">Homeland: ${esc(def.homeland)}</p>
