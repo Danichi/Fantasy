@@ -430,7 +430,7 @@ export class RosterEngine {
   resources(out: { name: string; value: number; max: number; kind: 'pips' | 'bar'; color: string; hot?: boolean }[]) {
     for (const s of this.live()) {
       const r = this.res.get(s.id);
-      out.push({ name: s.mech.res.toUpperCase(), value: r?.v ?? 0, max: this.max(s.id), kind: s.mech.pips ? 'pips' : 'bar', color: s.mech.color, hot: !!r?.ready });
+      out.push({ name: s.mech.res, value: r?.v ?? 0, max: this.max(s.id), kind: s.mech.pips ? 'pips' : 'bar', color: s.mech.color, hot: !!r?.ready });
     }
   }
 }

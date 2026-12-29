@@ -18,15 +18,15 @@ const SLOT_LABEL: Record<Slot, string> = {
 type View = 'items' | 'stats';
 type Category = 'weapons' | 'shields' | 'armour' | 'accessories' | 'spells' | 'usables' | 'materials' | 'quest';
 type Sort = 'recent' | 'name' | 'rarity' | 'type';
-const CATEGORIES: [Category, string, string, ItemKind[]][] = [
-  ['weapons', 'Weapons', '⚔', ['sword', 'spear', 'greatsword', 'axe', 'mace', 'dagger', 'bow', 'crossbow', 'staff', 'ammo']],
-  ['shields', 'Shields', '◈', ['shield']],
-  ['armour', 'Armour', '⬟', ['armor']],
-  ['accessories', 'Accessories', '◇', ['accessory']],
-  ['spells', 'Spells', '✦', ['spell']],
-  ['usables', 'Usables', '●', ['consumable', 'tool']],
-  ['materials', 'Materials', '❖', ['material']],
-  ['quest', 'Quest items', '⌘', ['key']],
+const CATEGORIES: [Category, string, ItemKind[]][] = [
+  ['weapons', 'Weapons', ['sword', 'spear', 'greatsword', 'axe', 'mace', 'dagger', 'bow', 'crossbow', 'staff', 'ammo']],
+  ['shields', 'Shields', ['shield']],
+  ['armour', 'Armour', ['armor']],
+  ['accessories', 'Accessories', ['accessory']],
+  ['spells', 'Spells', ['spell']],
+  ['usables', 'Usables', ['consumable', 'tool']],
+  ['materials', 'Materials', ['material']],
+  ['quest', 'Quest items', ['key']],
 ];
 const RARITY_RANK: Record<string, number> = { legendary: -1, epic: 0, rare: 1, fine: 2, common: 3 };
 const KIND_RANK: Record<ItemKind, number> = { sword: 0, shield: 1, armor: 2, accessory: 3, spell: 4, consumable: 5, material: 6, key: 7,
@@ -85,19 +85,18 @@ export class InventoryUI {
     this.el.className = 'inventory inv2 hidden';
     this.el.innerHTML = `
       <section class="inv-char">
-        <header><h2>CHARACTER</h2><span class="inv-gold"></span></header>
         <div class="inv-char-body">
           <div class="slots armor"></div>
-          <div class="inv-figure"><div class="preview-frame"><div class="preview"></div><span class="rot-hint">Drag to rotate</span></div><div class="weapons"></div></div>
+          <div class="inv-figure"><div class="preview-frame"><div class="preview"></div></div></div>
           <div class="slots acc"></div>
         </div>
+        <div class="inv-hands"><div class="weapons"></div><div class="quickrow"></div></div>
         <div class="summary"></div>
-        <div class="inv-quick"><h3>QUICK ITEMS <small>keys 1-4 · drop a usable here</small></h3><div class="quickrow"></div></div>
       </section>
       <section class="inv-bag">
         <header>
-          <h2>BAG <small class="inv-count"></small></h2>
-          <input class="inv-search" type="search" placeholder="Search items..." spellcheck="false">
+          <h2>Bag</h2><small class="inv-count"></small><span class="inv-gold"></span>
+          <input class="inv-search" type="search" placeholder="Search" spellcheck="false">
           <select class="inv-sort" title="Sort">
             <option value="recent">Newest first</option><option value="name">Name</option><option value="rarity">Rarity</option><option value="type">Type</option>
           </select>
@@ -110,7 +109,7 @@ export class InventoryUI {
         </div>
         <div class="inv-stats hidden"></div>
       </section>
-      <div class="inv-help">Click a card to equip or use it · <b>Shift-click</b> a sword for the off hand · Click a worn slot to take it off · Drag items onto slots or the HUD bar · <b>I</b> / <b>Esc</b> to close</div>`;
+      <div class="inv-help"><span><b>Click</b> equip or use</span><span><b>Shift-click</b> off hand</span><span><b>Drag</b> onto a slot</span><span><b>Click a worn slot</b> take off</span></div>`;
     root.appendChild(this.el);
     const q = <T extends Element>(s: string) => this.el.querySelector(s) as T;
     this.armorCol = q('.slots.armor');
@@ -200,7 +199,7 @@ export class InventoryUI {
     this.armorCol.replaceChildren(...ARMOR_SLOTS.map((s) => this.slotEl(s)));
     this.accCol.replaceChildren(...ACCESSORY_SLOTS.map((s) => this.slotEl(s)));
     this.weaponRow.replaceChildren(this.slotEl('main', true), this.slotEl('off', true), ...(eq.mainWeapon?.def.ammo || eq.equipped.quiver != null ? [this.slotEl('quiver')] : []));
-    const block = eq.hasShield ? `${eq.offItem!.def.stats.block ?? 0}%` : '—';
+    const block = eq.hasShield ? `${eq.offItem!.def.stats.block ?? 0}%` : '0%';
     this.summary.innerHTML = `
       <span><b>${eq.mainWeapon?.def.stats.damage ?? 0}${eq.dualWield ? ' + ' + (eq.offItem?.def.stats.damage ?? 0) : ''}</b>Attack</span>
       <span title="Your armour turns aside ${Math.round(armourCut(eq.armorValue) * 100)}% of every blow (less from arrows and fire)."><b>${eq.armorValue}</b>Armour</span>
@@ -239,8 +238,7 @@ export class InventoryUI {
     this.bagBody.classList.toggle('hidden', this.view !== 'items');
     this.stats.classList.toggle('hidden', this.view !== 'stats');
     this.search.style.visibility = this.sortSel.style.visibility = this.view === 'items' ? '' : 'hidden';
-    const h = this.el.querySelector('.inv-bag header h2');
-    if (h?.firstChild) h.firstChild.textContent = this.view === 'items' ? 'BAG ' : 'STATS ';
+    this.el.querySelector('.inv-bag header h2')!.textContent = this.view === 'items' ? 'Bag' : 'Stats';
     this.countEl.style.display = this.view === 'items' ? '' : 'none';
     if (this.view === 'items') this.renderBag();
     else this.renderStats();
@@ -248,7 +246,7 @@ export class InventoryUI {
 
   private visibleItems() {
     const eq = this.player.equip;
-    const kinds = CATEGORIES.find((c) => c[0] === this.cat)![3];
+    const kinds = CATEGORIES.find((c) => c[0] === this.cat)![2];
     const order = new Map(eq.items.map((it, i) => [it.uid, i]));
     // One section at a time; a search looks through the whole bag.
     const list = eq.items.filter((it) => (this.query || kinds.includes(it.def.kind)) && (!this.query || it.def.name.toLowerCase().includes(this.query) || it.def.desc.toLowerCase().includes(this.query)));
@@ -265,9 +263,9 @@ export class InventoryUI {
     const eq = this.player.equip;
     this.countEl.textContent = `${eq.items.length} ${eq.items.length === 1 ? 'item' : 'items'}`;
     // Categories with counts (empty ones stay listed but dimmed).
-    this.cats.innerHTML = CATEGORIES.map(([id, label, glyph, kinds]) => {
+    this.cats.innerHTML = CATEGORIES.map(([id, label, kinds]) => {
       const n = eq.items.filter((it) => kinds.includes(it.def.kind)).length;
-      return `<button class="cat${this.cat === id && !this.query ? ' on' : ''}${n ? '' : ' empty'}" data-cat="${id}"><i>${glyph}</i><span>${label}</span><b>${n}</b></button>`;
+      return `<button class="cat${this.cat === id && !this.query ? ' on' : ''}${n ? '' : ' empty'}" data-cat="${id}"><span>${label}</span><b>${n}</b></button>`;
     }).join('');
     this.cats.querySelectorAll<HTMLButtonElement>('[data-cat]').forEach((b) =>
       b.addEventListener('click', () => {
@@ -282,14 +280,16 @@ export class InventoryUI {
     }
     for (const it of items) {
       const slot = eq.slotOf(it.uid);
-      const onBar = eq.quick.includes(it.uid) || eq.activeSpell === it.uid;
-      const tag = slot ? (slot === 'main' ? 'MAIN' : slot === 'off' ? 'OFF HAND' : 'WORN') : onBar ? 'ON BAR' : '';
+      const bar = eq.quick.indexOf(it.uid);
+      const tag = slot ? 'E' : bar >= 0 ? String(bar + 1) : eq.activeSpell === it.uid ? 'T' : '';
+      const why = slot ? SLOT_LABEL[slot] : bar >= 0 ? `Quick item ${bar + 1}` : 'On T';
       const d = document.createElement('div');
       d.className = `item r-${it.def.rarity}${this.selected === it.uid ? ' sel' : ''}${slot ? ' worn' : ''}`;
       d.dataset.kind = it.def.kind;
       d.dataset.id = it.def.id;
       d.draggable = true;
-      d.innerHTML = `<img src="${iconFor(it.def.id)}" alt="" draggable="false">${tag ? `<span class="eq">${tag}</span>` : ''}${it.def.stack ? `<span class="qty">${it.qty}</span>` : ''}<span class="item-name">${esc(it.def.name)}</span>`;
+      d.title = it.def.name;
+      d.innerHTML = `<img src="${iconFor(it.def.id)}" alt="" draggable="false">${tag ? `<span class="eq" title="${why}">${tag}</span>` : ''}${it.def.stack ? `<span class="qty">${it.qty}</span>` : ''}<span class="item-name">${esc(it.def.name)}</span>`;
       d.addEventListener('click', (e) => {
         this.selected = it.uid;
         this.primaryAction(it, e.shiftKey);
@@ -328,7 +328,7 @@ export class InventoryUI {
   private showDetail(it: ItemInstance | undefined) {
     const box = this.detail;
     if (!it) {
-      box.innerHTML = '<p class="dim">Select an item to inspect it.</p>';
+      box.innerHTML = '';
       return;
     }
     const d = it.def;
@@ -347,7 +347,7 @@ export class InventoryUI {
         const better = k === 'manaCost' ? diff < 0 : diff > 0;
         if (Math.abs(diff) > 1e-6) delta = `<em class="${better ? 'up' : 'down'}">${diff > 0 ? '▲' : '▼'} ${fmtStat(k, Math.abs(diff)).replace('+', '')}</em>`;
       }
-      rows.push(`<span>${labels[k]}</span><b>${v === undefined ? '—' : fmtStat(k, v)}${delta}</b>`);
+      rows.push(`<span>${labels[k]}</span><b>${v === undefined ? '0' : fmtStat(k, v)}${delta}</b>`);
     }
     const slot = eq.slotOf(it.uid);
     const actions: string[] = [];
@@ -365,8 +365,8 @@ export class InventoryUI {
       <div class="dhead"><img class="big" src="${iconFor(d.id)}" alt=""><div><div class="name">${esc(d.name)}</div><div class="rar r-${d.rarity}">${d.rarity} ${d.kind === 'armor' ? 'armour' : d.kind === 'key' ? 'quest item' : d.kind}${d.stack ? ` · ×${it.qty}` : ''}</div></div></div>
       <p>${esc(d.desc)}</p>
       ${rows.length ? `<div class="stats">${rows.join('')}</div>` : ''}
-      ${traitLines(d.stats).map((t) => `<div class="trait">✦ ${t}</div>`).join('')}
-      ${it.q !== undefined ? `<div class="trait">⚒ ${qualityLine(it.q)}</div>` : ''}${runeOf(it.rune) ? `<div class="trait">ᚱ ${runeOf(it.rune)!.def.line}${runeOf(it.rune)!.k > 1.001 ? ` (cut ${Math.round((runeOf(it.rune)!.k - 1) * 100)}% stronger)` : ''}</div>` : ''}
+      ${traitLines(d.stats).map((t) => `<div class="trait">${t}</div>`).join('')}
+      ${it.q !== undefined ? `<div class="trait">${qualityLine(it.q)}</div>` : ''}${runeOf(it.rune) ? `<div class="trait">${runeOf(it.rune)!.def.line}${runeOf(it.rune)!.k > 1.001 ? ` (cut ${Math.round((runeOf(it.rune)!.k - 1) * 100)}% stronger)` : ''}</div>` : ''}
       ${worn ? `<div class="cmp">Compared with your <b>${esc(worn.def.name)}</b></div>` : slot ? `<div class="cmp">Worn: ${SLOT_LABEL[slot]}</div>` : ''}
       <div class="dact">${actions.join('')}</div>`;
     box.querySelectorAll<HTMLButtonElement>('[data-act]').forEach((b) =>
@@ -407,32 +407,26 @@ export class InventoryUI {
 
 export function buildOverlays(onStart: (origin: Origin | null) => void, initialOrigin: Origin = 'human', numbers?: { on: boolean; set(on: boolean): void }) {
   const root = document.getElementById('ui')!;
-  const controls = `
-    <div class="controls">
-      <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> Move</span><span><kbd>Mouse</kbd> Look</span>
-      <span><kbd>LMB</kbd> Light attack: press again for the chain</span><span><kbd>R</kbd> Heavy attack: hold to charge it</span>
-      <span><kbd>Space</kbd> Roll the way you move · standing still, step back</span><span><kbd>Shift</kbd> Sprint · <kbd>LMB</kbd> while sprinting: running attack</span>
-      <span><kbd>RMB</kbd> Hold to block (off-hand attack with two weapons)</span><span><kbd>R</kbd> right after a block: guard counter</span>
-      <span><kbd>F</kbd> Parry, just before the blow lands</span><span><kbd>LMB</kbd> at a kneeling or parried enemy, or at its back: critical hit</span>
-      <span><kbd>C</kbd> Jump · <kbd>LMB</kbd> or <kbd>R</kbd> in the air: jump attack</span><span><kbd>MMB</kbd> / <kbd>Q</kbd> Lock on · wheel switches target</span>
-      <span><kbd>T</kbd> Use your technique or spell · <kbd>U</kbd> choose which</span><span><kbd>V</kbd> Origin ability</span><span><kbd>Z</kbd> Walk / run</span>
-      <span>Falling: hold <kbd>C</kbd> to glide · A/D steer · S brake · release C to fold</span>
-      <span>Rock: <kbd>E</kbd> grip · W/S climb · A/D traverse · C push off · Space drop</span>
-      <span>Ledge: W/C pull up · A/D shimmy · S/Space drop</span><span>Brass anchor: aim and <kbd>E</kbd> grapple with a carried hook · Space releases</span>
-      <span><kbd>1</kbd>–<kbd>4</kbd> Quick items</span><span><kbd>I</kbd> Inventory · <kbd>K</kbd> Skills</span>
-      <span><kbd>E</kbd> Interact (doors, chests, gates)</span><span><kbd>M</kbd> World map · draw the map in dungeons</span>
-      <span><kbd>N</kbd> Seamanship · <kbd>B</kbd> hold for the spyglass</span><span>At a ship's helm: <kbd>A</kbd>/<kbd>D</kbd> steer · <kbd>W</kbd>/<kbd>S</kbd> sail · <kbd>L</kbd> lash the wheel</span>
-    </div>`;
+  // What each key does, by what you are doing.
+  const CONTROLS: [string, [string, string][]][] = [
+    ['Moving', [['W A S D', 'Move'], ['Mouse', 'Look'], ['Shift', 'Sprint'], ['Z', 'Walk or run'], ['C', 'Jump; hold while falling to glide'], ['E', 'Interact, grip rock, grapple a brass anchor']]],
+    ['Fighting', [['LMB', 'Light attack; press again for the chain'], ['R', 'Heavy attack; hold to charge'], ['RMB', 'Block, or off-hand attack with two weapons'], ['F', 'Parry, just before the blow lands'], ['Space', 'Roll the way you move; step back if standing'], ['MMB or Q', 'Lock on; wheel switches target'], ['T', 'Use your technique or spell'], ['V', 'Origin ability'], ['1 - 4', 'Quick items']]],
+    ['Openings', [['R', 'Guard counter, right after a block'], ['LMB', 'Critical hit on a kneeling or parried enemy, or from behind'], ['Shift, LMB', 'Running attack'], ['C, LMB', 'Jump attack; R for the heavy one']]],
+    ['Climbing and gliding', [['W S', 'Climb up or down, pull up at a ledge'], ['A D', 'Traverse, or steer a glide'], ['C', 'Push off'], ['Space', 'Drop, or let go of the grapple']]],
+    ['Menus', [['I', 'Inventory'], ['K', 'Skills'], ['J', 'Journal'], ['M', 'World map; in dungeons, your drawn map'], ['U', 'Choose a technique'], ['N', 'Seamanship'], ['H', 'This page']]],
+    ['At sea', [['A D', 'Steer'], ['W S', 'Sail up or down'], ['L', 'Lash the wheel'], ['B', 'Hold for the spyglass']]],
+  ];
+  const controls = `<div class="controls">${CONTROLS.map(([h, rows]) => `<section><h2>${h}</h2><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>`).join('')}</div>`;
   const start = document.createElement('div');
   start.className = 'overlay';
-  start.innerHTML = `<div class="title-card"><h1>ELDERGLEN TOWN</h1><p class="sub">A thriving frontier town. Choose your origin, shape your Heroic Legacy, take Guild contracts, and explore beyond the walls.</p>
+  start.innerHTML = `<div class="title-card"><h1>Elderglen Town</h1><p class="sub">A thriving frontier town. Choose your origin, shape your Heroic Legacy, take Guild contracts, and explore beyond the walls.</p>
   <div class="origin-picker creator-launch"><span>Six peoples · your face, build and colours · a name: the character creator opens when you begin.</span></div>
-  <span class="cta">CLICK TO BEGIN</span><p class="mobile-note">Best played with a keyboard and mouse on a larger screen.</p></div>`;
+  <span class="cta">Click to begin</span><p class="mobile-note">Best played with a keyboard and mouse on a larger screen.</p></div>`;
   root.appendChild(start);
   const selectedOrigin = initialOrigin;
   const help = document.createElement('div');
   help.className = 'overlay hidden';
-  help.innerHTML = `<div class="title-card"><h1>CONTROLS</h1><p class="sub">Watch how they move and roll through the blow, not away from it. You can't take a swing back, so strike when they have finished theirs. Heavy, charged and jump attacks wear big enemies down until they drop to a knee. Kaela Voss at the drill yard teaches it all.</p>${controls}<p class="sub" style="margin-top:22px">Press H or click to close</p></div>`;
+  help.innerHTML = `<div class="title-card"><h1>Controls</h1>${controls}<p class="sub">Press H or click to close</p></div>`;
   root.appendChild(help);
   // The origin is chosen once, when a new game begins: never on the pause
   // screen, and not when continuing a saved character.

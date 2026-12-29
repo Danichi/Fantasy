@@ -1,4 +1,3 @@
-import './brewUI.css';
 import { iconFor } from './icons';
 import { events } from '../core/events';
 import { REAGENTS, type Prop } from '../items/reagents';
@@ -251,16 +250,16 @@ export class BrewUI {
     const H = this.herb, L = H.level;
     const need = practiceNeed(L), frac = H.learned && L < 30 ? Math.min(1, H.xp / need) : 1;
     const head = `<header>
-        <div class="bw-t"><b>${esc(this.title)}</b><small>${H.learned ? `HERBALISM ${L} · TIER ${H.tierCap} REAGENTS` : 'HERBALISM NOT LEARNED'}</small></div>
-        ${H.learned ? `<div class="bw-xp" title="Practice toward the next level: gathering and brewing raise Herbalism"><i style="width:${frac * 100}%"></i><span>${L >= 30 ? 'MASTERED' : `${Math.round(H.xp)} / ${need} practice`}</span></div>` : ''}
-        <button data-a="close" title="Close (Esc)">✕</button></header>
+        <div class="bw-t"><b>${esc(this.title)}</b><small>${H.learned ? `Herbalism ${L} · tier ${H.tierCap} reagents` : 'Herbalism not learned'}</small></div>
+        ${H.learned ? `<div class="bw-xp" title="Practice toward the next level: gathering and brewing raise Herbalism"><i style="width:${frac * 100}%"></i><span>${L >= 30 ? 'Mastered' : `${Math.round(H.xp)} / ${need} practice`}</span></div>` : ''}
+        <button data-a="close" ><kbd>Esc</kbd>Close</button></header>
       <nav>${(['brew', 'recipes', 'herbs'] as Tab[]).map((t) => `<button data-a="tab" data-v="${t}" class="${this.tab === t ? 'on' : ''}">${t === 'brew' ? 'Brew' : t === 'recipes' ? 'Recipes' : 'Herbs'}</button>`).join('')}
         <span class="bw-stats">${H.stats.brewed} brewed · ${H.stats.discovered} discovered · ${H.knownRecipes().length}/${RECIPES.length} recipes</span></nav>`;
     let body = '';
     if (this.tab === 'brew') body = this.brewPage();
     else if (this.tab === 'recipes') body = this.recipesPage();
     else body = this.herbsPage();
-    const foot = this.stir ? 'Hold SPACE (or the Stir button) to stir · watch the colour turn · ENTER or Pour' : this.mode === 'field' ? 'Field brewing: one flask at a time, carried bases, Fine at best' : this.mode === 'station' ? 'Alchemy table: spring water is free here · Esc to leave' : 'Brew at an alchemy table, or from a Herbalist\'s Satchel';
+    const foot = this.stir ? 'Hold Space to stir. Pour with Enter when the colour turns.' : this.mode === 'field' ? 'Field brewing: one flask at a time, carried bases, Fine at best' : this.mode === 'station' ? 'Alchemy table: spring water is free here · Esc to leave' : 'Brew at an alchemy table, or from a Herbalist\'s Satchel';
     this.el.innerHTML = `<div class="bw-book">${head}<div class="bw-body">${body}</div><footer>${foot}</footer></div>`;
   }
 
@@ -290,7 +289,7 @@ export class BrewUI {
         return `<button class="bw-rec${can ? ' can' : ''}" data-a="recipe" data-v="${r.id}" style="--rc:${hex(r.color)}"><span class="dot"></span>${esc(r.name)}<em>${can ? 'ready' : ''}</em></button>`;
       }).join('');
     }).join('');
-    const left = `<div class="bw-left"><button class="bw-exp" data-a="clear">✦ Experiment: an empty pot</button>${list}</div>`;
+    const left = `<div class="bw-left"><button class="bw-exp" data-a="clear">Experiment</button>${list}</div>`;
     return `<div class="bw-brew">${left}<div class="bw-bench">${this.picking !== null ? this.picker() : this.result ? this.resultCard() : this.bench()}</div></div>`;
   }
 
@@ -298,7 +297,7 @@ export class BrewUI {
     const H = this.herb, mode = this.brewMode;
     const slots = this.slots.map((id, i) => id
       ? `<div class="bw-slot full"><button class="x" data-a="unslot" data-v="${i}" title="Take it out">✕</button><button class="in" data-a="slot" data-v="${i}"><img src="${iconFor(id)}" alt=""><b>${esc(H.nameOf(id))}</b><span>${this.chips(id)}</span><small>${H.count(id)} carried</small></button></div>`
-      : `<div class="bw-slot"><button class="in" data-a="slot" data-v="${i}"><span class="plus">+</span><small>reagent</small></button></div>`).join('');
+      : `<div class="bw-slot"><button class="in" data-a="slot" data-v="${i}"><span class="plus">+</span></button></div>`).join('');
     const bases = (['water', 'spirit', 'oil'] as BaseId[]).map((b) => {
       const free = H.baseFree(b, mode), n = H.count(BASE_ITEM[b]);
       return `<button class="bw-base${this.base === b ? ' on' : ''}${!free && !n ? ' none' : ''}" data-a="base" data-v="${b}"><b>${BASE_NAME[b]}</b><small>${free ? 'free here' : `${n} carried`}</small><em>${b === 'water' ? 'tonics, draughts' : b === 'spirit' ? 'elixirs, flasks' : 'blade oils'}</em></button>`;
@@ -361,7 +360,7 @@ export class BrewUI {
     const r = R.recipe;
     const again = !H.check(this.ings, this.base, this.brewMode);
     const head = r
-      ? `<div class="bw-res-h" style="--rc:${hex(r.color)}"><img src="${iconFor(`brew_${r.id}_${R.q}`)}" alt=""><div>${R.discovered ? '<span class="disc">✦ RECIPE DISCOVERED ✦</span>' : ''}<b style="color:${Q_COLOR[R.q!]}">${QUALITY_NAMES[R.q!]} ${esc(r.name)}${R.qty! > 1 ? ` ×${R.qty}` : ''}</b><small>${esc(CAT_NAME[r.cat].replace(/s$/, ''))}</small></div></div>
+      ? `<div class="bw-res-h" style="--rc:${hex(r.color)}"><img src="${iconFor(`brew_${r.id}_${R.q}`)}" alt=""><div>${R.discovered ? '<span class="disc">Recipe discovered</span>' : ''}<b style="color:${Q_COLOR[R.q!]}">${QUALITY_NAMES[R.q!]} ${esc(r.name)}${R.qty! > 1 ? ` ×${R.qty}` : ''}</b><small>${esc(CAT_NAME[r.cat].replace(/s$/, ''))}</small></div></div>
         <ul class="bw-fx">${describeFx(r, R.q!).map((l) => `<li>${esc(l)}</li>`).join('')}</ul>
         <p class="bw-why">${(R.why ?? []).map(esc).join(' · ')}</p>`
       : `<div class="bw-res-h fail"><img src="${iconFor('murkySludge')}" alt=""><div><b>Murky Sludge</b><small>${esc(R.msg)}</small></div></div>`;
@@ -380,7 +379,7 @@ export class BrewUI {
         if (r.src.node) where.push(`Herbalism tree: ${r.src.node}`);
         for (const b of r.src.books ?? []) where.push(`Book: ${BOOKS.find((x) => x.id === b)?.name}`);
         if (r.src.discover) where.push('Can be discovered by experimenting');
-        return `<div class="bw-card unk"><div class="bw-card-h"><span class="dot" style="--rc:#7a6a5a"></span><b>${r.src.discover ? '??? (an undiscovered ' + CAT_NAME[r.cat].replace(/s$/, '').toLowerCase() + ')' : esc(r.name)}</b><em>T${r.tier}</em></div><small>${where.map(esc).join(' · ')}</small></div>`;
+        return `<div class="bw-card unk"><div class="bw-card-h"><span class="dot" style="--rc:#7a6a5a"></span><b>${r.src.discover ? 'Undiscovered (' + CAT_NAME[r.cat].replace(/s$/, '').toLowerCase() + ')' : esc(r.name)}</b><em>T${r.tier}</em></div><small>${where.map(esc).join(' · ')}</small></div>`;
       }
       const fine = describeFx(r, 3, r.cat === 'tonic' ? 1 : Math.max(0.3, 1 + H.perk('buffTime')));
       const best = describeFx(r, 5).slice(0, 2);

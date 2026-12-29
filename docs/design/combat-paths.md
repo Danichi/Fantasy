@@ -44,16 +44,9 @@ Visual mockups: https://claude.ai/artifact/2e8Focia4DPWqk66fh9zj6
 
 ### Draft 3 decisions (locked in)
 - **Skills screen:** the Discipline Atlas lists disciplines by family. Clicking one opens its tree.
-- **Tree look per discipline:** each tree is laid out in the shape of its own emblem
-  (`ui/treeShapes.ts`): Cross Style's two crossed blades, Warbreaker's war hammer,
-  Gale's swirling gusts, Boundary's shield, Dawnblade's sword and sunrise,
-  Pyromancer's flame, Windcaller's spiral, Lightbinder's sun, Cryomancer's
-  snowflake, Shadowcaller's crescent moon, Voidwalker's rings, Smithing's anvil,
-  Cooking's steaming pot, Tailoring's needle and thread, Runecraft's rune,
-  Jewelcrafting's cut gem, Prospecting's pickaxe, Dungeoneering's archway and
-  Beastbinding's paw. Each branch runs along one path of the emblem, tier by tier
-  out from the core. Disciplines without a shape keep their family's look
-  (Sigil Wheel, Constellation, Living Tree).
+- **Tree look:** every discipline uses one layout (`ui/skillTree.ts`): the first lesson on top, one column per
+  branch, one row per level needed. Learned skills take the class colour, skills you can learn now have a white
+  outline, the rest are grey.
 - **Mentors offer one class at a time.** A mentor who teaches more than one
   class offers the first; you hear about the rest by asking "Is there anything
   else you could teach me?" (`paths/mentors.ts`, remembered per mentor).

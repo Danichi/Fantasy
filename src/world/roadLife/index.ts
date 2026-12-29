@@ -1,5 +1,4 @@
 import type * as THREE from 'three';
-import './roadLife.css';
 import { buildWayside, type Wayside } from './wayside';
 import { buildRoadEvents, type RoadEvents } from './events';
 import { Renown, type RoadLifeHooks } from './types';

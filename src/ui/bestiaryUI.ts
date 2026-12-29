@@ -1,4 +1,3 @@
-import './bestiary.css';
 import ART from './art/artManifest.json';
 import { ITEMS } from '../items/itemDefs';
 import { iconFor } from './icons';
@@ -110,7 +109,7 @@ export class BestiaryUI {
   private render() {
     this.missingIcons = false;
     if (!this.book.unlocked) {
-      this.el.innerHTML = `<header><span>BESTIARY</span><button data-close>✕</button></header>
+      this.el.innerHTML = `<header><span>Bestiary</span><button data-close>✕</button></header>
         <div class="bx-locked">${sigil('beast', 'big')}<h2>The Wardens' Bestiary</h2>
         <p>The Glen Wardens keep a book of every beast they've put down: what it carried, and where to cut. Rook, their captain, might lend it to someone going up to the crypt with them.</p>
         <p class="bx-hint">Main quest: <b>Lights on the Hill</b> · find Rook and the Glen Wardens</p></div>`;
@@ -128,7 +127,7 @@ export class BestiaryUI {
 
     const card = (x: { e: BeastEntry; kills: number }) => {
       const s = stageOf(x.kills, x.e.boss);
-      if (!x.kills) return `<button class="bx-card unknown" disabled title="Not yet recorded">${plate(x.e.id, 'shadow') || sigil(x.e.family, 'dim')}<b>? ? ?</b><small>Unrecorded</small></button>`;
+      if (!x.kills) return `<button class="bx-card unknown" disabled title="Not yet recorded">${plate(x.e.id, 'shadow') || sigil(x.e.family, 'dim')}<b>Unknown</b><small></small></button>`;
       const pips = [1, 2, 3, 4].map((i) => `<i class="${s >= i ? 'on' : ''}"></i>`).join('');
       const m = markOf(x.kills, x.e.boss);
       return `<button class="bx-card fam-${x.e.family} ${s >= 4 ? 'mastered' : ''} ${this.selected === x.e.id ? 'sel' : ''}" data-entry="${x.e.id}">
@@ -153,8 +152,8 @@ export class BestiaryUI {
     const nextR = WARDEN_RANKS[rank + 1];
     const gift = Object.entries(RANK_GIFTS).find(([r]) => Number(r) > rank);
     const rankTip = `Each rank: +${RANK_HP} health, +${RANK_STAMINA} stamina (now +${rank * RANK_HP} / +${rank * RANK_STAMINA}).${gift ? ` Rook sends a gift at ${WARDEN_RANKS[Number(gift[0])][1]}: ${ITEMS[gift[1]]?.name ?? ''}.` : ''}`;
-    this.el.innerHTML = `<header><span>BESTIARY</span><div class="bx-count"><b>${recorded}</b> of ${all.length} recorded · <b>${kills}</b> slain</div>
-      <div class="bx-rank" title="${esc(rankTip)}"><small>WARDEN'S RANK</small><b>${WARDEN_RANKS[rank][1]}</b><span>${pts} mark${pts === 1 ? '' : 's'}${nextR ? ` · ${nextR[0]} for ${nextR[1]}` : ' · the highest'}</span></div><button data-close>✕</button></header>
+    this.el.innerHTML = `<header><span>Bestiary</span><div class="bx-count"><b>${recorded}</b> of ${all.length} recorded · <b>${kills}</b> slain</div>
+      <div class="bx-rank" title="${esc(rankTip)}"><small>Warden's rank</small><b>${WARDEN_RANKS[rank][1]}</b><span>${pts} mark${pts === 1 ? '' : 's'}${nextR ? ` · ${nextR[0]} for ${nextR[1]}` : ' · the highest'}</span></div><button data-close>✕</button></header>
       <div class="bx-tabs"><button data-tab="creatures" class="${this.tab === 'creatures' ? 'on' : ''}">Creatures <em>${recorded - bossKills}/${creatures.length}</em></button><button data-tab="bosses" class="${this.tab === 'bosses' ? 'on' : ''}">Bosses <em>${bossKills}/${bosses.length}</em></button></div>
       <div class="bx-body"><nav>${nav}</nav><section>${detail}</section></div>
       <footer><span>Kill more of a kind to reveal its drops, sharpen your luck and earn hunt marks against it.</span><span>L · close</span></footer>`;
@@ -165,7 +164,7 @@ export class BestiaryUI {
     if (!d || !show) return `<span class="bx-item locked"><i class="bx-ic">?</i><span>Unknown</span></span>`;
     const icon = iconFor(id);
     if (!icon) this.missingIcons = true;
-    return `<span class="bx-item r-${d.rarity} ${owned ? 'owned' : ''}" title="${esc(d.name)} · ${d.rarity}"><i class="bx-ic">${icon ? `<img src="${icon}" alt="">` : ''}</i><span>${esc(d.name)}</span>${owned ? '<b class="bx-tick">✔</b>' : ''}</span>`;
+    return `<span class="bx-item r-${d.rarity} ${owned ? 'owned' : ''}" title="${esc(d.name)} · ${d.rarity}"><i class="bx-ic">${icon ? `<img src="${icon}" alt="">` : ''}</i><span>${esc(d.name)}</span>${owned ? '<b class="bx-tick">Owned</b>' : ''}</span>`;
   }
 
   /** The hunt marks row: five stars, kills to the next, the damage they give. */
@@ -177,7 +176,7 @@ export class BestiaryUI {
       const charm = ITEMS[familyCharm(e.family)];
       return fd ? ` · family +${Math.round(fd * 100)}%` : charm ? ` · bring every ${FAMILY_LABEL[e.family]?.toLowerCase() ?? e.family} to ${MARK_NAMES[1]} for ${esc(charm.name)}` : '';
     })();
-    return `<div class="bx-marks"><div class="bx-marks-top"><small>HUNT MARKS</small><b>${MARK_NAMES[m]}</b><span>+${Math.round((m * MARK_DMG + (e.boss ? 0 : this.book.familyDmg(e.family))) * 100)}% damage to it${fam}</span></div>
+    return `<div class="bx-marks"><div class="bx-marks-top"><small>Hunt marks</small><b>${MARK_NAMES[m]}</b><span>+${Math.round((m * MARK_DMG + (e.boss ? 0 : this.book.familyDmg(e.family))) * 100)}% damage to it${fam}</span></div>
       <div class="bx-steps marks">${MARK_NAMES.slice(1).map((n, i) => `<span class="${m > i ? 'on' : ''}">${n}<em>${r[i]}</em></span>`).join('')}</div>
       <div class="bx-marks-next">${nx ? `${nx - kills} more for ${MARK_NAMES[m + 1]} (+${Math.round(MARK_DMG * 100)}% damage, +1 Warden mark)` : 'Every mark taken. Nothing left of this kind can surprise you.'}</div></div>`;
   }
@@ -210,9 +209,9 @@ export class BestiaryUI {
       <div class="bx-hero">
         <div class="bx-medal ${s >= 4 ? 'gold' : ''} ${PLATES.has(e.id) ? 'has-plate' : ''}">${plate(e.id, 'big') || sigil(e.family, 'big')}</div>
         <div class="bx-title">
-          <div class="bx-kicker">${e.boss ? 'GREAT FOE' : (FAMILY_LABEL[e.family] ?? e.family).toUpperCase()} · TIER ${e.tier}</div>
+          <div class="bx-kicker">${e.boss ? 'Great foe' : FAMILY_LABEL[e.family] ?? e.family} · tier ${e.tier}</div>
           <h2>${esc(e.name)}</h2>
-          <div class="bx-where">⌖ ${esc(e.region)}</div>
+          <div class="bx-where">${esc(e.region)}</div>
         </div>
         <div class="bx-tally"><b>${kills}</b><small>slain</small></div>
       </div>
@@ -220,7 +219,7 @@ export class BestiaryUI {
         <div class="bx-stage"><div class="bx-stage-top"><b>${STAGE_NAMES[s]}</b><span>${next ? `${kills} / ${next} to ${STAGE_NAMES[s + 1]}` : 'Fully mastered'}</span></div>
           <div class="bx-bar"><i style="width:${Math.round(frac * 100)}%"></i></div>
           <div class="bx-steps">${STAGE_NAMES.slice(1).map((n, i) => `<span class="${s > i ? 'on' : ''}">${n}<em>${r[i]}</em></span>`).join('')}</div></div>
-        <div class="bx-luck" title="Better odds on this foe's good drops"><small>HUNTER'S EDGE</small><b>+${Math.round(luck * 100)}%</b><span>drop luck · max +${Math.round(cap * 100)}%</span></div>
+        <div class="bx-luck" title="Better odds on this foe's good drops"><small>Hunter's edge</small><b>+${Math.round(luck * 100)}%</b><span>drop luck · max +${Math.round(cap * 100)}%</span></div>
       </div>
       ${this.marks(e, kills)}
       <p class="bx-lore">${esc(e.lore)}</p>
@@ -228,7 +227,7 @@ export class BestiaryUI {
       ${section('Common drops', 2, cut([...t.parts, ...t.supplies], 10), 'Parts and supplies it often leaves behind.')}
       ${section('Rare drops', 3, cut([...t.gear, ...t.trophies], 12), 'Gear it was carrying, and trophies of the hunt.')}
       ${e.boss ? '' : uniqHtml}
-      ${s >= 4 ? `<div class="bx-mastery">✦ Mastered. The Wardens would ask <i>you</i> about this one now. Your edge against it is at its height.</div>` : ''}
+      ${s >= 4 ? `<div class="bx-mastery">Mastered. The Wardens would ask <i>you</i> about this one now. Your edge against it is at its height.</div>` : ''}
     </div>`;
   }
 }

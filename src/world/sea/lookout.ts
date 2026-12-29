@@ -161,7 +161,7 @@ export class SpyglassView {
   constructor(root: HTMLElement = document.getElementById('ui') ?? document.body) {
     this.el.className = 'spyglass'; this.words.className = 'spyglass-words';
     this.el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:3;opacity:0;transition:opacity .16s;background:radial-gradient(circle at 50% 50%,transparent 0,transparent 36vmin,rgba(20,12,4,.42) 37.6vmin,#8a6a34 38vmin,#e2bf74 38.7vmin,#7c5a28 39.6vmin,#1a120a 40.4vmin,#050403 43vmin)';
-    this.words.style.cssText = 'position:absolute;left:50%;top:calc(50% + 12vmin);transform:translateX(-50%);width:50vmin;text-align:center;color:#fff4d8;font:600 17px/1.3 Alegreya,serif;text-shadow:0 1px 3px #000,0 0 8px #000';
+    this.words.style.cssText = 'position:absolute;left:50%;top:calc(50% + 12vmin);transform:translateX(-50%);width:50vmin;text-align:center;color:#edece8;font:500 17px/1.3 Alegreya Sans,sans-serif;text-shadow:0 1px 3px #000,0 0 8px #000';
     this.words.setAttribute('role', 'status'); this.el.append(this.words); root.append(this.el);
   }
   show(on: boolean, c: { title: string; text: string } | null) {

@@ -21,7 +21,6 @@ import { Crafter } from './crafter';
 import { CraftPractice } from './practice';
 import { STATION_NAMES, type StationKind } from './recipes';
 import type { ArmsSave } from './crafting';
-import './arms.css';
 
 // Arms and Crafting, wired up in one place (main.ts calls setupArms once and
 // then update/frame each step and frame). Everything the update adds hangs

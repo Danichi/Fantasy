@@ -80,7 +80,7 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
   await page.locator('[data-setting="targetHp"]').fill('25000');
   await page.locator('[data-setting="targetHp"]').dispatchEvent('change');
   await page.locator('[data-setting="scenario"]').selectOption('melee');
-  await page.getByRole('button', { name: 'Resume · F6 / Esc' }).click();
+  await page.getByRole('button', { name: 'Resume (Esc)' }).click();
   const fight = await page.evaluate(async () => {
     const g = (window as any).__game,
       s = g.sandbox;
@@ -184,7 +184,7 @@ test('Sandbox is a maxed combat session with isolated saves, working targets and
   await page.getByRole('button', { name: 'Add selected item to inventory' }).click();
   await page.locator('[data-tab="build"]').click();
   await page.locator('[data-technique]').selectOption({ index: 3 });
-  await page.getByRole('button', { name: 'Resume · F6 / Esc' }).click();
+  await page.getByRole('button', { name: 'Resume (Esc)' }).click();
   const saved = await page.evaluate(() => {
     const g = (window as any).__game;
     g.save();
@@ -287,8 +287,8 @@ test('the normal pause menu launches Sandbox and leaves the selected adventure i
   await page.keyboard.press('Escape');
   // Headless Chrome keeps pointer lock after a synthetic Esc; release it as the browser normally does.
   await page.evaluate(() => document.exitPointerLock());
-  await expect(page.getByRole('menuitem', { name: /^Combat Sandbox/ })).toBeVisible();
-  await page.getByRole('menuitem', { name: /^Combat Sandbox/ }).click();
+  await expect(page.getByRole('menuitem', { name: /^Combat sandbox/ })).toBeVisible();
+  await page.getByRole('menuitem', { name: /^Combat sandbox/ }).click();
   await page.waitForURL(/sandbox/);
   await page.waitForFunction(() => (window as any).__game?.sandbox && !(window as any).__game.realm.busy, null, {
     timeout: 240_000 * SLOW,

@@ -232,7 +232,7 @@ export class WorldMapUI {
     this.el.innerHTML = `
       <div class="wmap-frame interactive">
         <canvas></canvas>
-        <div class="wmap-title">THE KNOWN WORLD</div>
+        <div class="wmap-title">The known world</div>
         <div class="wmap-legend">
           <div class="lg-title">Map Key</div>
           <div><i style="color:#ff5d5d">▲</i> You</div>
@@ -687,7 +687,7 @@ export class WorldMapUI {
       g.fillStyle = color;
       g.fillText(glyph, p.x, p.y + 6);
       if (m.label && this.zoom > 2.2) {
-        g.font = '600 11px Alegreya, sans-serif';
+        g.font = '500 13px "Alegreya Sans", sans-serif';
         g.strokeText(m.label, p.x, p.y + 22);
         g.fillStyle = '#fff4d8';
         g.fillText(m.label, p.x, p.y + 22);
@@ -862,14 +862,14 @@ export class WorldMapUI {
       }
       const p = this.mapToScreen(cx, cy);
       const size = Math.max(11, Math.min(26, 13 * this.zoom * ('circle' in r ? 0.55 : 1)));
-      g.font = `700 ${size}px IM Fell English SC, serif`;
+      g.font = `500 ${size * 1.15}px Alegreya, serif`;
       g.lineWidth = 4;
       g.strokeStyle = 'rgba(6,12,24,0.8)';
       g.strokeText(def.name, p.x, p.y);
-      g.fillStyle = '#f4e2b0';
+      g.fillStyle = '#f7f4ea';
       g.fillText(def.name, p.x, p.y);
-      g.font = `italic 500 ${Math.max(9, size * 0.5)}px Alegreya, sans-serif`;
-      g.fillStyle = 'rgba(244,226,176,0.8)';
+      g.font = `400 ${Math.max(12, size * 0.6)}px "Alegreya Sans", sans-serif`;
+      g.fillStyle = 'rgba(247,244,234,0.85)';
       g.fillText(def.subtitle, p.x, p.y + size * 0.8);
     }
     // Places: named and iconned when on your map; a pencil question where you've only seen them.
@@ -887,7 +887,7 @@ export class WorldMapUI {
       this.label(g, icon.glyph, p.x, p.y + 6, `${known ? 14 : 18}px serif`, known ? 'rgba(220,210,190,0.8)' : icon.color);
       const capital = l.kind === 'capital';
       if ((capital || this.zoom > 2.6) && !REGIONS[l.id]) {
-        this.label(g, l.name, p.x, p.y + 22, capital ? '700 14px IM Fell English SC, serif' : '600 12px Alegreya, sans-serif', '#fff4d8');
+        this.label(g, l.name, p.x, p.y + 22, capital ? '700 14px "Alegreya Sans", sans-serif' : '600 12px Alegreya, sans-serif', '#fff4d8');
       }
     }
     // Your own marks (under the game's markers, so quests stay readable).
@@ -921,7 +921,7 @@ export class WorldMapUI {
       this.label(g, glyph, p.x, p.y + (m.kind === 'offer' ? 5 : 6), m.tracked ? 'bold 22px serif' : m.kind === 'offer' ? 'bold 13px serif' : sitey ? '14px serif' : '17px serif', m.kind === 'siteDone' ? st.color : m.color ?? st.color);
       if (sitey && m.label && this.zoom > 3 && !m.tracked) this.label(g, m.label, p.x, p.y + 19, '600 10px Alegreya, sans-serif', m.kind === 'siteDone' ? '#b8b0a0' : '#f0e6cc');
       const bossy = m.kind === 'boss' || m.kind === 'bossSlain';
-      if (bossy && m.label && this.zoom > 1.6 && !m.tracked) this.label(g, m.label, p.x, p.y + 22, 'italic 600 11px Alegreya, sans-serif', '#ffd8c8');
+      if (bossy && m.label && this.zoom > 1.6 && !m.tracked) this.label(g, m.label, p.x, p.y + 22, 'italic 500 13px "Alegreya Sans", sans-serif', '#ffd8c8');
       if (m.tracked && m.label) this.label(g, m.label, p.x, p.y + 30, '600 12px Alegreya, sans-serif', '#fff4d8');
     }
     this.drawSea(g);
@@ -998,7 +998,7 @@ export class WorldMapUI {
     g.fillRect(pane - 2, 0, 4, H);
     g.textAlign = 'center';
     this.label(g, paper.title, pane + (W - pane) / 2, 54, '700 16px IM Fell English SC, serif', '#f4e2b0');
-    this.label(g, 'YOUR SHEET', pane / 2, 54, '700 14px IM Fell English SC, serif', '#f4e2b0');
+    this.label(g, 'YOUR SHEET', pane / 2, 54, '700 14px "Alegreya Sans", sans-serif', '#f4e2b0');
   }
 
   /** Rolling grey fog over a map canvas, drifting with time. */
@@ -1019,7 +1019,7 @@ export class WorldMapUI {
       g.fillRect(0, 0, W, H);
     }
     if (label) {
-      g.font = '600 18px IM Fell English SC, serif';
+      g.font = '500 20px Alegreya, serif';
       g.textAlign = 'center';
       g.fillStyle = `rgba(226,230,222,${0.85 * a})`;
       g.fillText(label, W / 2, H * 0.18);
@@ -1030,26 +1030,17 @@ export class WorldMapUI {
   private drawCompass(g: CanvasRenderingContext2D, x: number, y: number, r: number) {
     g.save();
     g.translate(x, y);
-    g.fillStyle = 'rgba(8,14,28,0.55)';
-    g.beginPath(); g.arc(0, 0, r + 8, 0, Math.PI * 2); g.fill();
-    for (let k = 0; k < 8; k++) {
-      const long = k % 2 === 0;
-      g.save();
-      g.rotate((k * Math.PI) / 4);
-      g.beginPath();
-      g.moveTo(0, -(long ? r : r * 0.6));
-      g.lineTo(long ? 7 : 4, 0);
-      g.lineTo(0, long ? 7 : 4);
-      g.lineTo(-(long ? 7 : 4), 0);
-      g.closePath();
-      g.fillStyle = long ? '#e7c98a' : '#9c8456';
-      g.fill();
-      g.restore();
-    }
-    g.font = '700 13px IM Fell English SC, serif';
-    g.fillStyle = '#f4e2b0';
+    g.beginPath();
+    g.moveTo(0, -r);
+    g.lineTo(r * 0.32, 0);
+    g.lineTo(0, -r * 0.18);
+    g.lineTo(-r * 0.32, 0);
+    g.closePath();
+    g.fillStyle = '#edece8';
+    g.fill();
+    g.font = '700 13px "Alegreya Sans", sans-serif';
     g.textAlign = 'center';
-    g.fillText('N', 0, -r - 12);
+    g.fillText('N', 0, -r - 8);
     g.restore();
   }
 
@@ -1119,7 +1110,7 @@ export class WorldMapUI {
       if (sx < -10 || sy < -10 || sx > S + 10 || sy > S + 10) continue;
       const named = this.discovery.named(l.id);
       const icon = KIND_ICON[l.kind] ?? KIND_ICON.landmark;
-      g.font = named ? '15px Alegreya, serif' : '700 14px IM Fell English SC, serif';
+      g.font = named ? '15px Alegreya, serif' : '700 14px "Alegreya Sans", sans-serif';
       g.fillStyle = named ? icon.color : '#c9b48a';
       g.strokeStyle = 'rgba(0,0,0,0.7)';
       g.lineWidth = 3;

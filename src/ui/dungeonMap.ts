@@ -292,7 +292,7 @@ export class DungeonMapUI {
     this.editor.className = 'dmap-editor hidden';
     const tools: [Tool, string][] = [['wall', 'Wall'], ['floor', 'Floor'], ['erase', 'Erase'], ['note', 'Note'], ...ICONS.map((i) => [i, ICON_LABEL[i]] as [Tool, string])];
     this.editor.innerHTML = `
-      <div class="dmap-head"><h2>MAP</h2><span class="floor"></span><span class="tip">Draw what you find. The game only shows where you are. Plans you've read show in brown, and plans can be wrong.</span></div>
+      <div class="dmap-head"><h2>Map</h2><span class="floor"></span><span class="tip">Draw what you find. The game only shows where you are. Plans you've read show in brown, and plans can be wrong.</span></div>
       <div class="dmap-body">
         <div class="tools">${tools.map(([t, l]) => `<button data-t="${t}">${l}</button>`).join('')}</div>
         <div class="sheet"><canvas></canvas></div>

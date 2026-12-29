@@ -1,4 +1,3 @@
-import './skills.css';
 import { codexHelp } from './codexTooltip';
 import type { Player } from '../player/player';
 import { events } from '../core/events';
@@ -10,8 +9,7 @@ import {
 } from '../paths/paths';
 import { ASCENSIONS, ASC_COST, ASC_LEVEL } from '../paths/ascensions';
 import { FIELD_ABILITIES } from '../paths/fieldAbilities';
-import { ICONS, HEX, TreeView, drawSealed } from './skillTree';
-import { classEmblemIcon } from './icons';
+import { ICONS, TreeView, drawSealed } from './skillTree';
 import { SkillRuntime } from '../paths/skills';
 import { PASSIVES } from '../paths/effects';
 import { legacyCardInfo, renderLegacy } from '../origins/legacyUI';
@@ -26,8 +24,6 @@ const ROMAN = ['I', 'II', 'III', 'IV', 'V'];
 const TYPE_LABEL: Record<TreeNode['type'], string> = { center: 'Foundation', minor: 'Minor', notable: 'Notable', active: 'Skill', keystone: 'Keystone', choice: 'Choice', cap: 'Capstone' };
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const fmt = (n: number) => n.toLocaleString();
-
-const CORNER = '<path d="M2 36V8a6 6 0 0 1 6-6h28" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M6 30V12a6 6 0 0 1 6-6h18" fill="none" stroke="currentColor" stroke-width=".8" opacity=".6"/><rect x="-1" y="-1" width="6" height="6" transform="rotate(45 2 2)" fill="currentColor"/>';
 
 export class SkillsUI {
   readonly el: HTMLDivElement;
@@ -53,13 +49,12 @@ export class SkillsUI {
     this.el = document.createElement('div');
     this.el.className = 'sk hidden';
     this.el.innerHTML = `
-      ${['tl', 'tr', 'bl', 'br'].map((c) => `<svg class="sk-corner ${c}" viewBox="0 0 38 38" aria-hidden="true">${CORNER}</svg>`).join('')}
       <div class="sk-top">
-        <div class="sk-title"><div class="sk-crumb">SKILLS</div><h2>Disciplines</h2></div>
+        <div class="sk-title"><div class="sk-crumb">Skills</div><h2>Disciplines</h2></div>
         <div class="sk-purse">
           <div class="sk-coin xp"><span class="v" data-k="xp">0</span><span class="l">Unspent XP</span></div>
           <div class="sk-coin"><span class="v" data-k="lv">1</span><span class="l">Character level</span></div>
-          <div class="sk-coin"><span class="v" data-k="ap">0</span><span class="l">Attribute pts</span></div>
+          <div class="sk-coin"><span class="v" data-k="ap">0</span><span class="l">Attribute points</span></div>
           <button class="sk-close" type="button" aria-label="Close">✕</button>
         </div>
       </div>
@@ -170,16 +165,9 @@ export class SkillsUI {
     else this.renderMastery();
   }
 
+  /** The class's sign: one plain line drawing. */
   private medal(d: DisciplineDef) {
-    const L = this.paths.level(d.id), C = 2 * Math.PI * 24, p = L / capOf(d.id);
-    const dots = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => `<circle cx="${(28 + Math.cos((i * Math.PI) / 4) * 24).toFixed(2)}" cy="${(28 + Math.sin((i * Math.PI) / 4) * 24).toFixed(2)}" r="1" fill="var(${d.color})" opacity=".5"/>`).join('');
-    return `<svg viewBox="0 0 56 56" width="56" height="56" aria-hidden="true">
-      <defs><radialGradient id="skg-${d.id}" cx="50%" cy="40%" r="60%"><stop offset="0" stop-color="var(${d.color})" stop-opacity=".28"/><stop offset="1" stop-color="var(${d.color})" stop-opacity="0"/></radialGradient></defs>
-      <circle cx="28" cy="28" r="27" fill="#07080c" stroke="#363f55"/><circle cx="28" cy="28" r="20" fill="url(#skg-${d.id})"/>
-      <g class="ring"><circle cx="28" cy="28" r="24" fill="none" stroke="var(${d.color})" stroke-opacity=".18" stroke-width="2"/>${dots}</g>
-      <circle cx="28" cy="28" r="24" fill="none" stroke="var(${d.color})" stroke-width="2.2" stroke-linecap="round" stroke-dasharray="${(C * p).toFixed(2)} ${C.toFixed(2)}" transform="rotate(-90 28 28)" style="filter:drop-shadow(0 0 3px var(${d.color}))"/>
-      <image href="${classEmblemIcon(d.id, HEX[d.color] ?? '#d9b15a', ICONS[d.id] ?? ICONS.runecraft, d.fam)}" x="5" y="5" width="46" height="46"/>
-    </svg>`;
+    return `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${ICONS[d.id] ?? ICONS.runecraft}"/></svg>`;
   }
 
   // ---- disciplines -----------------------------------------------------------------
@@ -198,18 +186,18 @@ export class SkillsUI {
           ? 'Not learned yet'
           : `<span class="sk-mchip">${MASTERY_NAMES[mr]}${mr > 0 ? ` · -${Math.round(P.discount(d.id) * 100)}% cost` : ''}</span>${pts > 0 ? ` · <span class="sk-pts">${pts} tree pt${pts > 1 ? 's' : ''}</span>` : ''}`;
         const legacy = d.fam === 'legacy' ? legacyCardInfo(this.player) : null; // origins: Renown, not XP
-        const btn = legacy ? legacy.btn : locked ? '' : L >= capOf(d.id) ? '<span class="sk-mchip">MAX</span>' :
+        const btn = legacy ? legacy.btn : locked ? '' : L >= capOf(d.id) ? '<span class="sk-mchip">Max</span>' :
           `<button class="sk-invest" type="button" data-invest="${d.id}" ${P.canInvest(d.id) ? '' : 'disabled'}>${nc < base ? `<s>${fmt(base)}</s>` : ''}+1 · ${fmt(nc)} XP</button>`;
         return `<div class="sk-disc${locked && !legacy ? ' is-locked' : ''}${isInactive ? ' is-inactive' : ''}" role="button" tabindex="0" data-open="${d.id}" style="--c:var(${d.color})">
           <div class="sk-medal">${this.medal(d)}</div>
           <div class="nm"><b>${esc(d.name)}</b>${badges}</div>
-          <div class="lv">${locked ? '-' : L}<small>${locked ? '' : 'LEVEL'}</small></div>
+          <div class="lv">${locked ? '' : L}</div>
           <div class="sub"><span>${legacy ? esc(legacy.info) : info}</span>${btn}</div>
         </div>`;
       }).join('');
       return `<div class="sk-family"><div class="sk-fam-head"><h3>${f.name}</h3><span>${f.note}</span></div><p class="sk-fam-note">${f.flavour}</p>${items}</div>`;
     }).join('');
-    this.body.innerHTML = `<div class="sk-view"><div class="sk-families">${cols}</div><p class="sk-foot">Some paths are not written in any book.</p></div>`;
+    this.body.innerHTML = `<div class="sk-view"><div class="sk-families">${cols}</div><p class="sk-foot">Some classes only appear once you find them.</p></div>`;
   }
 
   private onClick(e: MouseEvent) {
@@ -313,7 +301,7 @@ export class SkillsUI {
   private renderTree() {
     const d = DISC[this.openId!], f = FAMILIES[d.fam], t = treeOf(d);
     this.disposeTree();
-    this.crumbEl.innerHTML = `<button type="button" data-back>SKILLS</button> / ${f.name.toUpperCase()}`;
+    this.crumbEl.innerHTML = `<button type="button" data-back>Skills</button> / ${f.name}`;
     this.crumbEl.querySelector('[data-back]')!.addEventListener('click', () => this.closeTree());
     this.titleEl.textContent = d.name;
     if (d.fam === 'legacy') { // origins: the Legendary Hero page (origins/legacyUI.ts)
@@ -446,7 +434,7 @@ export class SkillsUI {
         ${t ? `<span>Tree points</span><span class="hi">${P.points(d.id)} free · ${P.earned(d.id)} earned</span>` : ''}
         ${d.res ? `<span>Resource</span><span>${esc(d.res)}</span>` : ''}
         <span>Next level</span><span>${L >= capOf(d.id) ? 'Max' : `${nc < base ? `<s style="opacity:.5">${fmt(base)}</s> ` : ''}${fmt(nc)} XP`}</span></div>
-      <div class="sk-meter"><div class="top"><span>MASTERY ${mr} · ${MASTERY_NAMES[mr].toUpperCase()}</span><span>-${Math.round(mr * MASTERY_DISCOUNT * 100)}% cost</span></div><div class="bar"><i style="width:${mpct}%"></i></div></div>
+      <div class="sk-meter"><div class="top"><span>Mastery ${mr} · ${MASTERY_NAMES[mr]}</span><span>-${Math.round(mr * MASTERY_DISCOUNT * 100)}% cost</span></div><div class="bar"><i style="width:${mpct}%"></i></div></div>
       ${perksOf(d).length ? `<div class="sk-perks">${perksOf(d).map((p) => `<span class="sk-perk ${p.rank <= mr ? 'on' : ''}"><b>${p.rank}</b> ${esc(p.text)}</span>`).join('')}</div>` : ''}
       <div class="sk-actions"><button class="sk-btn primary" type="button" data-invest="${d.id}" ${P.canInvest(d.id) ? '' : 'disabled'}>${L >= capOf(d.id) ? 'Max level' : `Invest ${fmt(nc)} XP`}</button></div>`;
       if (d.fam === 'combat' && P.active !== d.id) {
@@ -456,7 +444,6 @@ export class SkillsUI {
       }
       const fa = FIELD_ABILITIES[d.id];
       if (fa) h += `<div class="sk-note"><b>Field ability: ${esc(fa.name)}.</b> ${esc(fa.text)}</div>`;
-      h += this.ascensionHtml(d);
     }
     if (t) {
       h += '<div class="sk-sep"></div>';
@@ -469,6 +456,7 @@ export class SkillsUI {
       }).join('')}</div>`;
       h += `<div class="sk-legend">${this.legend(d)}</div>`;
     }
+    if (P.learned(d.id)) h += '<div class="sk-sep"></div>' + this.ascensionHtml(d);
     panel.innerHTML = h;
     panel.querySelector<HTMLElement>('[data-second]')?.addEventListener('click', (e) => {
       const id = (e.currentTarget as HTMLElement).dataset.second ?? '';
@@ -494,11 +482,10 @@ export class SkillsUI {
 
   private legend(d: DisciplineDef) {
     const shapes: [string, string][] = [
-      ['Minor', `<circle r="3.5" fill="var(${d.color})"/>`],
-      ['Notable', `<rect x="-4" y="-4" width="8" height="8" transform="rotate(45)" fill="var(${d.color})"/>`],
-      ['Skill', `<circle r="6" fill="none" stroke="var(${d.color})" stroke-width="2"/>`],
-      ['Keystone', '<polygon points="0,-7 7,0 0,7 -7,0" fill="none" stroke="var(--sk-gold)" stroke-width="2"/>'],
-      ['Capstone', '<circle r="6.5" fill="var(--sk-gold)"/>'],
+      ['Learned', `<circle r="5" fill="var(${d.color})"/>`],
+      ['Can learn', '<circle r="5" fill="none" stroke="#edece8" stroke-width="1.6"/>'],
+      ['Not yet', '<circle r="5" fill="none" stroke="#5b5a57" stroke-width="1.6"/>'],
+      ['Keystone', '<path d="M0-7 7 0 0 7-7 0Z" fill="none" stroke="#a9a8a2" stroke-width="1.6"/>'],
     ];
     return shapes.map(([l, s]) => `<span><svg width="14" height="14" viewBox="-8 -8 16 16">${s}</svg>${l}</span>`).join('');
   }
@@ -540,7 +527,7 @@ export class SkillsUI {
     const cost = NODE_COST[n.type];
     const where = `${n.branch >= 0 ? esc(d.branches![n.branch].name) + ' · ' : ''}${n.tier === 0 ? 'Center' : n.tier === 6 ? 'Crown' : 'Tier ' + n.tier} · ${TYPE_LABEL[n.type]}${cost ? ` · ${cost} pt${cost > 1 ? 's' : ''}` : ''}`;
     let h = `<div class="sk-node"><span class="t">${where}</span><h4>${esc(name)}</h4><p>${esc(this.nodeDesc(d, n))}</p>`;
-    if (v && n.type === 'active') h += `<div class="sk-ranks">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v.r ? 'on' : ''}"></i>`).join('')}<span>RANK ${ROMAN[v.r - 1]}</span></div>`;
+    if (v && n.type === 'active') h += `<div class="sk-ranks">${[1, 2, 3, 4, 5].map((i) => `<i class="${i <= v.r ? 'on' : ''}"></i>`).join('')}<span>Rank ${ROMAN[v.r - 1]}</span></div>`;
     const inactive = d.fam === 'combat' && P.active !== d.id;
     const core = n.type === 'center' && SkillRuntime.skill(d.id, n.name);
     if (n.type === 'center' && !(has && core)) h += `<span class="status${has ? '' : ' no'}">${has ? 'Learned' : 'Not learned'}</span>`;

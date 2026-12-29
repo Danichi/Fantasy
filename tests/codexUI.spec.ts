@@ -6,7 +6,7 @@ test('codex hints replace native titles, support keyboard access, fit the viewpo
   await page.route('**/codex-audit.html', (r) =>
     r.fulfill({
       contentType: 'text/html; charset=utf-8',
-      body: '<!doctype html><html><head><meta charset="utf-8"></head><body><div id="ui"><button id="owner" title="A traveller’s note">Inspect</button></div></body></html>'
+      body: '<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="/src/ui/styles.css"></head><body><div id="ui"><button id="owner" class="interactive" title="A traveller’s note">Inspect</button></div></body></html>'
     })
   );
   await page.goto('/codex-audit.html');
@@ -138,10 +138,10 @@ test('the real skill hover, selected skill, inventory, journal and technique lib
     body: getComputedStyle(document.querySelector('.sk-node p')!).fontFamily,
     heading: getComputedStyle(document.querySelector('.sk-node h4')!).fontFamily,
     face: document.fonts.check('16px Alegreya'),
-    display: document.fonts.check('20px "IM Fell English SC"')
+    display: document.fonts.check('16px "Alegreya Sans"')
   }));
   expect(fonts.body).toContain('Alegreya');
-  expect(fonts.heading).toContain('IM Fell English SC');
+  expect(fonts.heading).toContain('Alegreya');
   expect(fonts.face && fonts.display).toBe(true);
   await shot('skills-hover');
   await page.mouse.click(center.x, center.y);

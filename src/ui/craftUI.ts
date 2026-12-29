@@ -1,7 +1,6 @@
 import { audio } from '../audio/engine';
-import { showScene } from './art/scene';
+import { showVeil } from './veil';
 import { ITEMS, traitLines } from '../items/itemDefs';
-import './craft.css';
 import { iconFor } from './icons';
 import { events } from '../core/events';
 import { DISC } from '../paths/data';
@@ -134,7 +133,7 @@ export class CraftUI {
     this.open = true;
     this.el.classList.remove('hidden');
     this.el.dataset.station = station;
-    showScene(station);
+    showVeil(true);
     this.render(true);
     this.onToggle?.(true);
   }
@@ -143,7 +142,7 @@ export class CraftUI {
     if (!this.open) return;
     this.stopTiming();
     this.open = false;
-    showScene(null);
+    showVeil(false);
     this.el.classList.add('hidden');
     this.onToggle?.(false);
   }
@@ -324,7 +323,7 @@ export class CraftUI {
         <div class="sc-head"><div class="sc-name">${r.n && r.n > 1 ? `${r.n} × ` : ''}${esc(def.name)}</div><span class="sc-tag">${esc(lvl)}</span></div>
         <div class="cr-ings">${r.inputs.map((i) => this.ing(i.id, i.n)).join('')}</div>
         ${q}
-        ${traitLines(def.stats).slice(0, 2).map((t) => `<div class="sc-trait">✦ ${esc(t)}</div>`).join('')}
+        ${traitLines(def.stats).slice(0, 2).map((t) => `<div class="sc-trait">${esc(t)}</div>`).join('')}
         <div class="sc-desc">${esc(def.desc)}</div>
       </div>
       <div class="sc-buy">${right}</div>
@@ -420,7 +419,7 @@ export class CraftUI {
     const tabs = tab('make', 'Make') + tab('salvage', 'Salvage') + (this.station === 'forge' || this.station === 'loom' ? tab('temper', 'Temper') : '') + (this.station === 'runestone' ? tab('inscribe', 'Inscribe') : '') + tab('experiment', 'Experiment');
     const sub = calling ? (this.player.paths.learned(calling.id) ? `${calling.name} level ${lv}` : `${calling.name} not learned`) : '';
     this.el.innerHTML = `
-      <header><div><b>${esc(STATION_NAMES[this.station])}</b><small>${esc(this.where)}${sub ? ` · ${esc(sub)}` : ''}${this.bonus ? ' · a master’s station: better quality' : ''}</small></div><button data-act="close" title="Leave (E or Esc)">✕</button></header>
+      <header><div><b>${esc(STATION_NAMES[this.station])}</b><small>${esc(this.where)}${sub ? ` · ${esc(sub)}` : ''}${this.bonus ? ' · a master’s station: better quality' : ''}</small></div><button data-act="close"><kbd>Esc</kbd>Leave</button></header>
       <nav>${tabs}<span class="sc-note ${this.noteBad ? 'bad' : ''}">${esc(this.note)}</span></nav>
       <div class="sc-list">${body}</div>
       <footer><span>E / Esc · step away</span><span><button data-act="quick" class="cr-quick">Timing step: <b>${this.crafter.quick ? 'off' : 'on'}</b></button></span></footer>`;

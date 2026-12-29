@@ -1,4 +1,3 @@
-import './almanac.css';
 import { FESTIVALS, SEASONS, SEASON_DAYS, dateText, dayOfYear, seasonOf, dayOfSeason, type FestivalDef } from '../world/calendar';
 import { BEARER_TITLES, BLESS, TELL_STEP, LIT_WARD } from '../world/lostLanterns';
 
@@ -23,7 +22,6 @@ export interface AlmanacSource {
   };
 }
 
-const SEASON_ICON = ['❀', '☀', '❦', '❄'];
 
 export class Almanac {
   open = false;
@@ -74,16 +72,16 @@ export class Almanac {
         const d = i * SEASON_DAYS + k + 1;
         const fs = FESTIVALS.filter((f) => f.days.includes(d));
         const tip = fs.map((f) => f.name).join(', ');
-        return `<span class="al-day ${d === doy ? 'today' : ''} ${fs.length ? 'fest' : ''} ${d % SEASON_DAYS === 0 ? 'moon' : ''}" title="${esc(`${name} ${k + 1}${tip ? ': ' + tip : ''}${d % SEASON_DAYS === 0 ? ' (full moon)' : ''}`)}">${k + 1}${fs.length ? `<i>${fs.length > 1 ? '✺✺' : '✺'}</i>` : ''}</span>`;
+        return `<span class="al-day ${d === doy ? 'today' : ''} ${fs.length ? 'fest' : ''} ${d % SEASON_DAYS === 0 ? 'moon' : ''}" title="${esc(`${name} ${k + 1}${tip ? ': ' + tip : ''}${d % SEASON_DAYS === 0 ? ' (full moon)' : ''}`)}">${k + 1}${fs.length ? `<i>${fs.length > 1 ? '••' : '•'}</i>` : ''}</span>`;
       }).join('');
-      return `<div class="al-season ${i === si ? 'now' : ''}"><b>${SEASON_ICON[i]} ${name}</b><div class="al-days">${cells}</div></div>`;
+      return `<div class="al-season ${i === si ? 'now' : ''}"><b>${name}</b><div class="al-days">${cells}</div></div>`;
     }).join('');
     const list = up.map((u) => {
       const when = u.open ? `<em class="open">On now, until ${u.f.close}:00</em>` : u.in === 0 ? `<em>Today from ${u.f.open}:00</em>` : u.in === 1 ? `<em>Tomorrow, ${u.f.open}:00</em>` : `<em>In ${u.in} days · ${dateText(u.day)}</em>`;
-      return `<div class="al-fest ${u.open ? 'open' : ''}"><div class="al-fest-top"><b>${esc(u.f.name)}</b>${when}</div><small>⌖ ${esc(u.f.where)}</small><p>${esc(u.f.blurb)}</p><p class="al-what">${esc(u.f.what)}</p></div>`;
+      return `<div class="al-fest ${u.open ? 'open' : ''}"><div class="al-fest-top"><b>${esc(u.f.name)}</b>${when}</div><small>${esc(u.f.where)}</small><p>${esc(u.f.blurb)}</p><p class="al-what">${esc(u.f.what)}</p></div>`;
     }).join('');
-    return `<div class="al-today"><div><small>TODAY</small><b>${dateText(day)}</b><span>Day ${dayOfSeason(day)} of ${SEASON_DAYS} · ${esc(s.moon())}</span></div><p>A season is one turn of the moon, ending at the full moon. Four make a year.</p></div>
-      <div class="al-cols"><div class="al-year">${rows}<p class="al-key"><span class="al-day fest">✺</span> a festival · <span class="al-day moon">8</span> the full moon (the Black Market)</p></div><div class="al-list"><h3>Festivals</h3>${list}</div></div>`;
+    return `<div class="al-today"><div><small>Today</small><b>${dateText(day)}</b><span>Day ${dayOfSeason(day)} of ${SEASON_DAYS} · ${esc(s.moon())}</span></div><p>A season is one turn of the moon, ending at the full moon. Four make a year.</p></div>
+      <div class="al-cols"><div class="al-year">${rows}<p class="al-key"><span class="al-day fest">3<i>•</i></span> a festival · <span class="al-day moon">8</span> the full moon (the Black Market)</p></div><div class="al-list"><h3>Festivals</h3>${list}</div></div>`;
   }
 
   private lanterns() {
@@ -95,7 +93,7 @@ export class Almanac {
       const done = s.lit >= s.total;
       return `<div class="al-set ${done ? 'done' : ''} ${s.id === 'dark' ? 'dark' : ''}"><div class="al-set-top"><b>${esc(s.name)}</b><span>${s.lit} / ${s.total}${done ? ' · lit' : ''}</span></div><div class="al-bar"><i style="width:${(s.lit / s.total) * 100}%"></i></div></div>`;
     }).join('');
-    return `<div class="al-today"><div><small>LANTERNBEARER</small><b>${esc(L.title())}</b><span>${lit} of ${total} relit · ${L.told} told at the Temple${L.untold ? ` · <em>${L.untold} not yet told</em>` : ''}</span></div>
+    return `<div class="al-today"><div><small>Lanternbearer</small><b>${esc(L.title())}</b><span>${lit} of ${total} relit · ${L.told} told at the Temple${L.untold ? ` · <em>${L.untold} not yet told</em>` : ''}</span></div>
       <p>Tell Brother Aldous (the Chapel of the Dawn) or the High Priestess (the capital) of the lanterns you relight. Every ${TELL_STEP}: +${BLESS.hp} health, +${BLESS.mana} mana, +${BLESS.stamina} stamina. So far: +${b.hp} / +${b.mana} / +${b.stamina}.${next ? ` Next title at ${next[0]}: ${esc(next[1])}.` : ''}</p></div>
       <div class="al-sets">${rows}</div>
       <p class="al-key">Light every lantern of a region and its foes hit you ${Math.round(LIT_WARD * 100)}% more softly there by night. An unlit lantern chimes and glimmers when you come near; some sit on stone stacks and pillars you must climb, jump or grapple to.</p>`;

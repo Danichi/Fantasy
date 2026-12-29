@@ -1,12 +1,10 @@
-import './reward.css';
 import type { Rarity } from '../items/itemDefs';
 import { audio } from '../audio/engine';
 
 // The "you got it" moment: when you gain a new weapon, a piece of good armour, a
-// key item or a new discipline, the world holds still, a painted burst of the
-// Dawn's light opens behind it, the thing rises into the middle of the screen,
-// and its name goes up on a banner. Click, E, Space or Enter moves on (after a
-// beat, so a held key doesn't skip it); it also moves on by itself. Several
+// key item or a new discipline, the world holds still and the thing and its name
+// come up in the middle of a dark screen. Click, E, Space or Enter moves on (after
+// a beat, so a held key doesn't skip it); it also moves on by itself. Several
 // rewards at once queue up and play one after another.
 
 export interface Reward {
@@ -20,7 +18,6 @@ export interface Reward {
   rarity?: Rarity | 'key' | 'class';
 }
 
-const ART = `${import.meta.env.BASE_URL}assets/art/reward/`;
 const HOLD = 4.2; // seconds before it moves on by itself
 const MIN = 0.9; // seconds before a key press can move it on
 
@@ -73,24 +70,16 @@ export class RewardUI {
     root.className = `reward r-${rar}`;
     root.innerHTML = `
       <div class="rw-dim"></div>
-      <div class="rw-stage">
-        <img class="rw-burst rw-b1" src="${ART}burst.webp" alt="">
-        <img class="rw-burst rw-b2" src="${ART}burst.webp" alt="">
-        <div class="rw-glow"></div>
+      <div class="rw-card">
         <div class="rw-item"><img alt=""></div>
-        <div class="rw-sparks"></div>
-      </div>
-      <div class="rw-text">
         <small></small>
-        <div class="rw-ribbon"><span></span></div>
+        <h2></h2>
         <p></p>
       </div>
       <div class="rw-next">Continue</div>`;
-    root.querySelector('.rw-text small')!.textContent = r.caption;
-    root.querySelector('.rw-ribbon span')!.textContent = r.name;
-    if (r.name.length > 26) root.querySelector('.rw-ribbon')!.classList.add('longer');
-    else if (r.name.length > 17) root.querySelector('.rw-ribbon')!.classList.add('long');
-    const sub = root.querySelector('.rw-text p') as HTMLElement;
+    root.querySelector('.rw-card small')!.textContent = r.caption;
+    root.querySelector('.rw-card h2')!.textContent = r.name;
+    const sub = root.querySelector('.rw-card p') as HTMLElement;
     sub.textContent = r.sub ?? '';
     sub.style.display = r.sub ? '' : 'none';
     const img = root.querySelector('.rw-item img') as HTMLImageElement;
@@ -103,17 +92,6 @@ export class RewardUI {
       else root.querySelector('.rw-item')!.classList.add('no-icon');
     };
     setIcon();
-    // A ring of sparks that drift out from the middle.
-    const sparks = root.querySelector('.rw-sparks')!;
-    for (let i = 0; i < 26; i++) {
-      const s = document.createElement('i');
-      const a = Math.random() * Math.PI * 2, d = 120 + Math.random() * 220;
-      s.style.setProperty('--dx', `${Math.cos(a) * d}px`);
-      s.style.setProperty('--dy', `${Math.sin(a) * d - 40}px`);
-      s.style.setProperty('--dl', `${0.35 + Math.random() * 0.9}s`);
-      s.style.setProperty('--sz', `${2 + Math.random() * 4}px`);
-      sparks.appendChild(s);
-    }
     (document.getElementById('ui') ?? document.body).appendChild(root);
     requestAnimationFrame(() => requestAnimationFrame(() => root.classList.add('on')));
     audio.play(rar === 'legendary' || rar === 'epic' || rar === 'key' || rar === 'class' ? 'sting.done' : 'sting.find');

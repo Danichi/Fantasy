@@ -13,28 +13,6 @@ export interface SeamanshipSource {
   learn(id: string): string | null;
 }
 
-const CSS = `
-.sea-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px;padding:14px 16px;overflow:auto;flex:1;min-height:0}
-.sea-col{display:flex;flex-direction:column;gap:7px;min-width:0}
-.sea-col h3{margin:0;font:700 14px IM Fell English SC,serif;color:#f2d68a;letter-spacing:.04em}
-.sea-col .blurb{font-size:11px;color:#968f80;min-height:44px;line-height:1.35}
-.sea-node{position:relative;padding:8px 9px;border:1px solid #363f55;border-radius:4px;background:linear-gradient(180deg,#1b2130,#141925);cursor:pointer;transition:border-color .15s,transform .1s}
-.sea-node:hover{border-color:#d9b15a;transform:translateY(-1px)}
-.sea-node.locked{opacity:.5;cursor:default}
-.sea-node.locked:hover{transform:none;border-color:#363f55}
-.sea-node.have{border-color:#8fbf6a;background:linear-gradient(180deg,#1f2b24,#151d19)}
-.sea-node.cap{border-color:#b08a3a}
-.sea-node b{display:block;font:600 12.5px Alegreya,sans-serif;color:#ece5d3}
-.sea-node .req{position:absolute;right:7px;top:7px;font:600 10px Alegreya,sans-serif;color:#d9b15a}
-.sea-node p{margin:3px 0 0;font-size:11px;line-height:1.35;color:#b9b3a0}
-.sea-node .pips{margin-top:4px;display:flex;gap:3px}
-.sea-node .pips i{width:9px;height:9px;border-radius:50%;border:1px solid #d9b15a}
-.sea-node .pips i.on{background:#d9b15a}
-.sea-node .why{margin-top:3px;font-size:10px;color:#d8574a}
-.sea-foot{padding:8px 18px 14px;color:#968f80;font-size:12px;display:flex;gap:22px;flex-wrap:wrap}
-.sea-foot b{color:#ece5d3}
-.sea-msg{color:#f6dc9a}
-`;
 
 export class SeamanshipPanel {
   open = false;
@@ -46,12 +24,6 @@ export class SeamanshipPanel {
   private msg = '';
 
   constructor(private src: () => SeamanshipSource) {
-    if (!document.getElementById('sea-css')) {
-      const st = document.createElement('style');
-      st.id = 'sea-css';
-      st.textContent = CSS;
-      document.head.appendChild(st);
-    }
     const root = document.getElementById('ui') ?? document.body;
     this.backdrop = document.createElement('div');
     this.backdrop.className = 'sk-backdrop hidden';
@@ -60,7 +32,7 @@ export class SeamanshipPanel {
     this.el.className = 'sk sea hidden';
     this.el.innerHTML = `
       <div class="sk-top">
-        <div class="sk-title"><div class="sk-crumb">THE CALLING OF THE SEA</div><h2>Seamanship</h2></div>
+        <div class="sk-title"><div class="sk-crumb">The calling of the sea</div><h2>Seamanship</h2></div>
         <div class="sk-purse">
           <div class="sk-coin xp"><span class="v" data-k="pts">0</span><span class="l">Points to spend</span></div>
           <div class="sk-coin"><span class="v" data-k="lv">1</span><span class="l">Seamanship</span></div>
@@ -109,7 +81,7 @@ export class SeamanshipPanel {
         const why = canBuy(n.id, s.picks, s.level);
         const locked = !!why && why !== 'Mastered' && have === 0;
         return `<div class="sea-node${have ? ' have' : ''}${locked ? ' locked' : ''}${n.capstone ? ' cap' : ''}" data-node="${n.id}">
-          <span class="req">${n.capstone ? '★ ' : ''}${n.level}</span>
+          <span class="req">${n.level}</span>
           <b>${n.name}</b>
           <p>${n.desc}</p>
           <div class="pips">${Array.from({ length: n.ranks }, (_, i) => `<i class="${i < have ? 'on' : ''}"></i>`).join('')}</div>

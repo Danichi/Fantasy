@@ -46,7 +46,7 @@ test('creative mode crosses into the Dark, flies there and lands', async ({ page
     out.shown = p.char.root.visible;
     return out;
   });
-  expect(r).toMatchObject({ open: true, crossed: true, still: true, tag: 'CREATIVE · THE DARK', foes: 0, held: true, walking: true, runs: true, again: true, back: true, earned: 0, shown: true });
+  expect(r).toMatchObject({ open: true, crossed: true, still: true, tag: 'Creative, the Dark', foes: 0, held: true, walking: true, runs: true, again: true, back: true, earned: 0, shown: true });
   expect(r.near).toBeLessThan(25);
   expect(r.landed).toBeLessThan(1);
   expect(Math.abs(r.standing)).toBeLessThan(1.5);

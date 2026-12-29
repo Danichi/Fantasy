@@ -3,21 +3,20 @@
 //
 // A painted valley at dusk that moves (a Higgsfield video loop over its still,
 // with drifting mist, fireflies and a little parallax under the mouse), the
-// crest and name, and a menu down the left with painted icons. Load Game and
+// crest and name, and a menu down the left with painted icons. Load game and
 // Settings open in a panel on the right. Arrow keys and Enter work too.
 //
 // This is only the first screen. Pausing uses the old card (inventory.ts).
 // Art: public/assets/art/title/ (tools/art/README.md).
 // ---------------------------------------------------------------------------
 
-import './titleScreen.css';
 import { graphicsInto } from './graphicsMenu';
 import { soundInto } from './soundMenu';
 import { listSlots, createSlot } from '../save';
 import { ORIGINS } from '../origins/data';
 import { buildSavePicker } from './savePicker';
 
-export const GAME_NAME = 'ELDERGLEN';
+export const GAME_NAME = 'Elderglen';
 export const GAME_TAGLINE = 'A tale of the Five Realms';
 
 export const ART = '/assets/art/title';
@@ -46,7 +45,6 @@ export interface MenuItem {
   id: string;
   label: string;
   sub?: string;
-  icon: string;
   run(): void;
 }
 
@@ -74,63 +72,11 @@ export function settingsInto(body: HTMLElement, settings: TitleToggle[], restart
   }
 }
 
-/** Fireflies and embers drifting up a canvas; returns a stop function. `lean` gives the parallax offset in px. */
-export function startMotes(cv: HTMLCanvasElement, lean: () => [number, number] = () => [0, 0]) {
-  const g = cv.getContext('2d')!;
-  const lowPower = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  type Mote = { x: number; y: number; vx: number; vy: number; r: number; ph: number; hue: number };
-  const motes: Mote[] = [];
-  const seed = () => {
-    cv.width = innerWidth * devicePixelRatio;
-    cv.height = innerHeight * devicePixelRatio;
-    motes.length = 0;
-    const n = lowPower ? 0 : Math.round(Math.min(90, innerWidth / 18));
-    for (let i = 0; i < n; i++)
-      motes.push({ x: Math.random(), y: 0.35 + Math.random() * 0.65, vx: (Math.random() - 0.5) * 0.012, vy: -0.004 - Math.random() * 0.012, r: 0.6 + Math.random() * 1.8, ph: Math.random() * 6.28, hue: Math.random() < 0.7 ? 42 : 22 });
-  };
-  seed();
-  addEventListener('resize', seed);
-  let raf = 0, last = performance.now();
-  const frame = (t: number) => {
-    raf = requestAnimationFrame(frame);
-    const dt = Math.min(0.05, (t - last) / 1000);
-    last = t;
-    const [px, py] = lean();
-    const W = cv.width, H = cv.height;
-    g.clearRect(0, 0, W, H);
-    g.globalCompositeOperation = 'lighter';
-    for (const m of motes) {
-      m.ph += dt * (1.2 + m.r * 0.3);
-      m.x += (m.vx + Math.sin(m.ph * 0.7) * 0.004) * dt;
-      m.y += m.vy * dt;
-      if (m.y < 0.2 || m.x < -0.02 || m.x > 1.02) {
-        m.y = 1.02;
-        m.x = Math.random();
-      }
-      const a = 0.35 + 0.65 * Math.max(0, Math.sin(m.ph));
-      const x = (m.x + (px / innerWidth) * 0.6) * W, y = (m.y + (py / innerHeight) * 0.6) * H, r = m.r * devicePixelRatio;
-      const grd = g.createRadialGradient(x, y, 0, x, y, r * 6);
-      grd.addColorStop(0, `hsla(${m.hue}, 100%, 75%, ${a})`);
-      grd.addColorStop(0.25, `hsla(${m.hue}, 100%, 55%, ${a * 0.35})`);
-      grd.addColorStop(1, `hsla(${m.hue}, 100%, 50%, 0)`);
-      g.fillStyle = grd;
-      g.fillRect(x - r * 6, y - r * 6, r * 12, r * 12);
-    }
-    g.globalCompositeOperation = 'source-over';
-  };
-  raf = requestAnimationFrame(frame);
-  return () => {
-    cancelAnimationFrame(raf);
-    removeEventListener('resize', seed);
-  };
-}
-
-/** Fill a menu column with painted-icon buttons; returns select(i) and the current index. */
+/** Fill a menu column with its lines; returns select(i) and the current index. */
 export function buildMenu(nav: HTMLElement, items: MenuItem[]) {
   nav.innerHTML = items
     .map(
-      (it, i) => `<button class="ts-item" role="menuitem" data-i="${i}" style="--d:${0.15 + i * 0.05}s">
-        <span class="ts-icon"><img src="${ART}/icon-${it.icon}.webp" alt="" draggable="false"></span>
+      (it, i) => `<button class="ts-item" role="menuitem" data-i="${i}">
         <span class="ts-label">${it.label}${it.sub ? `<small>${it.sub}</small>` : ''}</span>
       </button>`,
     )
@@ -167,19 +113,15 @@ export function createTitleScreen(o: TitleOptions) {
       <img class="ts-still" src="${ART}/bg.webp" alt="" draggable="false">
       <video class="ts-video" muted loop playsinline preload="auto" poster="${ART}/bg.webp"></video>
     </div>
-    <div class="ts-mist m1"></div><div class="ts-mist m2"></div>
-    <canvas class="ts-motes"></canvas>
     <div class="ts-shade"></div>
     <aside class="ts-side">
       <header class="ts-brand">
-        <img class="ts-crest" src="${ART}/crest.webp" alt="" draggable="false">
         <h1>${GAME_NAME}</h1>
-        <img class="ts-rule" src="${ART}/divider.webp" alt="" draggable="false">
         <p>${GAME_TAGLINE}</p>
       </header>
       <nav class="ts-menu" role="menu"></nav>
     </aside>
-    <section class="ts-panel" hidden><button class="ts-close" aria-label="Close">✕</button><div class="ts-panel-body"></div></section>
+    <section class="ts-panel" hidden><button class="ts-close" aria-label="Close"><kbd>Esc</kbd>Close</button><div class="ts-panel-body"></div></section>
     <footer class="ts-foot"><span>Best with keyboard and mouse</span><span>${esc(o.version ?? '')}</span></footer>
     <div class="ts-fade"></div>`;
   document.getElementById('ui')!.appendChild(el);
@@ -194,25 +136,6 @@ export function createTitleScreen(o: TitleOptions) {
     void video.play().catch(() => {});
   }
 
-  // Parallax: the painting leans a little away from the mouse.
-  const bg = el.querySelector('.ts-bg') as HTMLElement;
-  let tx = 0, ty = 0, px = 0, py = 0;
-  el.addEventListener('pointermove', (e) => {
-    tx = (e.clientX / innerWidth - 0.5) * -18;
-    ty = (e.clientY / innerHeight - 0.5) * -10;
-  });
-
-  // Fireflies and embers, and the painting easing toward the mouse.
-  const stopMotes = startMotes(el.querySelector('.ts-motes') as HTMLCanvasElement, () => [px, py]);
-  let raf = 0;
-  const lean = () => {
-    raf = requestAnimationFrame(lean);
-    px += (tx - px) * 0.04;
-    py += (ty - py) * 0.04;
-    bg.style.transform = `translate3d(${px}px, ${py}px, 0) scale(1.06)`;
-  };
-  raf = requestAnimationFrame(lean);
-
   // ---- the menu -----------------------------------------------------------
   const panel = el.querySelector('.ts-panel') as HTMLElement;
   const body = el.querySelector('.ts-panel-body') as HTMLElement;
@@ -223,7 +146,7 @@ export function createTitleScreen(o: TitleOptions) {
   el.querySelector('.ts-close')!.addEventListener('click', closePanel);
 
   const openSaves = () => {
-    body.innerHTML = '<h2>Load Game</h2><p class="ts-note">Pick a save to load it. Each keeps its own hero and world.</p>';
+    body.innerHTML = '<h2>Load game</h2><p class="ts-note">Pick a save to load it. Each keeps its own hero and world.</p>';
     buildSavePicker(body);
     panel.dataset.kind = 'saves';
     panel.hidden = false;
@@ -241,14 +164,11 @@ export function createTitleScreen(o: TitleOptions) {
       id: 'continue',
       label: 'Continue',
       sub: `${esc(hero.name)} · ${esc(originName(hero.origin))} · Level ${hero.level}${hero.day ? ` · Day ${hero.day}` : ''}`,
-      icon: 'continue',
       run: () => leave(o.begin),
     });
   items.push({
     id: 'new',
-    label: 'New Game',
-    sub: hero ? 'A new hero, in a save of their own' : 'Make your hero and begin',
-    icon: 'newgame',
+    label: 'New game',
     run: () => {
       if (!hero) return leave(o.begin);
       // Your game stays where it is; the new one gets a fresh save.
@@ -260,15 +180,14 @@ export function createTitleScreen(o: TitleOptions) {
       setTimeout(() => location.reload(), 450);
     },
   });
-  if (slots.length > 1 || hero) items.push({ id: 'load', label: 'Load Game', sub: `${slots.length} save${slots.length === 1 ? '' : 's'}`, icon: 'load', run: openSaves });
-  items.push({ id: 'sandbox', label: 'Combat Sandbox', sub: 'Every build at full power, to practise', icon: 'sandbox', run: () => leave(o.sandbox) });
-  items.push({ id: 'settings', label: 'Settings', icon: 'settings', run: openSettings });
-  items.push({ id: 'controls', label: 'Controls', icon: 'controls', run: o.controls });
-  if (o.quit) items.push({ id: 'quit', label: 'Quit', icon: 'quit', run: o.quit });
+  if (slots.length > 1 || hero) items.push({ id: 'load', label: 'Load game', run: openSaves });
+  items.push({ id: 'sandbox', label: 'Combat sandbox', run: () => leave(o.sandbox) });
+  items.push({ id: 'settings', label: 'Settings', run: openSettings });
+  items.push({ id: 'controls', label: 'Controls', run: o.controls });
+  if (o.quit) items.push({ id: 'quit', label: 'Quit', run: o.quit });
 
   const nav = el.querySelector('.ts-menu') as HTMLElement;
   const menu = buildMenu(nav, items);
-  nav.querySelectorAll<HTMLElement>('.ts-item').forEach((b, i) => b.style.setProperty('--d', `${0.55 + i * 0.07}s`));
   const select = (i: number) => menu.select(i);
 
   // Keys: up and down, Enter, Escape closes a panel. Nothing reaches the game underneath.
@@ -303,8 +222,6 @@ export function createTitleScreen(o: TitleOptions) {
   const hide = () => {
     active = false;
     el.remove();
-    cancelAnimationFrame(raf);
-    stopMotes();
     removeEventListener('keydown', onKey, true);
     video.pause();
     video.removeAttribute('src');

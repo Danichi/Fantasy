@@ -69,7 +69,7 @@ const BEACON = flat('coastBeacon', 'Coast Beacon', '♨', '#ffb060', 7, BEACONS.
           c.finish();
           const lit = c.siblings().filter((s, i) => c.others('coastBeacon')[i].done || s.id === c.site.id).length, fire = basket(n);
           c.hooks.fx.add.spawn({ pos: fire, jitter: 0.8, spread: 3, count: 70, life: [0.5, 1.4], size: [0.6, 0.08], color: 0xffc060, color2: 0xd03808, gravity: -4, upBias: 2 });
-          c.hooks.banner?.(BEACONS[n].name.toUpperCase());
+          c.hooks.banner?.(BEACONS[n].name);
           c.hooks.xp(120);
           c.hooks.toast(lit < 4 ? `The old driftwood goes up like a torch. The drowned won't cross its light: this stretch of the road is safe after dark. ${['', 'Three', 'Two', 'One'][lit]} still ${lit === 3 ? 'stands' : 'stand'} cold.` : 'Four fires, all the way from Gull Ridge to the city. For the first time in a hundred years the coast road is safe at night.');
           if (lit === 4) { c.hooks.gold(400); c.hooks.xp(600); c.hooks.give('beaconKeepersLamp', 1); }

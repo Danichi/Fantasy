@@ -1,4 +1,3 @@
-import './creator.css';
 import * as THREE from 'three';
 import type { Hair } from '../npc/charBuilder';
 import { buildHero, forgetSculpt, isAdventurer } from '../player/heroBody';
@@ -48,7 +47,7 @@ export class CharacterCreator {
     this.look = { ...defaultLook('human'), name: randomName('human') };
     this.el = document.createElement('div');
     this.el.className = 'creator hidden';
-    this.el.innerHTML = `<div class="cr-panel"></div><div class="cr-stage"><span class="cr-hint">DRAG TO TURN</span><div class="cr-busy">Shaping your hero…</div><div class="cr-name"></div></div>`;
+    this.el.innerHTML = `<div class="cr-panel"></div><div class="cr-stage"><span class="cr-hint">Drag to turn</span><div class="cr-busy">Loading</div><div class="cr-name"></div></div>`;
     document.getElementById('ui')!.appendChild(this.el);
     this.panel = this.el.querySelector('.cr-panel')!;
     this.stage = this.el.querySelector('.cr-stage')!;
@@ -141,31 +140,30 @@ export class CharacterCreator {
       opts.map(([v, label]) => `<button type="button" class="cr-chip${v === cur ? ' on' : ''}" data-k="${key}" data-v="${String(v)}">${label}</button>`).join('');
     const swatches = (key: string, list: number[], cur: number) => list.map((c) => `<button type="button" class="cr-sw${c === cur ? ' on' : ''}" data-k="${key}" data-v="${c}" style="background:${hex(c)}" aria-label="${hex(c)}"></button>`).join('');
     const details: string[] = [];
-    if (L.ears.length > 1 || L.ears[0] !== 'none') details.push(`<div class="cr-row"><label>EARS</label>${chips('ears', L.ears.map((e) => [e, EAR_NAMES[e]]), l.ears)}</div>`);
-    if (L.horns.length) details.push(`<div class="cr-row"><label>HORNS</label>${chips('horns', [[-1, 'None'], ...L.horns.map((h, i): [number, string] => [i, h])], l.horns)}</div>`);
-    if (L.tail === 'optional') details.push(`<div class="cr-row"><label>TAIL</label>${chips('tail', [[true, 'Yes'], [false, 'No']], l.tail)}</div>`);
-    if (L.markings !== 'none') details.push(`<div class="cr-row"><label>${L.markings === 'fur' ? 'FUR' : 'SCALES'}</label>${chips('markings', [[true, 'Marked'], [false, 'Plain']], l.markings)}</div>`);
-    if (L.wings) details.push(`<div class="cr-row"><label>WINGS</label>${chips('spread', [[false, 'Folded'], [true, 'Spread']], this.spread)}</div>`);
-    if (!details.length) details.push('<p class="cr-about">Your people have no horns, tails or wings to choose: only the face you were born with.</p>');
+    if (L.ears.length > 1 || L.ears[0] !== 'none') details.push(`<div class="cr-row"><label>Ears</label>${chips('ears', L.ears.map((e) => [e, EAR_NAMES[e]]), l.ears)}</div>`);
+    if (L.horns.length) details.push(`<div class="cr-row"><label>Horns</label>${chips('horns', [[-1, 'None'], ...L.horns.map((h, i): [number, string] => [i, h])], l.horns)}</div>`);
+    if (L.tail === 'optional') details.push(`<div class="cr-row"><label>Tail</label>${chips('tail', [[true, 'Yes'], [false, 'No']], l.tail)}</div>`);
+    if (L.markings !== 'none') details.push(`<div class="cr-row"><label>${L.markings === 'fur' ? 'Fur' : 'Scales'}</label>${chips('markings', [[true, 'Marked'], [false, 'Plain']], l.markings)}</div>`);
+    if (L.wings) details.push(`<div class="cr-row"><label>Wings</label>${chips('spread', [[false, 'Folded'], [true, 'Spread']], this.spread)}</div>`);
     // The Adventurer's face, hair and skin are his own; the sculpted body takes any of these.
-    const face = isAdventurer(l) ? '<p class="cr-about">A traveller\'s face, wind-browned and unshaven: brown curls, a hooded cape and a blue tunic.</p>'
-      : `<div class="cr-row"><label>HAIR</label>${chips('hair', HAIRS, l.hair)}</div>
-        <div class="cr-row"><label>BEARD</label>${chips('beard', [[false, 'None'], [true, l.origin === 'dwarf' ? 'Braided' : 'Full']], l.beard)}</div>
-        <div class="cr-row"><label>HAIR</label>${swatches('hairColor', L.hair, l.hairColor)}</div>
-        <div class="cr-row"><label>SKIN</label>${swatches('skin', L.skins, l.skin)}</div>
-        <div class="cr-row"><label>EYES</label>${swatches('eyes', L.eyes, l.eyes)}</div>`;
-    this.panel.innerHTML = `<h1>WHO WERE YOU?</h1><p class="cr-sub">The summoning took you whole: your people, your face, your name.</p>
-      <section><h2 data-n="1">ORIGIN</h2><div class="cr-origins">${ORIGIN_IDS.map((o) => `<button type="button" class="cr-origin${o === l.origin ? ' on' : ''}" data-k="origin" data-v="${o}">${ORIGINS[o].name.toUpperCase()}</button>`).join('')}</div>
-        <div class="cr-about">${esc(def.line)}<ul>${def.passives.map((p) => `<li><b>${esc(p.name.toUpperCase())}</b> ${esc(p.text)}</li>`).join('')}</ul><b>LEGEND</b> ${def.tree.map((t) => esc(t.name)).join(' · ')}</div></section>
-      <section><h2 data-n="2">BODY</h2>
-        <div class="cr-row"><label>FRAME</label>${chips('body', [['male', 'Masculine'], ['female', 'Feminine']], l.body)}</div>
-        <div class="cr-row"><label>HEIGHT</label><input type="range" data-k="height" min="${L.heights[0]}" max="${L.heights[1]}" step="0.01" value="${l.height}"><span class="cr-val">${l.height.toFixed(2)} m</span></div>
-        <div class="cr-row"><label>BUILD</label>${chips('build', L.builds.map((b) => [b, BUILD_NAMES[b]]), l.build)}</div></section>
-      <section><h2 data-n="3">FACE AND HAIR</h2>
+    const face = isAdventurer(l) ? '<p class="cr-about">Brown curls, light stubble, a hooded cape and a blue tunic. The feminine frame lets you choose hair, skin and eyes.</p>'
+      : `<div class="cr-row"><label>Hair</label>${chips('hair', HAIRS, l.hair)}</div>
+        <div class="cr-row"><label>Beard</label>${chips('beard', [[false, 'None'], [true, l.origin === 'dwarf' ? 'Braided' : 'Full']], l.beard)}</div>
+        <div class="cr-row"><label>Hair colour</label>${swatches('hairColor', L.hair, l.hairColor)}</div>
+        <div class="cr-row"><label>Skin</label>${swatches('skin', L.skins, l.skin)}</div>
+        <div class="cr-row"><label>Eyes</label>${swatches('eyes', L.eyes, l.eyes)}</div>`;
+    this.panel.innerHTML = `<h1>Create your character</h1>
+      <section><h2>Origin</h2><div class="cr-origins">${ORIGIN_IDS.map((o) => `<button type="button" class="cr-origin${o === l.origin ? ' on' : ''}" data-k="origin" data-v="${o}">${ORIGINS[o].name}</button>`).join('')}</div>
+        <div class="cr-about">${esc(def.line)}<ul>${def.passives.map((p) => `<li><b>${esc(p.name)}</b> ${esc(p.text)}</li>`).join('')}</ul><b>Origin skills</b> ${def.tree.map((t) => esc(t.name)).join(', ')}</div></section>
+      <section><h2>Body</h2>
+        <div class="cr-row"><label>Frame</label>${chips('body', [['male', 'Masculine'], ['female', 'Feminine']], l.body)}</div>
+        <div class="cr-row"><label>Height</label><input type="range" data-k="height" min="${L.heights[0]}" max="${L.heights[1]}" step="0.01" value="${l.height}"><span class="cr-val">${l.height.toFixed(2)} m</span></div>
+        <div class="cr-row"><label>Build</label>${chips('build', L.builds.map((b) => [b, BUILD_NAMES[b]]), l.build)}</div></section>
+      <section><h2>Face and hair</h2>
         ${face}</section>
-      <section><h2 data-n="4">${def.name.toUpperCase()} DETAILS</h2>${details.join('')}</section>
-      <section><h2 data-n="5">NAME</h2><div class="cr-row"><input type="text" data-k="name" maxlength="24" value="${esc(l.name)}"><button type="button" class="cr-chip" data-k="random">Random</button></div></section>
-      <button type="button" class="cr-begin">BEGIN YOUR STORY</button>`;
+      ${details.length ? `<section><h2>${def.name} details</h2>${details.join('')}</section>` : ''}
+      <section><h2>Name</h2><div class="cr-row"><input type="text" data-k="name" maxlength="24" value="${esc(l.name)}"><button type="button" class="cr-chip" data-k="random">Random</button></div></section>
+      <button type="button" class="cr-begin">Begin</button>`;
     this.nameEl.innerHTML = `${esc(l.name)}<small>${def.name} · ${l.height.toFixed(2)} m</small>`;
   }
 

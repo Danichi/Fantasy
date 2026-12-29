@@ -54,10 +54,10 @@ export interface DisciplineDef {
 }
 
 export const FAMILIES: Record<Family, { name: string; note: string; flavour: string; look: string }> = {
-  combat: { name: 'Combat Classes', note: 'One active at a time', flavour: 'Your stance, your moveset, your breath between blows.', look: 'Sigil wheel' },
-  magic: { name: 'Magic Classes', note: 'Learn any', flavour: 'Each school is a sky of its own. Learn the stars you need.', look: 'Constellation' },
-  calling: { name: 'Callings', note: 'Crafts and trades', flavour: 'Patient work that makes the brave stronger than their steel.', look: 'Living tree' },
-  legacy: { name: 'Legacy', note: 'Earned by deeds', flavour: 'What the world will say of you. No XP can buy it.', look: 'Your origin' },
+  combat: { name: 'Combat Classes', note: 'One active at a time', flavour: 'How you fight: stance, moves and stamina.', look: 'Sigil wheel' },
+  magic: { name: 'Magic Classes', note: 'Learn any', flavour: 'Spells and how you cast them.', look: 'Constellation' },
+  calling: { name: 'Callings', note: 'Crafts and trades', flavour: 'Gathering, making and mending.', look: 'Living tree' },
+  legacy: { name: 'Legacy', note: 'Earned by deeds', flavour: 'Grows with Renown, not XP.', look: 'Your origin' },
 };
 
 export const DISCIPLINES: DisciplineDef[] = [

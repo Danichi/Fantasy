@@ -1,5 +1,4 @@
 import { audio } from '../audio/engine';
-import './art/hudkit.css';
 import { DISCIPLINES } from '../paths/data';
 import * as THREE from 'three';
 import { criticalOpen } from '../combat/core';
@@ -18,7 +17,7 @@ const DEATH_LINES = [
   'Breathe. Then go back and finish it.',
 ];
 
-// Heads-up display: vitals (top right); bottom left, the two big hand frames
+// Heads-up display: vitals (top left); bottom left, the two hands
 // (main / off hand) beside the quick items (keys 1-4); lock-on reticle (it
 // brightens on an enemy open to a critical), enemy health bars, floating
 // damage numbers, toasts and the death screen.
@@ -98,9 +97,9 @@ export class HUD {
       const num = el('span', 'num', root);
       return { root, fill, trail, num, trailV: 1, trailHold: 0, last: 1 };
     };
-    this.bars = { hp: mk('hp', 'HEALTH'), st: mk('st', 'STAMINA'), mp: mk('mp', 'MANA') };
+    this.bars = { hp: mk('hp', 'Health'), st: mk('st', 'Stamina'), mp: mk('mp', 'Mana') };
     const xpRow = el('div', 'xprow', vit);
-    xpRow.innerHTML = '<span class="lv">LV 1</span><div class="xpbar" title="Unspent XP towards your active class\'s next level"><i></i></div><span class="xpv">0</span><span class="gold">0</span>';
+    xpRow.innerHTML = '<span class="lv">Level 1</span><div class="xpbar" title="Unspent XP towards your active class\'s next level"><i></i></div><span class="xpv">0</span><span class="gold">0</span>';
     this.xpFill = xpRow.querySelector('.xpbar i')!;
     this.lvEl = xpRow.querySelector('.lv')!;
     this.goldEl = xpRow.querySelector('.gold')!;
@@ -115,9 +114,8 @@ export class HUD {
       h.innerHTML = `<span class="cap">${label}</span><span class="keyhint">${key}</span><div class="art"></div><span class="nm"></span>`;
       return h;
     };
-    this.hands = { main: mkHand('main', 'MAIN HAND', 'LMB'), off: mkHand('off', 'OFF HAND', 'RMB') };
+    this.hands = { main: mkHand('main', 'Main hand', 'LMB'), off: mkHand('off', 'Off hand', 'RMB') };
     const side = el('div', 'quickside', wrap);
-    el('div', 'bar-title', side, '<span class="on">ITEMS</span>');
     const hb = el('div', 'hotbar', side);
     for (let i = 0; i < 6; i++) {
       const s = el('div', 'slot interactive', hb);
@@ -139,20 +137,19 @@ export class HUD {
     this.reticle = el('div', 'reticle', this.root);
     this.toastEl = el('div', 'toast', this.root);
     this.banner = el('div', 'banner', this.root);
-    this.death = el('div', 'death', this.root, `<video muted loop playsinline preload="none"></video><div class="death-shade"></div><div class="death-card"><small>The Dawn's light gutters</small><h1>You Have Fallen</h1><div class="death-rule"></div><p class="death-line"></p><span class="death-rise">Rising again at the Sunwheel</span></div>`);
+    this.death = el('div', 'death', this.root, '<h1>You have fallen</h1><p class="death-line"></p><span class="death-rise">Rising again at the Sunwheel</span>');
     this.promptEl = el('div', 'prompt', this.root);
-    // The boss bar sits at the top centre, under the compass: a brass-framed
-    // bar under a parchment name plate, with notches where its phases turn.
-    this.bossEl = el('div', 'bossbar', this.root, '<div class="bb-plate"><i class="bb-orn"></i><span class="nm"></span><i class="bb-orn r"></i></div><div class="bb"><b></b><i></i><span class="bb-notches"></span></div>');
+    // The boss bar sits at the top centre, under the compass: the name over
+    // the bar, with notches where its phases turn.
+    this.bossEl = el('div', 'bossbar', this.root, '<span class="nm"></span><div class="bb"><b></b><i></i><span class="bb-notches"></span></div>');
     this.fadeEl = el('div', 'fade', this.root);
     this.levelEl = el('div', 'levelup', this.root);
     events.on('levelUp', ({ level }) => {
-      this.levelEl.innerHTML = `LEVEL UP<small>You are now level ${level}. You have a new attribute point to spend (K).</small>`;
+      this.levelEl.innerHTML = `Level ${level}<small>You have a new attribute point to spend. Press K.</small>`;
       this.levelEl.classList.remove('show');
       void this.levelEl.offsetWidth;
       this.levelEl.classList.add('show');
     });
-    el('div', 'hint', this.root, '<b>I</b> inventory &nbsp;·&nbsp; <b>K</b> skills &nbsp;·&nbsp; <b>N</b> seamanship &nbsp;·&nbsp; <b>H</b> controls');
     this.questEl = el('div', 'quest-tracker', this.root);
 
     events.on('equipmentChanged', () => (this.hotbarDirty = true));
@@ -168,17 +165,14 @@ export class HUD {
       if (this.lastStrike.size > 64) this.lastStrike.clear();
       this.lastStrike.set(target.id, { at: performance.now(), typeMult, reason, shown: false });
     });
-    events.on('blockImpact', ({ guardBroken }) => guardBroken && this.showBanner('GUARD BROKEN'));
+    events.on('blockImpact', ({ guardBroken }) => guardBroken && this.showBanner('Guard broken'));
     events.on('playerDamaged', () => {
       this.vignette.classList.add('hurt');
       requestAnimationFrame(() => requestAnimationFrame(() => this.vignette.classList.remove('hurt')));
     });
     events.on('playerDied', () => this.showDeath());
-    events.on('originAbility', ({ ability }) => this.showBanner(ability.toUpperCase()));
-    events.on('playerRespawned', () => {
-      this.death.classList.remove('show');
-      setTimeout(() => (this.death.querySelector('video') as HTMLVideoElement).pause(), 1300);
-    });
+    events.on('originAbility', ({ ability }) => this.showBanner(ability));
+    events.on('playerRespawned', () => this.death.classList.remove('show'));
   }
 
   /** Interaction prompt ("E  Open chest"); null hides it. */
@@ -218,15 +212,8 @@ export class HUD {
       notches.innerHTML = phases.map((f) => `<u style="left:${(f * 100).toFixed(1)}%"></u>`).join('');
     }
   }
-  /** The death screen: the painted field (a slow loop), the title, and a word from the Dawn. */
+  /** The death screen: the world goes dark, the words, and one from the Dawn. */
   private showDeath() {
-    const v = this.death.querySelector('video') as HTMLVideoElement;
-    if (!v.src) {
-      v.poster = `${import.meta.env.BASE_URL}assets/art/death/death.webp`;
-      v.src = `${import.meta.env.BASE_URL}assets/film/death.mp4`;
-    }
-    v.currentTime = 0;
-    void v.play().catch(() => {});
     this.death.querySelector('.death-line')!.textContent = DEATH_LINES[Math.floor(Math.random() * DEATH_LINES.length)];
     this.death.classList.add('show');
   }
@@ -278,17 +265,15 @@ export class HUD {
   }
 
   private regionCardEl: HTMLDivElement | null = null;
-  /** Big painted region title when the player enters a region (smaller on re-entry). */
-  regionCard(name: string, subtitle: string, first: boolean, art?: string | null) {
+  /** The region's name, large, when the player enters it (smaller on re-entry). */
+  regionCard(name: string, subtitle: string, first: boolean) {
     if (!this.regionCardEl) {
       this.regionCardEl = document.createElement('div');
       this.regionCardEl.className = 'region-card';
       this.root.appendChild(this.regionCardEl);
     }
     const el = this.regionCardEl;
-    // The first time in, a painted view of the region (ui/art) behind the title.
-    el.innerHTML = `${first && art ? `<img class="rc-art" src="${art}" alt="">` : ''}<div class="rc-name"></div><div class="rc-rule"></div><div class="rc-sub"></div>`;
-    el.classList.toggle('with-art', !!(first && art));
+    el.innerHTML = '<div class="rc-name"></div><div class="rc-sub"></div>';
     el.querySelector('.rc-name')!.textContent = name;
     el.querySelector('.rc-sub')!.textContent = subtitle;
     el.classList.toggle('quiet', !first);
@@ -323,7 +308,7 @@ export class HUD {
     const ls = this.lastStrike.get(enemyId);
     const fresh = ls && now - ls.at < 120 && !ls.shown;
     if (ls && fresh) ls.shown = true;
-    const tag = fresh && ls.reason && ls.reason !== 'skill' ? `<small>${ls.reason.toUpperCase()}</small>` : '';
+    const tag = fresh && ls.reason && ls.reason !== 'skill' ? `<small>${ls.reason[0].toUpperCase() + ls.reason.slice(1)}</small>` : '';
     const feel = fresh ? (ls.typeMult >= 1.25 ? ' weak' : ls.typeMult <= 0.75 ? ' resist' : '') : '';
     const d = el('div', 'dmg' + (crit ? ' crit' : '') + feel, this.root, tag + String(amount));
     d.style.left = `${p.x + (Math.random() - 0.5) * 30}px`;
@@ -361,10 +346,8 @@ export class HUD {
 
   private updateBar(b: BarEls, v: number, max: number, dt: number, widthPx: number) {
     const f = Math.max(0, v / max);
-    // Bars grow toward the middle of the screen but stop short of the compass
-    // (in a dungeon they sit beside the map, so they have less room).
-    const right = document.body.classList.contains('in-dungeon') ? 262 : 26;
-    const room = Math.max(200, window.innerWidth / 2 - 285 - right);
+    // Bars grow toward the middle of the screen but stop short of the compass.
+    const room = Math.max(160, window.innerWidth / 2 - 300);
     b.root.style.width = `${Math.min(widthPx, room)}px`;
     b.fill.style.transform = `scaleX(${f})`;
     // The pale trail lingers, then drains to show how much was just lost.
@@ -380,9 +363,9 @@ export class HUD {
   update(dt: number, lockTargetId: number | null) {
     const p = this.player;
     // Bar length grows with the stat's maximum, Souls-style.
-    this.updateBar(this.bars.hp, p.hp, p.maxHp, dt, 120 + p.maxHp * 1.6);
-    this.updateBar(this.bars.st, p.stamina, p.maxStamina, dt, 110 + p.maxStamina * 1.5);
-    this.updateBar(this.bars.mp, p.mana, p.maxMana, dt, 100 + p.maxMana * 1.5);
+    this.updateBar(this.bars.hp, p.hp, p.maxHp, dt, 110 + p.maxHp * 1.5);
+    this.updateBar(this.bars.st, p.stamina, p.maxStamina, dt, 90 + p.maxStamina * 1.3);
+    this.updateBar(this.bars.mp, p.mana, p.maxMana, dt, 70 + p.maxMana * 1.3);
     if (this.hotbarDirty) {
       this.hotbarDirty = false;
       this.renderHotbar();
@@ -393,7 +376,7 @@ export class HUD {
     if (this.resEl.dataset.k !== key) {
       this.resEl.dataset.k = key;
       this.resEl.innerHTML = list
-        .map((r) => `<div class="resrow" style="--rc:${r.color}"><span class="rn">${r.name}</span>` + (r.kind === 'pips' ? Array.from({ length: r.max }, () => '<i class="pip"></i>').join('') : '<span class="rbar"><i></i></span>') + '</div>')
+        .map((r) => `<div class="resrow" style="--rc:${r.color}"><span class="rn">${r.name[0] + r.name.slice(1).toLowerCase()}</span>` + (r.kind === 'pips' ? Array.from({ length: r.max }, () => '<i class="pip"></i>').join('') : '<span class="rbar"><i></i></span>') + '</div>')
         .join('');
     }
     const rows = this.resEl.children;
@@ -421,8 +404,8 @@ export class HUD {
       this.xpFill.style.transform = `scaleX(${Math.min(1, pr.xp / need)})`;
       this.xpBar.classList.toggle('ready', ready);
       this.xpVal.textContent = `${pr.xp.toLocaleString()} XP`;
-      this.lvEl.innerHTML = `LV ${pr.level}${this.guildRank ? ` <b class="hud-rank" title="Adventurer's Guild rank">${this.guildRank}</b>` : ''}`;
-      this.goldEl.textContent = `${pr.gold}`;
+      this.lvEl.innerHTML = `Level ${pr.level}${this.guildRank ? ` <b class="hud-rank" title="Adventurer's Guild rank">${this.guildRank}</b>` : ''}`;
+      this.goldEl.textContent = pr.gold.toLocaleString('en');
     }
     if (this.boss) {
       const f = Math.max(0, this.boss.hp / this.boss.maxHp);
