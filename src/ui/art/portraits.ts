@@ -43,9 +43,3 @@ export function portraitFor(name: string, title = ''): string | null {
   }
   return null;
 }
-
-const REGION_ART = new Set<string>((ART as { region?: string[] }).region ?? []);
-/** A painted view of a region (art/region/<id>.webp), or null. */
-export function regionArt(id: string): string | null {
-  return REGION_ART.has(id) ? `/assets/art/region/${id}.webp` : null;
-}

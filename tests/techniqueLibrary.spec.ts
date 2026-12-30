@@ -89,9 +89,9 @@ test('the equipped technique: T uses it, it queues behind a swing, it is saved, 
   await page.evaluate(() => (window as any).__game.pause(false));
   await expect(page.locator('.technique-launcher')).toContainText(r.name);
   await page.keyboard.press('u');
-  await expect(page.getByRole('dialog', { name: 'Everything you have learned' })).toBeVisible();
+  await expect(page.getByRole('dialog', { name: 'Techniques' })).toBeVisible();
   expect(await page.evaluate(() => (window as any).__game.techniqueLibrary.timeScale)).toBe(0.15);
-  await page.getByRole('button', { name: 'Next →', exact: true }).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
   await expect(page.locator('.tl-count')).toHaveText('2 / 2');
   await expect(page.locator('.tl-wheel button[aria-pressed=true]')).toHaveCount(1);
   await page.getByRole('searchbox', { name: 'Search learned techniques' }).fill('no-such-move');
@@ -100,7 +100,7 @@ test('the equipped technique: T uses it, it queues behind a swing, it is saved, 
   const other = page.locator('.tl-wheel [data-ref][data-equipped=false]').first();
   const ref = await other.getAttribute('data-ref');
   await other.click();
-  await page.getByRole('button', { name: 'Equip on T · Enter', exact: true }).click();
+  await page.getByRole('button', { name: 'Equip on T', exact: true }).click();
   expect(await page.evaluate(() => (window as any).__game.techniques.equipped?.ref)).toBe(ref);
   await page.screenshot({ path: info.outputPath('technique-library.png') });
   if (await page.locator('.technique-library').isVisible()) await page.keyboard.press('Escape');

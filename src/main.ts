@@ -33,7 +33,6 @@ import { WeaponTrail } from './fx/weaponTrail';
 import { STYLE } from './render/stylize';
 import { CreativeMode } from './ui/creative';
 import { initCompressedGltf } from './core/gltf';
-import './ui/fantasyTheme.css';
 import { loadGameFonts } from './ui/typography';
 import { codexHelp } from './ui/codexTooltip';
 import * as THREE from 'three';
@@ -54,7 +53,6 @@ import { buildIcons, pumpIcons, setOnIconsReady, loadBakedIcons, exportAllIcons,
 import { RewardUI, rewardCaption, rewardPlaying } from './ui/reward';
 import { ICONS as CLASS_SIGILS, HEX as CLASS_HEX } from './ui/skillTree';
 import { HUD, writeDamageNumbers } from './ui/hud';
-import { regionArt } from './ui/art/portraits';
 import { InventoryUI, buildOverlays } from './ui/inventory';
 import { GameSound } from './audio/sound';
 import { Ambient } from './world/ambient';
@@ -1176,7 +1174,7 @@ async function boot() {
     gold: () => player.prog.gold,
     addGold: (n) => player.prog.addGold(n),
     toast: (m) => hud.toast(m),
-    card: (t, sub, region) => hud.regionCard(t, sub ?? '', true, region ? regionArt(region) : null),
+    card: (t, sub) => hud.regionCard(t, sub ?? '', true),
     xp: (n) => player.prog.addXp(n),
     day: () => time.day,
     save: () => save(),
@@ -1280,7 +1278,7 @@ async function boot() {
   const elves = new ElvenForest({
     scene: r.scene, mats: world.mats, fx, player, quests, realm, flags: worldFlags,
     day: () => time.day, hour: () => time.hour,
-    toast: text => hud.toast(text), card: (name, text) => hud.regionCard(name, text, true, regionArt('verdantElves')),
+    toast: text => hud.toast(text), card: (name, text) => hud.regionCard(name, text, true),
     give: (id, n) => giveItem(id, n), save: () => save(),
     close: () => dialogue.close(), talk: (name, title, text, opts) => dialogue.show(name, title, text, opts),
     bossBar: (target, name) => hud.bossBar(target, name),
@@ -1299,7 +1297,7 @@ async function boot() {
     scene: r.scene, mats: world.mats, fx, player, quests, sailing, ports: islands.ports.filter(p => p.def.style !== 'dwarven'),
     flags: worldFlags, day: () => time.day,
     toast: (text) => hud.toast(text),
-    card: (name, text, region) => hud.regionCard(name, text, true, regionArt(region)),
+    card: (name, text) => hud.regionCard(name, text, true),
     give: (id, n) => giveItem(id, n), save: () => save(),
     close: () => dialogue.close(), talk: (name, title, text, opts) => dialogue.show(name, title, text, opts),
     bossBar: (target, name) => hud.bossBar(target, name),
@@ -1697,7 +1695,7 @@ async function boot() {
   events.on('mapRevealed', () => worldMap.markFogDirty());
   events.on('regionEntered', ({ id, name, subtitle, first }) => {
     regionName = name;
-    if (started) hud.regionCard(name, subtitle, first, regionArt(id));
+    if (started) hud.regionCard(name, subtitle, first);
     if (first) save();
   });
   events.on('placeDiscovered', ({ name }) => {
@@ -1890,10 +1888,10 @@ async function boot() {
     extra: () =>
       SANDBOX_MODE
         ? [
-            { label: 'Sandbox controls', icon: 'sandbox', run: () => (pauseScreen.hide(), overlays.start.click(), sandbox?.openControls()) },
-            { label: 'Return to your adventure', sub: 'Saves the Sandbox first', icon: 'continue', run: () => (save(), travelToSandbox(false)) },
+            { label: 'Sandbox controls', run: () => (pauseScreen.hide(), overlays.start.click(), sandbox?.openControls()) },
+            { label: 'Return to your adventure', sub: 'Saves the Sandbox first', run: () => (save(), travelToSandbox(false)) },
           ]
-        : [{ label: 'Combat Sandbox', sub: 'Every build at full power', icon: 'sandbox', run: () => (save(), travelToSandbox(true)) }],
+        : [{ label: 'Combat sandbox', run: () => (save(), travelToSandbox(true)) }],
     toTitle: () => location.reload(),
     quit: desk ? () => desk.quit() : undefined,
   });

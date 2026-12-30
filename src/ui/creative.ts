@@ -85,25 +85,6 @@ export class CreativeMode {
     this.panel = document.createElement('div');
     this.panel.id = 'creative';
     this.panel.hidden = true;
-    const css = document.createElement('style');
-    css.textContent = `
-      #creative{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:9000;width:min(980px,calc(100vw - 32px));
-        background:linear-gradient(170deg,#161b17ee,#22261cee);border:1px solid #c9ad7488;border-radius:6px;padding:10px 14px 8px;
-        color:#f1e6cf;font:12.5px Alegreya,Georgia,serif;box-shadow:0 8px 30px #0008;user-select:none}
-      #creative[hidden]{display:none}
-      #creative .row{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin:3px 0}
-      #creative .lab{min-width:66px;color:#e2c48a;letter-spacing:.08em;font:12px 'IM Fell English SC',Georgia,serif}
-      #creative button{background:#2c2f24;border:1px solid #b8995f66;border-radius:3px;color:#f5e8cd;font:12.5px Alegreya,Georgia,serif;padding:4px 9px;cursor:pointer}
-      #creative button:hover{background:#40432f}
-      #creative button.on{background:#7a6230;border-color:#f0cf86;color:#fff8e4}
-      #creative .clock{font:18px 'IM Fell English SC',Georgia,serif;color:#fff1cf;min-width:74px;text-align:center}
-      #creative .status{margin-left:auto;color:#cdbf9f;font-size:11.5px}
-      #creative .help{color:#a99d84;font-size:11px;margin-top:4px}
-      #creative input[type=range]{width:110px;accent-color:#d4ad5f}
-      #creative-tag{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:9000;font:13px 'IM Fell English SC',Georgia,serif;
-        letter-spacing:.2em;color:#f6e2b8;background:#141a16c0;padding:5px 14px;border-radius:3px;pointer-events:none}
-      #creative-tag[hidden]{display:none}`;
-    document.head.appendChild(css);
     const row = (label: string) => {
       const r = document.createElement('div');
       r.className = 'row';
@@ -172,7 +153,7 @@ export class CreativeMode {
     document.body.append(this.panel);
     const tag = document.createElement('div');
     tag.id = 'creative-tag';
-    tag.textContent = 'CREATIVE';
+    tag.textContent = 'Creative';
     tag.hidden = true;
     document.body.append(tag);
 
@@ -361,7 +342,7 @@ export class CreativeMode {
     this.clock.textContent = `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;
     const dark = this.dark;
     this.weatherRow.style.display = dark ? 'none' : '';
-    (document.getElementById('creative-tag') as HTMLElement).textContent = dark ? 'CREATIVE · THE DARK' : 'CREATIVE';
+    (document.getElementById('creative-tag') as HTMLElement).textContent = dark ? 'Creative, the Dark' : 'Creative';
     for (const b of this.panel.querySelectorAll<HTMLButtonElement>('button')) {
       if (b.dataset.role === 'cross') b.textContent = dark ? 'Leave the Dark' : 'Enter the Dark';
       if (b.dataset.sky) b.classList.toggle('on', (d.weather.forced ?? 'auto') === b.dataset.sky);

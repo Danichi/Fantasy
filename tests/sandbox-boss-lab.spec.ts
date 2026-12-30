@@ -6,7 +6,7 @@ test('Sandbox console selects real bosses, runs every roster entry and cleans en
   const errors = await boot(page, '?test&sandbox&save&quality=low');
   await page.keyboard.press('F6');
   await page.locator('[data-tab="bosses"]').click();
-  await expect(page.getByRole('heading', { name: 'The boss roster' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Bosses' })).toBeVisible();
   await page.locator('[data-boss-search]').fill('Rust Knight');
   await expect(page.locator('[data-boss]')).toHaveCount(1);
   await page.locator('[data-boss="rustKnight"]').click();

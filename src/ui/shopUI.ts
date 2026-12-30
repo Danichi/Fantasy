@@ -1,5 +1,5 @@
 import { audio } from '../audio/engine';
-import { showScene } from './art/scene';
+import { showVeil } from './veil';
 import { ITEMS, itemValue, traitLines, STAT_LABEL, type ItemDef, type ItemStats } from '../items/itemDefs';
 import { iconFor } from './icons';
 import { isWeaponKind } from '../items/weapons/kinds';
@@ -97,7 +97,7 @@ export class ShopUI {
     this.sold = [];
     this.open = true;
     this.el.classList.remove('hidden');
-    showScene('shop');
+    showVeil(true);
     this.render(true);
     this.onToggle?.(true);
   }
@@ -105,7 +105,7 @@ export class ShopUI {
   close() {
     if (!this.open) return;
     this.open = false;
-    showScene(null);
+    showVeil(false);
     this.el.classList.add('hidden');
     this.onToggle?.(false);
   }
@@ -224,9 +224,9 @@ export class ShopUI {
       <div class="sc-ic">${icon ? `<img src="${icon}" alt="">` : ''}</div>
       <div class="sc-main">
         <div class="sc-head"><div class="sc-name">${esc(def.name)}</div>${tags.map((t) => `<span class="sc-tag">${esc(t)}</span>`).join('')}</div>
-        <div class="sc-kind">${def.rarity} ${KIND_LABEL[def.kind] ?? def.kind}</div>
+        <div class="sc-kind">${def.rarity} ${(KIND_LABEL[def.kind] ?? def.kind).toLowerCase()}</div>
         <div class="sc-stats">${this.statRows(def)}</div>${vs}
-        ${traitLines(def.stats).map((t) => `<div class="sc-trait">✦ ${esc(t)}</div>`).join('')}
+        ${traitLines(def.stats).map((t) => `<div class="sc-trait">${esc(t)}</div>`).join('')}
         <div class="sc-desc">${esc(def.desc)}</div>
       </div>
       <div class="sc-buy">${right}</div>
@@ -285,12 +285,12 @@ export class ShopUI {
     }
     const tab = (t: Tab, label: string) => `<button data-act="tab" data-tab="${t}" class="${this.tab === t ? 'on' : ''}">${label}</button>`;
     this.el.innerHTML = `
-      <header><div><b>${esc(o.speaker)}</b><small>${esc(o.title)}</small></div><div class="sc-gold" title="Your purse"><span class="coin"></span>${gold.toLocaleString()}<i>gold</i></div><button data-act="close" title="Leave (E or Esc)">✕</button></header>
+      <header><div><b>${esc(o.speaker)}</b><small>${esc(o.title)}</small></div><div class="sc-gold" title="Your purse">${gold.toLocaleString()}<i>gold</i></div><button data-act="close"><kbd>Esc</kbd>Leave</button></header>
       <p class="sc-intro">“${esc(o.intro)}”</p>
       <nav>${tab('buy', 'Buy')}${tab('sell', 'Sell')}${tab('back', `Buy back${this.sold.length ? ` · ${this.sold.reduce((n, x) => n + x.qty, 0)}` : ''}`)}<span class="sc-note ${this.noteBad ? 'bad' : ''}">${esc(this.note)}</span></nav>
       ${chips}
       <div class="sc-list">${body}</div>
-      <footer><span>E / Esc · leave the stall</span><span>${this.tab === 'sell' ? 'Merchants pay about a third of what they charge. Some pay more for goods they want.' : this.tab === 'buy' ? 'Green and red numbers compare with what you wear now.' : ''}</span></footer>`;
+      <footer><span>${this.tab === 'sell' ? 'Merchants pay about a third of what they charge. Some pay more for goods they want.' : this.tab === 'buy' ? 'Green and red numbers compare with what you wear now.' : ''}</span></footer>`;
     const list = this.el.querySelector('.sc-list');
     if (list) list.scrollTop = scroll;
   }

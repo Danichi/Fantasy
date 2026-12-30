@@ -157,7 +157,7 @@ export class SandboxArena {
     };
     this.badge = el(
       'sandbox-badge',
-      '<h4>THE PROVING GROUNDS</h4><div class="sbx-live-name">Combat laboratory</div><div class="keys">F6 fight console · F7 retry · F8 slow motion</div><div class="stats"></div><output></output><div class="sbx-quick"><button type="button" data-quick="console">Choose a fight</button><button type="button" data-quick="retry">↻ Retry</button><button type="button" data-quick="heal">Refill</button></div><p class="sbx-context"></p>'
+      '<h4>Combat sandbox</h4><div class="sbx-live-name">Combat sandbox</div><div class="keys">F6 menu, F7 retry, F8 slow motion</div><div class="stats"></div><output></output><div class="sbx-quick"><button type="button" data-quick="console">Choose a fight</button><button type="button" data-quick="retry">Retry</button><button type="button" data-quick="heal">Refill</button></div><p class="sbx-context"></p>'
     );
     this.badge.querySelector<HTMLButtonElement>('[data-quick=console]')!.onclick = () => this.openControls();
     this.badge.querySelector<HTMLButtonElement>('[data-quick=retry]')!.onclick = () => this.resetFight();
@@ -267,7 +267,7 @@ export class SandboxArena {
     // Plain cuts and rolls don't need announcing once you know them; the rest do.
     if (!fresh && /^(slash|offslash|heavy$|roll$|backstep$|parry|critical$|stab$|blocked$|stagger|drink)/.test(id)) return;
     const d = document.createElement('div');
-    d.innerHTML = esc(name) + (fresh ? '<small>NEW</small>' : '');
+    d.innerHTML = esc(name) + (fresh ? '<small>New</small>' : '');
     if (fresh) d.className = 'new';
     this.feedEl.prepend(d);
     this.feed.unshift({ el: d, t: fresh ? 4.5 : 2.6 });
@@ -289,7 +289,7 @@ export class SandboxArena {
     const n = this.metrics.combo;
     if (n < 2) return;
     const word = n >= 30 ? 'Unbroken' : n >= 20 ? 'Fluid' : n >= 12 ? 'Flowing' : n >= 6 ? 'Good' : '';
-    this.comboEl.innerHTML = `<b>${n}</b><span>HITS</span>${word ? `<em>${word}</em>` : ''}`;
+    this.comboEl.innerHTML = `<b>${n}</b><span>hits</span>${word ? `<em>${word}</em>` : ''}`;
     this.comboEl.style.opacity = '1';
   }
   private dropCombo() {
@@ -302,11 +302,11 @@ export class SandboxArena {
     const done = MOVE_LIST.filter((m) => learned.has(m.id)).length;
     let group = '';
     const rows = MOVE_LIST.map((m) => {
-      const head = m.group !== group ? `<li class="g">${(group = m.group).toUpperCase()}</li>` : '';
+      const head = m.group !== group ? `<li class="g">${(group = m.group)}</li>` : '';
       return `${head}<li class="m${learned.has(m.id) ? ' done' : ''}${m.id === flash ? ' flash' : ''}"><b>${esc(m.name)}</b><small>${esc(m.how)}</small></li>`;
     }).join('');
     this.movesEl.classList.toggle('closed', !this.settings.showMoves);
-    this.movesEl.innerHTML = `<header><b>MOVE LIST · ${done}/${MOVE_LIST.length}</b><button type="button">${this.settings.showMoves ? 'Hide' : 'Show'}</button></header><div class="bar"><i style="width:${(done / MOVE_LIST.length) * 100}%"></i></div><ol>${rows}</ol>`;
+    this.movesEl.innerHTML = `<header><b>Moves ${done}/${MOVE_LIST.length}</b><button type="button">${this.settings.showMoves ? 'Hide' : 'Show'}</button></header><div class="bar"><i style="width:${(done / MOVE_LIST.length) * 100}%"></i></div><ol>${rows}</ol>`;
     this.movesEl.querySelector('button')!.onclick = () => {
       this.settings.showMoves = !this.settings.showMoves;
       this.renderMoveList();
@@ -646,7 +646,7 @@ export class SandboxArena {
     const read = focus ? peekCombat(focus)?.read : null;
     const distance = focus ? Math.max(0, focus.position.distanceTo(p.pos) - focus.radius).toFixed(1) + ' m to target' : 'No target';
     const playerPhase = p.combatPhase;
-    const phase = read ? `${read.name}: ${PHASE_LABEL[read.phase]}` : playerPhase ? `Your ${moveLabel(p.act!.def.id).toLowerCase()}: ${PHASE_LABEL[playerPhase]}` : 'Space: roll · C: jump · R: heavy';
+    const phase = read ? `${read.name}: ${PHASE_LABEL[read.phase]}` : playerPhase ? `Your ${moveLabel(p.act!.def.id).toLowerCase()}: ${PHASE_LABEL[playerPhase]}` : 'Space roll, C jump, R heavy';
     const m = this.metrics,
       seconds = Math.max(1, this.clock - this.firstHit);
     const dps = this.firstHit < 0 ? 0 : Math.round(m.damage / seconds);
@@ -661,8 +661,8 @@ export class SandboxArena {
     if (title.textContent !== name) title.textContent = name;
     const naval = this.bossSession?.naval;
     const context = naval
-      ? `NAVAL TRIAL · F2 swivel · F3 harpoon · F4 broadside · Hull ${Math.round(naval.ship.hullFrac * 100)}%`
-      : (this.bossSession?.interact?.()?.label ?? 'LMB strike · RMB guard · F parry · Space roll · Q lock on');
+      ? `F2 swivel, F3 harpoon, F4 broadside. Hull ${Math.round(naval.ship.hullFrac * 100)}%`
+      : (this.bossSession?.interact?.()?.label ?? 'LMB strike, RMB guard, F parry, Space roll, Q lock on');
     this.badge.querySelector('.sbx-context')!.textContent = context;
     const bar = this.badge.querySelector<HTMLDivElement>('.sbx-boss-health');
     if (health && !bar) {
@@ -674,10 +674,10 @@ export class SandboxArena {
     if (health) {
       const el = this.badge.querySelector<HTMLDivElement>('.sbx-boss-health')!;
       const pct = Math.max(0, (health.hp / health.maxHp) * 100);
-      el.innerHTML = `<span>${Math.ceil(health.hp).toLocaleString()} / ${Math.ceil(health.maxHp).toLocaleString()} HP${!health.alive ? ' · DEFEATED' : ''}</span><i style="width:${pct}%"></i>`;
+      el.innerHTML = `<span>${Math.ceil(health.hp).toLocaleString()} / ${Math.ceil(health.maxHp).toLocaleString()}${!health.alive ? ', defeated' : ''}</span><i style="width:${pct}%"></i>`;
     }
     const text = `${phase}\n${Math.round(this.settings.speed * 100)}% speed · ${distance} · ${p.combatReach.toFixed(1)} m reach · ${Math.round(p.inputLatency * 1000)} ms queued${gauntlet}`;
-    const stats = `<div><b>${dps}</b><span>DPS</span></div><div><b>${m.hits}</b><span>HITS</span></div><div><b>${Math.round(m.peak)}</b><span>PEAK</span></div><div><b>${m.bestCombo}</b><span>BEST COMBO</span></div><div><b>${m.parries}</b><span>PARRIES</span></div><div><b>${m.dodges}</b><span>ROLLED THROUGH</span></div>`;
+    const stats = `<div><b>${dps}</b><span>DPS</span></div><div><b>${m.hits}</b><span>Hits</span></div><div><b>${Math.round(m.peak)}</b><span>Biggest hit</span></div><div><b>${m.bestCombo}</b><span>Best combo</span></div><div><b>${m.parries}</b><span>Parries</span></div><div><b>${m.dodges}</b><span>Rolls</span></div>`;
     if (text + stats !== this.badgeText) {
       this.badgeText = text + stats;
       this.badge.querySelector('output')!.textContent = text;
@@ -709,7 +709,7 @@ export class SandboxArena {
     const filtered = PRACTICE_BOSSES.filter(
       (b) => (!this.bossFilter || b.group === this.bossFilter) && `${b.name} ${b.description}`.toLowerCase().includes(this.bossSearch.toLowerCase())
     );
-    return `<section id="sbx-bosses"><div class="sbx-section-heading"><div><span class="eyebrow">NO UNLOCKS REQUIRED</span><h3>The boss roster</h3><p>Every boss. Your build. As many attempts as it takes.</p></div><span class="sbx-count">${PRACTICE_BOSSES.length} encounters</span></div><div class="sbx-boss-layout"><div><label class="sbx-search">Find a boss<input type="search" data-boss-search placeholder="Search names or fighting styles…" value="${esc(this.bossSearch)}"></label><div class="sbx-filters" role="group" aria-label="Boss categories">${['', 'Field', 'Lair', 'Dungeon', 'Story', 'Sea'].map((g) => `<button data-boss-filter="${g}" class="${this.bossFilter === g ? 'on' : ''}">${g || 'All bosses'}</button>`).join('')}</div><div class="sbx-roster">${filtered.map((b) => `<button type="button" data-boss="${b.id}" aria-pressed="${b.id === boss.id}" class="${b.id === boss.id ? 'selected' : ''}"><img src="/assets/art/beast/${b.art}.webp" alt="" loading="lazy"><div><small>${b.group} ${b.group === 'Sea' ? '· NAVAL TRIAL' : ''}</small><b>${esc(b.name)}</b><span>${esc(b.description)}</span></div><i>${b.id === boss.id ? '✓' : '→'}</i></button>`).join('') || '<p class="sbx-empty">No bosses match. Try a different name or category.</p>'}</div></div><aside class="sbx-boss-preview"><img src="/assets/art/beast/${boss.art}.webp" alt=""><div><span class="eyebrow">${boss.group.toUpperCase()} ENCOUNTER</span><h3>${esc(boss.name)}</h3><p>${esc(boss.description)}</p><div class="sbx-trial-notes">${boss.group === 'Sea' ? 'A training ship, working swivel guns and heavy harpoons. F2 fires the swivel, F3 the harpoon, F4 a broadside. Lock on to choose a part.' : 'Original boss moves, phase transitions and summons. Retry rebuilds the encounter and clears its hazards.'}</div><div class="sandbox-grid"><label>Boss health<select data-boss-tuning="bossHealth">${[0.25, 0.5, 1, 2, 4].map((n) => `<option value="${n}"${s.bossHealth === n ? ' selected' : ''}>${n}× health</option>`).join('')}</select></label><label>Boss damage<select data-boss-tuning="bossDamage">${[0.25, 0.5, 1, 2, 4].map((n) => `<option value="${n}"${s.bossDamage === n ? ' selected' : ''}>${n}× damage</option>`).join('')}</select></label></div><div class="sbx-presets"><button data-boss-mode="learn" class="${s.immortal ? 'on' : ''}"><b>Learn the fight</b><span>No player damage · unlimited resources</span></button><button data-boss-mode="challenge" class="${!s.immortal ? 'on' : ''}"><b>Test your build</b><span>Real damage · real resource costs</span></button></div><button class="primary sbx-deploy" data-boss-deploy ${loading ? 'disabled aria-busy="true"' : ''}>${loading ? 'Preparing encounter…' : 'Spawn & fight →'}</button><p class="sbx-muted">Health applies on spawn or retry. F8 slows the fight.</p></div></aside></div></section>`;
+    return `<section id="sbx-bosses"><div class="sbx-section-heading"><div><h3>Bosses</h3><p>All ${PRACTICE_BOSSES.length} bosses, unlocked. Pick one to fight with your current build.</p></div></div><div class="sbx-boss-layout"><div><label class="sbx-search">Find a boss<input type="search" data-boss-search placeholder="Name or fighting style" value="${esc(this.bossSearch)}"></label><div class="sbx-filters" role="group" aria-label="Boss categories">${['', 'Field', 'Lair', 'Dungeon', 'Story', 'Sea'].map((g) => `<button data-boss-filter="${g}" class="${this.bossFilter === g ? 'on' : ''}">${g || 'All'}</button>`).join('')}</div><div class="sbx-roster">${filtered.map((b) => `<button type="button" data-boss="${b.id}" aria-pressed="${b.id === boss.id}" class="${b.id === boss.id ? 'selected' : ''}"><img src="/assets/art/beast/${b.art}.webp" alt="" loading="lazy"><div><small>${b.group}</small><b>${esc(b.name)}</b><span>${esc(b.description)}</span></div></button>`).join('') || '<p class="sbx-empty">No bosses match. Try a different name or category.</p>'}</div></div><aside class="sbx-boss-preview"><img src="/assets/art/beast/${boss.art}.webp" alt=""><div><h3>${esc(boss.name)}</h3><p>${esc(boss.description)}</p><div class="sbx-trial-notes">${boss.group === 'Sea' ? 'A training ship, working swivel guns and heavy harpoons. F2 fires the swivel, F3 the harpoon, F4 a broadside. Lock on to choose a part.' : 'Original boss moves, phase transitions and summons. Retry rebuilds the encounter and clears its hazards.'}</div><div class="sandbox-grid"><label>Boss health<select data-boss-tuning="bossHealth">${[0.25, 0.5, 1, 2, 4].map((n) => `<option value="${n}"${s.bossHealth === n ? ' selected' : ''}>${n}× health</option>`).join('')}</select></label><label>Boss damage<select data-boss-tuning="bossDamage">${[0.25, 0.5, 1, 2, 4].map((n) => `<option value="${n}"${s.bossDamage === n ? ' selected' : ''}>${n}× damage</option>`).join('')}</select></label></div><div class="sbx-presets"><button data-boss-mode="learn" class="${s.immortal ? 'on' : ''}"><b>Learn the fight</b><span>You take no damage and never run out</span></button><button data-boss-mode="challenge" class="${!s.immortal ? 'on' : ''}"><b>Test your build</b><span>Real damage and real costs</span></button></div><button class="primary sbx-deploy" data-boss-deploy ${loading ? 'disabled aria-busy="true"' : ''}>${loading ? 'Loading' : 'Fight'}</button><p class="sbx-muted">Health applies on spawn or retry. F8 slows the fight.</p></div></aside></div></section>`;
   }
   private bindBossPanel() {
     const search = this.panel.querySelector<HTMLInputElement>('[data-boss-search]')!;
@@ -776,7 +776,7 @@ export class SandboxArena {
     ).join('');
     const list = MOVE_LIST.map((m) => {
       const where = m.where ? SCENARIO_INFO.find((c) => c.id === m.where)?.name : '';
-      return `<div class="${learned.has(m.id) ? 'done' : ''}"><b>${esc(m.name)}</b><small>${esc(m.how)}</small>${where ? `<em>TRY: ${esc(where.toUpperCase())}</em>` : ''}</div>`;
+      return `<div class="${learned.has(m.id) ? 'done' : ''}"><b>${esc(m.name)}</b><small>${esc(m.how)}</small>${where ? `<em>Try it on: ${esc(where)}</em>` : ''}</div>`;
     }).join('');
     const rules = (
       [
@@ -791,27 +791,27 @@ export class SandboxArena {
     )
       .map(([key, label]) => `<label><input type="checkbox" data-setting="${key}" ${s[key] ? 'checked' : ''}>${label}</label>`)
       .join('');
-    this.panel.innerHTML = `<article><nav aria-label="Sandbox sections"><div class="sbx-brand"><span>COMBAT LABORATORY</span><h2>The Proving<br>Grounds</h2><p>Experiment. Learn. Go again.</p></div>${[
-      ['fight', '01', 'Training'],
-      ['bosses', '02', 'Boss roster'],
-      ['build', '03', 'Your build'],
-      ['gear', '04', 'Equipment'],
-      ['moves', '05', 'Move library'],
-      ['rules', '06', 'Session rules'],
+    this.panel.innerHTML = `<article><nav aria-label="Sandbox sections"><h2>Combat sandbox</h2>${[
+      ['fight', 'Training'],
+      ['bosses', 'Bosses'],
+      ['build', 'Build'],
+      ['gear', 'Equipment'],
+      ['moves', 'Moves'],
+      ['rules', 'Rules'],
     ]
       .map(
-        ([id, n, label]) =>
-          `<a href="#sbx-${id}" data-tab="${id}" class="${this.tab === id ? 'active' : ''}"><small>${n}</small>${label}${id === 'bosses' ? `<em>${PRACTICE_BOSSES.length}</em>` : ''}</a>`
+        ([id, label]) =>
+          `<a href="#sbx-${id}" data-tab="${id}" class="${this.tab === id ? 'active' : ''}">${label}</a>`
       )
       .join(
         ''
-      )}<div class="grow"></div><div class="sbx-safe">SEPARATE SAVE<span>Your adventure stays where you left it.</span></div><button data-action="leave">Return to adventure ↗</button></nav><div class="sbx-main"><header class="sbx-top"><div><span>THE PROVING GROUNDS</span><b>${({ fight: 'Find your flow', bosses: 'Choose your next challenge', build: 'Make it your own', gear: 'Bring the right tools', moves: 'Learn something new', rules: 'Set your conditions' } as Record<string, string>)[this.tab]}</b></div><button class="sandbox-close" data-action="resume">Resume · F6 / Esc</button></header><div class="body">${this.bossPanel()}
+      )}<div class="grow"></div><div class="sbx-safe">Your adventure save is not touched.</div><button data-action="leave">Return to adventure</button></nav><div class="sbx-main"><header class="sbx-top"><button class="sandbox-close" data-action="resume">Resume (Esc)</button></header><div class="body">${this.bossPanel()}
 
-<section id="sbx-fight"><h3>Fight</h3><p>Pick what to fight. Start with the sparring partner to learn its swings, or the iron dummy to see an enemy drop to its knee.</p><div class="sbx-cards">${cards}</div><div class="sandbox-grid"><label>Encounter<select data-setting="scenario">${options(SCENARIO_INFO, s.scenario)}</select></label><label>Target health<input data-setting="targetHp" type="number" min="100" max="10000000" value="${s.targetHp}"></label><label>Enemy damage<input data-setting="enemyDamage" type="number" min="1" max="10000" value="${s.enemyDamage}"></label><label>Practice speed<select data-setting="speed">${[1, 0.5, 0.25].map((v) => `<option value="${v}"${s.speed === v ? ' selected' : ''}>${v * 100}%</option>`).join('')}</select></label><label>Opponent drill<select data-setting="drill"><option value="free"${s.drill === 'free' ? ' selected' : ''}>Normal AI</option><option value="sequence"${s.drill === 'sequence' ? ' selected' : ''}>Repeat: cut, held strike, lunge</option>${UAL_MOVES.map((m) => `<option value="${m.id}"${s.drill === m.id ? ' selected' : ''}>Repeat: ${esc(moveName(m))}</option>`).join('')}</select></label></div><div class="sandbox-actions"><button data-action="reset">Reset fight · F7</button><button data-action="clear">Clear opponents</button><button data-action="duel">Reference duel · real costs</button><button data-action="lesson">Read the tell · unlimited practice</button></div><p>Best combo ${s.best.combo}${s.best.gauntlet ? ` · best gauntlet ${fmtTime(s.best.gauntlet)}` : ''}</p></section>
-<section id="sbx-moves"><h3>Move list · ${MOVE_LIST.filter((m) => learned.has(m.id)).length} of ${MOVE_LIST.length}</h3><p>Every move and how to do it. Each one is ticked the first time you pull it off here.</p><div class="sbx-list">${list}</div><div class="sandbox-actions"><button data-action="forget">Clear the ticks</button></div></section>
+<section id="sbx-fight"><h3>Training</h3><p>Pick what to fight. Start with the sparring partner to learn its swings, or the iron dummy to see an enemy drop to its knee.</p><div class="sbx-cards">${cards}</div><div class="sandbox-grid"><label>Encounter<select data-setting="scenario">${options(SCENARIO_INFO, s.scenario)}</select></label><label>Target health<input data-setting="targetHp" type="number" min="100" max="10000000" value="${s.targetHp}"></label><label>Enemy damage<input data-setting="enemyDamage" type="number" min="1" max="10000" value="${s.enemyDamage}"></label><label>Practice speed<select data-setting="speed">${[1, 0.5, 0.25].map((v) => `<option value="${v}"${s.speed === v ? ' selected' : ''}>${v * 100}%</option>`).join('')}</select></label><label>Opponent drill<select data-setting="drill"><option value="free"${s.drill === 'free' ? ' selected' : ''}>Normal AI</option><option value="sequence"${s.drill === 'sequence' ? ' selected' : ''}>Repeat: cut, held strike, lunge</option>${UAL_MOVES.map((m) => `<option value="${m.id}"${s.drill === m.id ? ' selected' : ''}>Repeat: ${esc(moveName(m))}</option>`).join('')}</select></label></div><div class="sandbox-actions"><button data-action="reset">Reset fight (F7)</button><button data-action="clear">Clear opponents</button><button data-action="duel">Reference duel, real costs</button><button data-action="lesson">Read the tell, unlimited practice</button></div><p>Best combo ${s.best.combo}${s.best.gauntlet ? `. Best gauntlet ${fmtTime(s.best.gauntlet)}` : ''}</p></section>
+<section id="sbx-moves"><h3>Moves: ${MOVE_LIST.filter((m) => learned.has(m.id)).length} of ${MOVE_LIST.length}</h3><p>Every move and how to do it. Each one is ticked the first time you pull it off here.</p><div class="sbx-list">${list}</div><div class="sandbox-actions"><button data-action="forget">Clear the ticks</button></div></section>
 <section id="sbx-build"><h3>Build</h3><p>Every combat class is level 50. Pick a style and a magic school to unlock their complete movesets at maximum rank. Switching builds resets the fight.</p><div class="sandbox-grid"><label>Combat style<select data-setting="combat">${options(COMBAT_STYLES, s.combat)}</select></label><label>Magic school<select data-setting="magic"><option value="">None</option>${options(MAGIC_SCHOOLS, s.magic)}</select></label></div><h3 style="margin-top:14px">Technique on T</h3><div class="sandbox-grid"><label>Equipped<select data-technique>${techniqueOptions}</select></label></div></section>
-<section id="sbx-gear"><h3>Equipment</h3><p>I opens equipment; K opens the skill trees. The grappling hook is on key 4.</p><div class="sandbox-grid"><input type="search" placeholder="Find a weapon, spell or armour…" aria-label="Find Sandbox equipment" data-gear-search><select aria-label="Sandbox equipment" data-gear></select></div><div class="sandbox-actions"><button data-action="grant">Add selected item to inventory</button><button data-action="refill">Refill health, mana and stamina</button></div><p class="sandbox-note" role="status"></p></section>
-<section id="sbx-rules"><h3>Rules</h3><div class="sandbox-grid">${rules}</div><div class="sandbox-actions"><button data-action="debug">Toggle combat hitboxes · F9</button></div></section></div><footer class="sbx-footer"><span><i></i> ${esc(this.settings.scenario === 'boss' ? this.bossStatus : (SCENARIO_INFO.find((c) => c.id === s.scenario)?.name ?? 'Arena ready'))} · ${Math.round(s.speed * 100)}% speed</span><div><button data-action="reset">↻ Reset fight · F7</button><button data-action="start" class="primary">Enter arena →</button></div></footer></div></article>`;
+<section id="sbx-gear"><h3>Equipment</h3><p>I opens equipment; K opens the skill trees. The grappling hook is on key 4.</p><div class="sandbox-grid"><input type="search" placeholder="Find a weapon, spell or armour" aria-label="Find Sandbox equipment" data-gear-search><select aria-label="Sandbox equipment" data-gear></select></div><div class="sandbox-actions"><button data-action="grant">Add selected item to inventory</button><button data-action="refill">Refill health, mana and stamina</button></div><p class="sandbox-note" role="status"></p></section>
+<section id="sbx-rules"><h3>Rules</h3><div class="sandbox-grid">${rules}</div><div class="sandbox-actions"><button data-action="debug">Show hitboxes (F9)</button></div></section></div><footer class="sbx-footer"><span>${esc(this.settings.scenario === 'boss' ? this.bossStatus : (SCENARIO_INFO.find((c) => c.id === s.scenario)?.name ?? 'Arena ready'))}, ${Math.round(s.speed * 100)}% speed</span><div><button data-action="reset">Reset fight (F7)</button><button data-action="start" class="primary">Start</button></div></footer></div></article>`;
     this.panel.querySelectorAll<HTMLElement>('.body > section').forEach((section) => (section.hidden = section.id !== 'sbx-' + this.tab));
     this.panel.querySelectorAll<HTMLAnchorElement>('[data-tab]').forEach(
       (a) =>

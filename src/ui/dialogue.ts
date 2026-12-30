@@ -134,6 +134,7 @@ export class DialogueUI {
     if (!this.open) {
       this.open = true;
       this.el.classList.remove('hidden');
+      document.body.classList.add('talking');
       this.onToggle?.(true);
     }
   }
@@ -190,6 +191,7 @@ export class DialogueUI {
     if (!this.open) return;
     this.open = false;
     this.el.classList.add('hidden');
+    document.body.classList.remove('talking');
     this.onToggle?.(false);
   }
 

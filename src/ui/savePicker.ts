@@ -42,8 +42,8 @@ export function buildSavePicker(host: HTMLElement) {
     }).join('');
     const add = editing === 'new'
       ? `<form class="ss-form ss-new" data-create><input maxlength="32" placeholder="Save ${slots.length + 1}" aria-label="New save name"><button type="submit">Create</button><button type="button" data-a="cancel">Cancel</button></form>`
-      : '<button class="ss-add" data-a="new">+ New save</button>';
-    box.innerHTML = `<div class="ss-head">SAVES</div><div class="ss-list">${rows}</div>${add}`;
+      : '<button class="ss-add" data-a="new">New save</button>';
+    box.innerHTML = `<div class="ss-head">Saves</div><div class="ss-list">${rows}</div>${add}`;
     (box.querySelector('input') as HTMLInputElement | null)?.focus();
   };
 

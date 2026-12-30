@@ -1,4 +1,3 @@
-import './legacy.css';
 import type { Player } from '../player/player';
 import { ORIGINS, RENOWN_LEVELS, type TreeTier } from './data';
 import { legacyLevel } from './legacy';
@@ -52,14 +51,14 @@ export function renderLegacy(body: HTMLElement, player: Player, toast: (m: strin
   view.innerHTML = `<div class="lg-cols">
     <div class="lg-left">
       <div class="lg-who"><h3>${esc(look?.name ?? 'Hero')}</h3><span>${def.name}${look ? ` · ${look.height.toFixed(2)} m` : ''}</span><p>${esc(def.line)}</p></div>
-      <div class="sk-meter"><div class="top"><span>RENOWN ${s.renown} · LEGENDARY HERO ${L}</span><span>${L >= RENOWN_LEVELS.length ? 'MAX' : `${hi - s.renown} to level ${L + 1}`}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
+      <div class="sk-meter"><div class="top"><span>Renown ${s.renown} · Legendary Hero ${L}</span><span>${L >= RENOWN_LEVELS.length ? 'Highest' : `${hi - s.renown} to level ${L + 1}`}</span></div><div class="bar"><i style="width:${pct}%"></i></div></div>
       <p class="sk-note">Renown comes only from great deeds: named bosses and great beasts (2), chapters of the story (3), new regions, first landfalls, relit lighthouses, regattas won and guild ranks (1). No XP can buy it.</p>
-      <div class="lg-sub">YOUR PEOPLE</div>
+      <div class="lg-sub">Your people</div>
       <ul class="lg-pass">${def.passives.map((p) => `<li><b>${esc(p.name)}</b> ${esc(p.text)}</li>`).join('')}</ul>
-      <div class="lg-sub">BIRTHRIGHT</div>
-      <div class="lg-tier open innate"><div class="lg-num">·</div><div class="lg-body"><div class="lg-head"><b>${esc(def.innate.name)}</b><span class="lg-kind">Active</span></div><p>${esc(def.innate.text)}</p><small>${costText(def.innate)}</small>${actions(def.innate)}</div></div>
-      <div class="lg-sub">DEEDS</div>
-      <ul class="lg-deeds">${deeds.length ? deeds.join('') : '<li><span>·</span>No great deeds yet. The world is waiting.</li>'}</ul>
+      <div class="lg-sub">Birthright</div>
+      <div class="lg-tier open innate"><div class="lg-body"><div class="lg-head"><b>${esc(def.innate.name)}</b><span class="lg-kind">Active</span></div><p>${esc(def.innate.text)}</p><small>${costText(def.innate)}</small>${actions(def.innate)}</div></div>
+      <div class="lg-sub">Deeds</div>
+      <ul class="lg-deeds">${deeds.length ? deeds.join('') : '<li>No great deeds yet. The world is waiting.</li>'}</ul>
       <p class="sk-note">Homeland: ${esc(def.homeland)}</p>
     </div>
     <div class="lg-tree">${def.tree.map(tierCard).join('')}</div></div>`;

@@ -1,4 +1,3 @@
-import './film.css';
 
 // Films: short painted cutscenes that play full screen. Today these are the boss
 // intros. The first questline's story films are kept in assets-src/film (with

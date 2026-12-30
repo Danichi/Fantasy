@@ -1,22 +1,19 @@
 import { test, expect } from './fixtures';
 
-// Painted art (Higgsfield): bestiary plates, conversation portraits, region vistas, the title painting.
+// Painted art (Higgsfield): bestiary plates, conversation portraits, the title painting.
 
-test('every bestiary entry has a plate, every region a vista, and the files are there', async ({ game }) => {
+test('every bestiary entry has a plate, and the files are there', async ({ game }) => {
   const { page, errors } = game;
   const res = await page.evaluate(async () => {
     const ART = (await import('/src/ui/art/artManifest.json' as string)).default;
     const { ALL_ENTRIES } = await import('/src/progression/bestiary.ts' as string);
-    const { REGION_NAMES } = await import('/src/items/mapItems.ts' as string);
     const ok = async (u: string) => (await fetch(u, { method: 'HEAD' })).ok;
     const missingPlates = ALL_ENTRIES.filter((id: string) => !ART.beast.includes(id));
-    const missingRegions = Object.keys(REGION_NAMES).filter((id) => !ART.region.includes(id));
-    const files = await Promise.all([`/assets/art/beast/${ART.beast[0]}.webp`, `/assets/art/region/${ART.region[0]}.webp`, '/assets/art/title/bg.webp'].map(ok));
-    return { missingPlates, missingRegions, files };
+    const files = await Promise.all([`/assets/art/beast/${ART.beast[0]}.webp`, '/assets/art/title/bg.webp'].map(ok));
+    return { missingPlates, files };
   });
   expect(res.missingPlates).toEqual([]);
-  expect(res.missingRegions).toEqual([]);
-  expect(res.files).toEqual([true, true, true]);
+  expect(res.files).toEqual([true, true]);
   expect(errors).toEqual([]);
 });
 

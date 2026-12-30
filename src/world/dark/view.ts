@@ -33,20 +33,11 @@ export class DarkView {
     recall: () => void,
     private onToggle: (open: boolean) => void
   ) {
-    const css = document.createElement('style');
-    css.textContent = `
-      #ui.dark-exploring .quest-tracker,#ui.dark-exploring .wmini{display:none}
-      #dark-tether{position:absolute;top:18px;left:18px;width:min(290px,70vw);padding:9px 12px 8px;color:#eee0d6;background:linear-gradient(160deg,#1a0d12e6,#2a1219e6);border:1px solid #b06a6a66;border-left:3px solid #c98a6a;border-radius:3px;pointer-events:auto;font:12px Alegreya,sans-serif;box-shadow:0 4px 18px #0007}
-      #dark-tether[hidden],#dark-atlas[hidden]{display:none}#dark-tether strong{display:block;letter-spacing:.18em;font:13px IM Fell English SC,serif;color:#f0c9a8}#dark-tether .dark-readout{margin:3px 0 0;color:#dccbc0;font-size:11.5px}#dark-tether .dark-track{height:4px;background:#4a2a30;margin:6px 0}.dark-fill{height:100%;background:linear-gradient(90deg,#b04a5a,#ffd9a0);transition:width .15s}#dark-tether.fraying{border-color:#e0605a;animation:dkpulse 1s ease-in-out infinite}#dark-tether.fraying .dark-fill{background:#e3605a}@keyframes dkpulse{50%{box-shadow:0 0 18px #e0505a88}}#dark-tether .dark-bearing{color:#c9b6ab;font-size:11.5px}
-      #dark-tether button,#dark-atlas button{background:#3a1e25;border:1px solid #b07a6a77;border-radius:3px;color:#f2e1d0;font:11.5px Alegreya,sans-serif;padding:4px 9px;cursor:pointer;margin:6px 4px 0 0}#dark-tether button:hover,#dark-atlas button:hover{background:#5a2e36}#dark-tether button:disabled,#dark-atlas button:disabled{opacity:.4;cursor:default}
-      #dark-atlas{position:absolute;inset:4vh 5vw;background:#170c10f7;color:#eae0cf;border:1px solid #b9a27d88;z-index:170;pointer-events:auto;padding:22px;overflow:auto;font:13px Alegreya,sans-serif}#dark-atlas h2{font:24px IM Fell English SC,serif;letter-spacing:.16em;margin:0 0 8px}#dark-atlas p{margin:7px 0;color:#c0b8c6;max-width:850px}#dark-atlas canvas{display:block;width:100%;height:min(53vh,490px);background:#222330;border:1px solid #635b6c;margin:15px 0}#dark-atlas .dark-map-actions{display:flex;flex-wrap:wrap;gap:5px;align-items:center}#dark-atlas .dark-legend{color:#ddc594}
-    `;
-    document.head.appendChild(css);
     const ui = document.getElementById('ui')!;
     this.hud = el('div', ui);
     this.hud.id = 'dark-tether';
     this.hud.hidden = true;
-    el('strong', this.hud, 'The Dark · tether');
+    el('strong', this.hud, 'Tether');
     this.readout = el('div', this.hud);
     this.readout.className = 'dark-readout';
     const track = el('div', this.hud);
@@ -57,12 +48,12 @@ export class DarkView {
     this.bearing.className = 'dark-bearing';
     this.recall = el('button', this.hud, 'Recall');
     this.recall.onclick = recall;
-    const mapButton = el('button', this.hud, 'M · Chart');
+    const mapButton = el('button', this.hud, 'Chart (M)');
     mapButton.onclick = () => this.toggleMap();
     this.map = el('div', ui);
     this.map.id = 'dark-atlas';
     this.map.hidden = true;
-    el('h2', this.map, 'THE DARK');
+    el('h2', this.map, 'The Dark');
     el('p', this.map, 'The world\'s shadow: the same land, under a red sky, with nothing anyone built standing on it. No walls, no gates, no guards. Only what the Dark keeps.');
     el(
       'p',

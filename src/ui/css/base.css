@@ -1,0 +1,90 @@
+/* The interface's one look (docs/design/ui-identity.md): near-black panels, off-white text,
+   thin lines, plain square slots, one amber for quests and coin. No frames, no textures. */
+:root {
+  color-scheme: dark;
+  --bg: #111214;
+  --bg-veil: rgba(14, 15, 17, 0.975);
+  --bg-hud: rgba(14, 15, 17, 0.62);
+  --raise: rgba(255, 255, 255, 0.045);
+  --raise-2: rgba(255, 255, 255, 0.09);
+  --line: rgba(255, 255, 255, 0.1);
+  --line-2: rgba(255, 255, 255, 0.24);
+  --text: #edece8;
+  --dim: #a9a8a2;
+  --faint: #7d7c77;
+  --amber: #e2b15a;
+  --good: #8fc27d;
+  --bad: #e07f6c;
+  --hp: #b8392f;
+  --st: #6f9f52;
+  --mp: #4677bd;
+  --fine: #74b06c;
+  --rare: #5e97e0;
+  --epic: #a97cdb;
+  --legendary: #e28f42;
+  --ui: 'Alegreya Sans', 'Segoe UI', sans-serif;
+  --title: Alegreya, Georgia, serif;
+  /* older names, still used by a few world-side panels */
+  --ink: var(--text);
+  --ink-dim: var(--dim);
+  --gold: var(--amber);
+  --gold-bright: var(--amber);
+  --sans: var(--ui);
+  --serif: var(--title);
+  --font-body: var(--ui);
+  --font-display: var(--title);
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden; background: #0b0c0d; color: var(--text);
+  font: 400 16px/1.45 var(--ui); user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+#game, #game canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+#ui { position: fixed; inset: 0; pointer-events: none; z-index: 5; transition: opacity 0.9s ease; }
+#ui .interactive { pointer-events: auto; }
+/* Crossing into the Dark: nothing but the picture (render/crossing.ts). */
+body.crossing #ui { opacity: 0; pointer-events: none; transition-duration: 0.45s; }
+
+button, input, select { font: inherit; color: inherit; font-variant-numeric: inherit; }
+button { cursor: pointer; }
+button:focus-visible, input:focus-visible, select:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+b, strong { font-weight: 700; }
+kbd { font: 700 12px/1 var(--ui); }
+/* (important: every `font:` shorthand would reset it) */
+/* (important: many blocks set their own `display`) */
+.hidden { display: none !important; }
+body * { font-variant-numeric: lining-nums !important; }
+* { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+
+/* ---- the button: outlined; `.primary` is the one that matters on a page ---- */
+.btn, .inv2 .dact button, .sk-btn, .sk-invest, .jq-btn, .shop2 .sc-buy button, .shop2 .ct-btns button, .shop2 .cr-quick,
+.bw-btn, .bw-picker h4 button, .bw-herb button, .tl-use, .tl-now, .tl-panel nav button, .guild-quest button, .hm-copy, .lockpick button,
+.desk-row button, .save-slots button, .cr-begin, .gfx-restart button, .guild-close, .wmap-note button, .tr-pick button,
+#dark-tether button, #dark-atlas button {
+  padding: 8px 16px; border: 1px solid var(--line-2); border-radius: 2px; background: transparent; color: var(--text);
+  font: 500 15px/1.2 var(--ui); transition: background 0.12s, border-color 0.12s, color 0.12s;
+}
+.btn:hover, .inv2 .dact button:hover, .sk-btn:hover, .sk-invest:hover, .jq-btn:hover, .shop2 .sc-buy button:hover, .shop2 .ct-btns button:hover, .shop2 .cr-quick:hover,
+.bw-btn:hover, .bw-picker h4 button:hover, .bw-herb button:hover, .tl-use:hover, .tl-now:hover, .tl-panel nav button:hover, .guild-quest button:hover, .hm-copy:hover, .lockpick button:hover,
+.desk-row button:hover, .save-slots button:hover, .gfx-restart button:hover, .guild-close:hover, .wmap-note button:hover, .tr-pick button:hover,
+#dark-tether button:hover, #dark-atlas button:hover { background: var(--raise-2); border-color: var(--text); }
+.inv2 .dact button:not(.small):first-child, .sk-btn.primary, .jq-btn.primary, .shop2 .ct-btns button:not(.alt),
+.bw-btn:not(.ghost), .tl-use, .cr-begin, .lockpick button:not(.alt) {
+  background: var(--text); border-color: var(--text); color: #131416;
+}
+.inv2 .dact button:not(.small):first-child:hover, .sk-btn.primary:hover, .jq-btn.primary:hover, .shop2 .ct-btns button:not(.alt):hover,
+.bw-btn:not(.ghost):hover, .tl-use:hover, .cr-begin:hover, .lockpick button:not(.alt):hover { background: #fff; border-color: #fff; }
+button:disabled, button.poor { opacity: 0.38; cursor: default; }
+
+/* ---- rarity: one colour, used on the name and a thin edge ---- */
+.r-common { --rar: var(--faint); } .r-fine { --rar: var(--fine); } .r-rare { --rar: var(--rare); }
+.r-epic { --rar: var(--epic); } .r-legendary { --rar: var(--legendary); }
+
+.fade { position: absolute; inset: 0; background: #000; opacity: 0; transition: opacity 0.45s; pointer-events: none; z-index: 20; }
+.fade.on { opacity: 1; }
+.fps-counter { position: absolute; left: 50%; top: 4px; transform: translateX(-50%); z-index: 700; padding: 3px 8px; pointer-events: none; background: rgba(0, 0, 0, 0.6); font: 500 13px/1.2 var(--ui); }
+.perf { position: absolute; right: 12px; bottom: 150px; z-index: 90; padding: 8px 10px; background: rgba(0, 0, 0, 0.75); font: 500 11px/1.5 ui-monospace, Consolas, monospace; color: #dfe3e8; pointer-events: none; white-space: pre; }
+.perf b { color: #fff; }
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; } }

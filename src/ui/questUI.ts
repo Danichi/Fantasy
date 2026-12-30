@@ -4,7 +4,6 @@ import type { HUD } from './hud';
 import { heightAt } from '../world/terrainHeight';
 import { ITEMS } from '../items/itemDefs';
 import { iconFor } from './icons';
-import './journal.css';
 import type { FieldNote } from '../world/frontiers/frontierLife';
 
 // Quest presentation (World Expansion §46): side quests under the main quest
@@ -18,24 +17,9 @@ import type { FieldNote } from '../world/frontiers/frontierLife';
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 
 type Shelf = 'main' | 'side' | 'contract' | 'done' | 'field';
-const svg = (body: string) => `<svg viewBox="0 0 32 32" aria-hidden="true">${body}</svg>`;
-/** The crest on each shelf's tab, card and page. */
-const CREST: Record<Shelf | 'story', string> = {
-  field: svg('<path d="M4 7h10l2 3 2-3h10v20H18l-2 2-2-2H4z"/><path d="M16 10v16" class="ln"/>'),
-  // a sun-crown
-  main: svg('<circle cx="16" cy="18" r="6.5"/><path d="M16 3l2 6h-4zM5 9l5 4-3 2zM27 9l-5 4 3 2zM3 20h6v2H3zM23 20h6v2h-6zM8 27h16v2H8z"/>'),
-  // a scroll
-  side: svg('<path d="M8 5h15a4 4 0 0 1 0 8h-2v12a4 4 0 0 1-4 4H8a4 4 0 0 1 0-8h2V9a4 4 0 0 0-2-4z"/><path d="M13 13h6M13 17h6M13 21h4" class="ln"/>'),
-  // a guild shield
-  contract: svg('<path d="M16 3l11 4v8c0 7-5 12-11 14C10 27 5 22 5 15V7z"/><path d="M16 9v14M10 14h12" class="ln"/>'),
-  // a wax seal with a tick
-  done: svg('<circle cx="16" cy="16" r="12"/><path d="M10 16l4 4 8-9" class="ln"/>'),
-  // an open book
-  story: svg('<path d="M4 7c4-1.5 8-1 12 1.5C20 6 24 5.5 28 7v18c-4-1.5-8-1-12 1.5C12 24 8 23.5 4 25z"/><path d="M16 8.5v18" class="ln"/>'),
-};
 const EMPTY: Record<Shelf, string> = {
   field: 'Follow roadside clues or ask a traveler for local leads. Field notes record discoveries and the people you help.',
-  main: 'The story will find you.',
+  main: 'No main story quest yet.',
   side: 'No side quests.',
   contract: 'No guild contracts. The Adventurer\'s Guild board has them.',
   done: 'Nothing finished yet.',
@@ -232,8 +216,8 @@ export class QuestUI {
       field: [] as QuestDef[],
     };
     const notes=this.fieldNotes?.()??[];
-    const tabs = ([['main', 'Main Story'], ['side', 'Side Quests'], ['contract', 'Contracts'], ['done', 'Completed'], ['field','Field Notes']] as const)
-      .map(([k, label]) => `<button class="jq-tab cat-${k} ${this.cat === k ? 'on' : ''}" data-cat="${k}">${CREST[k]}<span>${label}</span><em>${k==='field'?notes.length:shelves[k].length}</em></button>`).join('');
+    const tabs = ([['main', 'Main story'], ['side', 'Side quests'], ['contract', 'Contracts'], ['done', 'Completed'], ['field','Field notes']] as const)
+      .map(([k, label]) => `<button class="jq-tab cat-${k} ${this.cat === k ? 'on' : ''}" data-cat="${k}"><span>${label}</span><em>${(k === 'field' ? notes.length : shelves[k].length) || ''}</em></button>`).join('');
     const card = (q: QuestDef) => {
       const st = this.quests.state[q.id];
       const isDone = st?.status === 'done';
@@ -241,26 +225,25 @@ export class QuestUI {
       const giver = this.giverName?.(q.giver);
       const tracked = (this.quests.tracked === q.id || this.quests.tracked === 'lead:' + q.id) && !isDone;
       return `<button class="jq-card cat-${this.catOf(q)} ${this.selected === q.id ? 'sel' : ''} ${tracked ? 'tracked' : ''} ${isDone ? 'done' : ''}" data-quest="${q.id}">
-        <i class="jq-crest">${isDone ? CREST.done : CREST[this.catOf(q)]}</i>
         <span class="jq-mid"><b>${esc(q.title)}</b><small>${esc(this.regionName(q.region))}${giver ? ` · ${esc(giver)}` : ''}</small>
         ${isDone ? '' : st ? `<span class="jq-prog"><i style="width:${pct}%"></i></span>` : '<em class="jq-new">New</em>'}</span>
-        ${tracked ? '<span class="jq-pin" title="Tracked">◆</span>' : ''}</button>`;
+        ${tracked ? '<span class="jq-pin" title="Tracked"></span>' : ''}</button>`;
     };
     const list = shelves[this.cat];
     let nav = '';
-    if (this.cat === 'main' && this.storyRecap) nav += `<button class="jq-card story ${this.selected === '__story' ? 'sel' : ''}" data-quest="__story"><i class="jq-crest">${CREST.story}</i><span class="jq-mid"><b>The Story So Far</b><small>Everything that has happened to you</small></span></button>`;
+    if (this.cat === 'main' && this.storyRecap) nav += `<button class="jq-card story ${this.selected === '__story' ? 'sel' : ''}" data-quest="__story"><span class="jq-mid"><b>The story so far</b><small>Everything that has happened to you</small></span></button>`;
     nav += list.length ? list.map(card).join('') : `<p class="jq-empty">${EMPTY[this.cat]}</p>`;
-    if(this.cat==='field')nav=notes.length?notes.map(n=>`<button class="jq-card ${this.selected==='field:'+n.id?'sel':''}" data-quest="field:${esc(n.id)}"><i class="jq-crest">${CREST.field}</i><span class="jq-mid"><b>${esc(n.name)}</b><small>${esc(n.region)} · ${n.done?'Resolved':'Open lead'}</small></span></button>`).join(''):`<p class="jq-empty">${EMPTY.field}</p>`;
+    if(this.cat==='field')nav=notes.length?notes.map(n=>`<button class="jq-card ${this.selected==='field:'+n.id?'sel':''}" data-quest="field:${esc(n.id)}"><span class="jq-mid"><b>${esc(n.name)}</b><small>${esc(n.region)} · ${n.done?'Resolved':'Open lead'}</small></span></button>`).join(''):`<p class="jq-empty">${EMPTY.field}</p>`;
 
-    let detail = `<div class="jq-blank">${CREST.story}<p>Pick a quest from the list.</p></div>`;
+    let detail = `<div class="jq-blank"></div>`;
     if (this.selected === '__story' && this.storyRecap) detail = `<div class="jq-recap">${this.storyRecap()}</div>`;
     if (selQ) detail = this.detail(selQ);
     if(this.cat==='field'){
       const note=notes.find(n=>'field:'+n.id===this.selected);
-      if(note)detail=`<div class="jq-recap"><small>${esc(note.region)} · ${note.done?'RESOLVED':'FIELD NOTE'}</small><h2>${esc(note.name)}</h2><p>${esc(note.hint)}</p><p>${esc(note.text)}</p><button class="jq-btn" data-field-map="${esc(note.id)}">Show on map</button></div>`;
+      if(note)detail=`<div class="jq-recap"><small>${esc(note.region)} · ${note.done?'Resolved':'Field note'}</small><h2>${esc(note.name)}</h2><p>${esc(note.hint)}</p><p>${esc(note.text)}</p><button class="jq-btn" data-field-map="${esc(note.id)}">Show on map</button></div>`;
     }
     const tracked = active.find((x) => x.id === this.quests.tracked) ?? leads.find((l) => 'lead:' + l.quest.id === this.quests.tracked)?.quest;
-    this.journal.innerHTML = `<header><span>JOURNAL</span><div class="jq-sum"><b>${active.length}</b> active · <b>${done.length}</b> completed${tracked ? ` · tracking <i>${esc(tracked.title)}</i>` : ''}</div><button data-close>✕</button></header>
+    this.journal.innerHTML = `<header><span>Journal</span><div class="jq-sum"><b>${active.length}</b> active · <b>${done.length}</b> completed${tracked ? ` · tracking <i>${esc(tracked.title)}</i>` : ''}</div><button data-close>✕</button></header>
       <div class="jq-tabs">${tabs}</div>
       <div class="j-body"><nav>${nav}</nav><section>${detail}</section></div><footer><span>Click a quest to read it · Track one to follow its beacon</span><span>J · close</span></footer>`;
   }
@@ -273,12 +256,11 @@ export class QuestUI {
     const giver = this.giverName?.(q.giver);
     const stageN = q.stages.length;
     const cur = st ? Math.min(st.stage, stageN - 1) : 0;
-    const kicker = `${cat === 'main' ? 'MAIN QUEST' : cat === 'contract' ? 'GUILD CONTRACT' : 'SIDE QUEST'} · ${isDone ? 'COMPLETED' : st ? 'IN PROGRESS' : 'NEW'}`;
-    const initial = giver ? giver.replace(/^(Elder|Magus|Master|Ser|Sister|Brother|Captain|Lady|Lord|Old)\s+/, '').charAt(0) : '';
+    const kicker = `${cat === 'main' ? 'Main quest' : cat === 'contract' ? 'Guild contract' : 'Side quest'}${isDone ? ' · completed' : st ? '' : ' · new'}`;
     const chips = [
-      giver ? `<span class="jq-chip giver"><i>${esc(initial)}</i>${esc(giver)}</span>` : '',
-      `<span class="jq-chip">⌖ ${esc(this.regionName(q.region))}</span>`,
-      isDone ? '<span class="jq-chip ok">✔ Done</span>' : `<span class="jq-chip">Step ${cur + 1} of ${stageN}</span>`,
+      giver ? `<span class="jq-chip">${esc(giver)}</span>` : '',
+      `<span class="jq-chip">${esc(this.regionName(q.region))}</span>`,
+      isDone ? '<span class="jq-chip ok">Done</span>' : `<span class="jq-chip">Step ${cur + 1} of ${stageN}</span>`,
     ].join('');
     const steps = `<div class="jq-steps">${q.stages.map((_s, i) => `<i class="${isDone || i < cur ? 'past' : i === cur ? 'now' : ''}"></i>`).join('')}</div>`;
     // What to do now.
@@ -286,7 +268,7 @@ export class QuestUI {
     const lead = !st ? this.quests.leads().find((l) => l.quest.id === q.id) : undefined;
     if (lead) {
       now = `<div class="jq-now"><h4>Now</h4><p class="jq-note">${esc(q.summary)}</p><ul class="jq-objs"><li><i class="jq-box"></i><div><span>Speak with ${esc(lead.name)} to begin</span></div></li></ul>
-        ${lead.away ? `<p class="j-away">☾ ${esc(lead.away.charAt(0).toUpperCase() + lead.away.slice(1))}</p>` : ''}</div>`;
+        ${lead.away ? `<p class="j-away">${esc(lead.away.charAt(0).toUpperCase() + lead.away.slice(1))}</p>` : ''}</div>`;
     } else if (!isDone && st) {
       const objs = this.quests.lines(q.id).map(([t, p, n]) => {
         const opt = t.startsWith('Optional: ');
@@ -296,20 +278,20 @@ export class QuestUI {
         return `<li class="${ok ? 'ok' : ''} ${opt ? 'opt' : ''}"><i class="jq-box">${ok ? '✔' : ''}</i><div><span>${alt ? `<em class="jq-tag">${alt[1]}</em>` : ''}${opt ? '<em class="jq-tag opt">Optional</em>' : ''}${esc(text)}</span>${n > 1 ? `<div class="jq-obar"><i style="width:${Math.min(100, (p / n) * 100)}%"></i><b>${Math.min(p, n)} / ${n}</b></div>` : ''}</div></li>`;
       }).join('');
       now = `<div class="jq-now"><h4>Now</h4><p class="jq-note">${esc(this.quests.note(q, cur))}</p>${objs ? `<ul class="jq-objs">${objs}</ul>` : ''}
-        ${this.quests.awayNotes(q.id).map((n) => `<p class="j-away">☾ ${esc(n)}</p>`).join('')}</div>`;
+        ${this.quests.awayNotes(q.id).map((n) => `<p class="j-away">${esc(n)}</p>`).join('')}</div>`;
     } else if (isDone) {
       now = `<blockquote class="jq-done-line">“${esc(this.quests.doneFor(q))}”${giver ? `<cite>${esc(giver)}</cite>` : ''}</blockquote>`;
     }
     // Rewards as chips.
     const r = q.rewards;
     const rew = [
-      r.gold ? `<span class="jq-rw gold"><i>●</i>${r.gold} gold</span>` : '',
-      r.xp ? `<span class="jq-rw xp"><i>✦</i>${r.xp} XP</span>` : '',
-      r.guildRep ? `<span class="jq-rw rep"><i>⚑</i>${r.guildRep} guild rep</span>` : '',
+      r.gold ? `<span class="jq-rw gold">${r.gold} gold</span>` : '',
+      r.xp ? `<span class="jq-rw xp">${r.xp} XP</span>` : '',
+      r.guildRep ? `<span class="jq-rw rep">${r.guildRep} guild standing</span>` : '',
       ...(r.items ?? []).map(([id, n]) => {
         const d = ITEMS[id];
         const ic = d ? iconFor(id) : '';
-        return `<span class="jq-rw item r-${d?.rarity ?? 'common'}"><i class="ic">${ic ? `<img src="${ic}" alt="">` : '◆'}</i>${esc(d?.name ?? id)}${n > 1 ? ` ×${n}` : ''}</span>`;
+        return `<span class="jq-rw item r-${d?.rarity ?? 'common'}">${ic ? `<img src="${ic}" alt="">` : ''}${esc(d?.name ?? id)}${n > 1 ? ` ×${n}` : ''}</span>`;
       }),
     ].join('');
     // The story of it so far, folded away.
@@ -318,12 +300,12 @@ export class QuestUI {
     const log = shown.map(({ i }) => `<div class="${isDone || i < cur ? 'past' : 'now'}"><b>${i + 1}</b><span>${esc(this.quests.note(q, i))}</span></div>`).join('');
     const lid = 'lead:' + q.id;
     const actions = lead
-      ? `<div class="jq-actions">${this.quests.tracked !== lid ? `<button class="jq-btn primary" data-track="${lid}">◆ Track this quest</button>` : '<span class="jq-tracking">◆ Tracking</span>'}${this.quests.markers().some((m) => m.quest === lid) ? `<button class="jq-btn" data-map="${lid}">⌖ Show on map</button>` : ''}</div>`
+      ? `<div class="jq-actions">${this.quests.tracked !== lid ? `<button class="jq-btn primary" data-track="${lid}">Track this quest</button>` : '<span class="jq-tracking">Tracking</span>'}${this.quests.markers().some((m) => m.quest === lid) ? `<button class="jq-btn" data-map="${lid}">Show on map</button>` : ''}</div>`
       : st?.status === 'active'
-      ? `<div class="jq-actions">${this.quests.tracked !== q.id ? `<button class="jq-btn primary" data-track="${q.id}">◆ Track this quest</button>` : '<span class="jq-tracking">◆ Tracking</span>'}${this.quests.markers().some((m) => m.quest === q.id) ? `<button class="jq-btn" data-map="${q.id}">⌖ Show on map</button>` : ''}</div>`
+      ? `<div class="jq-actions">${this.quests.tracked !== q.id ? `<button class="jq-btn primary" data-track="${q.id}">Track this quest</button>` : '<span class="jq-tracking">Tracking</span>'}${this.quests.markers().some((m) => m.quest === q.id) ? `<button class="jq-btn" data-map="${q.id}">Show on map</button>` : ''}</div>`
       : '';
     return `<div class="jq-page cat-${cat} ${isDone ? 'is-done' : ''}">
-      <div class="jq-head"><div class="jq-seal">${isDone ? CREST.done : CREST[cat]}</div><div class="jq-head-txt"><div class="jq-kicker">${kicker}</div><h2>${esc(q.title)}</h2><div class="jq-meta">${chips}</div></div></div>
+      <div class="jq-head"><div class="jq-head-txt"><div class="jq-kicker">${kicker}</div><h2>${esc(q.title)}</h2><div class="jq-meta">${chips}</div></div></div>
       ${steps}${actions}${now}
       ${rew ? `<div class="jq-rewards"><h4>Rewards</h4><div>${rew}</div></div>` : ''}
       ${this.choices(q)}
@@ -343,7 +325,7 @@ export class QuestUI {
         if (pick) out.push(`You chose: ${pick.label.replace(/^\(|\)$/g, '')}`);
       } else if (o.flag && flags[o.flag] && (o.optional || o.group)) out.push(`You did: ${o.text}`);
     }
-    return out.length ? `<div class="j-choices">${out.map((t) => `<div>✦ ${esc(t)}</div>`).join('')}</div>` : '';
+    return out.length ? `<div class="j-choices">${out.map((t) => `<div>${esc(t)}</div>`).join('')}</div>` : '';
   }
 
   /** Per frame: tracker text, the compass and NPC head markers. */
@@ -360,18 +342,15 @@ export class QuestUI {
       // A chapter waiting on a conversation shows first when it's tracked, or when no chapter is under way.
       const showLeads = leads.length > 0 && (this.quests.tracked?.startsWith('lead:') || !act.some((q) => q.main));
       const tracked = act.find((q) => q.id === this.quests.tracked) ?? (showLeads ? undefined : act[0]);
-      const others = act.filter((q) => q !== tracked).slice(0, 2);
       let html = '';
       if (showLeads) {
-        html += `<span class="q-kicker q-mainq">MAIN QUEST · NEXT</span>` +
-          leads.slice(0, 3).map((l) => `<b>${esc(l.quest.title.toUpperCase())}</b><small>◇ Speak with ${esc(l.name)}</small>`).join('');
+        html += leads.slice(0, 3).map((l) => `<b>${esc(l.quest.title)}</b><small>Speak with ${esc(l.name)}</small>`).join('');
       }
       if (tracked) {
         const lines = this.quests.lines(tracked.id);
-        html += `<span class="q-kicker ${tracked.main ? 'q-mainq' : tracked.contract ? 'q-contract' : 'q-side'}">${tracked.main ? 'MAIN QUEST' : tracked.contract ? 'GUILD CONTRACT' : 'SIDE QUEST'}</span><b>${esc(tracked.title.toUpperCase())}</b>` +
-          lines.map(([t, p, n]) => `<small class="${p >= n ? 'q-done' : ''}">${p >= n ? '✔' : '◇'} ${esc(t)}${n > 1 ? ` · ${p}/${n}` : ''}</small>`).join('');
+        html += `<b>${esc(tracked.title)}</b>` +
+          lines.map(([t, p, n]) => `<small class="${p >= n ? 'q-done' : ''}">${esc(t)}${n > 1 ? ` ${p}/${n}` : ''}</small>`).join('');
       }
-      if (others.length) html += `<small class="q-more">${others.map((q) => esc(q.title)).join(' · ')}${act.length > 3 ? ` · +${act.length - 3}` : ''} — J for journal</small>`;
       this.hud.sideQuestHtml = html;
     }
     // Markers over NPC heads.

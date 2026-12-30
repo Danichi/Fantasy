@@ -241,7 +241,7 @@ test('enemies in the Sandbox: commitment, cover, crossbows and repeatable practi
 
   await test.step('practice presets, repeated moves, slow motion and range targets are accessible', async () => {
     await page.keyboard.press('F6');
-    await page.getByRole('button', { name: 'Reference duel · real costs' }).click();
+    await page.getByRole('button', { name: 'Reference duel, real costs' }).click();
     await expect(page.locator('[data-setting="immortal"]')).not.toBeChecked();
     await expect(page.locator('[data-setting="unlimited"]')).not.toBeChecked();
     await expect(page.locator('[data-setting="drill"]')).toHaveValue('sequence');
@@ -256,7 +256,7 @@ test('enemies in the Sandbox: commitment, cover, crossbows and repeatable practi
     await testInfo.attach('Practice controls', { path: controlsShot, contentType: 'image/png' });
     await page.locator('[data-setting="speed"]').selectOption('0.25');
     await page.locator('[data-setting="scenario"]').selectOption('moving');
-    await page.getByRole('button', { name: 'Resume · F6 / Esc' }).click();
+    await page.getByRole('button', { name: 'Resume (Esc)' }).click();
     await page.evaluate(() => (window as any).__game.pause(true));
     const target = await page.evaluate(() => {
       const g = (window as any).__game,

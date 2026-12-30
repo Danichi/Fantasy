@@ -1,4 +1,3 @@
-import './traversalView.css';
 import * as THREE from 'three';
 import type { Player } from './player';
 import type { Input } from '../core/input';

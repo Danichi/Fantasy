@@ -1,4 +1,3 @@
-import './techniqueLibrary.css';
 import type { Techniques, TechniqueEntry } from '../combat/techniques';
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
@@ -37,15 +36,15 @@ export class TechniqueLibrary {
     this.root.setAttribute('role', 'dialog');
     this.root.setAttribute('aria-modal', 'true');
     this.root.setAttribute('aria-labelledby', 'technique-title');
-    this.root.innerHTML = `<div class="tl-panel"><header><div><small>COMBAT TECHNIQUES</small><h2 id="technique-title">Everything you have learned</h2></div><button data-close aria-label="Close technique library">Close · Esc</button></header>
+    this.root.innerHTML = `<div class="tl-panel"><header><div><h2 id="technique-title">Techniques</h2></div><button data-close aria-label="Close technique library"><kbd>Esc</kbd>Close</button></header>
       <p class="tl-intro">Choose the one you want ready and equip it: T uses it in a fight. The world slows while you browse.</p>
-      <div class="tl-filters"><input type="search" aria-label="Search learned techniques" placeholder="Search moves or disciplines…"><select aria-label="Filter discipline"></select></div>
-      <div class="tl-layout"><div><div class="tl-wheel"></div><nav><button data-prev>← Previous</button><span class="tl-count"></span><button data-next>Next →</button></nav></div>
-      <aside class="tl-detail"><h3></h3><p class="tl-description"></p><p class="tl-cost"></p><p class="tl-reason" role="status" aria-live="polite"></p><button class="tl-use" data-equip>Equip on T · Enter</button><button class="tl-now" data-use>Use it now</button></aside></div><footer>T · use the equipped technique &nbsp; U · open or close this library</footer></div>`;
+      <div class="tl-filters"><input type="search" aria-label="Search learned techniques" placeholder="Search"><select aria-label="Filter discipline"></select></div>
+      <div class="tl-layout"><div><div class="tl-wheel"></div><nav><button data-prev>Previous</button><span class="tl-count"></span><button data-next>Next</button></nav></div>
+      <aside class="tl-detail"><h3></h3><p class="tl-description"></p><p class="tl-cost"></p><p class="tl-reason" role="status" aria-live="polite"></p><button class="tl-use" data-equip>Equip on T</button><button class="tl-now" data-use>Use it now</button></aside></div></div>`;
     this.search = this.root.querySelector('input[type=search]')!;
     this.school = this.root.querySelector('.tl-filters select')!;
     this.launcher.className = 'technique-launcher';
-    this.launcher.textContent = 'U · Techniques';
+    this.launcher.title = 'Techniques (U)';
     this.launcher.onclick = () => this.toggle(true);
     document.body.append(this.root, this.launcher);
     this.root.addEventListener('click', (e) => {
@@ -136,7 +135,7 @@ export class TechniqueLibrary {
       this.render();
     }
     this.onToggle(on);
-    if (on) this.root.querySelector<HTMLButtonElement>('[data-close]')!.focus();
+    if (on) this.root.querySelector<HTMLButtonElement>('[data-close]')!.focus({ focusVisible: false } as FocusOptions);
     else {
       this.save();
       this.restoreFocus?.focus();
@@ -175,7 +174,7 @@ export class TechniqueLibrary {
     if (!all.some((e) => e.ref === this.selected)) this.selected = all[this.page * 8]?.ref ?? '';
     const entries = all.slice(this.page * 8, this.page * 8 + 8);
     this.root.querySelector('.tl-wheel')!.innerHTML =
-      `<div class="tl-center"><b>${all.length}</b><span>learned techniques</span><small>Arrows to select<br>Enter to equip</small></div>` +
+      `<div class="tl-center"><b>${all.length}</b><span>learned</span></div>` +
       entries
         .map(
           (e, i) =>
@@ -193,7 +192,7 @@ export class TechniqueLibrary {
     const on = !!selected && selected.ref === this.model.equipped?.ref;
     const equip = this.root.querySelector<HTMLButtonElement>('[data-equip]')!;
     equip.disabled = !selected || on;
-    equip.textContent = on ? 'Equipped on T' : 'Equip on T · Enter';
+    equip.textContent = on ? 'Equipped on T' : 'Equip on T';
     this.refreshStatus();
   }
   private refreshStatus() {
@@ -217,7 +216,7 @@ export class TechniqueLibrary {
     this.timer = 0.1;
     const e = this.model.equipped;
     const cd = e ? this.model.cooldown(e) : 0;
-    this.launcher.innerHTML = e ? `<kbd>T</kbd><b>${esc(e.name)}</b>${cd > 0 ? `<i>${cd.toFixed(0)}s</i>` : ''}<span>U · change</span>` : '<span>U · Techniques</span>';
+    this.launcher.innerHTML = e ? `<kbd>T</kbd><b>${esc(e.name)}</b>${cd > 0 ? `<i>${cd.toFixed(0)}s</i>` : ''}` : '<kbd>U</kbd><b>Techniques</b>';
     this.launcher.classList.toggle('waiting', cd > 0);
     if (this.open) this.refreshStatus();
   }

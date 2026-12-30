@@ -9,7 +9,7 @@ const LAYER = 2;
 
 export class CharPreview {
   private cam = new THREE.PerspectiveCamera(28, 1, 0.1, 30);
-  yaw = 0; // extra orbit set by dragging
+  yaw = -1.05; // orbit from straight ahead: he stands side on, so start where his face and gear show; dragging adds to it
   private dragging = false;
   private el: HTMLElement | null = null;
 
@@ -50,8 +50,10 @@ export class CharPreview {
     const x = r.left, y = h - r.bottom;
     const root = this.player.char.root;
     const target = root.position.clone().add(new THREE.Vector3(0, 0.95, 0));
-    const ang = root.rotation.y + this.yaw; // yaw 0 = facing the camera
-    const dist = 4.2;
+    // yaw 0 = facing the camera. (Not root.rotation.y: past 90 degrees it can come
+    // back as pi - yaw with x and z flipped, which showed the hero's back.)
+    const ang = this.player.yaw + this.yaw;
+    const dist = 4.3;
     this.cam.aspect = r.width / r.height;
     this.cam.position.set(target.x + Math.sin(ang) * dist, target.y + 0.25, target.z + Math.cos(ang) * dist);
     this.cam.lookAt(target);
@@ -66,7 +68,7 @@ export class CharPreview {
     R.setScissorTest(true);
     R.setScissor(x, y, r.width, r.height);
     R.setViewport(x, y, r.width, r.height);
-    R.setClearColor(0x16120d, 1);
+    R.setClearColor(0x111214, 1);
     R.clear(true, true, false);
     R.render(this.scene, this.cam);
     R.setScissorTest(false);

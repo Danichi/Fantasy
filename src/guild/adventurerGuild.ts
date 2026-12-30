@@ -1,3 +1,4 @@
+import { showVeil } from '../ui/veil';
 import { DISC } from '../paths/data';
 import * as THREE from 'three';
 import { events } from '../core/events';
@@ -181,10 +182,10 @@ export class AdventurerGuild {
     this.ui = document.createElement('div');
     this.ui.className = 'guild-ui hidden';
     this.ui.innerHTML =
-      '<div class="guild-head"><div><span class="eyebrow"></span><h1>ADVENTURER\'S GUILD</h1><p class="guild-rank"></p></div><button class="guild-close">LEAVE ✕</button></div>' +
-      '<div class="guild-tabs"><button data-tab="board">QUEST WALL</button><button data-tab="map">HUNT MAP</button><button data-tab="roster">RANK LADDER</button></div>' +
+      '<div class="guild-head"><div><span class="eyebrow"></span><h1>Adventurers\' Guild</h1><p class="guild-rank"></p></div><button class="guild-close"><kbd>Esc</kbd>Leave</button></div>' +
+      '<div class="guild-tabs"><button data-tab="board">Quest wall</button><button data-tab="map">Hunt map</button><button data-tab="roster">Ranks</button></div>' +
       '<div class="guild-body"><div class="guild-board"></div><div class="guild-hunt"></div><div class="guild-roster"></div></div>' +
-      '<div class="guild-foot"><span>Pull a notice off the wall to take it. Bounty trophies go to the Registrar\'s counter.</span><span>Esc · leave</span></div>';
+      '<div class="guild-foot"><span>Bounty trophies go to the Registrar\'s counter.</span></div>';
     root.appendChild(this.ui);
     this.boardEl = this.ui.querySelector('.guild-board')!;
     this.mapEl = this.ui.querySelector('.guild-hunt')!;
@@ -492,6 +493,7 @@ export class AdventurerGuild {
     this.hall = hall;
     this.openState = true;
     this.ui.classList.remove('hidden');
+    showVeil(true);
     this.onToggle?.(true);
     this.render();
   }
@@ -499,14 +501,15 @@ export class AdventurerGuild {
   close() {
     this.openState = false;
     this.ui.classList.add('hidden');
+    showVeil(false);
     this.onToggle?.(false);
   }
 
   private render() {
     if (!this.openState) return;
     const r = this.rankDef, next = RANKS[rankIndex(this.rank) + 1];
-    this.ui.querySelector('.eyebrow')!.textContent = 'By charter of the Crown of Cresha · ' + HALLS[this.hall].name;
-    this.ui.querySelector('.guild-rank')!.innerHTML = '<b style="color:' + r.color + '">' + this.rank + ' Rank</b> · ' + this._rep + ' reputation · <b class="guild-marks">' + this._marks + ' Marks</b>' + (next ? ' · ' + (this.examDue ? '<em class="guild-exam">' + next.name + '-rank exam ready: see the Registrar</em>' : (next.rep - this._rep) + ' to sit the ' + next.name + '-rank exam') : ' · MAX RANK');
+    this.ui.querySelector('.eyebrow')!.textContent = HALLS[this.hall].name;
+    this.ui.querySelector('.guild-rank')!.innerHTML = '<b style="color:' + r.color + '">' + this.rank + ' Rank</b> · ' + this._rep + ' reputation · <b class="guild-marks">' + this._marks + ' Marks</b>' + (next ? ' · ' + (this.examDue ? '<em class="guild-exam">' + next.name + '-rank exam ready: see the Registrar</em>' : (next.rep - this._rep) + ' to sit the ' + next.name + '-rank exam') : ' · highest rank');
     this.ui.querySelectorAll<HTMLButtonElement>('.guild-tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === this.tab));
     this.boardEl.style.display = this.tab === 'board' ? 'grid' : 'none';
     this.mapEl.style.display = this.tab === 'map' ? 'block' : 'none';
@@ -518,28 +521,28 @@ export class AdventurerGuild {
 
   private card(q: GuildQuest, cls: string, button: string) {
     const stars = q.stars ? '<span class="quest-stars">' + '★'.repeat(q.stars) + '<i>' + '★'.repeat(5 - q.stars) + '</i></span>' : '';
-    const urgent = q.expires ? '<span class="quest-urgent">' + (q.exam ? 'TIMED' : 'URGENT') + ' · until day ' + q.expires + '</span>' : '';
+    const urgent = q.expires ? '<span class="quest-urgent">' + (q.exam ? 'Timed' : 'Urgent') + ', until day ' + q.expires + '</span>' : '';
     const pay = q.exam ? 'Pass: promotion to ' + q.exam + '-rank' : '+' + q.rewardGold + ' gold · +' + q.rewardXp + ' XP · +' + q.rewardRep + ' rep · +' + ((q.rewardMarks ?? 0) + this.rankDef.marksBonus) + ' Marks';
-    return '<article class="guild-quest ' + cls + (q.expires ? ' urgent' : '') + '"><div class="quest-top"><span class="quest-rank">' + (q.exam ? 'EXAM' : q.templateId.startsWith('bounty:') ? 'BOUNTY · RANK ' + RANKS[q.minRank].name : 'RANK ' + RANKS[Math.min(q.minRank, RANKS.length - 1)].name) + '</span>' + stars + '<h3>' + esc(q.title) + '</h3>' + urgent + '</div>' +
+    return '<article class="guild-quest ' + cls + (q.expires ? ' urgent' : '') + '"><div class="quest-top"><span class="quest-rank">' + (q.exam ? 'Exam' : q.templateId.startsWith('bounty:') ? 'Bounty · rank ' + RANKS[q.minRank].name : 'Rank ' + RANKS[Math.min(q.minRank, RANKS.length - 1)].name) + '</span>' + stars + '<h3>' + esc(q.title) + '</h3>' + urgent + '</div>' +
       (q.client ? '<small class="quest-client">Posted by ' + esc(q.client) + '</small>' : '') + '<p>' + esc(q.description) + '</p>' + suitsLine(q, this.classFits) + '<b class="quest-progress">' + progressText(q) + '</b><div class="quest-reward">' + pay + '</div>' + button + '</article>';
   }
 
   private renderBoard() {
     const hall = this.hall;
     const full = this.active.length >= this.slots;
-    const active = this.active.map((q) => this.card(q, 'active', q.exam ? '' : '<button data-abandon="' + q.id + '">ABANDON</button>')).join('');
+    const active = this.active.map((q) => this.card(q, 'active', q.exam ? '' : '<button data-abandon="' + q.id + '">Abandon</button>')).join('');
     if (!this.hallOpen(hall)) {
-      this.boardEl.innerHTML = '<section class="guild-section"><h2>' + HALLS[hall].name.toUpperCase() + '</h2><p class="guild-empty">This hall\'s wall is for ' + RANKS[HALLS[hall].minRank].name + '-rank and above. Come back when you\'ve earned it.</p></section>';
+      this.boardEl.innerHTML = '<section class="guild-section"><h2>' + HALLS[hall].name + '</h2><p class="guild-empty">This hall\'s wall is for ' + RANKS[HALLS[hall].minRank].name + '-rank and above. Come back when you\'ve earned it.</p></section>';
       return;
     }
-    const board = this.board(hall).map((q) => this.card(q, '', '<button data-accept="' + q.id + '" ' + (full || q.minRank > rankIndex(this.rank) ? 'disabled' : '') + '>TAKE THE NOTICE</button>')).join('');
+    const board = this.board(hall).map((q) => this.card(q, '', '<button data-accept="' + q.id + '" ' + (full || q.minRank > rankIndex(this.rank) ? 'disabled' : '') + '>Take contract</button>')).join('');
     const offered = (this.bounties?.() ?? []).filter((b) => !this.active.some((q) => q.templateId === b.id));
     const bounties = offered.map((b) =>
-      '<article class="guild-quest bounty"><div class="quest-top"><span class="quest-rank">BOUNTY · RANK ' + RANKS[b.minRank].name + '</span><h3>' + esc(b.title) + '</h3></div><p>' + esc(b.description) + '</p><b class="quest-progress">Wanted: ' + esc(b.targetName) + '</b><div class="quest-reward">+' + b.rewardGold + ' gold · +' + b.rewardXp + ' XP · +' + b.rewardRep + ' rep · +' + (6 + b.minRank * 3 + this.rankDef.marksBonus) + ' Marks · trophy to the Registrar</div><button data-bounty="' + b.id + '" ' + (full || b.minRank > rankIndex(this.rank) ? 'disabled' : '') + '>TAKE THE BOUNTY</button></article>',
+      '<article class="guild-quest bounty"><div class="quest-top"><span class="quest-rank">Bounty · rank ' + RANKS[b.minRank].name + '</span><h3>' + esc(b.title.replace(/^(Bounty|Commission): /, '')) + '</h3></div><p>' + esc(b.description) + '</p><b class="quest-progress">Wanted: ' + esc(b.targetName) + '</b><div class="quest-reward">+' + b.rewardGold + ' gold · +' + b.rewardXp + ' XP · +' + b.rewardRep + ' rep · +' + (6 + b.minRank * 3 + this.rankDef.marksBonus) + ' Marks · trophy to the Registrar</div><button data-bounty="' + b.id + '" ' + (full || b.minRank > rankIndex(this.rank) ? 'disabled' : '') + '>Take bounty</button></article>',
     ).join('');
-    this.boardEl.innerHTML = '<section class="guild-section"><h2>YOUR CONTRACTS <span>' + this.active.length + ' / ' + this.slots + '</span></h2>' + (active ? '<div class="guild-grid">' + active + '</div>' : '<p class="guild-empty">No contracts. Take a notice from the wall.</p>') + '</section>' +
-      (bounties ? '<section class="guild-section wanted"><h2>WANTED <span>under red wax</span></h2><div class="guild-grid">' + bounties + '</div></section>' : '') +
-      '<section class="guild-section"><h2>THE QUEST WALL <span>fresh notices every dawn</span></h2><div class="guild-grid">' + board + '</div></section>';
+    this.boardEl.innerHTML = '<section class="guild-section"><h2>Your contracts <span>' + this.active.length + ' / ' + this.slots + '</span></h2>' + (active ? '<div class="guild-grid">' + active + '</div>' : '<p class="guild-empty">No contracts. Take one from the list below.</p>') + '</section>' +
+      (bounties ? '<section class="guild-section wanted"><h2>Bounties</h2><div class="guild-grid">' + bounties + '</div></section>' : '') +
+      '<section class="guild-section"><h2>Open contracts <span>new ones every dawn</span></h2><div class="guild-grid">' + board + '</div></section>';
     this.boardEl.querySelectorAll<HTMLButtonElement>('[data-bounty]').forEach((b) => b.addEventListener('click', () => this.acceptBounty(b.dataset.bounty!)));
     this.boardEl.querySelectorAll<HTMLButtonElement>('[data-accept]').forEach((b) => b.addEventListener('click', () => this.accept(b.dataset.accept!)));
     this.boardEl.querySelectorAll<HTMLButtonElement>('[data-abandon]').forEach((b) => b.addEventListener('click', () => this.abandon(b.dataset.abandon!)));
@@ -558,7 +561,7 @@ export class AdventurerGuild {
     const beasts = marks.filter((m) => m.kind === 'rumour' || m.kind === 'sighting' || m.kind === 'lair');
     const places = marks.filter((m) => m.kind === 'place');
     const unrep = this.unreported?.() ?? 0;
-    this.mapEl.innerHTML = '<div class="hm-wrap"><div class="hm-map">' + circles + pins + '</div><aside class="hm-side"><h2>THE HUNT WALL</h2><p>What the guild has heard, pinned where it was heard of. Red circles are rumours: the beast is somewhere inside, and rumours drift. None of this is on <em>your</em> map until you copy it.</p>' +
+    this.mapEl.innerHTML = '<div class="hm-wrap"><div class="hm-map">' + circles + pins + '</div><aside class="hm-side"><h2>Rumours and sightings</h2><p>What the guild has heard, pinned where it was heard of. Red circles are rumours: the beast is somewhere inside, and rumours drift. None of this is on <em>your</em> map until you copy it.</p>' +
       '<button class="hm-copy" data-wall>Lay your map beside it and copy</button>' +
       (unrep ? '<button class="hm-copy hm-report" data-report>Report your finds to the Registrar (' + unrep + ')</button>' : '') +
       '<h3>Beasts</h3>' + (beasts.length ? '<ul>' + beasts.map((m) => '<li class="' + m.kind + '">' + esc(m.label) + '</li>').join('') + '</ul>' : '<p class="guild-empty">Nothing on the wall yet.</p>') +
@@ -585,7 +588,7 @@ export class AdventurerGuild {
       const you = i === me ? '<b class="rl-you">You</b>' : '';
       return '<article class="rl-rung' + (i === me ? ' here' : i < me ? ' passed' : '') + '"><span class="rl-rank" style="color:' + r.color + '">' + r.name + '</span><div><div class="rl-names">' + you + others.map((n) => '<span>' + n + '</span>').join('') + '</div><small>' + r.perks.join(' · ') + '</small>' + (i > 0 ? '<em>' + r.rep + ' reputation, then the exam</em>' : '') + '</div></article>';
     }).reverse().join('');
-    this.rosterEl.innerHTML = '<div class="guild-roster-intro"><h2>THE RANK LADDER</h2><p>Reputation earns you the right to sit the next exam; passing it is the promotion. You have ' + this._rep + ' reputation, ' + this._marks + ' Marks, and ' + this._completed + ' contracts done.</p></div><div class="rl-ladder">' + rungs + '</div>';
+    this.rosterEl.innerHTML = '<div class="guild-roster-intro"><h2>Ranks</h2><p>Reputation earns you the right to sit the next exam; passing it is the promotion. You have ' + this._rep + ' reputation, ' + this._marks + ' Marks, and ' + this._completed + ' contracts done.</p></div><div class="rl-ladder">' + rungs + '</div>';
   }
 
   // ---- save ----------------------------------------------------------------------------------

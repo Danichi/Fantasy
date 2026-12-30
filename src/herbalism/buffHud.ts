@@ -1,8 +1,7 @@
-import './herbalism.css';
 import { RECIPE, QUALITY_NAMES, fmtTime } from './recipes';
 import type { BrewEffects } from './brewEffects';
 
-// The brews on you, under the vitals (top right): one round badge per active
+// The brews on you, under the vitals (top left): one round badge per active
 // brew family with a draining ring and the time left, the oils on your blade
 // with their hits left, the tonic cooldown, and the toxicity gauge (green,
 // amber past two thirds, pulsing red when you overdose).
@@ -30,7 +29,7 @@ export class BuffHud {
     this.el.innerHTML = '<div class="hb-row"></div><div class="hb-tox" title="Toxicity: elixirs add it while they last, tonics leave a little that drains away. Past your limit you overdose."><i></i><b></b><span></span></div>';
     this.row = this.el.querySelector('.hb-row')!;
     this.tox = this.el.querySelector('.hb-tox')!;
-    document.getElementById('ui')!.appendChild(this.el);
+    (document.querySelector('#ui .vitals') ?? document.getElementById('ui')!).appendChild(this.el);
   }
 
   setVisible(v: boolean) {
@@ -67,7 +66,7 @@ export class BuffHud {
       const f = Math.min(1.25, tox / cap);
       (this.tox.querySelector('i') as HTMLElement).style.width = `${Math.min(100, f * 80)}%`;
       (this.tox.querySelector('b') as HTMLElement).style.left = '80%';
-      this.tox.querySelector('span')!.textContent = `TOXICITY ${Math.round(tox)}/${Math.round(cap)}${fx.overdosed ? ' · OVERDOSE' : ''}`;
+      this.tox.querySelector('span')!.textContent = `Toxicity ${Math.round(tox)}/${Math.round(cap)}${fx.overdosed ? ' · overdosed' : ''}`;
       this.tox.classList.toggle('warn', f > 0.66);
       this.tox.classList.toggle('od', fx.overdosed);
     }
